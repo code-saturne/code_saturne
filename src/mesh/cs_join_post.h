@@ -89,12 +89,12 @@ cs_join_post_faces_subset(const char            *mesh_name,
  * Post-process mesh after the update following the fusion operation.
  *
  * parameters:
- *  join_param    <--  set of parameters for the joining operation
- *  join_select   <--  list of all implied entities in the joining operation
+ *   join_name   <-- joining operation name
+ *   join_select <-- list of participating entities in the joining operation
  *---------------------------------------------------------------------------*/
 
 void
-cs_join_post_after_merge(cs_join_param_t          join_param,
+cs_join_post_after_merge(const char              *join_name,
                          const cs_join_select_t  *join_select);
 
 
@@ -102,12 +102,13 @@ cs_join_post_after_merge(cs_join_param_t          join_param,
  * Post-process mesh after the update following the split operation.
  *
  * parameters:
- *  n_old_i_faces   <--  initial number of interior faces
- *  n_old_b_faces   <--  initial number of border faces
- *  n_g_new_b_faces <--  global number of new border faces
- *  n_select_faces  <--  number of selected faces
- *  mesh            <--  pointer to a cs_mesh_t structure
- *  join_param      <--  set of parameters for the joining operation
+ *   n_old_i_faces   <-- initial number of interior faces
+ *   n_old_b_faces   <-- initial number of border faces
+ *   n_g_new_b_faces <-- global number of new border faces
+ *   n_select_faces  <-- number of selected faces
+ *   mesh            <-- pointer to a cs_mesh_t structure
+ *   join_name       <-- joining operation name
+ *   join_param      <-- set of parameters for the joining operation
  *---------------------------------------------------------------------------*/
 
 void
@@ -116,6 +117,7 @@ cs_join_post_after_split(cs_lnum_t         n_old_i_faces,
                          cs_gnum_t         n_g_new_b_faces,
                          cs_lnum_t         n_select_faces,
                          const cs_mesh_t  *mesh,
+                         const char       *join_name,
                          cs_join_param_t   join_param);
 
 /*----------------------------------------------------------------------------
@@ -126,7 +128,7 @@ cs_join_post_after_split(cs_lnum_t         n_old_i_faces,
  *   i_clean_faces   <-> list of interior face ids (ordered on exit)
  *   n_b_clean_faces <-- number of border faces cleaned
  *   b_clean_faces   <-> list of border face ids (ordered on exit)
- *   param           <-- set of parameters for the joining operation
+ *   join_name       <-- joining operation name
  *---------------------------------------------------------------------------*/
 
 void
@@ -134,20 +136,22 @@ cs_join_post_cleaned_faces(cs_lnum_t        n_i_clean_faces,
                            cs_lnum_t        i_clean_faces[],
                            cs_lnum_t        n_b_clean_faces,
                            cs_lnum_t        b_clean_faces[],
-                           cs_join_param_t  param);
+                           const char      *join_name);
 
 /*----------------------------------------------------------------------------
  * Post and dump a cs_join_mesh_t according to the verbosity level.
  *
  * parameters:
- *   basename <--  generic name for the mesh to post
- *   mesh     <--  fvm_join_mesh_t structure to post
- *   param    <--  fvm_join_param_t structure
+ *   basename  <-- generic name for the mesh to post
+ *   mesh      <-- fvm_join_mesh_t structure to post-process
+ *   join_name <-- joining operation name
+ *   param     <-- fvm_join_param_t structure
  *---------------------------------------------------------------------------*/
 
 void
 cs_join_post_dump_mesh(const char            *basename,
                        const cs_join_mesh_t  *mesh,
+                       const char            *join_name,
                        cs_join_param_t        param);
 
 /*----------------------------------------------------------------------------*/

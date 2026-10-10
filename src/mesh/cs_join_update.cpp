@@ -3944,6 +3944,7 @@ _discard_extra_multiple_b_faces(cs_join_param_t          join_param,
  *
  * parameters:
  *   join_param   <-- set of parameters for the joining operation
+ *   join_name    <-- joining operation name
  *   join_select  <-- list of all implied entities in the joining op.
  *   o2n_vtx_gnum <-> in : array on blocks on the new global vertex
  *                    out: local array on the new global vertex
@@ -3953,6 +3954,7 @@ _discard_extra_multiple_b_faces(cs_join_param_t          join_param,
 
 void
 cs_join_update_mesh_after_merge(cs_join_param_t        join_param,
+                                const char            *join_name,
                                 cs_join_select_t      *join_select,
                                 cs_gnum_t              o2n_vtx_gnum[],
                                 cs_join_mesh_t        *join_mesh,
@@ -4158,7 +4160,7 @@ cs_join_update_mesh_after_merge(cs_join_param_t        join_param,
   /* Post if required */
 
   if (join_param.visualization > 2)
-    cs_join_post_after_merge(join_param, join_select);
+    cs_join_post_after_merge(join_name, join_select);
 
   /* Free memory */
 
@@ -4171,6 +4173,7 @@ cs_join_update_mesh_after_merge(cs_join_param_t        join_param,
  *
  * parameters:
  *   join_param      <-- set of parameters for the joining operation
+ *   join_name       <-- name of joining operation
  *   join_select     <-- list of all implied entities in the joining op.
  *   n2o_face_hist   <-- relation between faces before/after the joining
  *   join_mesh       <-> pointer to the local cs_join_mesh_t structure
@@ -4180,14 +4183,13 @@ cs_join_update_mesh_after_merge(cs_join_param_t        join_param,
 
 void
 cs_join_update_mesh_after_split(cs_join_param_t          join_param,
+                                const char              *join_name,
                                 const cs_join_select_t  *join_select,
                                 const cs_join_gset_t    *n2o_face_hist,
                                 cs_join_mesh_t          *join_mesh,
                                 cs_mesh_t               *mesh,
                                 cs_mesh_builder_t       *mesh_builder)
 {
-  int  i, j;
-
   cs_gnum_t  n_g_new_b_faces = 0, n_g_multiple_bfaces = 0;
   cs_lnum_t  n_new_i_faces = 0, n_new_b_faces = 0, n_undef_faces = 0;
   cs_lnum_t  n_multiple_bfaces = 0;
@@ -4216,7 +4218,7 @@ cs_join_update_mesh_after_split(cs_join_param_t          join_param,
 
   CS_MALLOC(new_face_type, join_mesh->n_faces, cs_join_face_type_t);
 
-  for (i = 0; i < join_mesh->n_faces; i++) {
+  for (cs_lnum_t i = 0; i < join_mesh->n_faces; i++) {
 
     assert(join_mesh->face_gnum[i] == n2o_face_hist->g_elts[i]);
 
@@ -4227,7 +4229,7 @@ cs_join_update_mesh_after_split(cs_join_param_t          join_param,
       new_face_type[i] = CS_JOIN_FACE_BORDER;
     }
     else if (n_parents == 2) {
-      j = n2o_face_hist->index[i];
+      cs_lnum_t j = n2o_face_hist->index[i];
       if (join_param.perio_type != FVM_PERIODICITY_NULL) {
         n_new_i_faces += 1;
         new_face_type[i] = CS_JOIN_FACE_INTERIOR;
@@ -4252,7 +4254,9 @@ cs_join_update_mesh_after_split(cs_join_param_t          join_param,
                 "  Warning: Face %d (%llu) has more than two ancestors.\n"
                 "  Old faces implied:",
                 i+1, (unsigned long long)join_mesh->face_gnum[i]);
-        for (j = n2o_face_hist->index[i]; j < n2o_face_hist->index[i+1]; j++)
+        for (cs_lnum_t j = n2o_face_hist->index[i];
+             j < n2o_face_hist->index[i+1];
+             j++)
           fprintf(logfile, " %llu",
                   (unsigned long long)n2o_face_hist->g_list[j]);
         fprintf(logfile, "\n");
@@ -4274,7 +4278,9 @@ cs_join_update_mesh_after_split(cs_join_param_t          join_param,
         fprintf(logfile,
                 "  Warning: Face %d (%llu) has no ancestor.\n",
                 i+1, (unsigned long long)join_mesh->face_gnum[i]);
-        for (j = n2o_face_hist->index[i]; j < n2o_face_hist->index[i+1]; j++)
+        for (cs_lnum_t j = n2o_face_hist->index[i];
+             j < n2o_face_hist->index[i+1];
+             j++)
           fprintf(logfile,
                   " %llu",
                   (unsigned long long)n2o_face_hist->g_list[j]);
@@ -4359,7 +4365,7 @@ cs_join_update_mesh_after_split(cs_join_param_t          join_param,
       CS_MALLOC(multiple_bfaces, n_multiple_bfaces, cs_lnum_t);
 
       n_multiple_bfaces = 0;
-      for (i = 0; i < join_mesh->n_faces; i++)
+      for (cs_lnum_t i = 0; i < join_mesh->n_faces; i++)
         if (new_face_type[i] == CS_JOIN_FACE_MULTIPLE_BORDER)
           multiple_bfaces[n_multiple_bfaces++] = i+1;
 
@@ -4382,7 +4388,7 @@ cs_join_update_mesh_after_split(cs_join_param_t          join_param,
 
 #if 0 && defined(DEBUG) && !defined(NDEBUG)
   bft_printf("\n  List of linked global cell number\n");
-  for (i = 0; i < n2o_face_hist->index[n2o_face_hist->n_elts]; i++)
+  for (cs_lnum_t i = 0; i < n2o_face_hist->index[n2o_face_hist->n_elts]; i++)
     bft_printf(" %9d - Old face: %10u - Cell gnum: %10u\n",
                i, n2o_face_hist->g_list[i], cell_gnum[i]);
   bft_printf_flush();
@@ -4448,13 +4454,14 @@ cs_join_update_mesh_after_split(cs_join_param_t          join_param,
                            n_g_new_b_faces,
                            join_select->n_faces,
                            mesh,
+                           join_name,
                            join_param);
 
   /* Check face -> vertex connectivity */
 
-  for (i = 0; i < mesh->n_i_faces; i++) {
+  for (cs_lnum_t i = 0; i < mesh->n_i_faces; i++) {
 
-    for (j = mesh->i_face_vtx_idx[i];
+    for (cs_lnum_t j = mesh->i_face_vtx_idx[i];
          j < mesh->i_face_vtx_idx[i+1]; j++) {
 
        if (mesh->i_face_vtx_lst[j] < 0 ||
@@ -4470,9 +4477,9 @@ cs_join_update_mesh_after_split(cs_join_param_t          join_param,
 
   }
 
-  for (i = 0; i < mesh->n_b_faces; i++) {
+  for (cs_lnum_t i = 0; i < mesh->n_b_faces; i++) {
 
-    for (j = mesh->b_face_vtx_idx[i];
+    for (cs_lnum_t j = mesh->b_face_vtx_idx[i];
          j < mesh->b_face_vtx_idx[i+1]; j++) {
 
        if (mesh->b_face_vtx_lst[j] < 0 ||
@@ -4495,12 +4502,14 @@ cs_join_update_mesh_after_split(cs_join_param_t          join_param,
  * Delete redundant and empty edge definitions.
  *
  * parameters:
- *   param   <-- set of parameters for the joining operation
- *   mesh    <-> pointer to a cs_mesh_t structure
+ *   param     <-- set of parameters for the joining operation
+ *   join_name <-- name of joining operation
+ *   mesh      <-> pointer to a cs_mesh_t structure
  *---------------------------------------------------------------------------*/
 
 void
 cs_join_update_mesh_clean(cs_join_param_t   param,
+                          const char       *join_name,
                           cs_mesh_t        *mesh)
 {
   assert(mesh != nullptr);
@@ -4678,7 +4687,7 @@ cs_join_update_mesh_clean(cs_join_param_t   param,
                                  i_clean_faces,
                                  n_b_clean_faces,
                                  b_clean_faces,
-                                 param);
+                                 join_name);
 
     }
 

@@ -24,6 +24,7 @@
 
 """
 This module contains the following classes and function:
+- StandardItemModelPrepro
 - StandardItemModelThinWall
 - StandardItemModelExtrude
 - PreprocessingView
@@ -54,6 +55,8 @@ from code_saturne.gui.base.QtPage import ComboModel, DoubleValidator, RegExpVali
 from code_saturne.gui.base.QtPage import from_qvariant
 from code_saturne.gui.case.PreprocessingForm import Ui_PreprocessingForm
 from code_saturne.model.SolutionDomainModel import RelOrAbsPath, MeshModel, SolutionDomainModel
+from code_saturne.model.SolutionDomainModel import PreproPipelineModel, PreproOperationsPipeline
+from code_saturne.model.Common import LABEL_LENGTH_MAX
 from code_saturne.gui.case.SolutionDomainView import MeshNumberDelegate
 from code_saturne.gui.case.FacesSelectionView import StandardItemModelFaces
 
@@ -168,6 +171,166 @@ class IntDelegate(QItemDelegate):
 
 
 #-------------------------------------------------------------------------------
+# StandardItemModelExtrude class
+#-------------------------------------------------------------------------------
+
+class StandardItemModelExtrude(QStandardItemModel):
+
+    def __init__(self, parent, modelPipeline):
+        """
+        Standard item model for extrusion subsets.
+        """
+        super().__init__()
+
+        self.headers = [ self.tr("zone id"),
+                         self.tr("n layers"),
+                         self.tr("total thickness"),
+                         self.tr("expansion factor"),
+                         self.tr("selector")]
+
+        self.setColumnCount(len(self.headers))
+        self.parent_widget = parent
+
+        self._data  = []
+        self.pipeline = modelPipeline
+        self.current_op_idx = -1
+
+
+    def loadOperation(self, op_idx):
+        """
+        Load subsets for the operation at index op_idx.
+        """
+        self.current_op_idx = op_idx
+        self._data = []
+        self.setRowCount(0)
+
+        if op_idx < 0:
+            return
+
+        op = self.pipeline.getOp(op_idx)
+        if op is None or op.get('op_type') not in ('extrude', 'boundary_layer'):
+            return
+
+        subsets = op.get('subsets', [])
+        for i, s in enumerate(subsets):
+            name = str(s.get('name', i + 1))
+            nlayer = s.get('layers_number', 2)
+            thick = s.get('thickness', 1.0)
+            reason = s.get('reason', 1.5)
+            support = s.get('selector', 'all[]')
+            self._data.append([name, nlayer, thick, reason, support])
+
+        self.setRowCount(len(self._data))
+
+
+    def data(self, index, role):
+        if not index.isValid():
+            return None
+
+        if role == Qt.ItemDataRole.ToolTipRole:
+            return None
+
+        elif role == Qt.ItemDataRole.DisplayRole:
+            data = self._data[index.row()][index.column()]
+            if data is not None:
+                return data
+            else:
+                return None
+
+        elif role == Qt.ItemDataRole.TextAlignmentRole:
+            return Qt.AlignmentFlag.AlignCenter
+
+        return None
+
+
+    def flags(self, index):
+        if not index.isValid():
+            return Qt.ItemFlag.ItemIsEnabled
+        if index.column() == 0 :
+            return Qt.ItemFlag.ItemIsSelectable
+        else:
+            return Qt.ItemFlag.ItemIsEnabled | Qt.ItemFlag.ItemIsSelectable | Qt.ItemFlag.ItemIsEditable
+
+
+    def headerData(self, section, orientation, role):
+        if orientation == Qt.Orientation.Horizontal and role == Qt.ItemDataRole.DisplayRole:
+            return self.headers[section]
+        return None
+
+
+    def setData(self, index, value, role):
+        if not index.isValid():
+            return False
+
+        row = index.row()
+        col = index.column()
+
+        if self.current_op_idx < 0:
+            return False
+
+        if col == 1:
+            new_val = int(value)
+            self._data[row][col] = new_val
+            self.pipeline.setExtrudeSubsetParam(self.current_op_idx, row,
+                                                'layers_number', new_val)
+        elif col == 2:
+            new_val = from_qvariant(value, float)
+            self._data[row][col] = new_val
+            self.pipeline.setExtrudeSubsetParam(self.current_op_idx, row,
+                                                'thickness', new_val)
+        elif col == 3:
+            new_val = from_qvariant(value, float)
+            self._data[row][col] = new_val
+            self.pipeline.setExtrudeSubsetParam(self.current_op_idx, row,
+                                                'reason', new_val)
+        elif col == 4:
+            new_val = str(value)
+            self._data[row][col] = new_val
+            self.pipeline.setExtrudeSubsetParam(self.current_op_idx, row,
+                                                'selector', new_val)
+
+        self.dataChanged.emit(index, index)
+        return True
+
+
+    def getData(self, index):
+        row = index.row()
+        return self._data[row]
+
+
+    def newItem(self, existing_tw=None):
+        """
+        Add a new subset to the current extrusion operation.
+        """
+        if self.current_op_idx < 0:
+            return
+
+        s = self.pipeline.addExtrudeSubset(self.current_op_idx)
+        if s is not None:
+            name = str(s.get('name', len(self._data) + 1))
+            nlayer = s.get('layers_number', 2)
+            thick = s.get('thickness', 1.0)
+            reason = s.get('reason', 1.5)
+            support = s.get('selector', 'all[]')
+            self._data.append([name, nlayer, thick, reason, support])
+            self.setRowCount(len(self._data))
+
+
+    def deleteItem(self, row):
+        """
+        Delete a subset from the current extrusion operation.
+        """
+        if self.current_op_idx < 0 or row < 0 or row >= len(self._data):
+            return
+
+        del self._data[row]
+        self.pipeline.deleteExtrudeSubset(self.current_op_idx, row)
+        for i, r in enumerate(self._data):
+            r[0] = str(i + 1)
+        self.setRowCount(len(self._data))
+
+
+#-------------------------------------------------------------------------------
 # StandardItemModelThinWall class
 #-------------------------------------------------------------------------------
 
@@ -238,6 +401,7 @@ class StandardItemModelThinWall(QStandardItemModel):
             new_sup = str(value)
             self._data[row][col] = new_sup
             self.mdl.replaceThinWall(name, new_sup)
+            self.dataChanged.emit(index, index)
 
         return True
 
@@ -279,47 +443,126 @@ class StandardItemModelThinWall(QStandardItemModel):
 
 
 #-------------------------------------------------------------------------------
-# StandardItemModelExtrude class
+# Combo box delegate for the name of the operation.
 #-------------------------------------------------------------------------------
 
-class StandardItemModelExtrude(QStandardItemModel):
+class OpNameDelegate(QItemDelegate):
+    """
+    Use of a QLineEdit in the table.
+    """
+    def __init__(self, parent=None):
+        QItemDelegate.__init__(self, parent)
+        self.parent_widget = parent
+        self.old_plabel = ""
 
-    def __init__(self, parent, mdl):
+
+    def createEditor(self, parent, option, index):
+        editor = QLineEdit(parent)
+        self.old_label = ""
+        rx = "[_a-zA-Z][_A-Za-z0-9]{1," + str(LABEL_LENGTH_MAX-1) + "}"
+        self.regExp = QRegularExpression(rx)
+        v = RegExpValidator(editor, self.regExp)
+        editor.setValidator(v)
+        return editor
+
+
+    def setEditorData(self, editor, index):
+        editor.setAutoFillBackground(True)
+        value = index.model().data(index, Qt.ItemDataRole.DisplayRole)
+        self.old_plabel = str(value)
+        editor.setText(value)
+
+
+    def setModelData(self, editor, model, index):
+        if not editor.isModified():
+            return
+
+        if editor.validator().state == QValidator.State.Acceptable:
+            new_plabel = str(editor.text())
+            if new_plabel == self.old_plabel:
+                return
+
+            for op in model.mdl.getOperations():
+                try:
+                    op_name = op['name']
+                except Exception:
+                    continue
+                if op_name == new_plabel:
+                    QMessageBox.warning(self.parent_widget,
+                                        self.tr("Warning"),
+                                        "Name '" + op_name + "' is already in use by another operation.")
+                    new_plabel = self.old_plabel
+
+            model.setData(index, new_plabel, Qt.ItemDataRole.DisplayRole)
+
+
+#-------------------------------------------------------------------------------
+# Model class
+#-------------------------------------------------------------------------------
+
+class StandardItemModelPrepro(QStandardItemModel):
+
+    def __init__(self, parent, mdl=None):
         """
         """
         QStandardItemModel.__init__(self)
 
-        self.headers = [ self.tr("zone id"),
-                         self.tr("n layers"),
-                         self.tr("total thickness"),
-                         self.tr("expansion factor"),
-                         self.tr("selector")]
+        self.parent_widget = parent
+        self.mdl = mdl
+        self.opDescr = PreproPipelineModel().getOpDescr()
+
+        self.headers = [self.tr("Name"),
+                        self.tr("Operation"),
+                        self.tr("Verbosity"),
+                        self.tr("Visualization"),
+                        self.tr("Remarks")]
+
+        self.tooltip = [self.tr("Operation name"),
+                        self.tr("Type of preprocessing operation"),
+                        self.tr("Verbosity level"),
+                        self.tr("Visualization output level (0 for none)"),
+                        self.tr("Optional description or remarks")]
 
         self.setColumnCount(len(self.headers))
-        self.parent_widget = parent
 
-        self.tooltip = []
+        self.data_prepro = []
+        if mdl:
+            self.populateModel()
 
-        self._data  = []
-        self.mdl    = mdl
+
+    def populateModel(self):
+        for j in range(self.mdl.getOpCount()):
+            d = self.mdl.getOp(j)
+            self.data_prepro.append(d)
+            row = self.rowCount()
+            self.setRowCount(row+1)
 
 
     def data(self, index, role):
         if not index.isValid():
             return None
+        row = index.row()
+        col = index.column()
 
         if role == Qt.ItemDataRole.ToolTipRole:
-            return None
+            return self.tooltip[col]
 
         elif role == Qt.ItemDataRole.DisplayRole:
-            data = self._data[index.row()][index.column()]
-            if data:
-                return data
-            else:
-                return None
+            if col == 0:
+                return self.data_prepro[row]['name']
+            elif col == 1:
+                op_type = self.data_prepro[row]['op_type']
+                return self.opDescr[op_type]
+            elif col == 2:
+                return self.data_prepro[row]['verbosity']
+            elif col == 3:
+                return self.data_prepro[row]['visualization']
+            elif col == 4:
+                return self.data_prepro[row]['notes']
 
-        elif role == Qt.ItemDataRole.TextAlignmentRole:
-            return Qt.AlignmentFlag.AlignCenter
+        elif role == Qt.ItemDataRole.BackgroundRole:
+            if col == 1:
+                return QBrush(QColor(240, 240, 240))
 
         return None
 
@@ -327,11 +570,12 @@ class StandardItemModelExtrude(QStandardItemModel):
     def flags(self, index):
         if not index.isValid():
             return Qt.ItemFlag.ItemIsEnabled
-        if index.column() == 0 :
-            return Qt.ItemFlag.ItemIsSelectable
+        col = index.column()
+
+        if col == 1:
+            return Qt.ItemFlag.ItemIsEnabled | Qt.ItemFlag.ItemIsSelectable
         else:
             return Qt.ItemFlag.ItemIsEnabled | Qt.ItemFlag.ItemIsSelectable | Qt.ItemFlag.ItemIsEditable
-
 
     def headerData(self, section, orientation, role):
         if orientation == Qt.Orientation.Horizontal and role == Qt.ItemDataRole.DisplayRole:
@@ -340,72 +584,71 @@ class StandardItemModelExtrude(QStandardItemModel):
 
 
     def setData(self, index, value, role):
-        if not index.isValid():
-            return Qt.ItemFlag.ItemIsEnabled
-
-        # Update the row in the table
         row = index.row()
         col = index.column()
-        name = row
 
-        if col == 1:
-            new_sup = int(value)
-            self._data[row][col] = new_sup
-            self.mdl.setExtrudeLayer(name, new_sup)
+        if col == 0:
+            k = 'name'
+        elif col == 1:
+            return False
         elif col == 2:
-            new_sup = from_qvariant(value, float)
-            self._data[row][col] = new_sup
-            self.mdl.setExtrudeThickness(name, new_sup)
+            k = 'verbosity'
         elif col == 3:
-            new_sup = from_qvariant(value, float)
-            self._data[row][col] = new_sup
-            self.mdl.setExtrudeReason(name, new_sup)
+            k = 'visualization'
         elif col == 4:
-            new_sup = str(value)
-            self._data[row][col] = new_sup
-            self.mdl.setExtrudeSelector(name, new_sup)
+            k = 'notes'
 
+        self.data_prepro[row][k] = str(value)
+        self.mdl.modifyOp(row, k, self.data_prepro[row])
+
+        log.debug("setData -> data_prepro = %s" % self.data_prepro)
+        self.dataChanged.emit(index, index)
         return True
 
 
-    def getData(self, index):
-        row = index.row()
-        return self._data[row]
-
-
-    def newItem(self, existing_tw=None):
+    def addItem(self, op_type=None):
         """
-        Add/load a scalar in the model.
+        Add an item in the QTableView.
         """
+        title = self.tr("Warning")
+
+        op = self.mdl.addOp(op_type=op_type)
+
+        self.data_prepro.append(op)
+        log.debug("addItem -> data_prepro = %s" % self.data_prepro)
         row = self.rowCount()
-
-        name = ""
-        if existing_tw is None :
-            self.mdl.addExtrude()
-            name = row
-        else:
-            name = existing_tw
-
-        nlayer  = self.mdl.getExtrudeLayer(name)
-        thick   = self.mdl.getExtrudeThickness(name)
-        reason  = self.mdl.getExtrudeReason(name)
-        support = self.mdl.getExtrudeSelector(name)
-
-        thin = [str(name), nlayer, thick, reason, support]
-
-        self._data.append(thin)
-        self.setRowCount(row + 1)
+        self.setRowCount(row+1)
 
 
-    def deleteItem(self, row):
+    def delItem(self, row):
         """
-        Delete the row in the model.
+        Delete an item from the QTableView.
         """
-        del self._data[row]
-        self.mdl.deleteExtrude(row)
+        log.debug("StandardItemModelPrepro.delete row = %i %i" % (row, self.mdl.getOpCount()))
+
+        self.mdl.deleteOp(row)
+        del self.data_prepro[row]
         row = self.rowCount()
-        self.setRowCount(row - 1)
+        self.setRowCount(row-1)
 
+
+    def moveItem(self, row, new_row):
+        """
+        Move an item from row to new_row in data_prepro and model.
+        """
+        if not (0 <= row < len(self.data_prepro) and
+                0 <= new_row < len(self.data_prepro)):
+            return False
+
+        self.layoutAboutToBeChanged.emit()
+        item = self.data_prepro.pop(row)
+        self.data_prepro.insert(new_row, item)
+
+        if hasattr(self.mdl, 'moveOp'):
+            self.mdl.moveOp(row, new_row)
+
+        self.layoutChanged.emit()
+        return True
 
 #-------------------------------------------------------------------------------
 # Main class
@@ -414,6 +657,25 @@ class StandardItemModelExtrude(QStandardItemModel):
 class PreprocessingView(QWidget, Ui_PreprocessingForm):
     """
     """
+    def _getOpParam(self, key, default=0.0):
+        """
+        Return the value of key for the current preprocessing operation.
+        """
+        if self.current_op_idx >= 0:
+            op = self.modelPipeline.getOp(self.current_op_idx)
+            if op is not None:
+                return op.get(key, default)
+        return default
+
+
+    def _setOpParam(self, key, value):
+        """
+        Set the value of key for the current preprocessing operation.
+        """
+        if self.current_op_idx >= 0 and not self._updating_view:
+            self.modelPipeline.modifyOp(self.current_op_idx, key, value)
+
+
     def __init__(self, parent, case, stbar):
         """
         Constructor
@@ -430,7 +692,7 @@ class PreprocessingView(QWidget, Ui_PreprocessingForm):
                             (self.lineEditTX, 'm'),
                             (self.lineEditTY, 'm'),
                             (self.lineEditTZ, 'm'),
-                            (self.lineEditMeshSmooth, '°'),
+                            (self.lineEditMeshSmoothe, '°'),
                             (self.lineEditWarp, '°')):
             field.setUnit(unit)
 
@@ -439,56 +701,80 @@ class PreprocessingView(QWidget, Ui_PreprocessingForm):
         self.case.undoStopGlobal()
         self.mdl = SolutionDomainModel(self.case)
 
-        # 2) Meshe preprocessing layout
+        # Preprocessing operation pipeline
+
+        self.modelPipeline = PreproPipelineModel(self.case)
+        self.tableModel = StandardItemModelPrepro(self, self.modelPipeline)
+
+        self.tableView.setModel(self.tableModel)
+        self.op_descr = PreproPipelineModel().getOpDescr()
+        self.add_op_menu = QMenu(self)
+        for k in self.op_descr:
+            l = self.op_descr[k]
+            self.add_op_menu.addAction(str(l), lambda key=k: self.slotAddOp(key))
+
+        self.pushButtonAdd.setMenu(self.add_op_menu)
+
+        # Connections
+        self.pushButtonDelete.clicked.connect(self.slotDeleteOp)
+        self.pushButtonUp.clicked.connect(self.slotOpUp)
+        self.pushButtonDown.clicked.connect(self.slotOpDown)
+
+        op_name_delegate = OpNameDelegate(self.tableView)
+
+        self.tableView.setItemDelegateForColumn(0, op_name_delegate)
+        self._tableViewLayout()
+
+        self.current_op_idx = -1
+        self._updating_view = False
+        self.perio_mode = "translation"
+
+        # Initially hide main widget group boxes
+        self.updateOpView(-1)
+
+        # 2) Mesh preprocessing layout
 
         # 2.2) Connections
 
-        self.groupBoxWarp.clicked[bool].connect(self.slotFacesCutting)
-        self.groupBoxMeshSmooth.clicked[bool].connect(self.slotMeshSmooth)
+        self.lineEditSelection.textChanged[str].connect(self.slotSelection)
+        self.lineEditFraction.textChanged[str].connect(self.slotFraction)
+        self.lineEditPlane.textChanged[str].connect(self.slotPlane)
+
+        notebook = NotebookModel(self.case)
 
         # 2.3) Value fields
         self.lineEditWarp.configure('real', min=0.0)
-        self.lineEditWarp.setNotebookModel(NotebookModel(self.case))
-        self.lineEditWarp.bind(self.mdl.getCutAngle, self.mdl.setCutAngle)
-        self.lineEditMeshSmooth.configure('real', min=0.0, max=90.0)
-        self.lineEditMeshSmooth.setNotebookModel(NotebookModel(self.case))
-        self.lineEditMeshSmooth.bind(self.mdl.getSmoothAngle,
-                                     self.mdl.setSmoothAngle)
+        self.lineEditWarp.setNotebookModel(notebook)
+        self.lineEditWarp.bind(lambda: self._getOpParam('angle', 0.01),
+                               lambda v: self._setOpParam('angle', v))
+
+        self.lineEditMeshSmoothe.configure('real', min=0.0, max=90.0)
+        self.lineEditMeshSmoothe.setNotebookModel(notebook)
+        self.lineEditMeshSmoothe.bind(lambda: self._getOpParam('smooth_angle', 25.0),
+                                      lambda v: self._setOpParam('smooth_angle', v))
+
+        validatorFraction = DoubleValidator(self.lineEditFraction, min=0.0, max=0.49)
+        self.lineEditFraction.setValidator(validatorFraction)
+        validatorPlane = DoubleValidator(self.lineEditPlane, min=0.0, max=180.0)
+        self.lineEditPlane.setValidator(validatorPlane)
 
         # 2.4) Faces to join selection (Custom Widgets)
 
-        model = StandardItemModelFaces(self, self.mdl, 'face_joining')
-        self.widgetFacesJoin.modelFaces = model
-        self.widgetFacesJoin.tableView.setModel(model)
-
         # 2.5) Thin wall
 
-        self.tableModelThinWall = StandardItemModelThinWall(self, self.mdl)
-        self.tableViewThinWall.setModel(self.tableModelThinWall)
-        self.tableViewThinWall.horizontalHeader().setSectionResizeMode(0,QHeaderView.ResizeMode.Stretch)
-        self.tableViewThinWall.horizontalHeader().setSectionResizeMode(1,QHeaderView.ResizeMode.Stretch)
-        self.tableViewThinWall.resizeColumnsToContents()
-        self.tableViewThinWall.resizeRowsToContents()
-        self.tableViewThinWall.setSelectionBehavior(QAbstractItemView.SelectionBehavior.SelectRows)
-        self.tableViewThinWall.setSelectionMode(QAbstractItemView.SelectionMode.SingleSelection)
+        # delegateLabel   = MeshNumberDelegate(self.tableViewThinWall)
+        # delegateSupport = LineEditDelegateSelector(self.tableViewThinWall)
 
-        delegateLabel   = MeshNumberDelegate(self.tableViewThinWall)
-        delegateSupport = LineEditDelegateSelector(self.tableViewThinWall)
-
-        self.tableViewThinWall.setItemDelegateForColumn(0, delegateLabel)
-        self.tableViewThinWall.setItemDelegateForColumn(1, delegateSupport)
-
-        # Connections
-        self.pushButtonAddThinWall.clicked.connect(self.slotAddThinWall)
-        self.pushButtonDeleteThinWall.clicked.connect(self.slotDeleteThinWall)
+        # self.tableViewThinWall.setItemDelegateForColumn(0, delegateLabel)
+        # self.tableViewThinWall.setItemDelegateForColumn(1, delegateSupport)
 
         # load values
-        for tw in range(self.mdl.getThinWallSelectionsCount()):
-            self.tableModelThinWall.newItem(tw)
+        # for tw in range(self.mdl.getThinWallSelectionsCount()):
+        #    self.tableModelThinWall.newItem(tw)
 
         # 2.5) Extrude
 
-        self.tableModelExtrude = StandardItemModelExtrude(self, self.mdl)
+        self.tableModelExtrude = StandardItemModelExtrude(self, self.modelPipeline)
         self.tableViewExtrude.setModel(self.tableModelExtrude)
         self.tableViewExtrude.horizontalHeader().setSectionResizeMode(4,QHeaderView.ResizeMode.Stretch)
         self.tableViewExtrude.resizeColumnsToContents()
@@ -511,19 +797,13 @@ class PreprocessingView(QWidget, Ui_PreprocessingForm):
         self.pushButtonAddExtrude.clicked.connect(self.slotAddExtrude)
         self.pushButtonDeleteExtrude.clicked.connect(self.slotDeleteExtrude)
 
-        # load values
-        for tw in range(self.mdl.getExtrudeSelectionsCount()):
-            self.tableModelExtrude.newItem(tw)
-
         # 3) Periodicities
 
-        self.perio_mode = ""
+        # self.perio_mode = ""
 
         # Model for periodicities
 
-        model = StandardItemModelFaces(self, self.mdl, 'face_periodicity')
-        self.widgetFacesPerio.modelFaces = model
-        self.widgetFacesPerio.tableView.setModel(model)
+        # model = StandardItemModelFaces(self, self.mdl, 'face_periodicity')
 
         # Combo model for type of periodicity
         self.modelComboPeriod = ComboModel(self.comboBoxPeriodicity, 3, 1)
@@ -532,360 +812,361 @@ class PreprocessingView(QWidget, Ui_PreprocessingForm):
         self.modelComboPeriod.addItem(self.tr("Composite periodicity (defined by matrix)"), "mixed")
 
         # Display
-        self.groupBoxMode.hide()
         self.groupBoxTranslation.hide()
         self.groupBoxRotation.hide()
         self.groupBoxMixed.hide()
 
         # Periodicity values
-        notebook = NotebookModel(self.case)
-        for field, transformation, tag in \
-            [(self.lineEditTX, 'translation', 'translation_x'),
-             (self.lineEditTY, 'translation', 'translation_y'),
-             (self.lineEditTZ, 'translation', 'translation_z'),
-             (self.lineEditAngle, 'rotation', 'angle'),
-             (self.lineEditDX, 'rotation', 'axis_x'),
-             (self.lineEditDY, 'rotation', 'axis_y'),
-             (self.lineEditDZ, 'rotation', 'axis_z'),
-             (self.lineEditX1, 'rotation', 'invariant_x'),
-             (self.lineEditY1, 'rotation', 'invariant_y'),
-             (self.lineEditZ1, 'rotation', 'invariant_z')] + \
-            [(getattr(self, 'lineEditM%d%d' % (i, j)), 'mixed',
-              'matrix_%d%d' % (i, j)) for i in (1, 2, 3) for j in (1, 2, 3, 4)]:
-            if tag == 'angle':
-                field.configure('real', min=0.0)
+        period_bindings = [
+            (self.lineEditTX, 'translation_x', 0.0),
+            (self.lineEditTY, 'translation_y', 0.0),
+            (self.lineEditTZ, 'translation_z', 0.0),
+            (self.lineEditAngle, 'rotation_angle', 0.0),
+            (self.lineEditDX, 'rotation_dx', 0.0),
+            (self.lineEditDY, 'rotation_dy', 0.0),
+            (self.lineEditDZ, 'rotation_dz', 1.0),
+            (self.lineEditX1, 'rotation_x1', 0.0),
+            (self.lineEditY1, 'rotation_y1', 0.0),
+            (self.lineEditZ1, 'rotation_z1', 0.0),
+        ] + [
+            (getattr(self, f'lineEditM{r}{c}'), f'matrix_m{r}{c}', 1.0 if (r == c and r <= 3) else 0.0)
+            for r in (1, 2, 3) for c in (1, 2, 3, 4)
+        ]
+
+        for entry, tag, default_val in period_bindings:
+            if tag == 'rotation_angle':
+                entry.configure('real', min=0.0)
             else:
-                field.configure('real')
-            field.setNotebookModel(notebook)
-            field.bind(partial(self.__getPeriodicityValue, transformation, tag),
-                       partial(self.__setPeriodicityValue, transformation, tag))
+                entry.configure('real')
+            entry.setNotebookModel(notebook)
+            entry.bind(lambda t=tag, d=default_val: self._getOpParam(t, d),
+                       lambda v, t=tag: self._setOpParam(t, v))
 
         # Connections
 
-        selectionModel = self.widgetFacesPerio.tableView.selectionModel()
-        selectionModel.selectionChanged.connect(self.slotUpdatePeriodicity)
+        selectionModel = self.tableView.selectionModel()
+        selectionModel.selectionChanged.connect(self.slotUpdateOpView)
 
-        self.widgetFacesPerio.pushButtonDelete.clicked.connect(self.slotDeletePeriodicity)
+        # self.widgetFacesPerio.pushButtonDelete.clicked.connect(self.slotDeletePeriodicity)
 
         self.comboBoxPeriodicity.activated[int].connect(self.slotPeriodicityMode)
 
-        self.tabWidget.currentChanged[int].connect(self.slotchanged)
+        # self.tabWidget.currentChanged[int].connect(self.slotchanged)
 
-        # Warped faces cutting
-
-        if self.mdl.getCutStatus() == 'on':
-            self.groupBoxWarp.setChecked(True)
-            self.slotFacesCutting(True)
+        # Initial operation selection
+        if self.tableModel.rowCount() > 0:
+            index = self.tableModel.index(0, 0)
+            self.tableView.setCurrentIndex(index)
+            self.updateOpView(0)
         else:
-            self.groupBoxWarp.setChecked(False)
-            self.slotFacesCutting(False)
+            self.updateOpView(-1)
 
-        self.lineEditWarp.refresh()
+    def _tableViewLayout(self):
+        """
+        Configure QTableView column layout so the last column stretches.
+        """
+        header = self.tableView.horizontalHeader()
+        header.setSectionResizeMode(QHeaderView.ResizeMode.ResizeToContents)
+        last_col = self.tableModel.columnCount() - 1
+        if last_col >= 0:
+            header.setSectionResizeMode(last_col,
+                                        QHeaderView.ResizeMode.Stretch)
+        header.setStretchLastSection(True)
 
 
-        # Mesh Smoothing
+    @Slot(str)
+    def slotAddOp(self, text):
+        """
+        Add a preprocessing option and call PreproOpDelegate editor.
+        """
+        self.tableView.clearSelection()
+        self.tableModel.addItem(op_type=text)
 
-        if self.mdl.getSmoothingStatus() == 'on':
-            self.groupBoxMeshSmooth.setChecked(True)
-            self.slotMeshSmooth(True)
-        else:
-            self.groupBoxMeshSmooth.setChecked(False)
-            self.slotMeshSmooth(False)
+        row = self.tableModel.rowCount() - 1
+        if row >= 0:
+            index = self.tableModel.index(row, 0)
+            self.tableView.setCurrentIndex(index)
+            self.tableView.scrollTo(index)
+            # self.tableView.edit(index)
 
-        self.lineEditMeshSmooth.refresh()
-
-        # tab Widget
-        self.tabWidget.setCurrentIndex(self.case['current_tab'])
-
-        self.case.undoStartGlobal()
+        self._tableViewLayout()
+        self.updateOpView(row)
 
 
     @Slot(bool)
-    def slotFacesCutting(self, checked):
+    def slotDeleteOp(self):
         """
-        Private slot.
-
-        Do we cut any warp faces ?
-
-        @type checked: C{True} or C{False}
-        @param checked: if C{True}, shows the QGroupBox warp parameters
+        Delete a preprocessing option (one by one).
         """
-        self.groupBoxWarp.setFlat(not checked)
-        if checked:
-            self.mdl.setCutStatus("on")
-            self.frameWarp.show()
-        else:
-            self.mdl.setCutStatus("off")
-            self.frameWarp.hide()
+        row = self.tableView.currentIndex().row()
+        last_row = self.tableModel.rowCount() - 1
+        if row >= 0 :
+            log.debug("slotDeleteOp -> %s" % row)
+            self.tableModel.delItem(row)
+            self._tableViewLayout()
+            if row >= last_row:
+                row -= 1
+                index = self.tableModel.index(row, 0)
+                self.tableView.setCurrentIndex(index)
+                if row >= 0:
+                    self.tableView.scrollTo(index)
+
+        self.updateOpView(row)
+
+
+    def moveRow(self, row, new_row):
+        """
+        Move a single selected row.
+        """
+        if self.tableModel.moveItem(row, new_row):
+            new_index = self.tableModel.index(new_row, 0)
+            self.tableView.setCurrentIndex(new_index)
+            self.tableView.selectRow(new_row)
+            return True
+        return False
 
 
     @Slot(bool)
-    def slotMeshSmooth(self, checked):
+    def slotOpUp(self):
         """
-        Private slot.
-
-        Do we use mesh smoothing ?
-
-        @type checked: C{True} or C{False}
-        @param checked: if C{True}, shows the QGroupBox mesh smooth parameters
+        Move a single selected row upwards.
         """
-        self.groupBoxMeshSmooth.setFlat(not checked)
-        if checked:
-            self.mdl.setSmoothingStatus("on")
-            self.frameSmooth.show()
-        else:
-            self.mdl.setSmoothingStatus("off")
-            self.frameSmooth.hide()
+        index = self.tableView.currentIndex()
+        if not index.isValid():
+            return False
+
+        row = index.row()
+        if row <= 0:
+            return False
+
+        return self.moveRow(row, row - 1)
 
 
-    @Slot()
-    def slotDeletePeriodicity(self):
+    @Slot(bool)
+    def slotOpDown(self):
         """
-        Delete a periodicity from the list.
+        Move a single selected row downwards.
         """
+        index = self.tableView.currentIndex()
+        if not index.isValid():
+            return False
 
-        log.debug("slotDeletePeriodicity  = %s " % self.perio_mode)
+        row = index.row()
+        if row < 0 or row >= self.tableModel.rowCount() - 1:
+            return False
 
-        sel_rows = self.widgetFacesPerio.tableView.selectionModel().selectedIndexes()
-
-        perio_id = None
-
-        for row in sel_rows:
-
-            perio_id = row.row()
-            perio_mode = self.mdl.getPeriodicityMode(perio_id)
-
-            self.perio_id = perio_id
-            self.perio_mode = perio_mode
-            self.modelComboPeriod.setItem(str_model=perio_mode)
-            txt = str(self.comboBoxPeriodicity.currentText())
-            self.slotPeriodicityMode(txt)
-
-        if perio_id is None:
-
-            self.groupBoxMode.hide()
-            self.groupBoxTranslation.hide()
-            self.groupBoxRotation.hide()
-            self.groupBoxMixed.hide()
+        return self.moveRow(row, row + 1)
 
 
-    def __setValuesTranslation(self, perio_id):
+    def updateOpView(self, idx):
         """
-        Put values found in xml file as soon as mode is "translation"
+        Update the display for the operation with index (row) idx.
         """
-        self.lineEditTX.refresh()
-        self.lineEditTY.refresh()
-        self.lineEditTZ.refresh()
+        log.debug("updateOpView idx = %i " % idx)
 
+        self.current_op_idx = idx
 
-    def __setValuesRotation(self, perio_id):
-        """
-        Put values found in xml file as soon as mode is "rotation"
-        """
-        for field in (self.lineEditAngle,
-                      self.lineEditDX, self.lineEditDY, self.lineEditDZ,
-                      self.lineEditX1, self.lineEditY1, self.lineEditZ1):
-            field.refresh()
+        self.groupBoxSelection.hide()
+        self.groupBoxPerio.hide()
+        self.groupBoxJoin.hide()
+        self.groupBoxMeshExtrude.hide()
+        self.groupBoxMeshSmoothe.hide()
+        self.groupBoxWarp.hide()
+        self.groupBoxTranslation.hide()
+        self.groupBoxRotation.hide()
+        self.groupBoxMixed.hide()
 
+        enable_delete = False
+        enable_up = False
+        enable_down = False
 
-    def __setValuesMixed(self, perio_id):
-        """
-        Put values found in xml file as soon as mode is "rotation"2
-        """
-        for i in (1, 2, 3):
-            for j in (1, 2, 3, 4):
-                getattr(self, 'lineEditM%d%d' % (i, j)).refresh()
+        if idx >= 0:
+            enable_delete = True
+            if idx > 0:
+                enable_up = True
+            if idx < self.tableView.model().rowCount() - 1:
+                enable_down = True
 
+        self.pushButtonDelete.setEnabled(enable_delete)
+        self.pushButtonUp.setEnabled(enable_up)
+        self.pushButtonDown.setEnabled(enable_down)
 
-    def __getPeriodicityValue(self, transformation, tag):
-        """
-        Return a value of the transformation of the selected periodicity.
-        """
-        return self.mdl.getPeriodicityValue(self.perio_id, transformation, tag)
-
-
-    def __setPeriodicityValue(self, transformation, tag, value):
-        """
-        Set a value of the transformation of the selected periodicity.
-        """
-        if transformation == 'translation':
-            self.mdl.setTranslationDirection(self.perio_id, tag, value)
-        elif self.perio_mode == 'rotation' and tag == 'angle':
-            self.mdl.setRotationAngle(self.perio_id, value)
-        elif self.perio_mode == 'rotation' and tag.startswith('axis'):
-            self.mdl.setRotationVector(self.perio_id, tag, value)
-        elif self.perio_mode != 'translation' and tag.startswith('invariant'):
-            self.mdl.setRotationCenter(self.perio_id, tag, value)
-        elif self.perio_mode == 'mixed' and transformation == 'mixed':
-            self.mdl.setTransformationMatrix(self.perio_id, tag, value)
-
-
-    def __setValuesPeriodicTransformation(self, perio, mode):
-        """
-        Put values found in xml file as soon as mode of
-        transformation is choosen
-        """
-        log.debug("__setValuesPeriodicTransformation perio mode = %s %s "% (perio, mode))
-        if mode == "translation" :
-            self.__setValuesTranslation(perio)
-        if mode == "rotation":
-            self.__setValuesRotation(perio)
-        if mode == "mixed":
-            self.__setValuesMixed(perio)
-
-
-    @Slot("QItemSelection")
-    def slotUpdatePeriodicity(self, current):
-        """
-        This slot updates the display for the periodicity selected
-        in the table view.
-        """
-        index = self.widgetFacesPerio.tableView.currentIndex()
-        log.debug("slotUpdatePeriodicity index.row() = %i " % index.row())
-
-        self.groupBoxMode.show()
-
-        perio_id = index.row()
-        if perio_id < 0:
+        if idx < 0:
+            self.tableView.selectionModel().clearCurrentIndex()
             return
 
-        perio_mode = self.mdl.getPeriodicityMode(perio_id)
-        self.perio_id = perio_id
-        self.perio_mode = perio_mode
+        op = self.modelPipeline.getOp(idx)
+        if op is None:
+            return
 
-        self.modelComboPeriod.setItem(str_model=perio_mode)
-        txt = str(self.comboBoxPeriodicity.currentText())
-        self.slotPeriodicityMode(txt)
+        op_type = op.get('op_type', 'user_defined')
+
+        self._updating_view = True
+        try:
+            if op_type == 'subdivide_warped':
+                self.groupBoxWarp.show()
+                self.frameWarp.show()
+                self.lineEditWarp.refresh()
+
+            elif op_type == 'smoothe':
+                self.groupBoxMeshSmoothe.show()
+                self.frameSmooth.show()
+                self.lineEditMeshSmoothe.refresh()
+
+            elif op_type == 'face_joining':
+                self.groupBoxSelection.show()
+                self.groupBoxJoin.show()
+                self.lineEditSelection.setText(str(op.get('selector', 'all[]')))
+                self.lineEditFraction.setText(str(op.get('fraction', 0.1)))
+                self.lineEditPlane.setText(str(op.get('plane', 25.0)))
+
+            elif op_type == 'periodicity':
+                self.groupBoxSelection.show()
+                self.groupBoxJoin.show()
+                self.groupBoxPerio.show()
+                self.lineEditSelection.setText(str(op.get('selector', 'all[]')))
+                self.lineEditFraction.setText(str(op.get('fraction', 0.1)))
+                self.lineEditPlane.setText(str(op.get('plane', 25.0)))
+
+                perio_mode = op.get('mode', 'translation')
+                self.perio_mode = perio_mode
+                self.modelComboPeriod.setItem(str_model=perio_mode)
+
+                if perio_mode == 'translation':
+                    self.groupBoxTranslation.show()
+                    self.lineEditTX.refresh()
+                    self.lineEditTY.refresh()
+                    self.lineEditTZ.refresh()
+
+                elif perio_mode == 'rotation':
+                    self.groupBoxRotation.show()
+                    for entry in (self.lineEditAngle,
+                                  self.lineEditDX, self.lineEditDY, self.lineEditDZ,
+                                  self.lineEditX1, self.lineEditY1, self.lineEditZ1):
+                        entry.refresh()
+
+                elif perio_mode == 'mixed':
+                    self.groupBoxMixed.show()
+                    for r in (1, 2, 3):
+                        for c in (1, 2, 3, 4):
+                            getattr(self, f'lineEditM{r}{c}').refresh()
+
+            elif op_type in ('extrude', 'boundary_layer'):
+                self.groupBoxMeshExtrude.show()
+                if op_type == 'boundary_layer':
+                    self.groupBoxMeshExtrude.setTitle(
+                        self.tr("Boundary layer extrusion"))
+                else:
+                    self.groupBoxMeshExtrude.setTitle(
+                        self.tr("Mesh extrusion"))
+                self.tableModelExtrude.loadOperation(idx)
+
+            elif op_type in ('boundary_insert', 'remove_cells', 'refine'):
+                self.groupBoxSelection.show()
+                self.lineEditSelection.setText(str(op.get('selector', 'all[]')))
+        finally:
+            self._updating_view = False
+
+
+    @Slot("QItemSelection", "QItemSelection")
+    def slotUpdateOpView(self, selection, deselection):
+        """
+        This slot updates the display for the operation selected
+        in the table view.
+        """
+        indexes = selection.indexes()
+        if indexes:
+            idx = indexes[0].row()
+        else:
+            idx = self.tableView.currentIndex().row()
+        log.debug("slotUpdateOpView idx = %i " % idx)
+        self.updateOpView(idx)
+
+
+    @Slot(str)
+    def slotSelection(self, text):
+        """
+        Criteria / selector string for current operation.
+        """
+        if self._updating_view or self.current_op_idx < 0:
+            return
+        self.modelPipeline.modifyOp(self.current_op_idx, 'selector', str(text))
+
+
+    @Slot(str)
+    def slotFraction(self, text):
+        """
+        Fraction tolerance for current operation.
+        """
+        if self._updating_view or self.current_op_idx < 0:
+            return
+        if self.lineEditFraction.validator().state == QValidator.State.Acceptable:
+            val = float(text)
+            self.modelPipeline.modifyOp(self.current_op_idx, 'fraction', val)
+
+
+    @Slot(str)
+    def slotPlane(self, text):
+        """
+        Plane tolerance for current operation.
+        """
+        if self._updating_view or self.current_op_idx < 0:
+            return
+        if self.lineEditPlane.validator().state == QValidator.State.Acceptable:
+            val = float(text)
+            self.modelPipeline.modifyOp(self.current_op_idx, 'plane', val)
+
 
     @Slot(int)
     def slotPeriodicityMode(self, idx):
         """
-        Do we have a periodicity ?
+        Periodicity mode changed for current operation.
         """
-        text = self.comboBoxPeriodicity.currentText()
-        self.perio_mode = self.modelComboPeriod.dicoV2M[str(text)]
+        if self._updating_view or self.current_op_idx < 0:
+            return
 
-        log.debug("slotPeriodicityMode  = %s " % self.perio_mode)
+        text = self.comboBoxPeriodicity.currentText()
+        perio_mode = self.modelComboPeriod.dicoV2M.get(str(text), "translation")
+        self.perio_mode = perio_mode
+        self.modelPipeline.modifyOp(self.current_op_idx, 'mode', perio_mode)
 
         self.groupBoxTranslation.hide()
         self.groupBoxRotation.hide()
         self.groupBoxMixed.hide()
 
-        if self.perio_mode == "":
-            self.modelComboPeriod(str_model='translation')
-
-        if self.perio_mode == "translation":
+        if perio_mode == "translation":
             self.groupBoxTranslation.show()
-            self.groupBoxRotation.hide()
-            self.groupBoxMixed.hide()
-
-        elif self.perio_mode == "rotation":
-            self.groupBoxTranslation.hide()
+            self.lineEditTX.refresh()
+            self.lineEditTY.refresh()
+            self.lineEditTZ.refresh()
+        elif perio_mode == "rotation":
             self.groupBoxRotation.show()
-            self.groupBoxMixed.hide()
-
-        elif self.perio_mode == "mixed":
-            self.groupBoxTranslation.hide()
-            self.groupBoxRotation.hide()
+            for entry in (self.lineEditAngle,
+                          self.lineEditDX, self.lineEditDY, self.lineEditDZ,
+                          self.lineEditX1, self.lineEditY1, self.lineEditZ1):
+                entry.refresh()
+        elif perio_mode == "mixed":
             self.groupBoxMixed.show()
-
-        sel_rows = self.widgetFacesPerio.tableView.selectionModel().selectedIndexes()
-
-        for row in sel_rows:
-
-            perio_id = row.row()
-
-            self.mdl.updatePeriodicityMode(perio_id, self.perio_mode)
-
-            if self.perio_mode == "":
-                self.__setValuesTranslation(perio_id)
-
-            if self.perio_mode == "translation":
-                self.__setValuesTranslation(perio_id)
-
-            elif self.perio_mode == "rotation":
-                self.__setValuesRotation(perio_id)
-
-            elif self.perio_mode == "mixed":
-                self.__setValuesMixed(perio_id)
-
-            self.__setValuesPeriodicTransformation(self.perio_id, self.perio_mode)
-
-
-    @Slot()
-    def slotCenterRotationX2(self, text):
-        """
-        Periodicity : center of rotation
-        """
-        if self.perio_mode != "translation":
-            if self.sender().validator().state == QValidator.State.Acceptable:
-                val = float(text)
-                self.mdl.setRotationCenter(self.perio_id, "invariant_x", val)
-
-
-    @Slot()
-    def slotCenterRotationY2(self, text):
-        """
-        Periodicity : center of rotation
-        """
-        if self.perio_mode != "translation":
-            if self.sender().validator().state == QValidator.State.Acceptable:
-                val = float(text)
-                self.mdl.setRotationCenter(self.perio_id, "invariant_y", val)
-
-
-    @Slot()
-    def slotCenterRotationZ2(self, text):
-        """
-        Periodicity : center of rotation
-        """
-        if self.perio_mode != "translation":
-            if self.sender().validator().state == QValidator.State.Acceptable:
-                val = float(text)
-                self.mdl.setRotationCenter(self.perio_id, "invariant_z", val)
-
-
-    @Slot(int)
-    def slotchanged(self, index):
-        """
-        Changed tab
-        """
-        self.case['current_tab'] = index
-
-
-    @Slot()
-    def slotAddThinWall(self):
-        """
-        Add a thin wall
-        """
-        self.tableViewThinWall.clearSelection()
-        self.tableModelThinWall.newItem()
-
-
-    @Slot()
-    def slotDeleteThinWall(self):
-        """
-        Delete the a thin wall from the list (one by one).
-        """
-        row = self.tableViewThinWall.currentIndex().row()
-        if row >= 0 :
-            log.debug("slotDeleteThinWall -> %s" % row)
-            self.tableModelThinWall.deleteItem(row)
+            for r in (1, 2, 3):
+                for c in (1, 2, 3, 4):
+                    getattr(self, f'lineEditM{r}{c}').refresh()
 
 
     @Slot()
     def slotAddExtrude(self):
         """
-        Add a thin wall
+        Add a mesh extrusion.
         """
         self.tableViewExtrude.clearSelection()
         self.tableModelExtrude.newItem()
+        self.tableViewExtrude.resizeColumnsToContents()
+        self.tableViewExtrude.resizeRowsToContents()
 
 
     @Slot()
     def slotDeleteExtrude(self):
         """
-        Delete the a thin wall from the list (one by one).
+        Delete a mesh extrusion from the list.
         """
         row = self.tableViewExtrude.currentIndex().row()
         if row >= 0 :

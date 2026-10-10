@@ -376,7 +376,7 @@ cs_mesh_init_interfaces(cs_mesh_t          *mesh,
                         cs_mesh_builder_t  *mb);
 
 /*----------------------------------------------------------------------------*/
-/*!
+/*
  * Creation and initialization of halo structures.
  *
  * Treatment of parallel and/or periodic halos for standard and extended
@@ -397,6 +397,17 @@ cs_mesh_init_halo(cs_mesh_t          *mesh,
                   cs_halo_type_t      halo_type,
                   int                 verbosity,
                   bool                rebuild_vtx_interace);
+
+/*----------------------------------------------------------------------------*/
+/*
+ * \brief Destroy halo and reset halo-dependent connectivity.
+ *
+ * \param[in, out]  mesh   pointer to mesh structure
+ */
+/*----------------------------------------------------------------------------*/
+
+void
+cs_mesh_free_halo(cs_mesh_t  *mesh);
 
 /*----------------------------------------------------------------------------
  * Get the global number of ghost cells.
@@ -602,6 +613,16 @@ cs_mesh_tag_boundary_cells(cs_mesh_t  *mesh,
 void
 cs_mesh_print_info(const cs_mesh_t  *mesh,
                    const char       *name);
+
+/*----------------------------------------------------------------------------
+ * Write a summary about mesh distribution in log file
+ *
+ * parameters:
+ *   mesh                   <-- pointer to cs_mesh_t structure
+ *----------------------------------------------------------------------------*/
+
+void
+cs_mesh_print_distribution_info(cs_mesh_t  *mesh);
 
 /*----------------------------------------------------------------------------
  * Print element counts on a mesh structure.

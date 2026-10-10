@@ -20,6 +20,7 @@
 
 /*----------------------------------------------------------------------------*/
 
+#include <assert.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <stdarg.h>
@@ -96,6 +97,26 @@ main (int argc, char *argv[])
   cs_log_printf(CS_LOG_DEFAULT, "eq1 precond = %s\n",
                 cs_tree_node_get_value_str(n));
   cs_tree_node_dump(CS_LOG_DEFAULT, 0, n1);
+
+  /* Test tag assignment and replacement */
+  cs_tree_node_t *test_node = cs_tree_node_create("test_op");
+  cs_tree_node_set_tag(test_node, "source", "initial_source");
+  assert(strcmp(cs_tree_node_get_tag(test_node, "source"),
+                "initial_source") == 0);
+
+  /* Overwrite the tag */
+  cs_tree_node_set_tag(test_node, "source", "new_source");
+  assert(strcmp(cs_tree_node_get_tag(test_node, "source"),
+                "new_source") == 0);
+
+  /* Verify only one child named "source" exists */
+  int source_count = 0;
+  for (cs_tree_node_t *c = test_node->children; c != nullptr; c = c->next) {
+    if (strcmp(c->name, "source") == 0)
+      source_count++;
+  }
+  assert(source_count == 1);
+  cs_tree_node_free(&test_node);
 
   /* Free all the tree structure */
   cs_tree_node_free(&root);

@@ -63,6 +63,7 @@
  *
  * parameters:
  *   join_param   <--  set of parameters for the joining operation
+ *   join_name    <-- joining operation name
  *   join_select  <--  list of all implied entities in the joining op.
  *   o2n_vtx_gnum <->  in : array on blocks on the new global vertex
  *                     out: local array on the new global vertex
@@ -72,6 +73,7 @@
 
 void
 cs_join_update_mesh_after_merge(cs_join_param_t    join_param,
+                                const char            *join_name,
                                 cs_join_select_t  *join_select,
                                 cs_gnum_t          o2n_vtx_gnum[],
                                 cs_join_mesh_t    *join_mesh,
@@ -82,6 +84,7 @@ cs_join_update_mesh_after_merge(cs_join_param_t    join_param,
  *
  * parameters:
  *   join_param      <-- set of parameters for the joining operation
+ *   join_name       <-- name of joining operation
  *   join_select     <-- list of all implied entities in the joining op.
  *   o2n_face_hist   <-- relation between faces before/after the joining
  *   join_mesh       <-> pointer to the local cs_join_mesh_t structure
@@ -91,6 +94,7 @@ cs_join_update_mesh_after_merge(cs_join_param_t    join_param,
 
 void
 cs_join_update_mesh_after_split(cs_join_param_t          join_param,
+                                const char              *join_name,
                                 const cs_join_select_t  *join_select,
                                 const cs_join_gset_t    *o2n_face_hist,
                                 cs_join_mesh_t          *join_mesh,
@@ -102,12 +106,14 @@ cs_join_update_mesh_after_split(cs_join_param_t          join_param,
  * Delete redundant and empty edge definitions.
  *
  * parameters:
- *   para    <-- set of parameters for the joining operation
- *   mesh    <-> pointer to a cs_mesh_t structure
+ *   param     <-- set of parameters for the joining operation
+ *   join_name <-- name of joining operation
+ *   mesh      <-> pointer to a cs_mesh_t structure
  *---------------------------------------------------------------------------*/
 
 void
 cs_join_update_mesh_clean(cs_join_param_t   param,
+                          const char       *join_name,
                           cs_mesh_t        *mesh);
 
 /*---------------------------------------------------------------------------*/

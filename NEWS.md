@@ -3,6 +3,10 @@
 
 ### User changes:
 
+- Mesh preprocessing: operations are now organized in a user-defined
+  pipeline, rather than a fixed order based on operation type.
+  This also allows accessing additional operation types through the GUI.
+
 - CGNS and MED output: allow choice of single or double precision in GUI.
   * For MED, add option for use of single precision output for field data,
     and use 32-bit floats by default (leads to smaller files than before).

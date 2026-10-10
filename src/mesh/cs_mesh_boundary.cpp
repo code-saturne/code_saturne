@@ -1977,16 +1977,7 @@ cs_mesh_boundary_remove_periodicity(cs_mesh_t  *mesh)
   /* Rebuild halo if present */
 
   if (mesh->halo != nullptr || mesh->halo_type == CS_HALO_EXTENDED) {
-    cs_lnum_t n_cells = mesh->n_cells;
-    n_i_faces = mesh->n_i_faces;
-    for (cs_lnum_t i = 0; i < n_i_faces; i++) {
-      if (mesh->i_face_cells[i][0] >= n_cells)
-        mesh->i_face_cells[i][0] = -1;
-      if (mesh->i_face_cells[i][1] >= n_cells)
-        mesh->i_face_cells[i][1] = -1;
-    }
-    cs_halo_destroy(&(mesh->halo));
-    cs_interface_set_destroy(&(mesh->vtx_interfaces));
+    cs_mesh_free_halo(mesh);
     cs_mesh_init_halo(mesh, nullptr, mesh->halo_type, mesh->verbosity, true);
   }
 

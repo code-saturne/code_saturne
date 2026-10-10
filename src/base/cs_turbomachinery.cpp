@@ -131,7 +131,7 @@ typedef struct {
                                                    for update after that
                                                    of geometry */
 
-  bool active;
+  bool                       active;
 
 } cs_turbomachinery_t;
 
@@ -139,7 +139,10 @@ typedef struct {
  * Static global variables
  *============================================================================*/
 
-cs_turbomachinery_t  *_turbomachinery = nullptr;
+static int                  _n_join = 0;
+static cs_join_param_t     *_join_params = nullptr;
+
+cs_turbomachinery_t        *_turbomachinery = nullptr;
 
 /*============================================================================
  * Private function definitions
@@ -993,7 +996,11 @@ _update_mesh(bool     restart_mode,
 
       /* Join meshes and build periodicity links */
 
-      cs_join_all(false);
+      for (int i = 0; i < _n_join; i++) {
+        char join_name[48];
+        snprintf(join_name, 48, "turbomachinery_join_%d", i+1);
+        cs_join(_join_params[i], join_name);
+      }
 
       boundary_changed = 0;
       if (tbm->n_b_faces_ref > -1) {
@@ -1442,23 +1449,17 @@ cs_turbomachinery_join_add(const char  *sel_criteria,
                            int          verbosity,
                            int          visualization)
 {
-  /* Allocate and initialize a cs_join_t structure */
+  cs_join_param_t *new_params = new cs_join_param_t[_n_join + 1];
+  for (int i = 0; i < _n_join; i++)
+    new_params[i] = _join_params[i];
+  delete[] _join_params;
+  _join_params = new_params;
 
-  CS_REALLOC(cs_glob_join_array,  cs_glob_n_joinings + 1, cs_join_t *);
-
-  cs_glob_join_array[cs_glob_n_joinings]
-    = cs_join_create(cs_glob_n_joinings + 1,
-                     sel_criteria,
-                     fraction,
-                     plane,
-                     FVM_PERIODICITY_NULL,
-                     nullptr,
-                     verbosity,
-                     visualization,
-                     false);
-
-  cs_glob_join_count++; /* Store number of joining (without periodic ones) */
-  cs_glob_n_joinings++;
+  _join_params[_n_join]
+    = cs_join_param_t(sel_criteria, fraction, plane,
+                      verbosity, visualization);
+  _join_params[_n_join].preprocessing_op = false;
+  _n_join++;
 
   /* Set mesh modification type */
 
@@ -1470,6 +1471,25 @@ cs_turbomachinery_join_add(const char  *sel_criteria,
   }
 
   return cs_glob_n_joinings;
+}
+
+/*----------------------------------------------------------------------------*/
+/*!
+ * \brief Return joining parameters for turbomachinery.
+ *
+ * \param[in]  id  id of join parameter, or order of call to
+ *                 cs_turbomachinery_join_add
+ * \return pointer to cs_join_param_t structure, or nullptr
+ */
+/*----------------------------------------------------------------------------*/
+
+cs_join_param_t *
+cs_turbomachinery_get_join_param(int  id)
+{
+  if (id >= 0 && id < _n_join)
+    return &(_join_params[id]);
+  else
+    return nullptr;
 }
 
 /*----------------------------------------------------------------------------*/
@@ -1679,6 +1699,12 @@ cs_turbomachinery_finalize(void)
 
     /* Unset global rotations pointer for safety */
     cs_glob_rotation = nullptr;
+  }
+
+  if (_join_params != nullptr) {
+    delete[] _join_params;
+    _join_params = nullptr;
+    _n_join = 0;
   }
 
   CS_FREE(_turbomachinery);

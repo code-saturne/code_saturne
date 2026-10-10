@@ -252,6 +252,35 @@ be false (particularly if thermal phenomena are involved). For more details
 on these constraints, see the [turbulence models](@ref turbulence_models)
 section.
 
+Preprocessing pipeline {#sec_optpcs_pipeline}
+------------
+
+Various preprocessing operations are available, and may be combined
+using a pipeline.
+
+In the GUI, adding an operation to the pipeline is very simple, as illustrated
+in the following screenshot.
+
+\anchor fig_pipeline_add
+\image html gui_prepro_pipeline_a.png "Adding an operation to the preprocessing pipeline"
+
+The pipeline takes as first input the meshes read (and built in the case of
+Cartesian meshes), which are automatically appended in case of multiple
+meshes. The order of operations may be modified, and each operation has a
+name (which may be modified) to allow easy identification.
+
+To allow combining operations simply defined with or GUI and user-defined operations
+allowing more advanced settings, *user-defined* operation types may be placed
+in the pipeline. For each such operation, the \ref cs_user_mesh_modify function
+is called, with the associated operation name passed to the `op_name` argument.
+Testing this name allows applying the desired operations at the specified
+call site.
+
+A final call of this function with an empty `op_name` argument is executed in
+all cases, followed by a legacy version of the \ref cs_user_mesh_modify without
+operation name (for backwards compatibility).
+
+
 Mesh joining {#sec_optpcs_join}
 ------------
 
@@ -429,24 +458,51 @@ Examples of mesh preprocessing {#sec_preprocessing_examples}
 
 ### Mesh joining {#sec_preprocessing_mesh_joining}
 
+Joining of possibly non-conforming meshes may be done by the
+\ref cs_user_mesh_modify user function. For a simple mesh joining, defining
+joining parameters (\ref cs_join_param_t) and calling \ref cs_join is sufficient.
+
+For lower quality meshes or curved and anisotropically refined meshes
+leading to joining difficulties, or to reduce memory usage, using the
+the \ref cs_join_param_t::set_advanced_param method allows finer control.
+
 The following example illustrates how to define a simple mesh joining
 using the cs_user_join user function.
 
-\snippet cs_user_mesh-joining.cpp mesh_add_simple_joining
-
-### Advanced mesh joining parameters
-
-The following example illustrates how to define advanced parameters
-for mesh joining.
-
-\snippet cs_user_mesh-joining.cpp mesh_add_advanced_joining
+\snippet cs_user_mesh-joining.cpp mesh_joining
 
 ### Mesh periodicity {#sec_preprocessing_periodicity}
+
+Handling of periodicity can be also by performed in the \ref cs_user_mesh_modify function.
+
 Examples of mesh periodicity definitions are provided below.
 
+#### Periodicity of translation
+
+The following example illustrates the periodicity of translation case using the
+\ref cs_join_param_t::set_perio_translation method.
+
 \snippet cs_user_mesh-periodicity.cpp mesh_periodicity_1
+
+#### Periodicity of rotation
+
+The following example illustrates the periodicity of rotation case using the
+\ref cs_join_param_t::set_perio_rotation method.
+
 \snippet cs_user_mesh-periodicity.cpp mesh_periodicity_2
-\snippet cs_user_mesh-periodicity.cpp mesh_periodicity_3
+
+#### General periodicity
+
+The following example illustrates a more general case of periodicity which
+combines different kinds of transformation.
+The \ref cs_join_param_t::set_perio_mixed method is used.
+
+#### Periodicity advanced parameters
+
+As with general mesh joining, advanced parameters can be set using the
+\ref cs_join_param_t::set_advanced_param method, as illustrated in the
+following example:
+
 \snippet cs_user_mesh-periodicity.cpp mesh_periodicity_4
 
 <!-- ======================================================================= -->

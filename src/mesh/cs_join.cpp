@@ -60,10 +60,16 @@
 #include "mesh/cs_join_util.h"
 #include "base/cs_log.h"
 #include "base/cs_mem.h"
+#include "mesh/cs_mesh_builder.h"
 #include "mesh/cs_mesh_quantities.h"
+#include "mesh/cs_mesh_to_builder.h"
 #include "base/cs_parall.h"
 #include "base/cs_post.h"
 #include "base/cs_timer.h"
+#include "base/cs_tree.h"
+#include "gui/cs_tree_xml.h"
+
+extern cs_tree_node_t *cs_glob_tree;
 
 /*----------------------------------------------------------------------------
  *  Header for the current file
@@ -91,7 +97,7 @@
  *---------------------------------------------------------------------------*/
 
 static void
-_dump_mesh(const  int          join_num,
+_dump_mesh(const  char        *join_name,
            const  char         basename[],
            const  cs_mesh_t   *mesh)
 {
@@ -99,11 +105,12 @@ _dump_mesh(const  int          join_num,
   FILE  *dbg_file = nullptr;
   char  *filename = nullptr;
 
+  const char *name = (join_name != nullptr) ? join_name : "0";
   base_len = strlen(basename);
-  len = strlen("log/JoinDBG__.dat")+1+4+2+base_len;
+  len = strlen("log/JoinDBG__.dat") + 1 + 4 + strlen(name) + base_len;
   CS_MALLOC(filename, len, char);
-  sprintf(filename, "log%cJoin%02dDBG_%s_%04d.dat", CS_DIR_SEPARATOR,
-          join_num, basename, cs_glob_rank_id);
+  sprintf(filename, "log%cJoin%sDBG_%s_%04d.dat", CS_DIR_SEPARATOR,
+          name, basename, cs_glob_rank_id);
   dbg_file = fopen(filename, "w");
 
   cs_mesh_dump_file(dbg_file, mesh);
@@ -162,7 +169,7 @@ _select_entities(cs_join_t   *this_join,
 {
   cs_join_param_t   param = this_join->param;
 
-  const char   *selection_criteria = this_join->criteria;
+  const char   *selection_criteria = this_join->param.sel_criteria;
 
   cs_mesh_init_group_classes(mesh);
 
@@ -238,6 +245,7 @@ _select_entities(cs_join_t   *this_join,
  *   rank_face_gnum_index <-- index on face global numering to determine
  *                            the related rank
  *   local_mesh           <-- pointer to a cs_join_mesh_t structure
+ *   join_name            <-- joining operation name
  *   p_work_mesh          --> pointer to the work cs_join_mesh_t structure
  *   p_work_edges         --> pointer to the cs_join_edges_t structure
  *   p_work_face_normal   --> pointer to the normal of faces defined in
@@ -248,9 +256,10 @@ _select_entities(cs_join_t   *this_join,
  *---------------------------------------------------------------------------*/
 
 static void
-_get_work_struct(cs_join_param_t         param,
+_get_work_struct(const cs_join_param_t  &param,
                  const cs_gnum_t         rank_face_gnum_index[],
                  const cs_join_mesh_t   *local_mesh,
+                 const char             *join_name,
                  cs_join_mesh_t        **p_work_mesh,
                  cs_join_edges_t       **p_work_edges,
                  cs_real_t              *p_work_face_normal[],
@@ -300,15 +309,15 @@ _get_work_struct(cs_join_param_t         param,
 
   if (n_ranks > 1) {
 
-    CS_MALLOC(mesh_name, strlen("WorkMesh_j_n") + 2 + 5 + 1, char);
-    sprintf(mesh_name,"%s%02d%s%05d",
-            "WorkMesh_j", param.num, "_n", local_rank);
+    CS_MALLOC(mesh_name, strlen("WorkMesh__n") + strlen(join_name) + 5 + 1, char);
+    sprintf(mesh_name,"WorkMesh_%s_n%05d",
+            join_name, local_rank);
 
   }
   else {
 
-    CS_MALLOC(mesh_name, strlen("WorkMesh_j") + 2 + 1, char);
-    sprintf(mesh_name,"%s%02d", "WorkMesh_j", param.num);
+    CS_MALLOC(mesh_name, strlen("WorkMesh_") + strlen(join_name) + 1, char);
+    sprintf(mesh_name,"WorkMesh_%s", join_name);
 
   }
 
@@ -353,6 +362,7 @@ _get_work_struct(cs_join_param_t         param,
  *
  * parameters:
  *   this_join          <-- pointer to a cs_join_t structure
+ *   join_name          <-- joining operation name
  *   mesh               <-> pointer of pointer to cs_mesh_t structure
  *   p_loc_jmesh        --> local cs_join_mesh_t structure based on local face
  *                          selection
@@ -365,6 +375,7 @@ _get_work_struct(cs_join_param_t         param,
 
 static void
 _build_join_structures(cs_join_t           *this_join,
+                       const char          *join_name,
                        cs_mesh_t           *mesh,
                        cs_join_mesh_t     **p_loc_jmesh,
                        cs_join_mesh_t     **p_work_jmesh,
@@ -415,7 +426,7 @@ _build_join_structures(cs_join_t           *this_join,
   cs_timer_t t1 = cs_timer_time();
 
   if (param.visualization > 2)
-    cs_join_post_dump_mesh("LocalMesh", loc_jmesh, param);
+    cs_join_post_dump_mesh("LocalMesh", loc_jmesh, join_name, param);
 
   /*
     Define a cs_join_mesh_t structure on only faces which will be
@@ -437,6 +448,7 @@ _build_join_structures(cs_join_t           *this_join,
   _get_work_struct(param,
                    selection->compact_rank_index,
                    loc_jmesh,
+                   join_name,
                    &work_jmesh,
                    &work_edges,
                    &work_face_normal,
@@ -988,7 +1000,8 @@ _merge_vertices(cs_join_t                *this_join,
   /* Post if required and level of verbosity is reached */
 
   if (param.visualization > 3)
-    cs_join_post_dump_mesh("MergeBeforePerioWorkMesh", work_jmesh, param);
+    cs_join_post_dump_mesh("MergeBeforePerioWorkMesh",
+                           work_jmesh, this_join->name, param);
 
   /* Define o2n_vtx_gnum for the current rank and
      apply back periodic transformation if needed */
@@ -1005,6 +1018,7 @@ _merge_vertices(cs_join_t                *this_join,
   /* Update cs_mesh_t structure after the vertex merge */
 
   cs_join_update_mesh_after_merge(param,
+                                  this_join->name,
                                   selection,
                                   o2n_vtx_gnum,       /* free inside */
                                   local_jmesh,
@@ -1036,7 +1050,8 @@ _merge_vertices(cs_join_t                *this_join,
   /* Post if required and level of verbosity is reached */
 
   if (param.visualization > 2)
-    cs_join_post_dump_mesh("MergeWorkMesh", work_jmesh, param);
+    cs_join_post_dump_mesh("MergeWorkMesh",
+                           work_jmesh, this_join->name, param);
 
   /* Set return pointers */
 
@@ -1168,6 +1183,7 @@ _split_faces(cs_join_t           *this_join,
   /* Update cs_mesh_t structure after the face splitting */
 
   cs_join_update_mesh_after_split(param,
+                                  this_join->name,
                                   selection,
                                   history, /* new -> old */
                                   local_jmesh,
@@ -1183,7 +1199,8 @@ _split_faces(cs_join_t           *this_join,
   /* Post if required and level of verbosity is reached */
 
   if (param.visualization > 2)
-    cs_join_post_dump_mesh("SplitWorkMesh", *p_work_jmesh, param);
+    cs_join_post_dump_mesh("SplitWorkMesh",
+                           *p_work_jmesh, this_join->name, param);
 
   /* Check join type if required */
 
@@ -1248,12 +1265,13 @@ _print_mesh_info(const cs_mesh_t  *mesh,
  *---------------------------------------------------------------------------*/
 
 static void
-_print_join_info(cs_mesh_t  *mesh,
-                 cs_join_t  *this_join,
-                 cs_join_param_t join_param)
+_print_join_info(cs_mesh_t        *mesh,
+                 cs_join_t        *this_join,
+                 cs_join_param_t   join_param,
+                 const char       *join_name)
 {
   bft_printf(_("\n -------------------------------------------------------\n"
-               "  Joining number %d:\n\n"), join_param.num);
+               "  Joining %s:\n\n"), join_name);
 
   if (join_param.perio_type != FVM_PERIODICITY_NULL) {
     double m[3][4];
@@ -1268,7 +1286,7 @@ _print_join_info(cs_mesh_t  *mesh,
                m[2][0], m[2][1], m[2][2], m[2][3]);
   }
 
-  bft_printf(_("  Selection criteria: \"%s\"\n"), this_join->criteria);
+  bft_printf(_("  Selection criteria: \"%s\"\n"), this_join->param.sel_criteria);
 
   if (join_param.verbosity > 0) {
     bft_printf(_("\n"
@@ -1308,125 +1326,6 @@ _print_join_info(cs_mesh_t  *mesh,
 }
 
 /*----------------------------------------------------------------------------
- * Set advanced parameters to user-defined values.
- *
- * Out-of range values are silently set to minimum acceptable values
- * where those are possible.
- *
- * parameters:
- *   join           <-> pointer to a cs_join_t structure to update
- *   mtf            <-- merge tolerance coefficient
- *   pmf            <-- pre-merge factor
- *   tcm            <-- tolerance computation mode
- *   icm            <-- intersection computation mode
- *   maxbrk         <-- max number of equivalences to break (merge step)
- *   max_sub_faces  <-- max. possible number of sub-faces by splitting a face
- *   tml            <-- tree max level
- *   tmb            <-- tree max boxes
- *   tmr            <-- tree max ratio
- *   tmr_distrib    <-- tree max ratio for distribution
- *---------------------------------------------------------------------------*/
-
-static void
-_set_advanced_param(cs_join_t   *join,
-                    double       mtf,
-                    double       pmf,
-                    int          tcm,
-                    int          icm,
-                    int          maxbrk,
-                    int          max_sub_faces,
-                    int          tml,
-                    int          tmb,
-                    double       tmr,
-                    double       tmr_distrib)
-{
-  /* Deepest level reachable during tree building */
-
-  if (tml < 1)
-    tml = 1;
-
-  join->param.tree_max_level = tml;
-
-  /* Max. number of boxes which can be related to a leaf of the tree
-     if level != tree_max_level */
-
-  if (tmb < 1)
-    tmb = 1;
-
-  join->param.tree_n_max_boxes = tmb;
-
-  /* Stop tree building if:
-     n_linked_boxes > tree_max_box_ratio*n_init_boxes */
-
-  if (tmr < 1.0 )
-    tmr = 1.0;
-
-  join->param.tree_max_box_ratio = tmr;
-
-  if (tmr_distrib < 1.0 )
-    tmr_distrib = 1.0;
-
-  join->param.tree_max_box_ratio_distrib = tmr_distrib;
-
-  /* Coef. used to modify the tolerance associated to each vertex BEFORE the
-     merge operation.
-     If coef = 0.0 => no vertex merge
-     If coef < 1.0 => reduce vertex merge
-     If coef = 1.0 => no change
-     If coef > 1.0 => increase vertex merge */
-
-  if (mtf < 0.0)
-    mtf = 0.0;
-
-  join->param.merge_tol_coef = mtf;
-
-   /* Maximum number of equivalence breaks */
-
-  if (maxbrk < 0)
-    maxbrk = 0;
-
-  join->param.n_max_equiv_breaks = maxbrk;
-
-  /* Pre-merge factor. This parameter is used to define a limit
-     under which two vertices are merged before the merge step.
-     Tolerance limit for the pre-merge = pmf * fraction
-     Default value: 0.10 */
-
-  join->param.pre_merge_factor = pmf;
-
-  /* Tolerance computation mode */
-
-  if ( (tcm)%10 < 1 || (tcm)%10 > 2)
-    bft_error(__FILE__, __LINE__, 0,
-              _("Mesh joining:"
-                "  Forbidden value for the tcm parameter.\n"
-                "  It must be 1, 2, 11, or 12 and not: %d\n"), tcm);
-
-  join->param.tcm = tcm;
-
-  /* Intersection computation mode */
-
-  if (icm != 1 && icm != 2)
-    bft_error(__FILE__, __LINE__, 0,
-              _("Mesh joining:"
-                "  Forbidden value for icm parameter.\n"
-                "  It must be 1 or 2 and not: %d\n"), icm);
-
-  join->param.icm = icm;
-
-  /* Maximum number of sub-faces */
-
-  if (max_sub_faces < 1)
-    bft_error(__FILE__, __LINE__, 0,
-              _("Mesh joining:"
-                "  Forbidden value for the maxsf parameter.\n"
-                "  It must be > 0 and not: %d\n"), max_sub_faces);
-
-  join->param.max_sub_faces = max_sub_faces;
-
-}
-
-/*----------------------------------------------------------------------------
  * Log statistics and timings for a given joining.
  *
  * parameters:
@@ -1441,7 +1340,7 @@ _join_performance_log(const cs_join_t  *this_join)
   const cs_join_stats_t  *stats = &(this_join->stats);
 
   cs_log_printf(CS_LOG_PERFORMANCE,
-                _("\nJoining number %d:\n\n"), this_join->param.num);
+                _("\nJoining %s:\n\n"), this_join->name);
 
   if (this_join->stats.n_calls > 1)
     cs_log_printf(CS_LOG_PERFORMANCE,
@@ -1565,9 +1464,9 @@ _join_performance_log(const cs_join_t  *this_join)
   cs_log_printf
     (CS_LOG_PERFORMANCE,
      _("\n"
-       "  Complete treatment for joining %2d:\n"
+       "  Complete treatment for joining %s:\n"
        "    wall clock time:                                %10.3g\n"),
-     this_join->param.num,
+     this_join->name,
      stats->t_total.nsec*1e-9);
 
   cs_log_printf_flush(CS_LOG_PERFORMANCE);
@@ -1600,25 +1499,22 @@ cs_join_add(const char  *sel_criteria,
             int          verbosity,
             int          visualization)
 {
-  /* Allocate and initialize a cs_join_t structure */
+  const char *after_defs[] = {"cs_join_add"};
 
-  CS_REALLOC(cs_glob_join_array, cs_glob_n_joinings + 1, cs_join_t *);
+  cs_tree_node_t *op = cs_join_pipeline_insert_op("face_joining",
+                                                  "cs_join_add",
+                                                  "user_join",
+                                                  1,
+                                                  after_defs);
 
-  cs_glob_join_array[cs_glob_n_joinings]
-    = cs_join_create(cs_glob_n_joinings + 1,
-                     sel_criteria,
-                     fraction,
-                     plane,
-                     FVM_PERIODICITY_NULL,
-                     nullptr,
-                     verbosity,
-                     visualization,
-                     true);
+  cs_tree_add_child_str(op, "selector", sel_criteria);
+  cs_tree_add_child_real(op, "fraction", fraction);
+  cs_tree_add_child_real(op, "plane", plane);
+  cs_tree_add_child_int(op, "verbosity", verbosity);
+  cs_tree_add_child_int(op, "visualization", visualization);
 
-  cs_glob_join_count++; /* Store number of joining (without periodic ones) */
-  cs_glob_n_joinings++;
-
-  return cs_glob_n_joinings;
+  return cs_tree_get_node_count(cs_glob_tree,
+                                "solution_domain/preprocessing/operation");
 }
 
 /*----------------------------------------------------------------------------*/
@@ -1641,6 +1537,8 @@ cs_join_add(const char  *sel_criteria,
  *
  * The first set of parameters allow modifing the intersection tolerance
  * detection and interection merge behavior:
+ *
+ * \deprecated Use cs_join_param_t::set_advanced_param member function instead
  *
  * * `mtf`: merge tolerance factor, locally modifies the tolerance associated
  *    to each vertex __before__ the merge step. The following cases apply:
@@ -1702,343 +1600,284 @@ cs_join_set_advanced_param(int      join_num,
                            double   tmr,
                            double   tmr_distrib)
 {
-  int  i, join_id = -1;
-  cs_join_t  *join = nullptr;
+  /* Search in the preprocessing pipeline tree */
 
-  /* Search for the joining structure related to join_num */
-
-  for (i = 0; i < cs_glob_n_joinings; i++) {
-
-    join = cs_glob_join_array[i];
-    if (join_num == join->param.num) {
-      join_id = i;
-      break;
+  if (cs_glob_tree != nullptr) {
+    int idx = 1;
+    for (cs_tree_node_t *tn = cs_tree_get_node
+           (cs_glob_tree, "solution_domain/preprocessing/operation");
+         tn != nullptr;
+         tn = cs_tree_node_get_next_of_name(tn), idx++) {
+      if (idx == join_num) {
+        cs_tree_add_child_real(tn, "mtf", mtf);
+        cs_tree_add_child_real(tn, "pmf", pmf);
+        cs_tree_add_child_int(tn, "tcm", tcm);
+        cs_tree_add_child_int(tn, "icm", icm);
+        cs_tree_add_child_int(tn, "max_break", max_break);
+        cs_tree_add_child_int(tn, "max_sub_faces", max_sub_faces);
+        cs_tree_add_child_int(tn, "tml", tml);
+        cs_tree_add_child_int(tn, "tmb", tmb);
+        cs_tree_add_child_real(tn, "tmr", tmr);
+        cs_tree_add_child_real(tn, "tmr_distrib", tmr_distrib);
+        return;
+      }
     }
-
   }
-
-  if (join_id < 0)
-    bft_error(__FILE__, __LINE__, 0,
-              _("  Joining number %d is not defined.\n"), join_num);
-
-  assert(join != nullptr);
-
-  _set_advanced_param(join,
-                      mtf,
-                      pmf,
-                      tcm,
-                      icm,
-                      max_break,
-                      max_sub_faces,
-                      tml,
-                      tmb,
-                      tmr,
-                      tmr_distrib);
 }
 
-/*----------------------------------------------------------------------------
- * Apply all the defined joining operations.
+/*----------------------------------------------------------------------------*/
+/*!
+ * \brief Execute a single joining operation on a mesh.
  *
- * parameters:
- *   preprocess <-- true if we are in the preprocessing stage
- *---------------------------------------------------------------------------*/
+ * \param[in, out]  this_join       joining structure
+ * \param[in]       join_name       joining operation name
+ * \param[in, out]  mesh            pointer to mesh structure
+ * \param[in, out]  p_mesh_builder  pointer to pointer to mesh builder
+ * \param[out]      join_type       resulting joining type
+ */
+/*----------------------------------------------------------------------------*/
+
+static void
+_join_execute(cs_join_t          *this_join,
+              const char         *join_name,
+              cs_mesh_t          *mesh,
+              cs_mesh_builder_t **p_mesh_builder,
+              cs_join_type_t     *join_type)
+{
+  cs_join_param_t  join_param = this_join->param;
+
+  cs_timer_t t0 = cs_timer_time();  /* Start timer */
+
+  /* Open log file if required */
+
+  if (this_join->log_name != nullptr) {
+    cs_glob_join_log = fopen(this_join->log_name, "w");
+    if (cs_glob_join_log == nullptr)
+      bft_error(__FILE__, __LINE__, errno,
+                _("Unable to open file: \"%s\" for logging."),
+                this_join->log_name);
+  }
+
+  /* Print informations into log file */
+
+  if (mesh->verbosity > 0)
+    _print_join_info(mesh, this_join, join_param, join_name);
+
+#if 0 && defined(DEBUG) && !defined(NDEBUG)
+  _dump_mesh(this_join->name, "InitMesh", mesh);
+#endif
+
+  /* Build arrays and structures required for selection;
+     will be destroyed after joining and rebuilt for each new join
+     operation in order to take into account mesh modification  */
+
+  _select_entities(this_join, mesh);
+
+  /* Now execute the joining operation */
+
+  if (this_join->selection->n_g_faces > 0) {
+
+    cs_lnum_t  n_iwm_vertices;      /* iwm: initial work mesh */
+    cs_gnum_t  init_max_vtx_gnum, n_g_new_vertices;
+
+    cs_real_t  *work_face_normal = nullptr;
+    cs_join_gset_t  *edge_edge_visibility = nullptr;
+    cs_join_mesh_t  *work_jmesh = nullptr, *local_jmesh = nullptr;
+    cs_join_edges_t  *work_join_edges = nullptr;
+    cs_join_eset_t  *vtx_eset = nullptr;
+    cs_join_inter_edges_t  *inter_edges = nullptr;
+
+    if (join_param.perio_type != FVM_PERIODICITY_NULL) {
+
+      cs_join_perio_init(this_join, mesh, p_mesh_builder);
+
+      if (cs_glob_mesh_builder == nullptr)
+        cs_glob_mesh_builder = *p_mesh_builder;
+    }
+
+    _build_join_structures(this_join,
+                           join_name,
+                           mesh,
+                           &local_jmesh,
+                           &work_jmesh,
+                           &work_join_edges,
+                           &work_face_normal,
+                           &edge_edge_visibility);
+
+    if (mesh->verbosity > 0 && join_param.verbosity > 2)
+      bft_printf(_("\n  Number of faces to treat locally: %ld\n"),
+                 (long)work_jmesh->n_faces);
+
+    /* Define new vertices and/or update old vertices from the real
+       intersection found between edges */
+
+    n_iwm_vertices = work_jmesh->n_vertices;
+
+    init_max_vtx_gnum = mesh->n_g_vertices;
+    if (join_param.perio_type != FVM_PERIODICITY_NULL)
+      init_max_vtx_gnum += this_join->selection->n_g_vertices;
+
+    *join_type
+      = _intersect_edges(this_join,
+                         work_jmesh,
+                         work_join_edges,
+                         &edge_edge_visibility, /* free during this step */
+                         init_max_vtx_gnum,
+                         &n_g_new_vertices,
+                         &vtx_eset,
+                         &inter_edges);
+
+    /* Merge vertices from equivalences found between vertices */
+
+    if (*join_type != CS_JOIN_TYPE_NULL)
+      _merge_vertices(this_join,
+                      n_iwm_vertices,
+                      init_max_vtx_gnum,
+                      n_g_new_vertices,
+                      &vtx_eset,        /* free during this step */
+                      &inter_edges,     /* free during this step */
+                      &work_jmesh,
+                      &work_join_edges,
+                      &local_jmesh,
+                      mesh);
+
+    else {
+      cs_join_eset_destroy(&vtx_eset);
+      cs_join_inter_edges_destroy(&inter_edges);
+    }
+
+#if 0 && defined(DEBUG) && !defined(NDEBUG)
+    _dump_mesh(this_join->name, "MeshAfterMerge", mesh);
+#endif
+
+    /* Split faces and rebuild local mesh */
+
+    _split_faces(this_join,
+                 join_type,
+                 work_join_edges,
+                 work_face_normal,
+                 &work_jmesh,
+                 local_jmesh,
+                 mesh,
+                 *p_mesh_builder);
+
+    /* Free memory */
+
+    cs_join_mesh_destroy(&local_jmesh);
+    cs_join_mesh_destroy(&work_jmesh);
+    cs_join_mesh_destroy_edges(&work_join_edges);
+
+    CS_FREE(work_face_normal);
+
+    /* Clean mesh after joining */
+
+    cs_join_update_mesh_clean(join_param, this_join->name, mesh);
+
+  }
+  else
+    bft_printf(_("\nStop joining algorithm: no face selected...\n"));
+
+#if 0 && defined(DEBUG) && !defined(NDEBUG)
+  _dump_mesh(this_join->name, "FinalMesh", mesh);
+#endif
+
+  if (mesh->verbosity > 0 && join_param.verbosity > 0) {
+    bft_printf("\n");
+    _print_mesh_info(mesh, _(" After joining"));
+  }
+
+  /* Free temporary structures */
+
+  cs_join_select_destroy(this_join->param, &(this_join->selection));
+
+  /* Optional synchronization (to be safe) */
+
+#if defined(HAVE_MPI)
+  if (cs_glob_n_ranks > 1)
+    MPI_Barrier(cs_glob_mpi_comm);
+#endif
+
+  /* Close log file if present */
+
+  if (cs_glob_join_log != nullptr) {
+    if (fclose(cs_glob_join_log) != 0)
+      bft_error(__FILE__, __LINE__, errno,
+                _("Error closing log file for joining: %s."),
+                this_join->name);
+    cs_glob_join_log = nullptr;
+  }
+
+  /* Timing */
+
+  cs_timer_t t1 = cs_timer_time();
+  cs_timer_counter_add_diff(&(this_join->stats.t_total), &t0, &t1);
+
+  if (mesh->verbosity > 0) {
+    bft_printf(_("\n"
+                 "  Joining %s completed (%.3g s).\n"),
+               this_join->name,
+               this_join->stats.t_total.nsec*1e-9);
+    bft_printf_flush();
+  }
+
+  this_join->stats.n_calls += 1;
+
+  if (*join_type != CS_JOIN_TYPE_NULL)
+    mesh->modified |= CS_MESH_MODIFIED;
+}
+
+/*----------------------------------------------------------------------------*/
+/*!
+ * \brief Execute a single mesh joining operation with immediate effect.
+ *
+ * In the case of a joining operation, if the mesh has a halo, periodic face
+ * lists are saved to the mesh builder and the halo is destroyed before joining.
+ *
+ * \param[in]  join_param  joining parameters
+ * \param[in]  join_name   operation name (for logging)
+ */
+/*----------------------------------------------------------------------------*/
 
 void
-cs_join_all(bool  preprocess)
+cs_join(const cs_join_param_t  &join_param,
+        const char             *join_name)
 {
-  int  join_id;
-  double  full_clock_start, full_clock_end;
-
   cs_join_type_t  join_type = CS_JOIN_TYPE_NULL;
   cs_mesh_t  *mesh = cs_glob_mesh;
   cs_mesh_builder_t  *mesh_builder = cs_glob_mesh_builder;
 
-  if (cs_glob_n_joinings < 1)
-    return;
+  /* For joining during preprocessing, ensure halo information is saved to
+     mesh builder and halo is destroyed if present */
 
-  /* Sanity checks */
+  if (   join_param.preprocessing_op
+      && (mesh->halo != nullptr || mesh->cell_cells_idx != nullptr)) {
+    if (mesh->n_init_perio > 0) {
+      if (mesh_builder == nullptr) {
+        mesh_builder = cs_mesh_builder_create();
+        if (cs_glob_mesh_builder == nullptr)
+          cs_glob_mesh_builder = mesh_builder;
+      }
+      cs_mesh_to_builder_perio_faces(mesh, mesh_builder);
+    }
+    cs_mesh_free_halo(mesh);
+  }
 
-  assert(sizeof(cs_lnum_t) == sizeof(cs_lnum_t));
-  assert(sizeof(double) == sizeof(cs_real_t));
-
-  full_clock_start = cs_timer_wtime();
-
-  /* Disable all writers until explicitely enabled for this stage */
+  /* Disable all writers until explicitly enabled for this stage */
 
   cs_post_disable_writer(0);
 
   cs_join_post_init();
 
-  /* Loop on each defined joining to deal with */
+  cs_join_t *this_join = cs_join_create(join_param, join_name);
 
-  for (join_id = 0; join_id < cs_glob_n_joinings; join_id++) {
+  _join_execute(this_join, join_name, mesh, &mesh_builder, &join_type);
 
-    if (cs_glob_join_array[join_id] == nullptr)
-      continue;
-
-    cs_join_t  *this_join = cs_glob_join_array[join_id];
-
-    cs_join_param_t  join_param = this_join->param;
-
-    if (join_param.preprocessing != preprocess)
-      continue;
-
-    cs_timer_t t0 = cs_timer_time();  /* Start timer */
-
-    /* Open log file if required */
-
-    if (this_join->log_name != nullptr) {
-      cs_glob_join_log = fopen(this_join->log_name, "w");
-      if (cs_glob_join_log == nullptr)
-        bft_error(__FILE__, __LINE__, errno,
-                  _("Unable to open file: \"%s\" for logging."),
-                  this_join->log_name);
-    }
-
-    /* Print informations into log file */
-
-    if (mesh->verbosity > 0)
-      _print_join_info(mesh, this_join, join_param);
-
-#if 0 && defined(DEBUG) && !defined(NDEBUG)
-    _dump_mesh(join_param.num, "InitMesh", mesh);
-#endif
-
-    /* Build arrays and structures required for selection;
-       will be destroyed after joining and rebuilt for each new join
-       operation in order to take into account mesh modification  */
-
-    _select_entities(this_join, mesh);
-
-    /* Now execute the joining operation */
-
-    if (this_join->selection->n_g_faces > 0) {
-
-      cs_lnum_t  n_iwm_vertices;      /* iwm: initial work mesh */
-      cs_gnum_t  init_max_vtx_gnum, n_g_new_vertices;
-
-      cs_real_t  *work_face_normal = nullptr;
-      cs_join_gset_t  *edge_edge_visibility = nullptr;
-      cs_join_mesh_t  *work_jmesh = nullptr, *local_jmesh = nullptr;
-      cs_join_edges_t  *work_join_edges = nullptr;
-      cs_join_eset_t  *vtx_eset = nullptr;
-      cs_join_inter_edges_t  *inter_edges = nullptr;
-
-      if (join_param.perio_type != FVM_PERIODICITY_NULL) {
-
-        cs_join_perio_init(this_join, mesh, &mesh_builder);
-
-        if (cs_glob_mesh_builder == nullptr)
-          cs_glob_mesh_builder = mesh_builder;
-      }
-
-      _build_join_structures(this_join,
-                             mesh,
-                             &local_jmesh,
-                             &work_jmesh,
-                             &work_join_edges,
-                             &work_face_normal,
-                             &edge_edge_visibility);
-
-      if (mesh->verbosity > 0 && join_param.verbosity > 2)
-        bft_printf(_("\n  Number of faces to treat locally: %ld\n"),
-                   (long)work_jmesh->n_faces);
-
-      /*
-
-        Define new vertices and/or update old vertices from the real
-        intersection found between edges,
-        Keep the relation between two intersecting edges through an
-        equivalence between the vertex of each edge.
-        Store also the new description of the initial edges through a
-        cs_join_inter_edges_t structure and synchronize it to get all the
-        possible equivalences between vertices.
-        Work mesh structure is not yet fully updated by the new vertices
-        because the synchronization step has to be done.
-
-      */
-
-      n_iwm_vertices = work_jmesh->n_vertices;
-
-      init_max_vtx_gnum = mesh->n_g_vertices;
-      if (join_param.perio_type != FVM_PERIODICITY_NULL)
-        init_max_vtx_gnum += this_join->selection->n_g_vertices;
-
-      join_type
-        = _intersect_edges(this_join,
-                           work_jmesh,
-                           work_join_edges,
-                           &edge_edge_visibility, /* free during this step */
-                           init_max_vtx_gnum,
-                           &n_g_new_vertices,
-                           &vtx_eset,
-                           &inter_edges);
-
-      /*
-         Merge vertices from equivalences found between vertices.
-         Update work structures after the merge step.
-         Keep the evolution of the global numbering of initial vertices and
-         get the sync_block cs_join_inter_edges_t structure to enable the
-         local structure update after the merge step.
-      */
-
-      if (join_type != CS_JOIN_TYPE_NULL)
-        _merge_vertices(this_join,
-                        n_iwm_vertices,
-                        init_max_vtx_gnum,
-                        n_g_new_vertices,
-                        &vtx_eset,        /* free during this step */
-                        &inter_edges,     /* free during this step */
-                        &work_jmesh,
-                        &work_join_edges,
-                        &local_jmesh,
-                        mesh);
-
-      else {
-        cs_join_eset_destroy(&vtx_eset);
-        cs_join_inter_edges_destroy(&inter_edges);
-      }
-
-#if 0 && defined(DEBUG) && !defined(NDEBUG)
-      _dump_mesh(join_param.num, "MeshAfterMerge", mesh);
-#endif
-
-      /*
-         Split faces in work_jmesh. Apply modification to the
-         local_jmesh. Keep a history between old --> new faces.
-         Update cs_mesh_t structure.
-      */
-
-      _split_faces(this_join,
-                   &join_type,
-                   work_join_edges,
-                   work_face_normal,
-                   &work_jmesh,
-                   local_jmesh,
-                   mesh,
-                   mesh_builder);
-
-      /* Free memory */
-
-      cs_join_mesh_destroy(&local_jmesh);
-      cs_join_mesh_destroy(&work_jmesh);
-      cs_join_mesh_destroy_edges(&work_join_edges);
-
-      CS_FREE(work_face_normal);
-
-      /* Clean mesh (delete redundant edge definition) */
-
-      cs_join_update_mesh_clean(join_param, mesh);
-
-    }
-    else
-      bft_printf(_("\nStop joining algorithm: no face selected...\n"));
-
-#if 0 && defined(DEBUG) && !defined(NDEBUG)
-    _dump_mesh(join_param.num, "FinalMesh", mesh);
-#endif
-
-    if (mesh->verbosity > 0 && join_param.verbosity > 0) {
-      bft_printf("\n");
-      _print_mesh_info(mesh, _(" After joining"));
-      bft_printf("\n");
-    }
-
-    /* Free temporary structures */
-
-    cs_join_select_destroy(this_join->param, &(this_join->selection));
-
-   /* Optional synchronization (to be safe) */
-
-#if defined(HAVE_MPI)
-    if (cs_glob_n_ranks > 1)
-      MPI_Barrier(cs_glob_mpi_comm);
-#endif
-
-    /* Close log file if present */
-
-    if (cs_glob_join_log != nullptr) {
-      if (fclose(cs_glob_join_log) != 0)
-        bft_error(__FILE__, __LINE__, errno,
-                  _("Error closing log file for joining: %d."),
-                  this_join->param.num);
-      cs_glob_join_log = nullptr;
-    }
-
-    /* Timing */
-
-    cs_timer_t t1 = cs_timer_time();
-    cs_timer_counter_add_diff(&(this_join->stats.t_total), &t0, &t1);
-
-    if (mesh->verbosity > 0) {
-      bft_printf(_("\n"
-                   "  Joining %2d completed (%.3g s).\n"),
-                 join_param.num,
-                 this_join->stats.t_total.nsec*1e-9);
-      bft_printf_flush();
-    }
-
-    /* Free memory */
-
-    this_join->stats.n_calls += 1;
-
-    if (join_param.preprocessing) {
-      _join_performance_log(this_join);
-      cs_join_destroy(&this_join);
-      cs_glob_join_array[join_id] = nullptr;
-    }
-
-    /* Force joining visualization level to 0 when the joining is not
-       a part of preprocessing to avoid the increase of postprocessing
-       meshes during the computation */
-
-    if (!join_param.preprocessing) {
-      this_join->param.visualization = 0;
-    }
-
-    /* Set mesh modification flag */
-
-    if (join_type != CS_JOIN_TYPE_NULL)
-      mesh->modified |= CS_MESH_MODIFIED;
-
-  } /* End of loop on joinings */
-
-  /* Destroy all remaining structures relative to joining operation
-     if not needed anymore */
-
-  for (join_id = 0; join_id < cs_glob_n_joinings; join_id++) {
-    if (cs_glob_join_array[join_id] != nullptr)
-      break;
-  }
-  if (join_id >= cs_glob_n_joinings) {
-    CS_FREE(cs_glob_join_array);
-    cs_glob_n_joinings = 0;
-  }
+  _join_performance_log(this_join);
+  cs_join_destroy(&this_join);
 
   /* Re-enable writers disabled when entering this stage */
 
   cs_post_enable_writer(0);
-
-  full_clock_end = cs_timer_wtime();
-
-  if (mesh->verbosity > 0) {
-
-    bft_printf(_("\n"
-                 "  All joining operations successfully finished:\n"
-                 "\n"
-                 "    Wall clock time:            %10.3g\n\n"),
-               full_clock_end - full_clock_start);
-    bft_printf_flush();
-
-    cs_log_printf(CS_LOG_PERFORMANCE,
-                  _("\n"
-                    "Joining operations time summary:\n"
-                    "  wall clock time:            %10.3g\n\n"),
-                  full_clock_end - full_clock_start);
-
-    cs_log_separator(CS_LOG_PERFORMANCE);
-
-  }
 }
 
 /*----------------------------------------------------------------------------
@@ -2094,7 +1933,7 @@ cs_join_mark_selected_faces(const cs_mesh_t  *mesh,
       continue;
     cs_join_t  *this_join = cs_glob_join_array[join_id];
     cs_join_param_t  join_param = this_join->param;
-    if (join_param.preprocessing == preprocess)
+    if (join_param.preprocessing_op == preprocess)
       n_joinings++;
   }
 
@@ -2148,7 +1987,7 @@ cs_join_mark_selected_faces(const cs_mesh_t  *mesh,
 
     cs_join_param_t  join_param = this_join->param;
 
-    if (join_param.preprocessing != preprocess)
+    if (join_param.preprocessing_op != preprocess)
       continue;
 
     /* Extract and mark selected boundary faces */
@@ -2156,7 +1995,7 @@ cs_join_mark_selected_faces(const cs_mesh_t  *mesh,
     cs_lnum_t n_b_faces = 0;
 
     fvm_selector_get_list(select_b_faces,
-                          this_join->criteria,
+                          this_join->param.sel_criteria,
                           1,
                           &n_b_faces,
                           b_face_list);

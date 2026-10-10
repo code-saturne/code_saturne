@@ -59,7 +59,11 @@ from code_saturne.model.GroundwaterModel import GroundwaterModel
 from code_saturne.model.AtmosphericFlowsModel import AtmosphericFlowsModel
 from code_saturne.model.LagrangianModel import LagrangianModel
 from code_saturne.model.ThermalRadiationModel import ThermalRadiationModel
-from code_saturne.model.SolutionDomainModel import SolutionDomainModel
+from code_saturne.model.SolutionDomainModel import (SolutionDomainModel,
+                                                   PreproPipelineModel,
+                                                   PreproOpNode,
+                                                   DEFAULT_OP_PARAMS)
+from code_saturne.model.XMLmodel import ModelTest
 from code_saturne.model.HTSModel import HTSModel
 
 #-------------------------------------------------------------------------------
@@ -2055,6 +2059,8 @@ class XMLinit(BaseXmlInit):
         """
         Change XML in order to ensure backward compatibility.
         """
+        self._backwardCompatibilitySolutionDomain()
+
         mdl = SolutionDomainModel(self.case)
         mesh_origin = mdl.getMeshOrigin()
         mdl.setMeshOrigin(mesh_origin)
@@ -2076,10 +2082,246 @@ class XMLinit(BaseXmlInit):
 
         return
 
+    def _backwardCompatibilitySolutionDomain(self):
+        """
+        Adapt solution_domain preprocessing options from SolutionDomainModelOld
+        to SolutionDomainModel preprocessing pipeline.
+        """
+        node_ecs = self.case.xmlGetNode('solution_domain')
+        if not node_ecs:
+            return
+
+        has_join = node_ecs.xmlGetNode('joining') is not None
+        has_perio = node_ecs.xmlGetNode('periodicity') is not None
+        has_thin = (node_ecs.xmlGetNode('thin_walls') is not None or
+                    node_ecs.xmlGetNode('thin_wall') is not None)
+        has_extrude = node_ecs.xmlGetNode('extrusion') is not None
+        has_smooth = node_ecs.xmlGetNode('mesh_smoothing') is not None
+        has_cut = node_ecs.xmlGetNode('faces_cutting') is not None
+
+        if not (has_join or has_perio or has_thin or has_extrude or has_smooth or has_cut):
+            return
+
+        pipe = PreproPipelineModel(self.case)
+        new_ops = []
+
+        def get_unique_name(op_type, preferred_name=None):
+            all_names = set(op.get('name') for op in pipe.operations if 'name' in op)
+            all_names.update(op.get('name') for op in new_ops if 'name' in op)
+            if preferred_name and preferred_name not in all_names:
+                return preferred_name
+            prefix = f"{op_type}_"
+            count = 1
+            while f"{prefix}{count}" in all_names:
+                count += 1
+            return f"{prefix}{count}"
+
+        # 1. 'joining' list elements
+        node_join = node_ecs.xmlGetNode('joining')
+        if node_join:
+            for n in node_join.xmlGetNodeList('face_joining'):
+                faces = pipe._getFaces(n)
+                op = PreproOpNode()
+                if 'face_joining' in DEFAULT_OP_PARAMS:
+                    op.update(DEFAULT_OP_PARAMS['face_joining'])
+                op.update(faces)
+                for k in ('fraction', 'plane'):
+                    try:
+                        op[k] = float(faces[k])
+                    except (ValueError, TypeError):
+                        pass
+                for k in ('verbosity', 'visualization'):
+                    try:
+                        op[k] = int(faces[k])
+                    except (ValueError, TypeError):
+                        pass
+                op['op_type'] = 'face_joining'
+                name = n['name']
+                pref = f"face_joining_{name}" if (name and name.isdigit()) else name
+                op['name'] = get_unique_name('face_joining', pref)
+                new_ops.append(op)
+                n.xmlRemoveNode()
+            node_join.xmlRemoveNode()
+
+        # 2. 'periodicity' list elements
+        node_perio = node_ecs.xmlGetNode('periodicity')
+        if node_perio:
+            for n in node_perio.xmlGetNodeList('face_periodicity'):
+                faces = pipe._getFaces(n)
+                op = PreproOpNode()
+                if 'periodicity' in DEFAULT_OP_PARAMS:
+                    op.update(DEFAULT_OP_PARAMS['periodicity'])
+                op.update(faces)
+                for k in ('fraction', 'plane'):
+                    try:
+                        op[k] = float(faces[k])
+                    except (ValueError, TypeError):
+                        pass
+                for k in ('verbosity', 'visualization'):
+                    try:
+                        op[k] = int(faces[k])
+                    except (ValueError, TypeError):
+                        pass
+
+                mode = pipe.getPeriodicityMode(n)
+                op['op_type'] = 'periodicity'
+                op['mode'] = mode
+                if mode == 'translation':
+                    dx, dy, dz = pipe.getTranslationDirection(n)
+                    try:
+                        op['translation_x'] = float(dx)
+                        op['translation_y'] = float(dy)
+                        op['translation_z'] = float(dz)
+                    except (ValueError, TypeError):
+                        pass
+                elif mode == 'rotation':
+                    ang = pipe.getRotationAngle(n)
+                    rx, ry, rz = pipe.getRotationDirection(n)
+                    px, py, pz = pipe.getRotationCenter(n)
+                    try:
+                        op['rotation_angle'] = float(ang)
+                        op['rotation_dx'] = float(rx)
+                        op['rotation_dy'] = float(ry)
+                        op['rotation_dz'] = float(rz)
+                        op['rotation_x1'] = float(px)
+                        op['rotation_y1'] = float(py)
+                        op['rotation_z1'] = float(pz)
+                    except (ValueError, TypeError):
+                        pass
+                elif mode == 'mixed':
+                    matrix_vals = pipe.getTransformationMatrix(n)
+                    idx = 0
+                    for r in range(1, 4):
+                        for c in range(1, 5):
+                            try:
+                                op[f"matrix_m{r}{c}"] = float(matrix_vals[idx])
+                            except (ValueError, TypeError):
+                                op[f"matrix_m{r}{c}"] = matrix_vals[idx]
+                            idx += 1
+
+                name = n['name']
+                pref = f"periodicity_{name}" if (name and name.isdigit()) else name
+                op['name'] = get_unique_name('periodicity', pref)
+                new_ops.append(op)
+                n.xmlRemoveNode()
+            node_perio.xmlRemoveNode()
+
+        # 3. 'thin wall' list elements
+        for tag in ('thin_walls', 'thin_wall'):
+            node_thin = node_ecs.xmlGetNode(tag)
+            if node_thin:
+                for n in node_thin.xmlGetNodeList('thin_wall'):
+                    op = PreproOpNode()
+                    if 'boundary_insert' in DEFAULT_OP_PARAMS:
+                        op.update(DEFAULT_OP_PARAMS['boundary_insert'])
+                    op['op_type'] = 'boundary_insert'
+                    op['selector'] = pipe._getThinWall(n)
+                    name = n['name']
+                    pref = f"boundary_insert_{name}" if (name and name.isdigit()) else name
+                    op['name'] = get_unique_name('boundary_insert', pref)
+                    new_ops.append(op)
+                    n.xmlRemoveNode()
+                node_thin.xmlRemoveNode()
+
+        # 4. 'extrusion' entries
+        node_ext = node_ecs.xmlGetNode('extrusion')
+        if node_ext:
+            ext_op = None
+            for op in pipe.operations:
+                if op.get('op_type') == 'extrude':
+                    ext_op = op
+                    break
+
+            subsets = []
+            mesh_nodes = node_ext.xmlGetNodeList('extrude_mesh')
+            if not mesh_nodes:
+                mesh_nodes = node_ext.xmlGetNodeList('subset')
+            for n in mesh_nodes:
+                s = {
+                    'name': n['name'] if n['name'] else str(len(subsets) + 1),
+                    'selector': n.xmlGetString('selector') or 'all[]',
+                    'layers_number': (n.xmlGetInt('layers_number')
+                                      if n.xmlGetInt('layers_number') is not None
+                                      else 2),
+                    'thickness': (n.xmlGetDouble('thickness')
+                                  if n.xmlGetDouble('thickness') is not None
+                                  else 1.0),
+                    'reason': (n.xmlGetDouble('reason')
+                               if n.xmlGetDouble('reason') is not None
+                               else 1.5),
+                }
+                subsets.append(s)
+                n.xmlRemoveNode()
+
+            if ext_op is not None and subsets:
+                if 'subsets' not in ext_op:
+                    ext_op['subsets'] = []
+                ext_op['subsets'].extend(subsets)
+            elif subsets:
+                op = PreproOpNode()
+                op['op_type'] = 'extrude'
+                op['name'] = get_unique_name('extrude', 'extrude_1')
+                op['subsets'] = subsets
+                new_ops.append(op)
+
+            node_ext.xmlRemoveNode()
+
+        # 5. 'mesh_smoothing' entry
+        node_smooth = node_ecs.xmlGetNode('mesh_smoothing')
+        if node_smooth:
+            status = node_smooth['status']
+            has_angle = node_smooth.xmlGetChildNode('smooth_angle') is not None
+            if status == 'on' or (status != 'off' and has_angle):
+                op = PreproOpNode()
+                if 'smoothe' in DEFAULT_OP_PARAMS:
+                    op.update(DEFAULT_OP_PARAMS['smoothe'])
+                op['op_type'] = 'smoothe'
+                smooth_angle = node_smooth.xmlGetDouble('smooth_angle')
+                if smooth_angle is not None:
+                    op['smooth_angle'] = smooth_angle
+                op['name'] = get_unique_name('smoothe')
+                new_ops.append(op)
+            node_smooth.xmlRemoveNode()
+
+        # 6. 'faces_cutting' entry (converted to 'subdivide_warped')
+        node_cut = node_ecs.xmlGetNode('faces_cutting')
+        if node_cut:
+            status = node_cut['status']
+            has_angle = node_cut.xmlGetChildNode('warp_angle_max') is not None
+            if status == 'on' or (status != 'off' and has_angle):
+                op = PreproOpNode()
+                if 'subdivide_warped' in DEFAULT_OP_PARAMS:
+                    op.update(DEFAULT_OP_PARAMS['subdivide_warped'])
+                op['op_type'] = 'subdivide_warped'
+                angle = node_cut.xmlGetDouble('warp_angle_max')
+                if angle is not None:
+                    op['angle'] = angle
+                op['name'] = get_unique_name('subdivide_warped')
+                new_ops.append(op)
+            node_cut.xmlRemoveNode()
+
+        # Move new operations directly to front of preprocessing pipeline and chain sources
+        if new_ops:
+            pipe.operations = new_ops + pipe.operations
+            for i, op in enumerate(pipe.operations):
+                if i == 0:
+                    op['source'] = 'input'
+                else:
+                    op['source'] = pipe.operations[i - 1]['name']
+            pipe.syncToXml()
+
+            node_prepro = node_ecs.xmlGetNode('preprocessing')
+            if node_prepro:
+                for op_node in node_prepro.xmlGetNodeList('operation'):
+                    src = op_node['source']
+                    if src:
+                        op_node.xmlSetData('source', src)
+
     def _backwardCompatibilityCurrentVersion(self):
         """
         Change XML in order to ensure backward compatibility.
         """
+        self._backwardCompatibilitySolutionDomain()
 
         # Update mesh restart behavior
 
@@ -2136,6 +2378,183 @@ class XMLinit(BaseXmlInit):
                 n.xmlRemoveNode()
 
         return
+
+#-------------------------------------------------------------------------------
+# XMLinit test case
+#-------------------------------------------------------------------------------
+
+class XMLinitTestCase(ModelTest):
+    """
+    Test case for XMLinit backward compatibility.
+    """
+    def checkSolutionDomainOldToNewMigration(self):
+        """
+        Check migration of legacy SolutionDomainModelOld elements to preprocessing pipeline.
+        """
+        node_ecs = self.case.xmlInitNode('solution_domain')
+
+        # 1. joining
+        node_join = node_ecs.xmlInitNode('joining')
+        n1 = node_join.xmlAddChild('face_joining', name='1')
+        n1.xmlSetData('selector', 'inlet_faces')
+        n1.xmlSetData('fraction', 0.15)
+        n1.xmlSetData('plane', 30.0)
+        n1.xmlSetData('verbosity', 2)
+        n1.xmlSetData('visualization', 1)
+
+        # 2. periodicity
+        node_perio = node_ecs.xmlInitNode('periodicity')
+        n2 = node_perio.xmlAddChild('face_periodicity', mode='translation', name='1')
+        n2.xmlSetData('selector', 'perio_faces')
+        n2_trans = n2.xmlInitChildNodeList('translation')[0]
+        n2_trans.xmlSetData('translation_x', 1.0)
+        n2_trans.xmlSetData('translation_y', 2.0)
+        n2_trans.xmlSetData('translation_z', 0.0)
+
+        # 3. thin_walls
+        node_thin = node_ecs.xmlInitNode('thin_walls')
+        n3 = node_thin.xmlAddChild('thin_wall', name='1')
+        n3.xmlSetData('selector', 'thin_wall_faces')
+
+        # 4. extrusion
+        node_ext = node_ecs.xmlInitNode('extrusion')
+        n4 = node_ext.xmlAddChild('extrude_mesh', name='1')
+        n4.xmlSetData('selector', 'extrude_boundary')
+        n4.xmlSetData('layers_number', 4)
+        n4.xmlSetData('thickness', 0.5)
+        n4.xmlSetData('reason', 1.2)
+
+        # 5. mesh_smoothing
+        node_smooth = node_ecs.xmlInitNode('mesh_smoothing', status='on')
+        node_smooth.xmlSetData('smooth_angle', 35.0)
+
+        # 6. faces_cutting
+        node_cut = node_ecs.xmlInitNode('faces_cutting', status='on')
+        node_cut.xmlSetData('warp_angle_max', 0.05)
+
+        # Run backward compatibility
+        init = XMLinit(self.case)
+        init._backwardCompatibilitySolutionDomain()
+
+        # Legacy nodes must be removed
+        assert node_ecs.xmlGetNode('joining') is None
+        assert node_ecs.xmlGetNode('periodicity') is None
+        assert node_ecs.xmlGetNode('thin_walls') is None
+        assert node_ecs.xmlGetNode('extrusion') is None
+        assert node_ecs.xmlGetNode('mesh_smoothing') is None
+        assert node_ecs.xmlGetNode('faces_cutting') is None
+
+        # Preprocessing pipeline node must exist
+        node_prepro = node_ecs.xmlGetNode('preprocessing')
+        assert node_prepro is not None
+        op_nodes = node_prepro.xmlGetNodeList('operation')
+        assert len(op_nodes) == 6
+
+        # Verify operations order, op_type, source, and values
+        assert op_nodes[0]['op_type'] == 'face_joining'
+        assert op_nodes[0]['source'] == 'input'
+        assert op_nodes[0].xmlGetString('source') == 'input'
+        assert op_nodes[0].xmlGetString('selector') == 'inlet_faces'
+        assert op_nodes[0].xmlGetDouble('fraction') == 0.15
+        assert op_nodes[0].xmlGetDouble('plane') == 30.0
+
+        assert op_nodes[1]['op_type'] == 'periodicity'
+        assert op_nodes[1]['source'] == op_nodes[0]['name']
+        assert op_nodes[1].xmlGetString('source') == op_nodes[0]['name']
+        assert op_nodes[1]['mode'] == 'translation'
+        assert op_nodes[1].xmlGetString('selector') == 'perio_faces'
+
+        assert op_nodes[2]['op_type'] == 'boundary_insert'
+        assert op_nodes[2]['source'] == op_nodes[1]['name']
+        assert op_nodes[2].xmlGetString('source') == op_nodes[1]['name']
+        assert op_nodes[2].xmlGetString('selector') == 'thin_wall_faces'
+
+        assert op_nodes[3]['op_type'] == 'extrude'
+        assert op_nodes[3]['source'] == op_nodes[2]['name']
+        assert op_nodes[3].xmlGetString('source') == op_nodes[2]['name']
+        subsets_3 = op_nodes[3].xmlGetNodeList('subset')
+        assert len(subsets_3) == 1
+        assert subsets_3[0].xmlGetString('selector') == 'extrude_boundary'
+        assert subsets_3[0].xmlGetInt('layers_number') == 4
+        assert subsets_3[0].xmlGetDouble('thickness') == 0.5
+        assert subsets_3[0].xmlGetDouble('reason') == 1.2
+
+        assert op_nodes[4]['op_type'] == 'smoothe'
+        assert op_nodes[4]['source'] == op_nodes[3]['name']
+        assert op_nodes[4].xmlGetString('source') == op_nodes[3]['name']
+        assert op_nodes[4].xmlGetDouble('smooth_angle') == 35.0
+
+        assert op_nodes[5]['op_type'] == 'subdivide_warped'
+        assert op_nodes[5]['source'] == op_nodes[4]['name']
+        assert op_nodes[5].xmlGetString('source') == op_nodes[4]['name']
+        assert op_nodes[5].xmlGetDouble('angle') == 0.05
+
+        # Check that PreproPipelineModel loads them cleanly
+        pipe = PreproPipelineModel(self.case)
+        assert len(pipe) == 6
+        assert pipe.getOp(0).op_type == 'face_joining'
+        assert pipe.getOp(1).op_type == 'periodicity'
+        assert pipe.getOp(2).op_type == 'boundary_insert'
+        assert pipe.getOp(3).op_type == 'extrude'
+        assert pipe.getOp(4).op_type == 'smoothe'
+        assert pipe.getOp(5).op_type == 'subdivide_warped'
+        assert pipe.getOp(5).angle == 0.05
+
+    def checkSolutionDomainPrependToExistingPipeline(self):
+        """
+        Check that legacy operations are moved directly to front of an existing preprocessing pipeline.
+        """
+        node_ecs = self.case.xmlInitNode('solution_domain')
+        pipe = PreproPipelineModel(self.case)
+        pipe.addOp('smoothe', smooth_angle=40.0)
+        assert len(pipe) == 1
+        assert pipe.getOp(0).name == 'smoothe_1'
+        assert pipe.getOp(0).source == 'input'
+
+        node_join = node_ecs.xmlInitNode('joining')
+        n1 = node_join.xmlAddChild('face_joining', name='1')
+        n1.xmlSetData('selector', 'all[]')
+
+        node_cut = node_ecs.xmlInitNode('faces_cutting', status='on')
+        node_cut.xmlSetData('warp_angle_max', 0.02)
+
+        init = XMLinit(self.case)
+        init._backwardCompatibilitySolutionDomain()
+
+        pipe_reloaded = PreproPipelineModel(self.case)
+        assert len(pipe_reloaded) == 3
+        assert pipe_reloaded.getOp(0).op_type == 'face_joining'
+        assert pipe_reloaded.getOp(0).source == 'input'
+        assert pipe_reloaded.getOp(1).op_type == 'subdivide_warped'
+        assert pipe_reloaded.getOp(1).source == pipe_reloaded.getOp(0).name
+        assert pipe_reloaded.getOp(2).op_type == 'smoothe'
+        assert pipe_reloaded.getOp(2).name == 'smoothe_1'
+        assert pipe_reloaded.getOp(2).source == pipe_reloaded.getOp(1).name
+
+    def checkSolutionDomainInactiveOperationsNotAdded(self):
+        """
+        Check that inactive smoothing and faces cutting are not added to pipeline.
+        """
+        node_ecs = self.case.xmlInitNode('solution_domain')
+        node_smooth = node_ecs.xmlInitNode('mesh_smoothing', status='off')
+        node_cut = node_ecs.xmlInitNode('faces_cutting', status='off')
+
+        init = XMLinit(self.case)
+        init._backwardCompatibilitySolutionDomain()
+
+        assert node_ecs.xmlGetNode('mesh_smoothing') is None
+        assert node_ecs.xmlGetNode('faces_cutting') is None
+        assert node_ecs.xmlGetNode('preprocessing') is None
+
+
+def suite():
+    testSuite = unittest.makeSuite(XMLinitTestCase, "check")
+    return testSuite
+
+def runTest():
+    print(__file__)
+    runner = unittest.TextTestRunner()
+    runner.run(suite())
 
 #-------------------------------------------------------------------------------
 # End of XMLinit

@@ -698,6 +698,9 @@ cs_tree_node_set_tag(cs_tree_node_t  *node,
                      const char      *tag,
                      const char      *tag_str)
 {
+  if (node == nullptr)
+    return;
+
   cs_tree_node_t  *child = cs_tree_node_get_child(node, tag);
   if (child == nullptr)
     child = cs_tree_add_child(node, tag);

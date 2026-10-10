@@ -2175,7 +2175,7 @@ cs_mesh_extrude(cs_mesh_t                        *m,
   /* Rebuild ghosts */
 
   if (m->halo != nullptr || m->halo_type == CS_HALO_EXTENDED) {
-    cs_halo_destroy(&(m->halo));
+    cs_mesh_free_halo(m);
     cs_mesh_builder_t *mb = (m == cs_glob_mesh) ? cs_glob_mesh_builder : nullptr;
     cs_mesh_init_halo(m, mb, m->halo_type, m->verbosity, true);
   }

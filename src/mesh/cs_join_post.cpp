@@ -428,12 +428,12 @@ cs_join_post_faces_subset(const char            *mesh_name,
  * Post-process mesh after the update following the merge operation.
  *
  * parameters:
- *   join_param  <-- set of parameters for the joining operation
+ *   join_name   <-- joining operation name
  *   join_select <-- list of participating entities in the joining operation
  *---------------------------------------------------------------------------*/
 
 void
-cs_join_post_after_merge(cs_join_param_t          join_param,
+cs_join_post_after_merge(const char              *join_name,
                          const cs_join_select_t  *join_select)
 {
   if (_cs_join_post_initialized == true)
@@ -449,8 +449,10 @@ cs_join_post_after_merge(cs_join_param_t          join_param,
 
   adj_mesh_id = cs_post_get_free_mesh_id();
 
-  CS_MALLOC(mesh_name, strlen("AdjacentJoinFaces_j") + 2 + 1, char);
-  sprintf(mesh_name,"%s%02d", "AdjacentJoinFaces_j", join_param.num);
+  CS_MALLOC(mesh_name,
+            strlen("AdjacentJoinFaces_") + strlen(join_name) + 1,
+            char);
+  sprintf(mesh_name, "AdjacentJoinFaces_%s", join_name);
 
   cs_lnum_t *i_adj_faces, *b_adj_faces;
   CS_MALLOC(i_adj_faces, join_select->n_i_adj_faces, cs_lnum_t);
@@ -481,8 +483,10 @@ cs_join_post_after_merge(cs_join_param_t          join_param,
 
   sel_mesh_id = cs_post_get_free_mesh_id();
 
-  CS_REALLOC(mesh_name, strlen("JoinFacesAfterMerge_j") + 2 + 1, char);
-  sprintf(mesh_name,"%s%02d", "JoinFacesAfterMerge_j", join_param.num);
+  CS_REALLOC(mesh_name,
+             strlen("JoinFacesAfterMerge_") + strlen(join_name) + 1,
+             char);
+  sprintf(mesh_name, "JoinFacesAfterMerge_", join_name);
 
   cs_lnum_t *faces;
   CS_MALLOC(faces, join_select->n_faces, cs_lnum_t);
@@ -529,6 +533,7 @@ cs_join_post_after_merge(cs_join_param_t          join_param,
  *   n_g_new_b_faces <-- global number of new border faces
  *   n_select_faces  <-- number of selected faces
  *   mesh            <-- pointer to a cs_mesh_t structure
+ *   join_name       <-- joining operation name
  *   join_param      <-- set of parameters for the joining operation
  *---------------------------------------------------------------------------*/
 
@@ -538,6 +543,7 @@ cs_join_post_after_split(cs_lnum_t         n_old_i_faces,
                          cs_gnum_t         n_g_new_b_faces,
                          cs_lnum_t         n_select_faces,
                          const cs_mesh_t  *mesh,
+                         const char       *join_name,
                          cs_join_param_t   join_param)
 {
   if (join_param.visualization < 1 || _cs_join_post_initialized == false)
@@ -568,8 +574,10 @@ cs_join_post_after_split(cs_lnum_t         n_old_i_faces,
   for (i = n_old_b_faces-n_select_faces, j = 0; i < mesh->n_b_faces; i++, j++)
     post_b_faces[j] = i;
 
-  CS_MALLOC(mesh_name, strlen("InteriorJoinedFaces_j") + 2 + 1, char);
-  sprintf(mesh_name,"%s%02d", "InteriorJoinedFaces_j", join_param.num);
+  CS_MALLOC(mesh_name,
+            strlen("InteriorJoinedFaces_") + strlen(join_name) + 1,
+            char);
+  sprintf(mesh_name, "InteriorJoinedFaces_%s", join_name);
 
   post_i_mesh = cs_mesh_connect_faces_to_nodal(cs_glob_mesh,
                                                mesh_name,
@@ -592,8 +600,10 @@ cs_join_post_after_split(cs_lnum_t         n_old_i_faces,
     fvm_nodal_t  *post_b_mesh = nullptr;
     post_b_mesh_id = cs_post_get_free_mesh_id();
 
-    CS_REALLOC(mesh_name, strlen("BoundaryJoinedFaces_j") + 2 + 1, char);
-    sprintf(mesh_name,"%s%02d", "BoundaryJoinedFaces_j", join_param.num);
+    CS_REALLOC(mesh_name,
+               strlen("BoundaryJoinedFaces_") + strlen(join_name) + 1,
+               char);
+    sprintf(mesh_name, "BoundaryJoinedFaces_%s", join_name);
 
     post_b_mesh = cs_mesh_connect_faces_to_nodal(cs_glob_mesh,
                                                  mesh_name,
@@ -637,7 +647,7 @@ cs_join_post_after_split(cs_lnum_t         n_old_i_faces,
  *   i_clean_faces   <-> list of interior face ids (ordered on exit)
  *   n_b_clean_faces <-- number of border faces cleaned
  *   b_clean_faces   <-> list of border face ids (ordered on exit)
- *   param           <-- set of parameters for the joining operation
+ *   join_name       <-- joining operation name
  *---------------------------------------------------------------------------*/
 
 void
@@ -645,7 +655,7 @@ cs_join_post_cleaned_faces(cs_lnum_t        n_i_clean_faces,
                            cs_lnum_t        i_clean_faces[],
                            cs_lnum_t        n_b_clean_faces,
                            cs_lnum_t        b_clean_faces[],
-                           cs_join_param_t  param)
+                           const char      *join_name)
 {
   if (_cs_join_post_initialized == false)
     return;
@@ -657,8 +667,8 @@ cs_join_post_cleaned_faces(cs_lnum_t        n_i_clean_faces,
   char  *name = nullptr;
   fvm_nodal_t *export_mesh = nullptr;
 
-  CS_MALLOC(name, strlen("CleanFaces_j") + 2 + 1, char);
-  sprintf(name,"%s%02d", "CleanFaces_j", param.num);
+  CS_MALLOC(name, strlen("CleanFaces_") + strlen(join_name) + 1, char);
+  sprintf(name, "CleanFaces_%s", join_name);
 
   export_mesh = cs_mesh_connect_faces_to_nodal(cs_glob_mesh,
                                                name,
@@ -693,14 +703,16 @@ cs_join_post_cleaned_faces(cs_lnum_t        n_i_clean_faces,
  * structure according to the visualization level.
  *
  * parameters:
- *   basename <-- generic name for the mesh to post
- *   mesh     <-- fvm_join_mesh_t structure to post-process
- *   param    <-- fvm_join_param_t structure
+ *   basename  <-- generic name for the mesh to post
+ *   mesh      <-- fvm_join_mesh_t structure to post-process
+ *   join_name <-- joining operation name
+ *   param     <-- fvm_join_param_t structure
  *---------------------------------------------------------------------------*/
 
 void
 cs_join_post_dump_mesh(const char            *basename,
                        const cs_join_mesh_t  *mesh,
+                       const char            *join_name,
                        cs_join_param_t        param)
 {
   int  rank, len;
@@ -713,10 +725,11 @@ cs_join_post_dump_mesh(const char            *basename,
 
   /* Define a specific name for the output */
 
-  len = strlen("log/JoinDBG_.dat") + strlen(basename) + 4 + 2 + 1;
+  len =   strlen("log/JoinDBG_.dat") + strlen(basename) + 10
+        + strlen(join_name) + 1;
   CS_MALLOC(fullname, len, char);
-  sprintf(fullname, "log%cJoin%02dDBG_%s%04d.dat", DIR_SEPARATOR,
-          param.num, basename, rank_id);
+  sprintf(fullname, "log%cJoin%sDBG_%s%04d.dat", DIR_SEPARATOR,
+          join_name, basename, rank_id);
 
 #if 0 && defined(DEBUG) && !defined(NDEBUG) /* Dump mesh structure */
   if (param.verbosity > 3) {
@@ -739,8 +752,10 @@ cs_join_post_dump_mesh(const char            *basename,
 
         char *mesh_name = nullptr;
 
-        CS_MALLOC(mesh_name, strlen(basename) + 2 + 2 + 5 + 1, char);
-        sprintf(mesh_name,"%s%02d%s%05d", basename, param.num, "_n", rank);
+        CS_MALLOC(mesh_name,
+                  strlen(basename) + strlen(join_name) + 2 + 10 + 1,
+                  char);
+        sprintf(mesh_name,"%s%s_n%05d", basename, join_name, rank);
 
         if (rank_id == rank)
           cs_join_post_mesh(mesh_name, mesh);

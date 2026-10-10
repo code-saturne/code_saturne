@@ -89,7 +89,7 @@ cs_join_add(const char  *sel_criteria,
  *   tmr_distrib    <-- tree max ratio for distribution
  *---------------------------------------------------------------------------*/
 
-void
+[[deprecated]] void
 cs_join_set_advanced_param(int      join_num,
                            double   mtf,
                            double   pmf,
@@ -102,15 +102,21 @@ cs_join_set_advanced_param(int      join_num,
                            double   tmr,
                            double   tmr_distrib);
 
-/*----------------------------------------------------------------------------
- * Apply all the defined joining operations.
+/*----------------------------------------------------------------------------*/
+/*!
+ * \brief Execute a single mesh joining operation with immediate effect.
  *
- * parameters:
- *   preprocess <-- true if we are in the preprocessing stage
- *---------------------------------------------------------------------------*/
+ * In the case of a joining operation, if the mesh has a halo, periodic face
+ * lists are saved to the mesh builder and the halo is destroyed before joining.
+ *
+ * \param[in]  join_param  joining parameters
+ * \param[in]  join_name   operation name (for logging)
+ */
+/*----------------------------------------------------------------------------*/
 
 void
-cs_join_all(bool  preprocess);
+cs_join(const cs_join_param_t  &join_param,
+        const char             *join_name);
 
 /*----------------------------------------------------------------------------
  * Clear remaining memory for defined joining operations.

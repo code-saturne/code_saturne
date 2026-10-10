@@ -116,7 +116,7 @@ _sync_cell_fam(cs_mesh_t   *const mesh)
     return;
 
   if (mesh->verbosity > 0)
-    bft_printf(_("Synchronizing cell families\n"));
+    bft_printf(_(" Synchronizing cell families\n"));
 
   cs_halo_sync_untyped(halo, CS_HALO_EXTENDED, sizeof(int), mesh->cell_family);
 }
@@ -1712,193 +1712,6 @@ _print_mesh_group_stats(const cs_mesh_t  *mesh)
     bft_printf("\n");
 }
 
-/*----------------------------------------------------------------------------
- * Write a summary about mesh features in log file
- *
- * parameters:
- *   mesh                   <-- pointer to cs_mesh_t structure
- *----------------------------------------------------------------------------*/
-
-static void
-_print_mesh_info(cs_mesh_t  *mesh)
-{
-  cs_halo_t  *halo = mesh->halo;
-
-  cs_lnum_t  *rank_buffer = nullptr;
-
-  /* Summary of cell and ghost cell distribution */
-
-  if (mesh->n_domains > 1) {
-
-    CS_MALLOC(rank_buffer, mesh->n_domains, cs_lnum_t);
-
-#if defined(HAVE_MPI)
-    MPI_Allgather(&(mesh->n_cells), 1, CS_MPI_LNUM,
-                  rank_buffer     , 1, CS_MPI_LNUM, cs_glob_mpi_comm);
-#endif
-
-    bft_printf(_("\n Histogram of the number of cells per rank:\n\n"));
-
-    _display_histograms(mesh->n_domains, rank_buffer);
-
-  } /* End if n_domains > 1 */
-
-  else
-    bft_printf
-      (_(" Number of cells:                                      %ld\n"),
-       (long)mesh->n_cells);
-
-  bft_printf("\n ----------------------------------------------------------\n");
-
-  if (mesh->n_domains > 1) {
-
-#if defined(HAVE_MPI)
-    MPI_Allgather(&(mesh->n_cells_with_ghosts), 1, CS_MPI_LNUM,
-                  rank_buffer, 1, CS_MPI_LNUM, cs_glob_mpi_comm);
-#endif
-
-    bft_printf(_("\n Histogram of the number of standard + halo cells "
-                 "per rank:\n\n"));
-
-    _display_histograms(mesh->n_domains, rank_buffer);
-
-  } /* End if n_domains > 1 */
-
-  else
-    bft_printf
-      (_(" Number of cells + halo cells:                         %ld\n\n"),
-       (long)mesh->n_cells_with_ghosts);
-
-
-  bft_printf("\n ----------------------------------------------------------\n");
-
-  if (halo != nullptr) {
-
-    cs_lnum_t  n_std_ghost_cells = halo->n_elts[CS_HALO_STANDARD];
-
-    if (mesh->n_domains > 1) {
-
-      cs_lnum_t  n_gcells = mesh->n_ghost_cells;
-
-#if defined(HAVE_MPI)
-      MPI_Allgather(&n_gcells  , 1, CS_MPI_LNUM,
-                    rank_buffer, 1, CS_MPI_LNUM, cs_glob_mpi_comm);
-#endif
-
-      bft_printf
-        (_("\n Histogram of the number of ghost cells per rank:\n\n"));
-
-      _display_histograms(mesh->n_domains, rank_buffer);
-
-      if (mesh->halo_type == CS_HALO_EXTENDED) {
-
-#if defined(HAVE_MPI)
-        MPI_Allgather(&n_std_ghost_cells, 1, CS_MPI_LNUM,
-                      rank_buffer, 1, CS_MPI_LNUM, cs_glob_mpi_comm);
-#endif
-
-        bft_printf
-          (_("\n"
-             " Histogram of the number of ghost cells\n"
-             " in the standard neighborhood per rank:\n\n"));
-
-        _display_histograms(mesh->n_domains, rank_buffer);
-      }
-
-    } /* If n_ranks > 1 */
-
-    else {
-      bft_printf(_("\n Number of ghost cells:                          %10ld\n"),
-                 (long)mesh->n_ghost_cells);
-      if (mesh->halo_type == CS_HALO_EXTENDED)
-        bft_printf(_("   in the standard neighborhood:              %10ld\n"),
-                   (long)n_std_ghost_cells);
-    }
-
-    bft_printf("\n"
-               " ----------------------------------------------------------\n");
-
-  } /* End if halo != nullptr */
-
-  /* Summary of faces distribution */
-
-  if (mesh->n_domains > 1) {
-
-#if defined(HAVE_MPI)
-    MPI_Allgather(&(mesh->n_i_faces), 1, CS_MPI_LNUM,
-                  rank_buffer, 1, CS_MPI_LNUM, cs_glob_mpi_comm);
-#endif
-
-    bft_printf
-      (_("\n Histogram of the number of interior faces per rank:\n\n"));
-
-    _display_histograms(mesh->n_domains, rank_buffer);
-
-  } /* End if n_domains > 1 */
-
-  else
-    bft_printf
-      (_(" Number of interior faces:                             %ld\n"),
-       (long)mesh->n_i_faces);
-
-  bft_printf("\n ----------------------------------------------------------\n");
-
-  if (mesh->n_domains > 1) {
-
-#if defined(HAVE_MPI)
-    MPI_Allgather(&(mesh->n_b_faces), 1, CS_MPI_LNUM,
-                  rank_buffer, 1, CS_MPI_LNUM, cs_glob_mpi_comm);
-#endif
-
-    bft_printf
-      (_("\n Histogram of the number of boundary faces per rank:\n\n"));
-
-    _display_histograms(mesh->n_domains, rank_buffer);
-
-  } /* End if n_domains > 1 */
-
-  else
-    bft_printf
-      (_(" Number of boundary faces:                             %ld\n"),
-       (long)mesh->n_b_faces);
-
-  bft_printf("\n ----------------------------------------------------------\n");
-
-  /* Add cell neighbor info */
-
-  _print_cell_neighbor_info(mesh);
-
-#if defined(HAVE_MPI)
-
-  /* Summary of the number of neighbors */
-
-  if (mesh->n_domains > 1) {
-
-    cs_lnum_t  n_c_domains = halo->n_c_domains;
-
-    MPI_Allgather(&n_c_domains, 1, CS_MPI_LNUM,
-                  rank_buffer , 1, CS_MPI_LNUM, cs_glob_mpi_comm);
-
-    bft_printf(_("\n Histogram of the number of neighboring domains "
-                 "per rank:\n\n"));
-
-    _display_histograms(mesh->n_domains, rank_buffer);
-
-    bft_printf("\n"
-               " ----------------------------------------------------------\n");
-
-  } /* If n_domains > 1 */
-
-#endif
-
-  /* Cleanup */
-
-  if (mesh->n_domains > 1)
-    CS_FREE(rank_buffer);
-
-  bft_printf_flush();
-}
-
 /*! (DOXYGEN_SHOULD_SKIP_THIS) \endcond */
 
 /*=============================================================================
@@ -2222,7 +2035,11 @@ cs_mesh_free_rebuildable(cs_mesh_t  *mesh,
     CS_FREE(mesh->gcell_vtx_lst);
   }
 
-  /* Free halo, interface and range set structures */
+  /* Free halo, interface and range set structures;
+     Do not reset face to cell halo values here, as algorithms calling this
+     function might use the face connectivity without checking whether
+     an adjacent cell id is >= 0 (in which case the halo value is
+     usually ignored). */
 
   if (free_halos) {
 
@@ -2699,7 +2516,6 @@ cs_mesh_init_halo(cs_mesh_t          *mesh,
                   int                 verbosity,
                   bool                rebuild_vtx_interface)
 {
-  cs_lnum_t  i;
   double  t1, t2;
   double  halo_time = 0, interface_time = 0, ext_neighborhood_time = 0;
 
@@ -2730,10 +2546,15 @@ cs_mesh_init_halo(cs_mesh_t          *mesh,
 
     t1 = cs_timer_wtime();
 
-    if (verbosity > 0)
-      bft_printf("\n"
-                 " ----------------------------------------------------------"
-                 "\n");
+    if (verbosity > 0) {
+      if (halo_type ==  CS_HALO_EXTENDED)
+        bft_printf(_("\n Halo construction with extended neighborhood\n"
+                     " --------------------------------------------\n\n"));
+
+      else
+        bft_printf(_("\n Halo construction with standard neighborhood\n"
+                     " --------------------------------------------\n\n"));
+    }
 
     if (mesh->periodicity != nullptr) {
       if (fvm_periodicity_get_n_levels(mesh->periodicity) == 1) {
@@ -2743,21 +2564,11 @@ cs_mesh_init_halo(cs_mesh_t          *mesh,
       }
     }
 
-    if (verbosity > 0) {
-      if (halo_type ==  CS_HALO_EXTENDED)
-        bft_printf(_("\n Halo construction with extended neighborhood\n"
-                     " ============================================\n\n"));
-
-      else
-        bft_printf(_("\n Halo construction with standard neighborhood\n"
-                     " ============================================\n\n"));
-    }
-
     /* Build periodic numbering */
 
     if (mesh->n_init_perio > 0) {
       CS_MALLOC(perio_num, mesh->n_init_perio, int);
-      for (i = 0; i < mesh->n_init_perio; i++)
+      for (cs_lnum_t i = 0; i < mesh->n_init_perio; i++)
         perio_num[i] = i+1;
     }
 
@@ -2771,7 +2582,7 @@ cs_mesh_init_halo(cs_mesh_t          *mesh,
 
     if (g_i_face_num == nullptr) {
       CS_MALLOC(g_i_face_num, n_i_faces, cs_gnum_t);
-      for (i = 0; i < n_i_faces; i++)
+      for (cs_lnum_t i = 0; i < n_i_faces; i++)
         g_i_face_num[i] = (cs_gnum_t)i+1;
     }
 
@@ -2784,7 +2595,7 @@ cs_mesh_init_halo(cs_mesh_t          *mesh,
                                                 perio_num,
                                                 mb->n_per_face_couples,
                       (const cs_gnum_t *const *)(mb->per_face_couples));
-      for (i = 0; i < mb->n_perio; i++)
+      for (cs_lnum_t i = 0; i < mb->n_perio; i++)
         CS_FREE(mb->per_face_couples[i]);
       CS_FREE(mb->per_face_couples);
       CS_FREE(mb->n_per_face_couples);
@@ -2805,7 +2616,7 @@ cs_mesh_init_halo(cs_mesh_t          *mesh,
 
     if (g_vertex_num == nullptr) {
       CS_MALLOC(g_vertex_num, n_vertices, cs_gnum_t);
-      for (i = 0; i < n_vertices; i++)
+      for (cs_lnum_t i = 0; i < n_vertices; i++)
         g_vertex_num[i] = (cs_gnum_t)i+1;
     }
 
@@ -2821,7 +2632,7 @@ cs_mesh_init_halo(cs_mesh_t          *mesh,
                                 &periodic_couples);
 
 #if 0 /* For debugging purposes */
-      for (i = 0; i < mesh->n_init_perio; i++) {
+      for (int i = 0; i < mesh->n_init_perio; i++) {
         cs_lnum_t  j;
         bft_printf("\n\n  Periodicity number: %d\n", perio_num[i]);
         bft_printf("  Number of couples : %d\n", n_periodic_couples[i]);
@@ -2859,7 +2670,7 @@ cs_mesh_init_halo(cs_mesh_t          *mesh,
     CS_FREE(perio_num);
     CS_FREE(n_periodic_couples);
 
-    for (i = 0; i < mesh->n_init_perio; i++)
+    for (int i = 0; i < mesh->n_init_perio; i++)
       CS_FREE(periodic_couples[i]);
     CS_FREE(periodic_couples);
 
@@ -2907,6 +2718,9 @@ cs_mesh_init_halo(cs_mesh_t          *mesh,
   /* Define a cell -> cells connectivity for the extended neighborhood
      if necessary */
 
+  CS_FREE(mesh->gcell_vtx_idx);
+  CS_FREE(mesh->gcell_vtx_lst);
+
   if (halo_type == CS_HALO_EXTENDED) {
 
     t1 = cs_timer_wtime();
@@ -2948,11 +2762,51 @@ cs_mesh_init_halo(cs_mesh_t          *mesh,
       cs_log_separator(CS_LOG_PERFORMANCE);
     }
 
-    _print_mesh_info(mesh);
-
   }
 
   mesh->verbosity = s_verbosity;
+}
+
+/*----------------------------------------------------------------------------*/
+/*!
+ * \brief Destroy halo and reset halo-dependent connectivity.
+ *
+ * \param[in, out]  mesh   pointer to mesh structure
+ */
+/*----------------------------------------------------------------------------*/
+
+void
+cs_mesh_free_halo(cs_mesh_t  *mesh)
+{
+  const cs_lnum_t n_cells = mesh->n_cells;
+  cs_lnum_2_t *i_face_cells = mesh->i_face_cells;
+
+  for (cs_lnum_t i = 0; i < mesh->n_i_faces; i++) {
+    if (i_face_cells[i][0] >= n_cells)
+      i_face_cells[i][0] = -1;
+    if (i_face_cells[i][1] >= n_cells)
+      i_face_cells[i][1] = -1;
+  }
+
+  if (mesh->cell_cells_idx != nullptr) {
+    CS_FREE(mesh->cell_cells_idx);
+    CS_FREE(mesh->cell_cells_lst);
+  }
+
+  if (mesh->gcell_vtx_idx != nullptr) {
+    CS_FREE(mesh->gcell_vtx_idx);
+    CS_FREE(mesh->gcell_vtx_lst);
+  }
+
+  if (mesh->vtx_range_set != nullptr)
+    cs_range_set_destroy(&(mesh->vtx_range_set));
+  if (mesh->vtx_interfaces != nullptr)
+    cs_interface_set_destroy(&(mesh->vtx_interfaces));
+
+  cs_halo_destroy(&(mesh->halo));
+
+  mesh->n_ghost_cells = 0;
+  mesh->n_cells_with_ghosts = mesh->n_cells;
 }
 
 /*----------------------------------------------------------------------------
@@ -3687,6 +3541,193 @@ cs_mesh_print_info(const cs_mesh_t  *mesh,
   cs_mesh_print_element_counts(mesh, name);
 
   _print_mesh_group_stats(mesh);
+}
+
+/*----------------------------------------------------------------------------
+ * Write a summary about mesh distribution in log file
+ *
+ * parameters:
+ *   mesh                   <-- pointer to cs_mesh_t structure
+ *----------------------------------------------------------------------------*/
+
+void
+cs_mesh_print_distribution_info(cs_mesh_t  *mesh)
+{
+  cs_halo_t  *halo = mesh->halo;
+
+  cs_lnum_t  *rank_buffer = nullptr;
+
+  /* Summary of cell and ghost cell distribution */
+
+  if (mesh->n_domains > 1) {
+
+    CS_MALLOC(rank_buffer, mesh->n_domains, cs_lnum_t);
+
+#if defined(HAVE_MPI)
+    MPI_Allgather(&(mesh->n_cells), 1, CS_MPI_LNUM,
+                  rank_buffer     , 1, CS_MPI_LNUM, cs_glob_mpi_comm);
+#endif
+
+    bft_printf(_("\n Histogram of the number of cells per rank:\n\n"));
+
+    _display_histograms(mesh->n_domains, rank_buffer);
+
+  } /* End if n_domains > 1 */
+
+  else
+    bft_printf
+      (_(" Number of cells:                                      %ld\n"),
+       (long)mesh->n_cells);
+
+  bft_printf("\n ----------------------------------------------------------\n");
+
+  if (mesh->n_domains > 1) {
+
+#if defined(HAVE_MPI)
+    MPI_Allgather(&(mesh->n_cells_with_ghosts), 1, CS_MPI_LNUM,
+                  rank_buffer, 1, CS_MPI_LNUM, cs_glob_mpi_comm);
+#endif
+
+    bft_printf(_("\n Histogram of the number of standard + halo cells "
+                 "per rank:\n\n"));
+
+    _display_histograms(mesh->n_domains, rank_buffer);
+
+  } /* End if n_domains > 1 */
+
+  else
+    bft_printf
+      (_(" Number of cells + halo cells:                         %ld\n\n"),
+       (long)mesh->n_cells_with_ghosts);
+
+
+  bft_printf("\n ----------------------------------------------------------\n");
+
+  if (halo != nullptr) {
+
+    cs_lnum_t  n_std_ghost_cells = halo->n_elts[CS_HALO_STANDARD];
+
+    if (mesh->n_domains > 1) {
+
+      cs_lnum_t  n_gcells = mesh->n_ghost_cells;
+
+#if defined(HAVE_MPI)
+      MPI_Allgather(&n_gcells  , 1, CS_MPI_LNUM,
+                    rank_buffer, 1, CS_MPI_LNUM, cs_glob_mpi_comm);
+#endif
+
+      bft_printf
+        (_("\n Histogram of the number of ghost cells per rank:\n\n"));
+
+      _display_histograms(mesh->n_domains, rank_buffer);
+
+      if (mesh->halo_type == CS_HALO_EXTENDED) {
+
+#if defined(HAVE_MPI)
+        MPI_Allgather(&n_std_ghost_cells, 1, CS_MPI_LNUM,
+                      rank_buffer, 1, CS_MPI_LNUM, cs_glob_mpi_comm);
+#endif
+
+        bft_printf
+          (_("\n"
+             " Histogram of the number of ghost cells\n"
+             " in the standard neighborhood per rank:\n\n"));
+
+        _display_histograms(mesh->n_domains, rank_buffer);
+      }
+
+    } /* If n_ranks > 1 */
+
+    else {
+      bft_printf(_("\n Number of ghost cells:                          %10ld\n"),
+                 (long)mesh->n_ghost_cells);
+      if (mesh->halo_type == CS_HALO_EXTENDED)
+        bft_printf(_("   in the standard neighborhood:              %10ld\n"),
+                   (long)n_std_ghost_cells);
+    }
+
+    bft_printf("\n"
+               " ----------------------------------------------------------\n");
+
+  } /* End if halo != nullptr */
+
+  /* Summary of faces distribution */
+
+  if (mesh->n_domains > 1) {
+
+#if defined(HAVE_MPI)
+    MPI_Allgather(&(mesh->n_i_faces), 1, CS_MPI_LNUM,
+                  rank_buffer, 1, CS_MPI_LNUM, cs_glob_mpi_comm);
+#endif
+
+    bft_printf
+      (_("\n Histogram of the number of interior faces per rank:\n\n"));
+
+    _display_histograms(mesh->n_domains, rank_buffer);
+
+  } /* End if n_domains > 1 */
+
+  else
+    bft_printf
+      (_(" Number of interior faces:                             %ld\n"),
+       (long)mesh->n_i_faces);
+
+  bft_printf("\n ----------------------------------------------------------\n");
+
+  if (mesh->n_domains > 1) {
+
+#if defined(HAVE_MPI)
+    MPI_Allgather(&(mesh->n_b_faces), 1, CS_MPI_LNUM,
+                  rank_buffer, 1, CS_MPI_LNUM, cs_glob_mpi_comm);
+#endif
+
+    bft_printf
+      (_("\n Histogram of the number of boundary faces per rank:\n\n"));
+
+    _display_histograms(mesh->n_domains, rank_buffer);
+
+  } /* End if n_domains > 1 */
+
+  else
+    bft_printf
+      (_(" Number of boundary faces:                             %ld\n"),
+       (long)mesh->n_b_faces);
+
+  bft_printf("\n ----------------------------------------------------------\n");
+
+  /* Add cell neighbor info */
+
+  _print_cell_neighbor_info(mesh);
+
+#if defined(HAVE_MPI)
+
+  /* Summary of the number of neighbors */
+
+  if (mesh->n_domains > 1) {
+
+    cs_lnum_t  n_c_domains = halo->n_c_domains;
+
+    MPI_Allgather(&n_c_domains, 1, CS_MPI_LNUM,
+                  rank_buffer , 1, CS_MPI_LNUM, cs_glob_mpi_comm);
+
+    bft_printf(_("\n Histogram of the number of neighboring domains "
+                 "per rank:\n\n"));
+
+    _display_histograms(mesh->n_domains, rank_buffer);
+
+    bft_printf("\n"
+               " ----------------------------------------------------------\n");
+
+  } /* If n_domains > 1 */
+
+#endif
+
+  /* Cleanup */
+
+  if (mesh->n_domains > 1)
+    CS_FREE(rank_buffer);
+
+  bft_printf_flush();
 }
 
 /*----------------------------------------------------------------------------

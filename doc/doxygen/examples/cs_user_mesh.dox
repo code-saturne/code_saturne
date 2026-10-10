@@ -65,7 +65,7 @@
   \snippet cs_user_mesh-multiblock_cartesian.cpp mesh_multiblock_cartesian_1
 
   and also calling a joining operation to "glue" the different blocks, either
-  in the GUI or using \ref cs_user_join :
+  in the GUI or using \ref cs_user_mesh_modify:
 
   \snippet cs_user_mesh-multiblock_cartesian.cpp mesh_multiblock_cartesian_join
 
@@ -230,54 +230,50 @@
 
   \section cs_user_mesh_h_cs_user_mesh_joining  Mesh joining
 
-  \subsection cs_user_mesh_h_cs_user_mesh_add_simple_joining Simple mesh joining
-
-  Conforming joining of possibly non-conforming meshes may be done by the
-  \ref cs_user_join user function. For a simple mesh joining, the
-  \ref cs_join_add subroutine is sufficient.
-
-  \snippet cs_user_mesh-joining.cpp mesh_add_simple_joining
-
-  \subsection cs_user_mesh_h_cs_user_mesh_add_advanced_joining Advanced mesh joining
+  Joining of possibly non-conforming meshes may be done by the
+  \ref cs_user_mesh_modify user function. For a simple mesh joining, defining
+  joining parameters (\ref cs_join_param_t) and calling \ref cs_join is sufficient.
 
   For lower quality meshes or curved and anisotropically refined meshes
   leading to joining difficulties, or to reduce memory usage, using the
-  the \ref cs_join_set_advanced_param function refering to a defined joning
-  allows finer control (see the function reference for parameter details).
+  the \ref cs_join_param_t::set_advanced_param method allows finer control.
 
-  \snippet cs_user_mesh-joining.cpp mesh_add_advanced_joining
+  the following example illustrates defining a joining with advanced parameters
+  then applying it.
+
+  \snippet cs_user_mesh-joining.cpp mesh_joining
 
   \section cs_user_mesh_h_cs_user_mesh_periodicity  Mesh periodicity
 
-  Handling of periodicity can be performed with the \ref cs_user_periodicity function.
+  Handling of periodicity can be also by performed in the \ref cs_user_mesh_modify function.
 
   \subsection cs_user_mesh_h_cs_user_mesh_translation_perio Periodicity of translation
 
   The following example illustrates the periodicity of translation case using the
-  \ref cs_join_perio_add_translation subroutine.
+  \ref cs_join_param_t::set_perio_translation method.
 
   \snippet cs_user_mesh-periodicity.cpp mesh_periodicity_1
 
   \subsection cs_user_mesh_h_cs_user_mesh_rotation_perio Periodicity of rotation
 
   The following example illustrates the periodicity of rotation case using the
-  \ref cs_join_perio_add_rotation subroutine.
+  \ref cs_join_param_t::set_perio_rotation method.
 
   \snippet cs_user_mesh-periodicity.cpp mesh_periodicity_2
 
   \subsection cs_user_mesh_h_cs_user_mesh_mixed_perio General periodicity
 
   The following example illustrates a more general case of periodicity which
-  combines different kinds of transformation. The function \ref cs_join_perio_add_mixed
-  is used.
+  combines different kinds of transformation.
+  The \ref cs_join_param_t::set_perio_mixed method is used.
 
   \snippet cs_user_mesh-periodicity.cpp mesh_periodicity_3
 
   \subsection cs_user_mesh_h_cs_user_mesh_advanced_perio Periodicity advanced parameters
 
-  As with the \ref cs_user_mesh_h_cs_user_mesh_add_advanced_joining subsection,
-  a more complex periodicity can be defined using the \ref cs_join_set_advanced_param
-  subroutine.
+  As with general mesh joining, advanced parameters can be set using the
+  \ref cs_join_param_t::set_advanced_param method, as illustrated in the
+  following example:
 
   \snippet cs_user_mesh-periodicity.cpp mesh_periodicity_4
 

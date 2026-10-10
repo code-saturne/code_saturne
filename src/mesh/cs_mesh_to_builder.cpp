@@ -1594,6 +1594,8 @@ cs_mesh_to_builder(cs_mesh_t          *mesh,
   /* Finish clearing rebuildable mesh data in case of transfer  */
 
   if (transfer) {
+    if (mesh->vtx_range_set != nullptr)
+      cs_range_set_destroy(&(mesh->vtx_range_set));
     if (mesh->vtx_interfaces != nullptr)
       cs_interface_set_destroy(&(mesh->vtx_interfaces));
     if (mesh->halo != nullptr)

@@ -693,6 +693,19 @@ cs_user_mesh_modify(cs_mesh_t  *mesh);
 
 /*----------------------------------------------------------------------------*/
 /*!
+ * \brief Modify geometry and mesh for a specific named user preprocessing step.
+ *
+ * \param[in,out] mesh     pointer to a cs_mesh_t structure
+ * \param[in]     op_name  name of the user preprocessing operation
+ */
+/*----------------------------------------------------------------------------*/
+
+void
+cs_user_mesh_modify(cs_mesh_t   *mesh,
+                    const char  *op_name);
+
+/*----------------------------------------------------------------------------*/
+/*!
  * \brief Mesh smoothing.
  *
  * \param[in,out] mesh  pointer to a cs_mesh_t structure

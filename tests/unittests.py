@@ -59,6 +59,10 @@ def starttest5():
     from code_saturne.model.SolutionDomainModel import runTest
     runTest()
 
+def starttest6():
+    from code_saturne.model.XMLinitialize import runTest
+    runTest()
+
 def starttest8():
     from model.MobileMeshModel import runTest
     runTest()
@@ -193,6 +197,7 @@ if __name__ == '__main__':
     starttest3()
     starttest4()
     starttest5()
+    starttest6()
     starttest8()
     starttest9()
     starttest10()

@@ -618,9 +618,14 @@ cs_gui_mesh_extrude(cs_mesh_t  *mesh)
   const int *v_i = nullptr;
   const cs_real_t *v_r = nullptr;
 
-  const char path0[] = "solution_domain/extrusion/extrude_mesh";
+  const char path0[] = "solution_domain/extrusion/subset";
+  const char path1[] = "solution_domain/extrusion/extrude_mesh";
 
-  for (cs_tree_node_t *tn = cs_tree_get_node(cs_glob_tree, path0);
+  cs_tree_node_t *tn = cs_tree_get_node(cs_glob_tree, path0);
+  if (tn == nullptr)
+    tn = cs_tree_get_node(cs_glob_tree, path1);
+
+  for (;
        tn != nullptr;
        tn = cs_tree_node_get_next_of_name(tn)) {
 

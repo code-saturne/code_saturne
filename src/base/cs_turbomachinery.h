@@ -43,6 +43,8 @@
  * Local Type Definitions
  *============================================================================*/
 
+class cs_join_param_t;
+
 /*----------------------------------------------------------------------------
  * Local Structure Definitions
  *----------------------------------------------------------------------------*/
@@ -128,6 +130,19 @@ cs_turbomachinery_join_add(const char  *sel_criteria,
                            float        plane,
                            int          verbosity,
                            int          visualization);
+
+/*----------------------------------------------------------------------------*/
+/*
+ * \brief Return joining parameters for turbomachinery.
+ *
+ * \param[in]  id  id of join parameter, or order of call to
+ *                 cs_turbomachinery_join_add
+ * \return pointer to cs_join_param_t structure, or nullptr
+ */
+/*----------------------------------------------------------------------------*/
+
+cs_join_param_t *
+cs_turbomachinery_get_join_param(int  id);
 
 /*----------------------------------------------------------------------------
  * \brief Add a boundary coupling to the list of rotor/stator couplings.

@@ -2252,6 +2252,9 @@ cs_ext_neighborhood_define(cs_mesh_t  *mesh)
 
   cs_halo_t  *halo = mesh->halo;
 
+  CS_FREE(mesh->cell_cells_lst);
+  CS_FREE(mesh->cell_cells_idx);
+
   /* Get "cell -> faces" connectivity for the local mesh */
 
   _get_cell_i_faces_connectivity(mesh,

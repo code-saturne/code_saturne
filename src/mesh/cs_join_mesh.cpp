@@ -1261,7 +1261,7 @@ _log_vertex(cs_join_vertex_t  vertex)
   assert(vertex.gnum > 0);
   assert(vertex.tolerance >= 0.0);
 
-  bft_printf(" %10llu | %11.6f | % 12.10e  % 12.10e  % 12.10e | %s\n",
+  bft_printf("    %10llu | %11.6f | % 12.10e  % 12.10e  % 12.10e | %s\n",
              (unsigned long long)vertex.gnum, vertex.tolerance,
              vertex.coord[0], vertex.coord[1], vertex.coord[2],
              _print_state(vertex.state));
@@ -2030,10 +2030,11 @@ cs_join_mesh_minmax_tol(cs_join_param_t    param,
     MPI_Allreduce(&_max, &g_max, 1, MPI_JOIN_VERTEX, MPI_Vertex_max,
                   cs_glob_mpi_comm);
 
-    bft_printf(_("  Global min/max. tolerance:\n\n"
-                 " Glob. Num. |  Tolerance  |              Coordinates\n\n"));
+    bft_printf(_("  Global min/max. tolerance:\n"
+                 "    Glob. Num. |  Tolerance  |              Coordinates\n"));
     _log_vertex(g_min);
     _log_vertex(g_max);
+    bft_printf("\n");
 
     MPI_Op_free(&MPI_Vertex_min);
     MPI_Op_free(&MPI_Vertex_max);

@@ -145,6 +145,22 @@ cs_user_mesh_modify([[maybe_unused]] cs_mesh_t  *mesh)
 
 /*----------------------------------------------------------------------------*/
 /*
+ * Modify geometry and mesh for a specific named user preprocessing operation.
+ *
+ * \param[in,out] mesh     pointer to a cs_mesh_t structure
+ * \param[in]     op_name  name of the user preprocessing operation
+ */
+/*----------------------------------------------------------------------------*/
+
+#pragma weak cs_user_mesh_modify
+void
+cs_user_mesh_modify([[maybe_unused]] cs_mesh_t   *mesh,
+                    [[maybe_unused]] const char  *op_name)
+{
+}
+
+/*----------------------------------------------------------------------------*/
+/*
  * Mesh smoothing.
  *
  * \param[in,out] mesh  pointer to a cs_mesh_t structure

@@ -35,6 +35,7 @@
 #include <stdio.h>
 #include <string.h>
 #include <math.h>
+#include <utility>
 
 /*----------------------------------------------------------------------------
  *  Local headers
@@ -105,119 +106,355 @@ FILE  *cs_glob_join_log = nullptr;
  *   a pointer to a cs_join_param_t structure
  *---------------------------------------------------------------------------*/
 
-static cs_join_param_t
-_join_param_define(int                      join_num,
-                   float                    fraction,
-                   float                    plane,
-                   fvm_periodicity_type_t   perio_type,
-                   double                   perio_matrix[3][4],
-                   int                      verbosity,
-                   int                      visualization,
-                   bool                     preprocessing)
+/*----------------------------------------------------------------------------
+ * cs_join_param_t constructors and destructor
+ *----------------------------------------------------------------------------*/
+
+cs_join_param_t::cs_join_param_t()
+  : sel_criteria(nullptr),
+    perio_type(FVM_PERIODICITY_NULL),
+    tree_max_level(30),
+    tree_n_max_boxes(25),
+    tree_max_box_ratio(5.0f),
+    tree_max_box_ratio_distrib(2.0f),
+    fraction(0.1f),
+    plane(25.0f),
+    plane_criteria(0.0),
+    merge_tol_coef(1.0f),
+    pre_merge_factor(0.05f),
+    n_max_equiv_breaks(500),
+    tcm(1),
+    icm(1),
+    max_sub_faces(200),
+    verbosity(1),
+    visualization(1),
+    preprocessing_op(true)
 {
-  double  cplane;
-  cs_join_param_t  param;
+  memset(this->perio_matrix, 0, sizeof(this->perio_matrix));
+  double cplane = cos(this->plane * acos(-1.0) / 180.);
+  this->plane_criteria = cplane * cplane;
+}
 
-  param.num = join_num;
+cs_join_param_t::cs_join_param_t(const char *criteria)
+  : cs_join_param_t()
+{
+  if (criteria != nullptr) {
+    size_t l = strlen(criteria);
+    CS_MALLOC(this->sel_criteria, l + 1, char);
+    strcpy(this->sel_criteria, criteria);
+  }
+}
 
-  /* Possible periodicity information */
+cs_join_param_t::cs_join_param_t(const char *criteria,
+                                 float       _fraction,
+                                 float       _plane,
+                                 int         _verbosity,
+                                 int         _visualization)
+  : cs_join_param_t(criteria)
+{
+  this->fraction = _fraction;
+  this->plane = _plane;
+  double cplane = cos(this->plane * acos(-1.0) / 180.);
+  this->plane_criteria = cplane * cplane;
+  this->verbosity = _verbosity;
+  this->visualization = _visualization;
+}
 
-  param.perio_type = perio_type;
+cs_join_param_t::~cs_join_param_t()
+{
+  CS_FREE(this->sel_criteria);
+}
 
-  if (param.perio_type == FVM_PERIODICITY_NULL) {
-    int i, j;
-    for (i = 0; i < 3; i++) {
-      for (j = 0; j < 4; j++)
-        param.perio_matrix[i][j] = 0.;
-    }
+cs_join_param_t::cs_join_param_t(const cs_join_param_t &other)
+  : perio_type(other.perio_type),
+    tree_max_level(other.tree_max_level),
+    tree_n_max_boxes(other.tree_n_max_boxes),
+    tree_max_box_ratio(other.tree_max_box_ratio),
+    tree_max_box_ratio_distrib(other.tree_max_box_ratio_distrib),
+    fraction(other.fraction),
+    plane(other.plane),
+    plane_criteria(other.plane_criteria),
+    merge_tol_coef(other.merge_tol_coef),
+    pre_merge_factor(other.pre_merge_factor),
+    n_max_equiv_breaks(other.n_max_equiv_breaks),
+    tcm(other.tcm),
+    icm(other.icm),
+    max_sub_faces(other.max_sub_faces),
+    verbosity(other.verbosity),
+    visualization(other.visualization),
+    preprocessing_op(other.preprocessing_op)
+{
+  memcpy(this->perio_matrix, other.perio_matrix, sizeof(this->perio_matrix));
+  if (other.sel_criteria != nullptr) {
+    size_t l = strlen(other.sel_criteria);
+    CS_MALLOC(this->sel_criteria, l + 1, char);
+    strcpy(this->sel_criteria, other.sel_criteria);
   }
   else
-    memcpy(param.perio_matrix, perio_matrix, sizeof(double)*12);
+    this->sel_criteria = nullptr;
+}
 
-  /* geometric parameters */
+cs_join_param_t &
+cs_join_param_t::operator=(const cs_join_param_t &other)
+{
+  if (this != &other) {
+    CS_FREE(this->sel_criteria);
+    this->perio_type = other.perio_type;
+    memcpy(this->perio_matrix, other.perio_matrix, sizeof(this->perio_matrix));
+    this->tree_max_level = other.tree_max_level;
+    this->tree_n_max_boxes = other.tree_n_max_boxes;
+    this->tree_max_box_ratio = other.tree_max_box_ratio;
+    this->tree_max_box_ratio_distrib = other.tree_max_box_ratio_distrib;
+    this->fraction = other.fraction;
+    this->plane = other.plane;
+    this->plane_criteria = other.plane_criteria;
+    this->merge_tol_coef = other.merge_tol_coef;
+    this->pre_merge_factor = other.pre_merge_factor;
+    this->n_max_equiv_breaks = other.n_max_equiv_breaks;
+    this->tcm = other.tcm;
+    this->icm = other.icm;
+    this->max_sub_faces = other.max_sub_faces;
+    this->verbosity = other.verbosity;
+    this->visualization = other.visualization;
+    this->preprocessing_op = other.preprocessing_op;
 
-  /* parameter used to compute the tolerance associated to each vertex.
-     Also used for finding equivalent vertices during edge intersections */
+    if (other.sel_criteria != nullptr) {
+      size_t l = strlen(other.sel_criteria);
+      CS_MALLOC(this->sel_criteria, l + 1, char);
+      strcpy(this->sel_criteria, other.sel_criteria);
+    }
+    else
+      this->sel_criteria = nullptr;
+  }
+  return *this;
+}
 
-  param.fraction = fraction;
+cs_join_param_t::cs_join_param_t(cs_join_param_t &&other) noexcept
+  : cs_join_param_t()
+{
+  *this = std::move(other);
+}
 
-  /* parameter used to judge if two faces are in the same plane (during
-     the face splitting) */
+cs_join_param_t &
+cs_join_param_t::operator=(cs_join_param_t &&other) noexcept
+{
+  if (this != &other) {
+    CS_FREE(this->sel_criteria);
+    this->sel_criteria = other.sel_criteria;
+    other.sel_criteria = nullptr;
 
-  param.plane = plane;
-  cplane = cos(param.plane *acos(-1.0)/180.);
-  param.plane_criteria = cplane * cplane;
+    this->perio_type = other.perio_type;
+    memcpy(this->perio_matrix, other.perio_matrix, sizeof(this->perio_matrix));
+    this->tree_max_level = other.tree_max_level;
+    this->tree_n_max_boxes = other.tree_n_max_boxes;
+    this->tree_max_box_ratio = other.tree_max_box_ratio;
+    this->tree_max_box_ratio_distrib = other.tree_max_box_ratio_distrib;
+    this->fraction = other.fraction;
+    this->plane = other.plane;
+    this->plane_criteria = other.plane_criteria;
+    this->merge_tol_coef = other.merge_tol_coef;
+    this->pre_merge_factor = other.pre_merge_factor;
+    this->n_max_equiv_breaks = other.n_max_equiv_breaks;
+    this->tcm = other.tcm;
+    this->icm = other.icm;
+    this->max_sub_faces = other.max_sub_faces;
+    this->verbosity = other.verbosity;
+    this->visualization = other.visualization;
+    this->preprocessing_op = other.preprocessing_op;
+  }
+  return *this;
+}
 
-  /* Coef. used to modify the tolerance associated to each vertex BEFORE the
-     merge operation.
-     If coef = 0.0 => no vertex merge
-     If coef < 1.0 => reduce vertex merge
-     If coef = 1.0 => no change
-     If coef > 1.0 => increase vertex merge */
+/*----------------------------------------------------------------------------
+ * cs_join_param_t custom new and delete operators
+ *----------------------------------------------------------------------------*/
 
-  param.merge_tol_coef = 1.0;
+void *
+cs_join_param_t::operator new(std::size_t size)
+{
+  return cs_mem_malloc(1, size, "cs_join_param_t::new",
+                       __FILE__, __LINE__);
+}
 
-  /* Coef. used to compute a limit under which two vertices are merged
-     before the merge step.
-     Default value: 1e-3; Should be small. [1e-4, 1e-2] */
+void
+cs_join_param_t::operator delete(void *ptr)
+{
+  cs_mem_free(ptr, "cs_join_param_t::delete",
+              __FILE__, __LINE__);
+}
 
-   param.pre_merge_factor = 0.05;
+void *
+cs_join_param_t::operator new[](std::size_t size)
+{
+  return cs_mem_malloc(1, size, "cs_join_param_t::new[]",
+                       __FILE__, __LINE__);
+}
 
-  /* Maximum number of equivalence breaks */
+void
+cs_join_param_t::operator delete[](void *ptr)
+{
+  cs_mem_free(ptr, "cs_join_param_t::delete[]",
+              __FILE__, __LINE__);
+}
 
-   param.n_max_equiv_breaks = 500;
+/*----------------------------------------------------------------------------*/
+/*!
+ * \brief Set advanced parameters for the joining algorithm.
+ *
+ * \param[in]  mtf            merge tolerance factor
+ * \param[in]  pmf            pre-merge factor
+ * \param[in]  tlr_cm         tolerance computation mode
+ * \param[in]  its_cm         intersection computation mode
+ * \param[in]  max_break      max number of equivalences to break
+ *                            (merge step)
+ * \param[in]  n_max_sub_faces  max. possible number of sub-faces by
+ *                            splitting a face
+ * \param[in]  tml            tree max level
+ * \param[in]  tmb            tree max boxes
+ * \param[in]  tmr            tree max ratio
+ * \param[in]  tmr_distrib    tree max ratio for distribution
+ *
+ * The first set of parameters allow modifing the intersection tolerance
+ * detection and interection merge behavior:
+ *
+ * * `mtf`: merge tolerance factor, locally modifies the tolerance associated
+ *    to each vertex __before__ the merge step. The following cases apply:
+ *    - if *mtf = 0*, no vertex merge
+ *    - if *mtf < 1*, the vertex merge is stricter. It may increase the number
+ *      of tolerance reductions and therefore define smaller subsets of
+ *      vertices to merge  together, possibly leading to more small edges.
+ *    - *mtf = 1* is the default
+ *    - if *mtf > 1*, the vertex merging is less strict. The subset of
+ *      vertices which can be merged is larger.
+ * * `pmf`: a pre-merge factor. This parameter is used to define a limit under
+ *    which two vertices are merged before the merge step
+ *   (tolerance limit for the pre-merge = pmf * fraction),
+ * * `tlr_cm`: a tolerance computation mode. If its value is:
+ *    - `1` (default), the tolerance is the minimal edge length related to a
+ *      vertex, multiplied by a fraction.
+ *    - `2`, the tolerance is computed as in `1` with an additional
+ *      multiplication by a coefficient equal to *max(sin(e1), sin(e2)*,
+ *      where *e1* and *e2* are two edges sharing a same vertex *v* for
+ *      the tolerance is computed.
+ *    - `11`: similar to `1` but taking into account only the selected faces.
+ *    - `12`: similar to `2` but taking into account only the selected faces.
+ * * `its_cm`: the intersection computation mode. If its value is:
+ *    - `1` (default), the original algorithm is used. Care should be taken
+ *      to clip the intersection to an extremity.
+ *    - `2`, a new intersection algorithm is used. Caution should be used to
+ *      avoid clipping the intersection to an extremity.
+ * * `maxbrk`: defines the maximum number of equivalence breaks which is
+ *    enabled during the merge step,
+ * * `max_sub_faces`: defines the maximum number of sub-faces allowed when
+ *    splitting a selected face.
+ *
+ * The following parameters used in the search algorithm for face
+ * intersections between selected faces (octree-like structure). They allow
+ * modifying the memory/speed tradeoffs, and are useful in case of excess
+ * memory usage:
+ *
+ * * `tml`: the tree maximum level is the deepest level the tree can reach,
+ * * `tmb`: the tree maximum boxes is the maximum number of bounding boxes (BB)
+ *          which can be linked to a leaf of the tree (not necessary true for
+ *          the deepest level),
+ * * `tmr`: the tree maximum ratio. The building of the tree structure stops
+ *          when the number of bounding boxes is superior to the product of
+ *          `tmr` with the number of faces to locate. This is efficient
+ *          to reduce memory consumption.
+ */
+/*----------------------------------------------------------------------------*/
 
-   /* Tolerance computation mode: tcm
-      1: (default) tol = min. edge length related to a vertex * fraction
-      2: tolerance is computed like in mode 1 with in addition, the
-         multiplication by a coef. which is equal to the max sin(e1, e2)
-         where e1 and e2 are two edges sharing the same vertex V for which
-         we want to compute the tolerance
-     11: like 1 but only in taking into account only the selected faces
-     12: like 2 but only in taking into account only the selected faces
-   */
+void
+cs_join_param_t::set_advanced_param(double   mtf,
+                                    double   pmf,
+                                    int      tlr_cm,
+                                    int      its_cm,
+                                    int      max_break,
+                                    int      n_max_sub_faces,
+                                    int      tml,
+                                    int      tmb,
+                                    double   tmr,
+                                    double   tmr_distrib)
+{
+  if (tml < 1)
+    tml = 1;
+  this->tree_max_level = tml;
 
-   param.tcm = 1;
+  if (tmb < 1)
+    tmb = 1;
+  this->tree_n_max_boxes = tmb;
 
-   /* Intersection computation mode: icm
-      1: (default) Original algorithm. Try to clip intersection on extremity
-      2: New intersection algorithm. Avoid to clip intersection on extremity
-   */
+  if (tmr < 1.0)
+    tmr = 1.0;
+  this->tree_max_box_ratio = (float)tmr;
 
-   param.icm = 1;
+  if (tmr_distrib < 1.0)
+    tmr_distrib = 1.0;
+  this->tree_max_box_ratio_distrib = (float)tmr_distrib;
 
-   /* Maximum number of sub-faces for an initial selected face
-      Default value: 200 */
+  if (mtf < 0.0)
+    mtf = 0.0;
+  this->merge_tol_coef = (float)mtf;
 
-   param.max_sub_faces = 200;
+  if (max_break < 0)
+    max_break = 0;
+  this->n_max_equiv_breaks = max_break;
 
-   /* Deepest level reachable during tree building
-      Default value: 30  */
+  this->pre_merge_factor = (float)pmf;
 
-   param.tree_max_level = 30;
+  if ((tlr_cm % 10) < 1 || (tlr_cm % 10) > 2)
+    bft_error(__FILE__, __LINE__, 0,
+              _("Mesh joining:"
+                "  Forbidden value for the tcm parameter.\n"
+                "  It must be 1, 2, 11, or 12 and not: %d\n"), tlr_cm);
+  this->tcm = tlr_cm;
 
-   /* Max. number of boxes which can be related to a leaf of the tree
-      if level != tree_max_level
-      Default value: 25  */
+  if (its_cm != 1 && its_cm != 2)
+    bft_error(__FILE__, __LINE__, 0,
+              _("Mesh joining:"
+                "  Forbidden value for icm parameter.\n"
+                "  It must be 1 or 2 and not: %d\n"), its_cm);
+  this->icm = its_cm;
 
-   param.tree_n_max_boxes = 25;
+  if (max_sub_faces < 1)
+    bft_error(__FILE__, __LINE__, 0,
+              _("Mesh joining:"
+                "  Forbidden value for the maxsf parameter.\n"
+                "  It must be > 0 and not: %d\n"), max_sub_faces);
+  this->max_sub_faces = n_max_sub_faces;
+}
 
-   /* Stop tree building if: n_linked_boxes > tree_max_box_ratio*n_init_boxes
-      Default value: 5.0 */
+/*----------------------------------------------------------------------------
+ * Periodicity setup helpers
+ *----------------------------------------------------------------------------*/
 
-   param.tree_max_box_ratio = 5.0;
-   param.tree_max_box_ratio_distrib = 2.0;
+void
+cs_join_param_t::set_perio_translation(const double trans[3])
+{
+  this->perio_type = FVM_PERIODICITY_TRANSLATION;
+  fvm_periodicity_t *tmp_perio = fvm_periodicity_create(0.001);
+  fvm_periodicity_add_translation(tmp_perio, 1, trans);
+  fvm_periodicity_get_matrix(tmp_perio, 0, this->perio_matrix);
+  fvm_periodicity_destroy(tmp_perio);
+}
 
-   /* Level of display */
+void
+cs_join_param_t::set_perio_rotation(double        theta,
+                                    const double  axis[3],
+                                    const double  invariant[3])
+{
+  this->perio_type = FVM_PERIODICITY_ROTATION;
+  fvm_periodicity_t *tmp_perio = fvm_periodicity_create(0.001);
+  fvm_periodicity_add_rotation(tmp_perio, 1, theta, axis, invariant);
+  fvm_periodicity_get_matrix(tmp_perio, 0, this->perio_matrix);
+  fvm_periodicity_destroy(tmp_perio);
+}
 
-   param.verbosity = verbosity;
-   param.visualization = visualization;
-
-   /* Is joining part of preprocessing ? */
-
-   param.preprocessing = preprocessing;
-
-   return param;
+void
+cs_join_param_t::set_perio_mixed(const double matrix[3][4])
+{
+  this->perio_type = FVM_PERIODICITY_MIXED;
+  memcpy(this->perio_matrix, matrix, sizeof(double) * 12);
 }
 
 /*----------------------------------------------------------------------------
@@ -2078,80 +2315,50 @@ _get_missing_edges(cs_lnum_t            b_f2v_idx[],
  * Create and initialize a cs_join_t structure.
  *
  * parameters:
- *   join_number   <-- number related to the joining operation
- *   sel_criteria  <-- boundary face selection criteria
- *   fraction      <-- value of the fraction parameter
- *   plane         <-- value of the plane parameter
- *   perio_type    <-- periodicity type (FVM_PERIODICITY_NULL if none)
- *   perio_matrix  <-- periodicity transformation matrix
- *   verbosity     <-- level of verbosity required
- *   visualization <-- level of visualization required
- *   preprocessing <-- is joining part of the preprocessing stage ?
+ *   join_param  <-- reference to joining parameters
+ *   join_name   <-- joining operation name
  *
  * returns:
  *   a pointer to a new allocated cs_join_t structure
  *---------------------------------------------------------------------------*/
 
 cs_join_t *
-cs_join_create(int                      join_number,
-               const char              *sel_criteria,
-               float                    fraction,
-               float                    plane,
-               fvm_periodicity_type_t   perio_type,
-               double                   perio_matrix[3][4],
-               int                      verbosity,
-               int                      visualization,
-               bool                     preprocessing)
+cs_join_create(const cs_join_param_t  &join_param,
+               const char             *join_name)
 {
-  size_t  l;
-
-  cs_join_t  *join = nullptr;
-
   /* Check main parameter values */
 
-  if (fraction < 0.0 || fraction >= 1.0)
+  if (join_param.fraction < 0.0 || join_param.fraction >= 1.0)
     bft_error(__FILE__, __LINE__, 0,
               _("Mesh joining:"
                 "  Forbidden value for the fraction parameter.\n"
                 "  It must be between [0.0, 1.0[ and is here: %f\n"),
-              fraction);
+              join_param.fraction);
 
-  if (plane < 0.0 || plane >= 90.0)
+  if (join_param.plane < 0.0 || join_param.plane >= 90.0)
     bft_error(__FILE__, __LINE__, 0,
               _("Mesh joining:"
                 "  Forbidden value for the plane parameter.\n"
                 "  It must be between [0, 90] and is here: %f\n"),
-              plane);
+              join_param.plane);
 
   /* Initialize structure */
 
+  cs_join_t  *join = nullptr;
+
   CS_MALLOC(join, 1, cs_join_t);
+  join->param.sel_criteria = nullptr;  // Avoid crash in copy constructor below.
 
+  join->name = join_name;
   join->selection = nullptr;
-
-  join->param = _join_param_define(join_number,
-                                   fraction,
-                                   plane,
-                                   perio_type,
-                                   perio_matrix,
-                                   verbosity,
-                                   visualization,
-                                   preprocessing);
-
+  join->param = join_param;
   join->stats = _join_stats_init();
-
   join->log_name = nullptr;
-
-  /* Copy the selection criteria for future use */
-
-  l = strlen(sel_criteria);
-  CS_MALLOC(join->criteria, l + 1, char);
-  strcpy(join->criteria, sel_criteria);
 
   /* Initialize log file if necessary */
 
-  if (verbosity > 2) {
-    char logname[80];
+  if (join->param.verbosity > 2) {
+    char logname[128];
     char dir[] = "log";
     char rank_add[16] = "";
     char perio_add[16] = "";
@@ -2165,12 +2372,13 @@ cs_join_create(int                      join_number,
         MPI_Barrier(cs_glob_mpi_comm); /* to avoid race conditions */
 #endif
     }
-    if (perio_type != FVM_PERIODICITY_NULL)
+    if (join->param.perio_type != FVM_PERIODICITY_NULL)
       strcpy(perio_add, "_perio");
     if (cs_glob_n_ranks > 1)
       sprintf(rank_add, "_r%04d", cs_glob_rank_id);
-    sprintf(logname, "log%cjoin_%02d%s%s.log", DIR_SEPARATOR,
-            join_number, perio_add, rank_add);
+    const char *name = (join->name != nullptr) ? join->name : "default";
+    sprintf(logname, "log%cjoin_%s%s%s.log", DIR_SEPARATOR,
+            name, perio_add, rank_add);
     CS_MALLOC(join->log_name, strlen(logname) + 1, char);
     strcpy(join->log_name, logname);
   }
@@ -2192,8 +2400,8 @@ cs_join_destroy(cs_join_t  **join)
 
     cs_join_t  *_join = *join;
 
+    _join->param.~cs_join_param_t();
     CS_FREE(_join->log_name);
-    CS_FREE(_join->criteria);
 
     CS_FREE(_join);
     *join = nullptr;
@@ -2827,6 +3035,122 @@ cs_join_build_edges_lst(cs_lnum_t        n_faces,
 
   } /* End of loop on selected faces */
 
+}
+
+/*----------------------------------------------------------------------------*/
+/*!
+ * \brief Create and insert an operation node into the preprocessing pipeline.
+ *
+ * This function creates a new "operation" node under
+ * "solution_domain/preprocessing", sets its "name", "op_type", and
+ * "definition" tags, and inserts it into the pipeline after previous
+ * operations matching specified definition tags.
+ *
+ * \param[in]  op_type       operation type (e.g. "face_joining", "periodicity")
+ * \param[in]  def_type      definition tag (e.g. "cs_join_add")
+ * \param[in]  name_prefix   prefix for name (e.g. "user_join", "user_perio")
+ * \param[in]  n_after_defs  number of definition tags after which to insert
+ * \param[in]  after_defs    array of definition tag strings
+ *
+ * \return pointer to the newly created and inserted operation node
+ */
+/*----------------------------------------------------------------------------*/
+
+cs_tree_node_t *
+cs_join_pipeline_insert_op(const char   *op_type,
+                           const char   *def_type,
+                           const char   *name_prefix,
+                           int           n_after_defs,
+                           const char   *after_defs[])
+{
+  extern cs_tree_node_t *cs_glob_tree;
+
+  if (cs_glob_tree == nullptr)
+    cs_glob_tree = cs_tree_node_create(nullptr);
+
+  cs_tree_node_t *sd = cs_tree_get_node(cs_glob_tree, "solution_domain");
+  if (sd == nullptr)
+    sd = cs_tree_add_child(cs_glob_tree, "solution_domain");
+
+  cs_tree_node_t *p_node = cs_tree_get_node(sd, "preprocessing");
+  if (p_node == nullptr)
+    p_node = cs_tree_add_child(sd, "preprocessing");
+
+  int op_num = 1;
+  cs_tree_node_t *op_prev = nullptr;
+
+  for (cs_tree_node_t *tn = cs_tree_get_node(p_node, "operation");
+       tn != nullptr;
+       tn = cs_tree_node_get_next_of_name(tn)) {
+    const char *tag_def = cs_tree_node_get_tag(tn, "definition");
+    if (tag_def == nullptr)
+      continue;
+    if (def_type != nullptr && strcmp(tag_def, def_type) == 0)
+      op_num += 1;
+
+    for (int d = 0; d < n_after_defs; d++) {
+      if (strcmp(tag_def, after_defs[d]) == 0) {
+        op_prev = tn;
+        break;
+      }
+    }
+  }
+
+  char name[48];
+  snprintf(name, sizeof(name), "%s_%d", name_prefix, op_num);
+
+  cs_tree_node_t *op = cs_tree_add_child(p_node, "operation");
+  cs_tree_node_set_tag(op, "name", name);
+  cs_tree_node_set_tag(op, "op_type", op_type);
+  if (def_type != nullptr)
+    cs_tree_node_set_tag(op, "definition", def_type);
+
+  /* Insert in pipeline */
+
+  const char *name_prev = nullptr;
+
+  if (op_prev != nullptr) {
+    name_prev = cs_tree_node_get_tag(op_prev, "name");
+    assert(name_prev != nullptr);
+    cs_tree_node_set_tag(op, "source", name_prev);
+  }
+
+  cs_tree_node_t *op_next = nullptr;
+  for (cs_tree_node_t *tn = cs_tree_get_node(p_node, "operation");
+       tn != nullptr;
+       tn = cs_tree_node_get_next_of_name(tn)) {
+
+    /* Do not insert before nodes of the preceding types */
+    const char *tag_def = cs_tree_node_get_tag(tn, "definition");
+    if (tag_def != nullptr) {
+      bool skip = false;
+      for (int d = 0; d < n_after_defs; d++) {
+        if (strcmp(tag_def, after_defs[d]) == 0) {
+          skip = true;
+          break;
+        }
+      }
+      if (skip)
+        continue;
+    }
+
+    const char *op_source = cs_tree_node_get_tag(tn, "source");
+    if (name_prev == nullptr) {
+      if (   op_source == nullptr
+          || op_source[0] == '\0'
+          || strcmp(op_source, "input") == 0)
+        op_next = tn;
+    }
+    else if (op_source != nullptr) {
+      if (strcmp(op_source, name_prev) == 0)
+        op_next = tn;
+    }
+  }
+
+  if (op_next != nullptr)
+    cs_tree_node_set_tag(op_next, "source", name);
+
+  return op;
 }
 
 /*----------------------------------------------------------------------------*/

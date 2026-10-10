@@ -31,6 +31,8 @@
  * Standard library headers
  *---------------------------------------------------------------------------*/
 
+#include <cstddef>
+#include <cstring>
 #include <stdio.h>
 
 /*----------------------------------------------------------------------------
@@ -43,6 +45,7 @@
 #include "base/cs_base.h"
 #include "base/cs_selector.h"
 #include "base/cs_timer.h"
+#include "base/cs_tree.h"
 
 /*============================================================================
  * Macro and type definitions
@@ -105,12 +108,67 @@ typedef struct {
 }  cs_join_stats_t;
 
 /*----------------------------------------------------------------------------
- * Set of user parameters to control the join operation
+ * Class of user parameters to control the join operation
  *----------------------------------------------------------------------------*/
 
-typedef struct {
+class cs_join_param_t {
+public:
 
-  int  num;         /* number associated to the current join operation */
+  /* Constructors and destructor */
+
+  cs_join_param_t();
+
+  explicit cs_join_param_t(const char *criteria);
+
+  cs_join_param_t(const char *criteria,
+                  float       fraction,
+                  float       plane,
+                  int         verbosity,
+                  int         visualization);
+
+  ~cs_join_param_t();
+
+  cs_join_param_t(const cs_join_param_t &other);
+  cs_join_param_t &operator=(const cs_join_param_t &other);
+
+  cs_join_param_t(cs_join_param_t &&other) noexcept;
+  cs_join_param_t &operator=(cs_join_param_t &&other) noexcept;
+
+  /* Custom memory management */
+
+  void *operator new(std::size_t size);
+  void operator delete(void *ptr);
+
+  void *operator new[](std::size_t size);
+  void operator delete[](void *ptr);
+
+  /* Set advanced parameters */
+
+  void set_advanced_param(double   mtf,
+                          double   pmf,
+                          int      tcm,
+                          int      icm,
+                          int      max_break,
+                          int      max_sub_faces,
+                          int      tml,
+                          int      tmb,
+                          double   tmr,
+                          double   tmr_distrib);
+
+  /* Periodicity setup helpers */
+
+  void set_perio_translation(const double trans[3]);
+
+  void set_perio_rotation(double        theta,
+                          const double  axis[3],
+                          const double  invariant[3]);
+
+  void set_perio_mixed(const double matrix[3][4]);
+
+  /* Member variables */
+
+  char *sel_criteria;
+
   int  perio_type;  /* FVM_PERIODICITY_NULL for non-periodic joinings,
                        periodicity type for periodic joinings. */
 
@@ -203,9 +261,9 @@ typedef struct {
   /* Preprocessing flag:
      true if this joining is part of preprocessing, false otherwise */
 
-  bool preprocessing;
+  bool preprocessing_op;
 
-} cs_join_param_t;
+};
 
 /*----------------------------------------------------------------------------
  * Set of variables to synchronize single elements
@@ -290,6 +348,8 @@ typedef struct {
 
 typedef struct {
 
+  const char       *name;        /* pointer to (external) name string */
+
   cs_join_param_t   param;       /* Set of parameters used to control
                                     the joining operations */
 
@@ -297,9 +357,6 @@ typedef struct {
 
   cs_join_select_t  *selection;  /* Store entities implied in the joining
                                     operation */
-
-  char              *criteria;   /* Criteria used to select border faces
-                                    implied in the joining operation */
 
   char              *log_name;   /* Optional log file name */
 
@@ -325,30 +382,16 @@ extern FILE  *cs_glob_join_log;
  * Create and initialize a cs_join_t structure.
  *
  * parameters:
- *   join_number   <-- number related to the joining operation
- *   sel_criteria  <-- boundary face selection criteria
- *   fraction      <-- value of the fraction parameter
- *   plane         <-- value of the plane parameter
- *   perio_type    <-- periodicity type (FVM_PERIODICITY_NULL if none)
- *   perio_matrix  <-- periodicity transformation matrix
- *   verbosity     <-- level of verbosity required
- *   visualization <-- level of visualization required
- *   preprocessing <-- is joining part of the preprocessing stage ?
+ *   join_param  <-- reference to joining parameters
+ *   join_name   <-- joining operation name
  *
  * returns:
  *   a pointer to a new allocated cs_join_t structure
  *---------------------------------------------------------------------------*/
 
 cs_join_t *
-cs_join_create(int                      join_number,
-               const char              *sel_criteria,
-               float                    fraction,
-               float                    plane,
-               fvm_periodicity_type_t   perio_type,
-               double                   perio_matrix[3][4],
-               int                      verbosity,
-               int                      visualization,
-               bool                     preprocessing);
+cs_join_create(const cs_join_param_t  &join_param,
+               const char             *join_name);
 
 /*----------------------------------------------------------------------------
  * Destroy a cs_join_t structure.
@@ -475,6 +518,32 @@ cs_join_build_edges_lst(cs_lnum_t        n_faces,
                         cs_lnum_t        count[],
                         const cs_lnum_t  v2v_idx[],
                         cs_lnum_t        v2v_lst[]);
+
+/*----------------------------------------------------------------------------*/
+/*
+ * \brief Create and insert an operation node into the preprocessing pipeline.
+ *
+ * This function creates a new "operation" node under
+ * "solution_domain/preprocessing", sets its "name", "op_type", and
+ * "definition" tags, and inserts it into the pipeline after previous
+ * operations matching specified definition tags.
+ *
+ * \param[in]  op_type       operation type (e.g. "face_joining", "periodicity")
+ * \param[in]  def_type      definition tag (e.g. "cs_join_add")
+ * \param[in]  name_prefix   prefix for name (e.g. "user_join", "user_perio")
+ * \param[in]  n_after_defs  number of definition tags after which to insert
+ * \param[in]  after_defs    array of definition tag strings
+ *
+ * \return pointer to the newly created and inserted operation node
+ */
+/*----------------------------------------------------------------------------*/
+
+cs_tree_node_t *
+cs_join_pipeline_insert_op(const char   *op_type,
+                           const char   *def_type,
+                           const char   *name_prefix,
+                           int           n_after_defs,
+                           const char   *after_defs[]);
 
 /*---------------------------------------------------------------------------*/
 

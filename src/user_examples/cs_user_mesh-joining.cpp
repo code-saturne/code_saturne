@@ -57,51 +57,53 @@
 
 /*----------------------------------------------------------------------------*/
 /*
- * Define mesh joinings.
+ * Modify geometry and mesh for a specific named user preprocessing operation.
+ *
+ * \param[in,out] mesh     pointer to a cs_mesh_t structure
+ * \param[in]     op_name  name of the user preprocessing operation
  */
 /*----------------------------------------------------------------------------*/
 
 void
-cs_user_join(void)
+cs_user_mesh_modify([[maybe_unused]] cs_mesh_t   *mesh,
+                    [[maybe_unused]] const char  *op_name)
 {
-  /*! [mesh_add_simple_joining] */
+  /*! [mesh_joining] */
 
-  int    join_num;
+  if (strcmp(op_name, "join_a_b") == 0) {
 
-  /* Add a joining operation */
-  /* ----------------------- */
+    /* Define joining operation
+       ------------------------ */
 
-  int    verbosity = 1;     /* per-task dump if > 1, debug level if >= 3 */
-  int    visualization = 1; /* debug level if >= 3 */
-  float  fraction = 0.10, plane = 25.;
+    int    verbosity = 1;     /* per-task dump if > 1, debug level if >= 3 */
+    int    visualization = 1; /* debug level if >= 3 */
+    float  fraction = 0.10, plane = 25.;
 
-  join_num = cs_join_add("join_a or join_b",
-                         fraction,
-                         plane,
-                         verbosity,
-                         visualization);
+    cs_join_param_t join_param("join_a or join_b", fraction, plane,
+                               verbosity, visualization);
 
-  /*! [mesh_add_simple_joining] */
+    /* Advanced parameters may be modified to solve errors during the
+       joining step or to get a better mesh quality. */
 
-  /*--------------------------------------------------------------------------*/
+    join_param.set_advanced_param(1.00,      /* merge tolerance factor */
+                                  0.10,      /* pre-merge factor */
+                                  1,         /* tolerance computation mode */
+                                  1,         /* intersection computation mode */
+                                  500,       /* max. nb. of equivalence breaks */
+                                  100,       /* maximum number of sub-faces */
+                                  30,        /* tree max level */
+                                  25,        /* tree max boxes per node */
+                                  5.0,       /* tree max ratio */
+                                  2.0);      /* distribution tree max ratio */
 
-  /* Example with advanced parameters;
-     Advanced parameters may be modified to solve errors during the
-     joining step or to get a better mesh quality. */
+    /* Apply joining
+       ------------- */
 
-  /*! [mesh_add_advanced_joining] */
-  cs_join_set_advanced_param(join_num,
-                             1.00,      /* merge tolerance factor */
-                             0.10,      /* pre-merge factor */
-                             1,         /* tolerance computation mode */
-                             1,         /* intersection computation mode */
-                             500,       /* max. nb. of equivalence breaks */
-                             100,       /* maximum number of sub-faces */
-                             30,        /* tree max level */
-                             25,        /* tree max boxes per node */
-                             5.0,       /* tree max ratio */
-                             2.0);      /* distribution tree max ratio */
-  /*! [mesh_add_advanced_joining] */
+    cs_join(join_param, op_name);
+
+  }
+
+  /*! [mesh_joining] */
 }
 
 /*----------------------------------------------------------------------------*/

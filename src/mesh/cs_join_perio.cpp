@@ -44,11 +44,15 @@
 
 #include "base/cs_mem.h"
 #include "base/cs_search.h"
+#include "base/cs_tree.h"
 
 #include "mesh/cs_mesh.h"
 #include "mesh/cs_join_mesh.h"
 #include "mesh/cs_join_post.h"
 #include "mesh/cs_join_set.h"
+#include "mesh/cs_join_util.h"
+
+extern cs_tree_node_t *cs_glob_tree;
 
 /*----------------------------------------------------------------------------
  *  Header for the current file
@@ -77,19 +81,22 @@
  *===========================================================================*/
 
 /*----------------------------------------------------------------------------
- * Add a new periodic cs_join_t structure.
+ * Add a new periodic cs_join_t structure to the preprocessing pipeline.
  *
  * parameters:
  *   perio_type    <-- periodicity number
- *   perio_matrix  <-- periodicity transformation matrix
- *   sel_criteria  <-- boundary face selection criteria
+ *   matrix        <-- periodicity transformation matrix
+ *   criteria      <-- boundary face selection criteria
  *   fraction      <-- value of the fraction parameter
  *   plane         <-- value of the plane parameter
  *   verbosity     <-- level of verbosity required
  *   visualization <-- level of visualization required
+ *   angle         <-- rotation angle (for rotational periodicity)
+ *   axis          <-- rotation axis (for rotational periodicity)
+ *   invariant     <-- invariant point (for rotational periodicity)
  *
  * returns:
- *   the global joining number associated with the periodic joining
+ *   the count of preprocessing operations
  *---------------------------------------------------------------------------*/
 
 static int
@@ -99,40 +106,77 @@ _add_perio_join(fvm_periodicity_type_t  perio_type,
                 float                   fraction,
                 float                   plane,
                 int                     verbosity,
-                int                     visualization)
+                int                     visualization,
+                double                  angle = 0.0,
+                const double            axis[3] = nullptr,
+                const double            invariant[3] = nullptr)
 {
-   /* Allocate and initialize a cs_join_t structure */
+  const char *after_defs[] = {"cs_join_add", "cs_join_perio_add"};
 
-  CS_REALLOC(cs_glob_join_array, cs_glob_n_joinings + 1, cs_join_t *);
+  cs_tree_node_t *op = cs_join_pipeline_insert_op("periodicity",
+                                                  "cs_join_perio_add",
+                                                  "user_perio",
+                                                  2,
+                                                  after_defs);
 
-  cs_glob_join_array[cs_glob_n_joinings]
-    = cs_join_create(cs_glob_n_joinings + 1,
-                     criteria,
-                     fraction,
-                     plane,
-                     perio_type,
-                     matrix,
-                     verbosity,
-                     visualization,
-                     true);
+  cs_tree_add_child_str(op, "selector", criteria);
+  cs_tree_add_child_real(op, "fraction", fraction);
+  cs_tree_add_child_real(op, "plane", plane);
+  cs_tree_add_child_int(op, "verbosity", verbosity);
+  cs_tree_add_child_int(op, "visualization", visualization);
 
-  cs_glob_n_joinings++;
+  if (perio_type == FVM_PERIODICITY_TRANSLATION) {
+    cs_tree_node_set_tag(op, "mode", "translation");
+    if (matrix != nullptr) {
+      cs_tree_add_child_real(op, "translation_x", matrix[0][3]);
+      cs_tree_add_child_real(op, "translation_y", matrix[1][3]);
+      cs_tree_add_child_real(op, "translation_z", matrix[2][3]);
+    }
+  }
+  else if (perio_type == FVM_PERIODICITY_ROTATION) {
+    cs_tree_node_set_tag(op, "mode", "rotation");
+    cs_tree_add_child_real(op, "angle", angle);
+    if (axis != nullptr) {
+      cs_tree_add_child_real(op, "axis_x", axis[0]);
+      cs_tree_add_child_real(op, "axis_y", axis[1]);
+      cs_tree_add_child_real(op, "axis_z", axis[2]);
+    }
+    if (invariant != nullptr) {
+      cs_tree_add_child_real(op, "invariant_x", invariant[0]);
+      cs_tree_add_child_real(op, "invariant_y", invariant[1]);
+      cs_tree_add_child_real(op, "invariant_z", invariant[2]);
+    }
+  }
+  else if (perio_type == FVM_PERIODICITY_MIXED) {
+    cs_tree_node_set_tag(op, "mode", "mixed");
+  }
 
-  return cs_glob_n_joinings;
+  if (matrix != nullptr) {
+    for (int r = 0; r < 3; r++) {
+      for (int c = 0; c < 4; c++) {
+        char tag[32];
+        snprintf(tag, sizeof(tag), "matrix_%d%d", r + 1, c + 1);
+        cs_tree_add_child_real(op, tag, matrix[r][c]);
+      }
+    }
+  }
+
+  return cs_tree_get_node_count(cs_glob_tree,
+                                "solution_domain/preprocessing/operation");
 }
 
 /*----------------------------------------------------------------------------
  * Update work_mesh by redistributing local join mesh.
  *
  * parameters:
- *   param             <--  set of user-defined parameter
+ *   join_name         <--  joining operation name
  *   gnum_rank_index   <--  index on ranks for the old global face numbering
  *   local_mesh        <--  mesh on local selected faces to be joined
  *   p_work_mesh       <->  distributed mesh on faces to join
  *---------------------------------------------------------------------------*/
 
 static void
-_redistribute_mesh(cs_join_param_t         param,
+_redistribute_mesh(const char             *join_name,
                    const cs_gnum_t         gnum_rank_index[],
                    const cs_join_mesh_t   *local_mesh,
                    cs_join_mesh_t        **p_work_mesh)
@@ -168,9 +212,9 @@ _redistribute_mesh(cs_join_param_t         param,
 
     cs_join_mesh_destroy(&work_mesh);
 
-    CS_MALLOC(mesh_name, strlen("WorkMesh_j_n") + 2 + 5 + 1, char);
-    sprintf(mesh_name,"%s%02d%s%05d",
-            "WorkMesh_j", param.num, "_n", local_rank);
+    const char *name = (join_name != nullptr) ? join_name : "perio";
+    CS_MALLOC(mesh_name, strlen("WorkMesh__n") + strlen(name) + 5 + 1, char);
+    sprintf(mesh_name, "WorkMesh_%s_n%05d", name, local_rank);
 
     work_mesh = cs_join_mesh_create_from_glob_sel(mesh_name,
                                                   n_work_faces,
@@ -389,7 +433,10 @@ cs_join_perio_add_rotation(const char    *sel_criteria,
                              fraction,
                              plane,
                              verbosity,
-                             visualization);
+                             visualization,
+                             theta,
+                             axis,
+                             invariant);
 
   tmp_perio = fvm_periodicity_destroy(tmp_perio);
 
@@ -1013,7 +1060,7 @@ cs_join_perio_merge_back(cs_join_t          *this_join,
 
   /* Update now work_jmesh by exchanging jmesh over the ranks */
 
-  _redistribute_mesh(param,
+  _redistribute_mesh(this_join->name,
                      select->compact_rank_index,
                      jmesh,
                      &work_jmesh);

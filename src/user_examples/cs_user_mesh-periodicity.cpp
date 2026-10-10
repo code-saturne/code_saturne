@@ -57,31 +57,34 @@
 
 /*----------------------------------------------------------------------------*/
 /*
- * Define periodic faces.
+ * Modify geometry and mesh for a specific named user preprocessing operation.
+ *
+ * \param[in,out] mesh     pointer to a cs_mesh_t structure
+ * \param[in]     op_name  name of the user preprocessing operation
  */
 /*----------------------------------------------------------------------------*/
 
 void
-cs_user_periodicity(void)
+cs_user_mesh_modify([[maybe_unused]] cs_mesh_t   *mesh,
+                    [[maybe_unused]] const char  *op_name)
 {
   /* Example 1: define a periodicity of translation */
   /* ---------------------------------------------- */
 
   /*! [mesh_periodicity_1] */
-  {
+  if (strcmp(op_name, "mesh_periodicity_1") == 0) {
+
     int   verbosity = 1;     /* per-task dump if > 1, debug level if >= 3 */
     int   visualization = 1; /* debug level if >= 3 */
     float fraction = 0.10, plane = 25.;
 
+    cs_join_param_t join_param("98 or 99", fraction, plane,
+                               verbosity, visualization);
+
     const double translation[3] = {1.0, 0.0, 0.0}; /* Translation vector */
 
-    [[maybe_unused]]
-    int join_num = cs_join_perio_add_translation("98 or 99",
-                                                 fraction,
-                                                 plane,
-                                                 verbosity,
-                                                 visualization,
-                                                 translation);
+    join_param.set_perio_translation(translation);
+
   }
   /*! [mesh_periodicity_1] */
 
@@ -89,29 +92,21 @@ cs_user_periodicity(void)
   /* ------------------------------------------- */
 
   /*! [mesh_periodicity_2] */
-  {
-    int   verbosity = 1;     /* per-task dump if > 1, debug level if >= 3 */
-    int   visualization = 1; /* debug level if >= 3 */
-    float fraction = 0.10, plane = 25.;
+  if (strcmp(op_name, "mesh_periodicity_2") == 0) {
 
-    double  theta = 20;                /* angle in degrees */
+    int   verbosity = 2;     /* per-task dump if > 1, debug level if >= 3 */
+    int   visualization = 1; /* debug level if >= 3 */
+    float fraction = 0.2, plane = 25.;
+
+    cs_join_param_t join_param("3", fraction, plane,
+                               verbosity, visualization);
+
+    double  angle = 20;                /* angle in degrees */
     double  axis[3] = {1.0, 0, 0};     /* axis of rotation */
     double  invariant[3] = {0, 0, 0};  /* invariant point */
 
-    /* Change the default values */
+    join_param.set_perio_rotation(angle, axis, invariant);
 
-    fraction = 0.2;
-    verbosity = 2;
-
-    [[maybe_unused]]
-    int join_num = cs_join_perio_add_rotation("3",
-                                              fraction,
-                                              plane,
-                                              verbosity,
-                                              visualization,
-                                              theta,
-                                              axis,
-                                              invariant);
   }
   /*! [mesh_periodicity_2] */
 
@@ -119,7 +114,8 @@ cs_user_periodicity(void)
   /* --------------------------------------- */
 
   /*! [mesh_periodicity_3] */
-  {
+  if (strcmp(op_name, "mesh_periodicity_3") == 0) {
+
     /* We define a general transformation using a homogeneous matrix:
      *
      * We define the first 3 rows of a 4x4 matrix:
@@ -136,17 +132,14 @@ cs_user_periodicity(void)
     int   visualization = 1; /* debug level if >= 3 */
     float fraction = 0.10, plane = 25.;
 
+    cs_join_param_t join_param("all[]", fraction, plane,
+                               verbosity, visualization);
+
     double matrix[3][4] = {{1., 0., 0., 0.5},
                            {0., 1., 0., 0.},
                            {0., 0., 1., 0.}};
 
-    [[maybe_unused]]
-    int join_num = cs_join_perio_add_mixed("all[]",
-                                           fraction,
-                                           plane,
-                                           verbosity,
-                                           visualization,
-                                           matrix);
+    join_param.set_perio_mixed(matrix);
   }
   /*! [mesh_periodicity_3] */
 
@@ -156,10 +149,20 @@ cs_user_periodicity(void)
      Advanced parameters may be modified to solve errors during the
      joining step or to get a better mesh quality. */
 
-  int join_num = -1; /* replace by number from previous definition */
-
   /*! [mesh_periodicity_4] */
-  {
+  if (strcmp(op_name, "mesh_periodicity_4") == 0) {
+
+    int   verbosity = 1;     /* per-task dump if > 1, debug level if >= 3 */
+    int   visualization = 1; /* debug level if >= 3 */
+    float fraction = 0.10, plane = 25.;
+
+    cs_join_param_t join_param("perio_faces_4", fraction, plane,
+                               verbosity, visualization);
+
+    const double translation[3] = {1.0, 0.0, 0.0}; /* Translation vector */
+
+    join_param.set_perio_translation(translation);
+
     /* Merge tolerance factor:
      * used to locally modify the tolerance associated to each
      * vertex BEFORE the merge step.
@@ -172,75 +175,74 @@ cs_user_periodicity(void)
      *   > 1 => vertex merge is less strict. The subset of vertices able
      *          to be merged together is greater. */
 
-     double mtf = 1.00;
+    double mtf = 1.00;
 
-     /* Pre-merge factor:
-      * this parameter is used to define a bound under which two vertices
-      * are merged before the merge step.
-      * Tolerance limit for the pre-merge = pmf * fraction. */
+    /* Pre-merge factor:
+     * this parameter is used to define a bound under which two vertices
+     * are merged before the merge step.
+     * Tolerance limit for the pre-merge = pmf * fraction. */
 
-     double pmf = 0.10;
+    double pmf = 0.10;
 
-     /* Tolerance computation mode:
-      *
-      *   1: (default) tol = min. edge length related to a vertex * fraction
-      *   2: tolerance is computed like in mode 1 with in addition, the
-      *      multiplication by a coefficient equal to the max sin(e1, e2)
-      *      where e1 and e2 are two edges sharing the same vertex V for which
-      *      we want to compute the tolerance.
-      *  11: as 1 but taking into account only the selected faces
-      *  12: as 2 but taking into account only the selected faces */
+    /* Tolerance computation mode:
+     *
+     *   1: (default) tol = min. edge length related to a vertex * fraction
+     *   2: tolerance is computed like in mode 1 with in addition, the
+     *      multiplication by a coefficient equal to the max sin(e1, e2)
+     *      where e1 and e2 are two edges sharing the same vertex V for which
+     *      we want to compute the tolerance.
+     *  11: as 1 but taking into account only the selected faces
+     *  12: as 2 but taking into account only the selected faces */
 
-     int tcm = 1;
+    int tcm = 1;
 
-      /* Intersection computation mode:
-       *  1: (default) Original algorithm.
-       *     Try to snap intersection to extremity.
-       *  2: New intersection algorithm.
-       *     Avoid snapping intersection to extremity. */
+    /* Intersection computation mode:
+     *  1: (default) Original algorithm.
+     *     Try to snap intersection to extremity.
+     *  2: New intersection algorithm.
+     *     Avoid snapping intersection to extremity. */
 
-     int icm = 1;
+    int icm = 1;
 
-     /* Maximum number of equivalence breaks which is
-      * enabled during the merge step. */
+    /* Maximum number of equivalence breaks which is
+     * enabled during the merge step. */
 
-     int max_break = 500;
+    int max_break = 500;
 
-     /* Maximum number of sub-faces when splitting a selected face. */
+    /* Maximum number of sub-faces when splitting a selected face. */
 
-     int max_sub_face = 100;
+    int max_sub_face = 100;
 
-     /* tml, tmb and tmr are parameters of the searching algorithm for
-      * face intersections between selected faces (octree structure).
-      * Useful to adjust speed vs. memory consumption. */
+    /* tml, tmb and tmr are parameters of the searching algorithm for
+     * face intersections between selected faces (octree structure).
+     * Useful to adjust speed vs. memory consumption. */
 
-     /* Tree Max Level:
-      * deepest level reachable when building the tree */
+    /* Tree Max Level:
+     * deepest level reachable when building the tree */
 
-     int tml = 30;
+    int tml = 30;
 
-     /* Tree Max Boxes:
-      * max. number of bounding boxes which can be linked to a leaf of the tree
-      * (not necessary true for the deepest level) */
+    /* Tree Max Boxes:
+     * max. number of bounding boxes which can be linked to a leaf of the tree
+     * (not necessary true for the deepest level) */
 
-     int tmb = 25;
+    int tmb = 25;
 
-     /* Tree Max. Ratio:
-      * stop refining the tree structure when
-      * number of bounding boxes > tmr * number of faces to locate.
-      * In parallel, a separate (usually lower) value may be set for
-      * the initial coarse tree used to determine distribution.
-      * Reducing this will help reduce memory consumption. */
+    /* Tree Max. Ratio:
+     * stop refining the tree structure when
+     * number of bounding boxes > tmr * number of faces to locate.
+     * In parallel, a separate (usually lower) value may be set for
+     * the initial coarse tree used to determine distribution.
+     * Reducing this will help reduce memory consumption. */
 
-     double tmr = 5.0;
-     double tmr_distrib = 2.0;
+    double tmr = 5.0;
+    double tmr_distrib = 2.0;
 
-     /* Set advanced parameters */
+    /* Set advanced parameters */
 
-     cs_join_set_advanced_param(join_num,
-                                mtf, pmf, tcm, icm,
-                                max_break, max_sub_face,
-                                tml, tmb, tmr, tmr_distrib);
+    join_param.set_advanced_param(mtf, pmf, tcm, icm,
+                                  max_break, max_sub_face,
+                                  tml, tmb, tmr, tmr_distrib);
 
   }
   /*! [mesh_periodicity_4] */

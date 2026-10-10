@@ -1,6 +1,7 @@
 <RCC>
   <qresource prefix="/">
     <file>../../data/icons/22x22/edit-clear.png</file>
+    <file>../../data/icons/22x22/go-up.png</file>
     <file>../../data/icons/22x22/add.png</file>
     <file>../../data/icons/22x22/remove.png</file>
     <file>../../data/icons/22x22/help.png</file>
@@ -10,6 +11,7 @@
     <file>../../data/icons/22x22/document-open.png</file>
     <file>../../data/icons/22x22/folder-open.png</file>
     <file>../../data/icons/22x22/preferences-system.png</file>
+    <file>../../data/icons/22x22/go-down.png</file>
     <file>../../data/icons/32x32/go-next.png</file>
     <file>../../data/icons/32x32/go-previous.png</file>
     <file>../../data/icons/welcome.png</file>

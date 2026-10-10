@@ -68,7 +68,7 @@ void
 cs_preprocess_mesh(cs_halo_type_t   halo_type);
 
 /*----------------------------------------------------------------------------*/
-/*!
+/*
  * \brief Apply numbering changes to ignore selected boundary faces.
  *
  * \param[in, out]  m         pointer to mesh structure
@@ -85,7 +85,7 @@ cs_preprocess_mesh_selected_b_faces_ignore(cs_mesh_t             *m,
                                            const cs_lnum_t        face_ids[]);
 
 /*----------------------------------------------------------------------------*/
-/*!
+/*
  * \brief Map some mesh arrays for use on device.
  *
  * More elements may be mapped depending on which arrays are used in
