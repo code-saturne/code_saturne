@@ -32,6 +32,7 @@ This module contains the following classes and function:
 #-------------------------------------------------------------------------------
 
 import logging
+from functools import partial
 
 #-------------------------------------------------------------------------------
 # Third-party modules
@@ -46,10 +47,11 @@ from code_saturne.gui.base.QtWidgets import *
 #-------------------------------------------------------------------------------
 
 from code_saturne.model.Common import GuiParam
-from code_saturne.gui.base.QtPage import ComboModel, IntValidator, DoubleValidator, from_qvariant
+from code_saturne.gui.base.QtPage import ComboModel
 from code_saturne.gui.case.TimeStepForm import Ui_TimeStepForm
 from code_saturne.model.TimeStepModel import TimeStepModel
 from code_saturne.model.HTSModel import HTSModel
+from code_saturne.model.NotebookModel import NotebookModel
 
 #-------------------------------------------------------------------------------
 # log config
@@ -116,45 +118,50 @@ class TimeStepView(QWidget, Ui_TimeStepForm):
 
         # Connections
         self.comboBoxOptions.activated[int].connect(self.slotTimePassing)
-        self.lineEditDTREF.textChanged[str].connect(self.slotTimeStep)
-        self.lineEditRELXST.textChanged[str].connect(self.slotRelaxCoef)
-        self.lineEditCOUMAX.textChanged[str].connect(self.slotTimeOptionCOUMAX)
-        self.lineEditFOUMAX.textChanged[str].connect(self.slotTimeOptionFOUMAX)
-        self.lineEditCDTMIN.textChanged[str].connect(self.slotTimeOptionCDTMIN)
-        self.lineEditCDTMAX.textChanged[str].connect(self.slotTimeOptionCDTMAX)
-        self.lineEditVARRDT.textChanged[str].connect(self.slotTimeOptionVARRDT)
         self.checkBoxIPTLRO.clicked.connect(self.slotThermalTimeStep)
         self.comboBoxNTERUP.activated[int].connect(self.slotNTERUP)
         self.spinBoxNTERUP.valueChanged.connect(self.slotNTERUP2)
         self.comboBoxStopCrit.activated[int].connect(self.slotStopCritModel)
-        self.lineEditStop.textChanged[str].connect(self.slotStopCritValue)
 
-        # Validators
+        # Value fields: type, bounds and model accessors.
+        # Values may also be given as notebook variables.
 
-        validatorDTREF = DoubleValidator(self.lineEditDTREF, min=0.0)
-        validatorDTREF.setExclusiveMin(True)
-        validatorRELXST = DoubleValidator(self.lineEditRELXST, min=0.0, max=1.0)
-        validatorRELXST.setExclusiveMin(True)
-        validatorCOUMAX = DoubleValidator(self.lineEditCOUMAX, min=0.0)
-        validatorCOUMAX.setExclusiveMin(True)
-        validatorFOUMAX = DoubleValidator(self.lineEditFOUMAX, min=0.0)
-        validatorFOUMAX.setExclusiveMin(True)
-        validatorCDTMIN = DoubleValidator(self.lineEditCDTMIN, min=0.0, max=1.0)
-        validatorCDTMIN.setExclusiveMin(True)
-        validatorCDTMAX = DoubleValidator(self.lineEditCDTMAX, min=1.0)
-        validatorVARRDT = DoubleValidator(self.lineEditVARRDT, min=0.0)
-        validatorVARRDT.setExclusiveMin(True)
+        self.notebook = NotebookModel(self.case)
 
-        self.lineEditDTREF.setValidator(validatorDTREF)
-        self.lineEditRELXST.setValidator(validatorRELXST)
-        self.lineEditCOUMAX.setValidator(validatorCOUMAX)
-        self.lineEditFOUMAX.setValidator(validatorFOUMAX)
-        self.lineEditCDTMIN.setValidator(validatorCDTMIN)
-        self.lineEditCDTMAX.setValidator(validatorCDTMAX)
-        self.lineEditVARRDT.setValidator(validatorVARRDT)
+        self.lineEditDTREF.configure('real', min=0.0, exclusive_min=True)
+        self.__bindField(self.lineEditDTREF, 'time_step_ref',
+                         self.mdl.getTimeStep, self.mdl.setTimeStep)
 
-        self.validatorNTABS = IntValidator(self.lineEditStop, min=0)
-        self.validatorTABS = DoubleValidator(self.lineEditStop, min=0.0)
+        self.lineEditRELXST.configure('real', min=0.0, max=1.0,
+                                      exclusive_min=True)
+        self.__bindField(self.lineEditRELXST, 'relaxation_coefficient',
+                         self.mdl.getRelaxCoefficient,
+                         self.mdl.setRelaxCoefficient)
+
+        self.lineEditCOUMAX.configure('real', min=0.0, exclusive_min=True)
+        self.__bindOption(self.lineEditCOUMAX, 'max_courant_num')
+
+        self.lineEditFOUMAX.configure('real', min=0.0, exclusive_min=True)
+        self.__bindOption(self.lineEditFOUMAX, 'max_fourier_num')
+
+        self.lineEditCDTMIN.configure('real', min=0.0, max=1.0,
+                                      exclusive_min=True)
+        self.__bindOption(self.lineEditCDTMIN, 'time_step_min_factor')
+
+        self.lineEditCDTMAX.configure('real', min=1.0)
+        self.__bindOption(self.lineEditCDTMAX, 'time_step_max_factor')
+
+        self.lineEditVARRDT.configure('real', min=0.0, exclusive_min=True)
+        self.__bindOption(self.lineEditVARRDT, 'time_step_var')
+
+        # The stop criterion value is an integer or a real, depending on
+        # the criterion; its type is set in __setStopCritDisplay.
+        self.lineEditStop.configure('integer', min=0)
+        self.lineEditStop.setNotebookModel(self.notebook)
+        self.lineEditStop.bind(self.__getStopValue,
+                               self.__setStopValue,
+                               self.__getStopReference,
+                               self.__setStopReference)
 
         # Initialization
 
@@ -297,8 +304,7 @@ class TimeStepView(QWidget, Ui_TimeStepForm):
             self.labelDTREFunit.hide()
             self.lineEditDTREF.hide()
             if not self.hts_activated:
-                relax_coef = self.mdl.getRelaxCoefficient()
-                self.lineEditRELXST.setText(str(relax_coef))
+                self.lineEditRELXST.refresh()
 
         else:
             self.labelRELXST.hide()
@@ -306,23 +312,16 @@ class TimeStepView(QWidget, Ui_TimeStepForm):
             self.labelDTREF.show()
             self.labelDTREFunit.show()
             self.lineEditDTREF.show()
-            dtref = self.mdl.getTimeStep()
-            self.lineEditDTREF.setText(str(dtref))
+            self.lineEditDTREF.refresh()
 
         if idtvar in (1, 2):
             if not self.hts_activated:
-                courant_max   = self.mdl.getOptions('max_courant_num')
-                time_step_min_factor = self.mdl.getOptions('time_step_min_factor')
-                time_step_max_factor = self.mdl.getOptions('time_step_max_factor')
-                time_step_var = self.mdl.getOptions('time_step_var')
+                self.lineEditCOUMAX.refresh()
+                self.lineEditCDTMIN.refresh()
+                self.lineEditCDTMAX.refresh()
+                self.lineEditVARRDT.refresh()
 
-                self.lineEditCOUMAX.setText(str(courant_max))
-                self.lineEditCDTMIN.setText(str(time_step_min_factor))
-                self.lineEditCDTMAX.setText(str(time_step_max_factor))
-                self.lineEditVARRDT.setText(str(time_step_var))
-
-            fourier_max   = self.mdl.getOptions('max_fourier_num')
-            self.lineEditFOUMAX.setText(str(fourier_max))
+            self.lineEditFOUMAX.refresh()
 
             _hide_dt_params = self.hts_activated and idtvar == 2
             self.groupBoxTimeStep.setVisible(not _hide_dt_params)
@@ -368,12 +367,63 @@ class TimeStepView(QWidget, Ui_TimeStepForm):
         model, value = self.mdl.getStopCriterion()
 
         if model in ("iterations", "iterations_add"):
-            self.lineEditStop.setValidator(self.validatorNTABS)
+            self.lineEditStop.setValueType('integer')
         elif model in ("maximum_time", "maximum_time_add"):
-            self.lineEditStop.setValidator(self.validatorTABS)
+            self.lineEditStop.setValueType('real')
 
         self.modelTimeStop.setItem(str_model=str(model))
-        self.lineEditStop.setText(str(value))
+        self.lineEditStop.refresh()
+
+
+    def __bindField(self, field, tag, getter, setter):
+        """
+        Connect a value field to model accessors, the value being
+        stored under 'tag' in node "time_parameters".
+        """
+        field.setNotebookModel(self.notebook)
+        field.bind(getter, setter,
+                   partial(self.mdl.getNotebookReference, tag),
+                   partial(self.mdl.setNotebookReference, tag))
+
+
+    def __bindOption(self, field, tag):
+        """
+        Connect a value field to a time step option.
+        """
+        self.__bindField(field, tag,
+                         partial(self.mdl.getOptions, tag),
+                         partial(self.mdl.setOptions, tag))
+
+
+    def __getStopValue(self):
+        """
+        Return the stop criterion value.
+        """
+        return self.mdl.getStopCriterion()[1]
+
+
+    def __setStopValue(self, value):
+        """
+        Set the value of the current stop criterion.
+        """
+        model = self.mdl.getStopCriterion()[0]
+        self.mdl.setStopCriterion(model, value)
+
+
+    def __getStopReference(self):
+        """
+        Return the notebook variable defining the stop criterion value.
+        """
+        model = self.mdl.getStopCriterion()[0]
+        return self.mdl.getNotebookReference(model)
+
+
+    def __setStopReference(self, name):
+        """
+        Set the notebook variable defining the stop criterion value.
+        """
+        model = self.mdl.getStopCriterion()[0]
+        self.mdl.setNotebookReference(model, name)
 
 
     @Slot(int)
@@ -413,35 +463,6 @@ class TimeStepView(QWidget, Ui_TimeStepForm):
         self.__setStopCritDisplay()
 
 
-    @Slot(str)
-    def slotStopCritValue(self, text):
-        """
-        Input stop criterion
-        """
-        if self.lineEditStop.validator().state == QValidator.State.Acceptable:
-
-            model, c_prev = self.mdl.getStopCriterion()
-
-            value = c_prev
-            if model in ("iterations", "iterations_add"):
-                value = int(text)
-                self.mdl.setStopCriterion(model, value)
-            elif model in ("maximum_time", "maximum_time_add"):
-                value = from_qvariant(text, float)
-                self.mdl.setStopCriterion(model, value)
-
-
-    @Slot(str)
-    def slotTimeStep(self, text):
-        """
-        Input DTREF.
-        """
-        #text = self.lineEditDTREF.currentText()
-        if self.lineEditDTREF.validator().state == QValidator.State.Acceptable:
-            time_step = from_qvariant(text, float)
-            self.mdl.setTimeStep(float(time_step))
-
-
     @Slot(int)
     def slotNTERUP(self,idx):
         """
@@ -467,66 +488,6 @@ class TimeStepView(QWidget, Ui_TimeStepForm):
         """
         self.mdl.setVelocityPressureParamSweepNumber(var)
         log.debug("slotNTERUP2-> %s" % var)
-
-
-    @Slot(str)
-    def slotRelaxCoef(self, text):
-        """
-        Input relaxation coefficient.
-        """
-        if self. lineEditRELXST.validator().state == QValidator.State.Acceptable:
-            relax_coef = from_qvariant(text, float)
-            self.mdl.setRelaxCoefficient(relax_coef)
-
-
-    @Slot(str)
-    def slotTimeOptionCOUMAX(self, text):
-        """
-        Input COUMAX.
-        """
-        if self.lineEditCOUMAX.validator().state == QValidator.State.Acceptable:
-            courant_max = from_qvariant(text, float)
-            self.mdl.setOptions('max_courant_num', courant_max)
-
-
-    @Slot(str)
-    def slotTimeOptionFOUMAX(self, text):
-        """
-        Input FOUMAX.
-        """
-        if self.lineEditFOUMAX.validator().state == QValidator.State.Acceptable:
-            fourier_max = from_qvariant(text, float)
-            self.mdl.setOptions('max_fourier_num', fourier_max)
-
-
-    @Slot(str)
-    def slotTimeOptionCDTMIN(self, text):
-        """
-        Input CDTMIN.
-        """
-        if self.lineEditCDTMIN.validator().state == QValidator.State.Acceptable:
-            time_step_min_factor = from_qvariant(text, float)
-            self.mdl.setOptions('time_step_min_factor', time_step_min_factor)
-
-
-    @Slot(str)
-    def slotTimeOptionCDTMAX(self, text):
-        """
-        Input CDTMAX.
-        """
-        if self.lineEditCDTMAX.validator().state == QValidator.State.Acceptable:
-            time_step_max_factor = from_qvariant(text, float)
-            self.mdl.setOptions('time_step_max_factor', time_step_max_factor)
-
-
-    @Slot(str)
-    def slotTimeOptionVARRDT(self, text):
-        """
-        Input VARRDT.
-        """
-        if self.lineEditVARRDT.validator().state == QValidator.State.Acceptable:
-            time_step_var = from_qvariant(text, float)
-            self.mdl.setOptions('time_step_var', time_step_var)
 
 
     @Slot(bool)
