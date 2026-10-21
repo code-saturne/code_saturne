@@ -1,0 +1,615 @@
+# -*- coding: utf-8 -*-
+
+#-------------------------------------------------------------------------------
+
+# This file is part of code_saturne, a general-purpose CFD tool.
+#
+# Copyright (C) 1998-2026 EDF S.A.
+#
+# This program is free software; you can redistribute it and/or modify it under
+# the terms of the GNU General Public License as published by the Free Software
+# Foundation; either version 2 of the License, or (at your option) any later
+# version.
+#
+# This program is distributed in the hope that it will be useful, but WITHOUT
+# ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or FITNESS
+# FOR A PARTICULAR PURPOSE.  See the GNU General Public License for more
+# details.
+#
+# You should have received a copy of the GNU General Public License along with
+# this program; if not, write to the Free Software Foundation, Inc., 51 Franklin
+# Street, Fifth Floor, Boston, MA 02110-1301, USA.
+
+#-------------------------------------------------------------------------------
+
+"""
+This module defines a line edit widget for typed values, which may be
+given either directly or through a reference to a notebook variable.
+
+This module defines the following classes:
+- ValueValidator
+- ValueLineEdit
+"""
+
+#-------------------------------------------------------------------------------
+# Library modules import
+#-------------------------------------------------------------------------------
+
+import re
+import logging
+
+#-------------------------------------------------------------------------------
+# Third-party modules
+#-------------------------------------------------------------------------------
+
+from code_saturne.gui.base.QtCore    import *
+from code_saturne.gui.base.QtGui     import *
+from code_saturne.gui.base.QtWidgets import *
+
+#-------------------------------------------------------------------------------
+# Application modules import
+#-------------------------------------------------------------------------------
+
+from code_saturne.model.Common import GuiParam
+from code_saturne.model.NotebookModel import VALUE_TYPES
+
+#-------------------------------------------------------------------------------
+# log config
+#-------------------------------------------------------------------------------
+
+logging.basicConfig()
+log = logging.getLogger("ValueLineEdit")
+log.setLevel(GuiParam.DEBUG)
+
+#-------------------------------------------------------------------------------
+# Regular expressions used for parsing
+#-------------------------------------------------------------------------------
+
+_re_integer = re.compile(r'^[+-]?\d+$')
+_re_integer_partial = re.compile(r'^[+-]?$')
+
+_re_real = re.compile(r'^[+-]?(\d+\.?\d*|\.\d+)([eE][+-]?\d+)?$')
+_re_real_partial = re.compile(r'^[+-]?\d*\.?\d*([eE][+-]?\d*)?$')
+
+_re_name = re.compile(r'^[A-Za-z_][A-Za-z0-9_]*$')
+
+# Notebook variable types which may be used for a given field type.
+# An integer variable may be used where a real value is expected,
+# the converse is not true.
+
+_compatible_types = {'real':    ('real', 'integer'),
+                     'integer': ('integer',),
+                     'string':  ('string',)}
+
+#-------------------------------------------------------------------------------
+# Validator
+#-------------------------------------------------------------------------------
+
+class ValueValidator(QValidator):
+    """
+    Validator for typed values (real, integer or string), with optional
+    bounds, which also accepts the name of a notebook variable of a
+    compatible type.
+
+    The validator does not modify the widget it is attached to: the
+    result of the last validation is stored in the 'state', 'value',
+    'reference' and 'message' attributes, and the widget decides how
+    to display it.
+    """
+
+    def __init__(self, parent=None, value_type='real',
+                 min=None, max=None,
+                 exclusive_min=False, exclusive_max=False):
+        """
+        Constructor.
+        """
+        QValidator.__init__(self, parent)
+
+        self._type = 'real'
+        self._min = None
+        self._max = None
+        self._exclusive_min = False
+        self._exclusive_max = False
+        self._notebook = None
+
+        self.setValueType(value_type)
+        self.setBounds(min, max, exclusive_min, exclusive_max)
+
+        self.state = QValidator.State.Intermediate
+        self.value = None
+        self.reference = None
+        self.message = ""
+
+
+    def setValueType(self, value_type):
+        """
+        Set the expected value type ('real', 'integer' or 'string').
+        """
+        if value_type not in VALUE_TYPES:
+            raise ValueError("Unknown value type: %s" % str(value_type))
+        self._type = value_type
+
+
+    def valueType(self):
+        """
+        Return the expected value type.
+        """
+        return self._type
+
+
+    def setBounds(self, min=None, max=None,
+                  exclusive_min=False, exclusive_max=False):
+        """
+        Set the bounds for numerical values. None means no bound.
+        """
+        for b in (exclusive_min, exclusive_max):
+            if type(b) != bool:
+                raise ValueError("The given parameter is not a boolean.")
+
+        self._min = min
+        self._max = max
+        self._exclusive_min = exclusive_min
+        self._exclusive_max = exclusive_max
+
+
+    def setNotebook(self, notebook):
+        """
+        Set the notebook model used to resolve variable names.
+        The given object must provide a getTypedVariables() method.
+        None disables notebook references.
+        """
+        self._notebook = notebook
+
+
+    def notebookNames(self):
+        """
+        Return the sorted list of notebook variables whose type is
+        compatible with the expected value type.
+        """
+        names = []
+        if self._notebook:
+            accepted = _compatible_types[self._type]
+            variables = self._notebook.getTypedVariables()
+            for name, (vtype, value) in variables.items():
+                if vtype in accepted:
+                    names.append(name)
+        return sorted(names)
+
+
+    def rangeMessage(self):
+        """
+        Return a message describing the accepted range, or an empty
+        string if the value is not bounded.
+        """
+        if self._type == 'string':
+            return ""
+
+        parts = []
+        if self._min is not None:
+            op = ">" if self._exclusive_min else ">="
+            parts.append("%s %g" % (op, self._min))
+        if self._max is not None:
+            op = "<" if self._exclusive_max else "<="
+            parts.append("%s %g" % (op, self._max))
+
+        if not parts:
+            return ""
+
+        if self._type == 'integer':
+            msg = self.tr("The integer value must be %s")
+        else:
+            msg = self.tr("The real value must be %s")
+
+        return msg % " and ".join(parts)
+
+
+    def __convert(self, text):
+        """
+        Convert a text to the expected type. Return None on failure.
+        """
+        try:
+            if self._type == 'integer':
+                return int(text)
+            elif self._type == 'real':
+                return float(text)
+        except (TypeError, ValueError):
+            return None
+        return text
+
+
+    def __checkBounds(self, value):
+        """
+        Return an empty string if the value is within bounds,
+        or an explanatory message otherwise.
+        """
+        if self._type == 'string':
+            return ""
+
+        ok = True
+        if self._min is not None:
+            if self._exclusive_min:
+                ok = value > self._min
+            else:
+                ok = value >= self._min
+        if ok and self._max is not None:
+            if self._exclusive_max:
+                ok = value < self._max
+            else:
+                ok = value <= self._max
+
+        if ok:
+            return ""
+        return self.rangeMessage()
+
+
+    def __checkReference(self, name):
+        """
+        Check a notebook variable reference.
+        Return a (state, value, reference, message) tuple.
+        """
+        Acceptable = QValidator.State.Acceptable
+        Intermediate = QValidator.State.Intermediate
+
+        variables = self._notebook.getTypedVariables()
+
+        if name not in variables:
+            msg = self.tr("Unknown notebook variable: %s") % name
+            return (Intermediate, None, None, msg)
+
+        vtype, text = variables[name]
+        if vtype not in _compatible_types[self._type]:
+            msg = self.tr("Notebook variable %s is of type %s, "
+                          "a value of type %s is expected") \
+                  % (name, vtype, self._type)
+            return (Intermediate, None, None, msg)
+
+        value = self.__convert(text)
+        if value is None:
+            msg = self.tr("The value of notebook variable %s "
+                          "is not a valid %s") % (name, self._type)
+            return (Intermediate, None, None, msg)
+
+        msg = self.__checkBounds(value)
+        if msg:
+            return (Intermediate, value, name, msg)
+
+        return (Acceptable, value, name, "")
+
+
+    def check(self, text):
+        """
+        Analyze a text without storing the result.
+        Return a (state, value, reference, message) tuple, where
+        'value' is the typed value (resolved through the notebook if
+        needed) and 'reference' the notebook variable name, or None.
+        """
+        Acceptable = QValidator.State.Acceptable
+        Intermediate = QValidator.State.Intermediate
+        Invalid = QValidator.State.Invalid
+
+        text = str(text)
+
+        # String values: any text is accepted, an exact match with a
+        # string notebook variable is handled as a reference.
+
+        if self._type == 'string':
+            if self._notebook and _re_name.match(text):
+                variables = self._notebook.getTypedVariables()
+                if variables.get(text, (None,))[0] == 'string':
+                    return self.__checkReference(text)
+            return (Acceptable, text, None, "")
+
+        # Numerical values
+
+        if self._type == 'integer':
+            re_full, re_partial = _re_integer, _re_integer_partial
+        else:
+            re_full, re_partial = _re_real, _re_real_partial
+
+        if re_full.match(text):
+            value = self.__convert(text)
+            msg = self.__checkBounds(value)
+            if msg:
+                return (Intermediate, value, None, msg)
+            return (Acceptable, value, None, "")
+
+        if self._notebook and _re_name.match(text):
+            if text in self._notebook.getTypedVariables():
+                return self.__checkReference(text)
+
+        if re_partial.match(text):
+            return (Intermediate, None, None, self.rangeMessage())
+
+        if self._notebook and _re_name.match(text):
+            return self.__checkReference(text)
+
+        return (Invalid, None, None, "")
+
+
+    def validate(self, text, pos):
+        """
+        Validation method called by Qt.
+
+        QValidator.State.Invalid       0  The string is clearly invalid.
+        QValidator.State.Intermediate  1  The string is a plausible
+                                          intermediate value during editing.
+        QValidator.State.Acceptable    2  The string is acceptable as a
+                                          final result.
+        """
+        result = self.check(text)
+        self.state, self.value, self.reference, self.message = result
+
+        return (self.state, text, pos)
+
+#-------------------------------------------------------------------------------
+# Line edit
+#-------------------------------------------------------------------------------
+
+_style_sheet = """
+ValueLineEdit[valueState="invalid"]:enabled { color: #d0312d; }
+ValueLineEdit[valueState="reference"] { color: #2f7fd0; }
+"""
+
+class ValueLineEdit(QLineEdit):
+    """
+    Line edit for a typed value, which may also be given as the name
+    of a notebook variable. When a notebook variable is used, its
+    value is displayed inside the field, after the variable name
+    ("dt  = 0.05"). The tooltip defined in the form is kept, except for
+    an invalid input, whose reason is given instead.
+
+    Typical use in a view:
+
+        self.lineEditDTREF.configure('real', min=0.0, exclusive_min=True)
+        self.lineEditDTREF.setNotebookModel(NotebookModel(case))
+        self.lineEditDTREF.bind(mdl.getTimeStep, mdl.setTimeStep,
+                                ref_getter, ref_setter)
+        self.lineEditDTREF.refresh()
+
+    The model setter is called only with acceptable values, so the
+    view does not need any validation code.
+    """
+
+    if QT_API in ("PYQT5", "PYQT6"):
+        valueChanged = pyqtSignal(object)
+    else:
+        valueChanged = Signal(object)
+
+    def __init__(self, parent=None):
+        """
+        Constructor (a parent only, so the class may be used as a
+        promoted widget in Qt Designer forms).
+        """
+        QLineEdit.__init__(self, parent)
+
+        self._validator = ValueValidator(self)
+        self.setValidator(self._validator)
+
+        self._getter = None
+        self._setter = None
+        self._ref_getter = None
+        self._ref_setter = None
+        self._loading = False
+        self._default_tooltip = None
+
+        self._label = QLabel(self)
+        self._label.setStyleSheet("color: #808080;")
+        transparent = Qt.WidgetAttribute.WA_TransparentForMouseEvents
+        self._label.setAttribute(transparent)
+        self._label.hide()
+
+        self._completer_model = QStringListModel(self)
+        completer = QCompleter(self._completer_model, self)
+        completer.setCaseSensitivity(Qt.CaseSensitivity.CaseSensitive)
+        self.setCompleter(completer)
+
+        self.setProperty("valueState", "valid")
+        self.setStyleSheet(_style_sheet)
+
+        self.textChanged[str].connect(self.__slotTextChanged)
+
+
+    def configure(self, value_type='real', min=None, max=None,
+                  exclusive_min=False, exclusive_max=False):
+        """
+        Set the value type and bounds.
+        """
+        self._validator.setValueType(value_type)
+        self._validator.setBounds(min, max, exclusive_min, exclusive_max)
+        self.setStatusTip(self._validator.rangeMessage())
+        self.__updateDisplay()
+
+
+    def setValueType(self, value_type):
+        """
+        Change the value type, keeping the bounds.
+        """
+        self._validator.setValueType(value_type)
+        self.setStatusTip(self._validator.rangeMessage())
+        self.__updateDisplay()
+
+
+    def setNotebookModel(self, notebook):
+        """
+        Allow references to the variables of the given notebook model.
+        """
+        self._validator.setNotebook(notebook)
+        self.__updateDisplay()
+
+
+    def bind(self, getter, setter, ref_getter=None, ref_setter=None):
+        """
+        Connect the field to model accessors.
+
+        getter():         return the current value
+        setter(value):    store a typed value
+        ref_getter():     return the referenced notebook variable name,
+                          or None
+        ref_setter(name): store the referenced notebook variable name,
+                          or remove it if name is None
+
+        The value is not read here, so binding may be done before the
+        model allows reading it; call refresh() to display it.
+        """
+        self._getter = getter
+        self._setter = setter
+        self._ref_getter = ref_getter
+        self._ref_setter = ref_setter
+
+
+    def refresh(self):
+        """
+        Display the value (or notebook reference) read from the model,
+        without writing it back.
+        """
+        if self._getter is None:
+            return
+
+        reference = None
+        if self._ref_getter is not None:
+            reference = self._ref_getter()
+
+        if reference:
+            text = reference
+        else:
+            text = str(self._getter())
+
+        self._loading = True
+        try:
+            self.setText(text)
+        finally:
+            self._loading = False
+
+        self.__updateDisplay()
+
+
+    def apply(self):
+        """
+        Store the current value (or notebook reference) in the model,
+        if it is acceptable.
+        """
+        self.__slotTextChanged(self.text())
+
+
+    def value(self):
+        """
+        Return the typed value of the current text, or None if the
+        text is not acceptable.
+        """
+        state, value, reference, message = self._validator.check(self.text())
+        if state == QValidator.State.Acceptable:
+            return value
+        return None
+
+
+    def reference(self):
+        """
+        Return the notebook variable referenced by the current text,
+        or None.
+        """
+        state, value, reference, message = self._validator.check(self.text())
+        if state == QValidator.State.Acceptable:
+            return reference
+        return None
+
+
+    def isAcceptable(self):
+        """
+        Return True if the current text is acceptable.
+        """
+        state = self._validator.check(self.text())[0]
+        return state == QValidator.State.Acceptable
+
+
+    @Slot(str)
+    def __slotTextChanged(self, text):
+        """
+        Update the display, and the model if the value is acceptable.
+        """
+        state, value, reference, message = self.__updateDisplay()
+
+        if self._loading or state != QValidator.State.Acceptable:
+            return
+
+        if self._setter is not None:
+            self._setter(value)
+        if self._ref_setter is not None:
+            self._ref_setter(reference)
+
+        self.valueChanged.emit(value)
+
+
+    def __updateDisplay(self):
+        """
+        Update colors, tooltip and the resolved value label.
+        Return the result of the validation of the current text.
+        """
+        result = self._validator.check(self.text())
+        state, value, reference, message = result
+
+        if state != QValidator.State.Acceptable:
+            value_state = "invalid"
+        elif reference:
+            value_state = "reference"
+        else:
+            value_state = "valid"
+
+        if self.property("valueState") != value_state:
+            self.setProperty("valueState", value_state)
+            self.style().unpolish(self)
+            self.style().polish(self)
+
+        # The tooltip of the form is kept, except for an invalid input,
+        # whose reason is given instead. Forms set the tooltip after
+        # construction, so it is saved on the first update.
+        if self._default_tooltip is None:
+            self._default_tooltip = self.toolTip()
+        if value_state == "invalid":
+            self.setToolTip(message or self._validator.rangeMessage())
+        else:
+            self.setToolTip(self._default_tooltip
+                            or self._validator.rangeMessage())
+
+        if reference and value is not None:
+            if isinstance(value, float):
+                # Same format as for real values written to the XML file
+                value = "%.12g" % value
+            self._label.setText("= %s" % str(value))
+            self._label.adjustSize()
+            self._label.show()
+            self.setTextMargins(0, 0, self._label.width() + 4, 0)
+        else:
+            self._label.hide()
+            self.setTextMargins(0, 0, 0, 0)
+        self.__placeLabel()
+
+        return result
+
+
+    def __placeLabel(self):
+        """
+        Place the resolved value label at the right of the field.
+        """
+        x = self.width() - self._label.width() - 6
+        y = (self.height() - self._label.height()) // 2
+        self._label.move(max(x, 0), max(y, 0))
+
+
+    def resizeEvent(self, event):
+        """
+        Keep the resolved value label in place.
+        """
+        QLineEdit.resizeEvent(self, event)
+        self.__placeLabel()
+
+
+    def focusInEvent(self, event):
+        """
+        Update completion with the current notebook variables.
+        """
+        self._completer_model.setStringList(self._validator.notebookNames())
+        QLineEdit.focusInEvent(self, event)
+
+#-------------------------------------------------------------------------------
+# End
+#-------------------------------------------------------------------------------
