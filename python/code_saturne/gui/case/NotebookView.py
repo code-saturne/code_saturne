@@ -46,11 +46,11 @@ from code_saturne.gui.base.QtWidgets import *
 #-------------------------------------------------------------------------------
 
 from code_saturne.model.Common import LABEL_LENGTH_MAX, GuiParam, GuiLabelManager
-from code_saturne.gui.base.QtPage import from_qvariant
 from code_saturne.gui.base.QtPage import DoubleValidator, RegExpValidator
-from code_saturne.gui.base.QtPage import LabelDelegate, FloatDelegate, ComboDelegate
+from code_saturne.gui.base.QtPage import LabelDelegate, ComboDelegate
+from code_saturne.gui.base.ValueLineEdit import ValueValidator
 from code_saturne.gui.case.NotebookForm import Ui_NotebookForm
-from code_saturne.model.NotebookModel import NotebookModel
+from code_saturne.model.NotebookModel import NotebookModel, VALUE_TYPES
 
 if QT_API == "PYQT6":
     from code_saturne.gui.case import resources_pages_rc
@@ -77,10 +77,11 @@ class item_class(object):
     '''
     custom data object
     '''
-    def __init__(self, idx, name, value, oturns_var, editable, restart, log,
-                 description):
+    def __init__(self, idx, name, vtype, value, oturns_var, editable, restart,
+                 log, description):
         self.index   = idx
         self.name    = name
+        self.vtype   = vtype
         self.value   = value
         self.oturns  = oturns_var
         self.edit    = editable
@@ -90,12 +91,12 @@ class item_class(object):
 
 
     def __repr__(self):
-        return ("index : %s // variable : %s // value : %s // " \
+        return ("index : %s // variable : %s // type : %s // value : %s // " \
                 "used with openturns : %s // editable : %s // " \
                 "read from restart : %s // log : %s //" \
-                % (str(self.index), str(self.name), str(self.value), \
-                   str(self.oturns), str(self.edit), str(self.restart), \
-                   str(self.log)))
+                % (str(self.index), str(self.name), str(self.vtype), \
+                   str(self.value), str(self.oturns), str(self.edit), \
+                   str(self.restart), str(self.log)))
 
 #-------------------------------------------------------------------------------
 # Treeitem class
@@ -126,7 +127,7 @@ class TreeItem(object):
 
 
     def columnCount(self):
-        return 7
+        return 8
 
 
     def data(self, column, role):
@@ -139,16 +140,18 @@ class TreeItem(object):
             if column == 0 and role == Qt.ItemDataRole.DisplayRole:
                 return self.item.name
             elif column == 1 and role == Qt.ItemDataRole.DisplayRole:
-                return self.item.value
+                return self.item.vtype
             elif column == 2 and role == Qt.ItemDataRole.DisplayRole:
-                return self.item.oturns
+                return self.item.value
             elif column == 3 and role == Qt.ItemDataRole.DisplayRole:
-                return self.item.edit
+                return self.item.oturns
             elif column == 4 and role == Qt.ItemDataRole.DisplayRole:
-                return self.item.restart
+                return self.item.edit
             elif column == 5 and role == Qt.ItemDataRole.DisplayRole:
-                return self.item.log
+                return self.item.restart
             elif column == 6 and role == Qt.ItemDataRole.DisplayRole:
+                return self.item.log
+            elif column == 7 and role == Qt.ItemDataRole.DisplayRole:
                 return self.item.descr
         return None
 
@@ -180,6 +183,54 @@ class TreeItem(object):
 
 
 #-------------------------------------------------------------------------------
+# Delegate for variable values
+#-------------------------------------------------------------------------------
+
+class NotebookValueDelegate(QItemDelegate):
+    """
+    Delegate for notebook values, checked according to the type
+    of each variable.
+    """
+
+    def __init__(self, parent, xml_model):
+        super(NotebookValueDelegate, self).__init__(parent)
+        self.parent = parent
+        self.mdl    = xml_model
+
+
+    def __valueType(self, index):
+        return self.mdl.getVariableType(index.internalPointer().item.index)
+
+
+    def createEditor(self, parent, option, index):
+        editor = QLineEdit(parent)
+        validator = ValueValidator(editor, self.__valueType(index))
+        editor.setValidator(validator)
+        editor.setStatusTip(self.tr("Value of type %s")
+                            % self.__valueType(index))
+        return editor
+
+
+    def setEditorData(self, editor, index):
+        editor.setAutoFillBackground(True)
+        value = index.model().data(index, Qt.ItemDataRole.DisplayRole)
+        editor.setText(str(value))
+
+
+    def setModelData(self, editor, model, index):
+        if not editor.hasAcceptableInput():
+            return
+
+        # The value is applied to the selected variables of the same type
+        vtype = self.__valueType(index)
+        selectionModel = self.parent.selectionModel()
+        for idx in selectionModel.selectedIndexes():
+            if idx.column() == index.column():
+                if self.__valueType(idx) == vtype:
+                    model.setData(idx, editor.text(),
+                                  Qt.ItemDataRole.DisplayRole)
+
+#-------------------------------------------------------------------------------
 # StandarItemModelOutput class
 #-------------------------------------------------------------------------------
 
@@ -205,7 +256,7 @@ class VariableStandardItemModel(QAbstractItemModel):
         if parent and parent.isValid():
             return parent.internalPointer().columnCount()
         else:
-            return 7
+            return 8
 
 
     def data(self, index, role):
@@ -223,16 +274,18 @@ class VariableStandardItemModel(QAbstractItemModel):
             if index.column() == 0:
                 return self.tr("variable name")
             elif index.column() == 1:
-                return self.tr("value")
+                return self.tr("type (real, integer or string)")
             elif index.column() == 2:
-                return self.tr("OpenTurns Variable")
+                return self.tr("value")
             elif index.column() == 3:
-                return self.tr("Editable")
+                return self.tr("OpenTurns Variable")
             elif index.column() == 4:
-                return self.tr("Read from restart")
+                return self.tr("Editable")
             elif index.column() == 5:
-                return self.tr("Print to default log file")
+                return self.tr("Read from restart")
             elif index.column() == 6:
+                return self.tr("Print to default log file")
+            elif index.column() == 7:
                 return self.tr("Description")
 
         # Display
@@ -250,7 +303,7 @@ class VariableStandardItemModel(QAbstractItemModel):
         if (index.row(), index.column()) in self.disabledItem:
             return Qt.ItemFlag.ItemIsEnabled
 
-        if index.column() == 3:
+        if index.column() == 4:
             if "Yes" in self.mdl.getVariableOt(index.row()):
                 return Qt.ItemFlag.NoItemFlags
             else:
@@ -264,16 +317,18 @@ class VariableStandardItemModel(QAbstractItemModel):
             if section == 0:
                 return self.tr("Variable name")
             elif section == 1:
-                return self.tr("Value")
+                return self.tr("Type")
             elif section == 2:
-                return self.tr("OpenTurns\nVariable")
+                return self.tr("Value")
             elif section == 3:
-                return self.tr("Editable")
+                return self.tr("OpenTurns\nVariable")
             elif section == 4:
-                return self.tr("Read at\nrestart")
+                return self.tr("Editable")
             elif section == 5:
-                return self.tr("Print to default\nlog file")
+                return self.tr("Read at\nrestart")
             elif section == 6:
+                return self.tr("Print to default\nlog file")
+            elif section == 7:
                 return self.tr("Description")
         return None
 
@@ -328,14 +383,15 @@ class VariableStandardItemModel(QAbstractItemModel):
         for idx in self.mdl.getVarList():
             parentItem = self.rootItem
             cname   = self.mdl.getVariableName(idx)
+            vtype   = self.mdl.getVariableType(idx)
             value   = self.mdl.getVariableValue(idx)
             oturns  = self.mdl.getVariableOt(idx)
             edit    = self.mdl.getVariableEditable(idx)
             restart = self.mdl.getVariableRestart(idx)
             log     = self.mdl.getVariableLog(idx)
             descr   = self.mdl.getVariableDescription(idx)
-            item = item_class(idx, cname, value, oturns, edit, restart, log,
-                              descr)
+            item = item_class(idx, cname, vtype, value, oturns, edit, restart,
+                              log, descr)
             new_item = TreeItem(item, cname, parentItem)
             parentItem.appendChild(new_item)
 
@@ -349,11 +405,25 @@ class VariableStandardItemModel(QAbstractItemModel):
             self.mdl.setVariableName(item.item.index, item.item.name)
 
         elif index.column() == 1:
-            value = str(from_qvariant(value, float))
+            vtype = str(value)
+            if self.mdl.setVariableType(item.item.index, vtype):
+                item.item.vtype = vtype
+                item.item.value = self.mdl.getVariableValue(item.item.index)
+            else:
+                title = self.tr("Notebook variable type")
+                msg = self.tr("The value %s of variable %s cannot be "
+                              "converted to type %s.\n"
+                              "Change the value first.") \
+                      % (item.item.value, item.item.name, vtype)
+                QMessageBox.warning(self.parent_widget, title, msg)
+
+        elif index.column() == 2:
+            # The value is checked by the delegate for the variable type
+            value = str(value)
             item.item.value = value
             self.mdl.setVariableValue(item.item.value, idx=item.item.index)
 
-        elif index.column() == 2:
+        elif index.column() == 3:
             value = str(value)
             item.item.oturns = value
             self.mdl.setVariableOt(item.item.index, item.item.oturns)
@@ -370,7 +440,7 @@ class VariableStandardItemModel(QAbstractItemModel):
                 # value already set to Yes in model
                 item.item.log = "Yes"
 
-        elif index.column() == 3:
+        elif index.column() == 4:
             editable = str(value)
             item.item.edit = editable
             self.mdl.setVariableEditable(item.item.index, item.item.edit)
@@ -378,17 +448,17 @@ class VariableStandardItemModel(QAbstractItemModel):
                 # value already set to Yes in model
                 item.item.log = "Yes"
 
-        elif index.column() == 4:
+        elif index.column() == 5:
             restart = str(value)
             item.item.restart = restart
             self.mdl.setVariableRestart(item.item.restart, idx=item.item.index)
 
-        elif index.column() == 5:
+        elif index.column() == 6:
             log = str(value)
             item.item.log = log
             self.mdl.setVariableLog(item.item.index, item.item.log)
 
-        elif index.column() == 6:
+        elif index.column() == 7:
             description = str(value)
             item.item.descr = description
             self.mdl.setVariableDescription(item.item.index, item.item.descr)
@@ -396,7 +466,7 @@ class VariableStandardItemModel(QAbstractItemModel):
         # Here we could simply use index as top_lft and bottom_right, but
         # we update the whole line in case future changes require it.
         top_left = self.createIndex(index.row(), 0, index)
-        bottom_right = self.createIndex(index.row(), 6, index)
+        bottom_right = self.createIndex(index.row(), 7, index)
         self.dataChanged.emit(top_left, bottom_right)
 
         return True
@@ -440,37 +510,42 @@ class NotebookView(QWidget, Ui_NotebookForm):
                                      forbidden_labels=_forbidden_labels)
         self.treeViewNotebook.setItemDelegateForColumn(0, nameDelegate)
 
-        valDelegate = FloatDelegate(self.treeViewNotebook, self.mdl)
-        self.treeViewNotebook.setItemDelegateForColumn(1, valDelegate)
+        typeDelegate = ComboDelegate(self.treeViewNotebook,
+                                     opts_list=list(VALUE_TYPES))
+        self.treeViewNotebook.setItemDelegateForColumn(1, typeDelegate)
+
+        valDelegate = NotebookValueDelegate(self.treeViewNotebook, self.mdl)
+        self.treeViewNotebook.setItemDelegateForColumn(2, valDelegate)
 
         OTOptions = ["No", "Yes: Input", "Yes: Output"]
         otvalDelegate = ComboDelegate(self.treeViewNotebook,
                                       opts_list=OTOptions)
-        self.treeViewNotebook.setItemDelegateForColumn(2, otvalDelegate)
+        self.treeViewNotebook.setItemDelegateForColumn(3, otvalDelegate)
 
         EditableOptions = ["No","Yes"]
         editableDelegate = ComboDelegate(self.treeViewNotebook,
                                          opts_list=EditableOptions)
-        self.treeViewNotebook.setItemDelegateForColumn(3, editableDelegate)
+        self.treeViewNotebook.setItemDelegateForColumn(4, editableDelegate)
 
         RestartOptions = ["Yes","No"]
         restartDelegate = ComboDelegate(self.treeViewNotebook,
                                         opts_list=RestartOptions)
-        self.treeViewNotebook.setItemDelegateForColumn(4, restartDelegate)
+        self.treeViewNotebook.setItemDelegateForColumn(5, restartDelegate)
 
         LogOptions = ["No","Yes"]
         logDelegate = ComboDelegate(self.treeViewNotebook,
                                     opts_list=LogOptions)
-        self.treeViewNotebook.setItemDelegateForColumn(5, logDelegate)
+        self.treeViewNotebook.setItemDelegateForColumn(6, logDelegate)
 
         descriptionDelegate = LabelDelegate(self.treeViewNotebook)
-        self.treeViewNotebook.setItemDelegateForColumn(6, descriptionDelegate)
+        self.treeViewNotebook.setItemDelegateForColumn(7, descriptionDelegate)
 
         self.treeViewNotebook.resizeColumnToContents(0)
-        self.treeViewNotebook.resizeColumnToContents(2)
-        self.treeViewNotebook.resizeColumnToContents(4)
+        self.treeViewNotebook.resizeColumnToContents(1)
+        self.treeViewNotebook.resizeColumnToContents(3)
         self.treeViewNotebook.resizeColumnToContents(5)
         self.treeViewNotebook.resizeColumnToContents(6)
+        self.treeViewNotebook.resizeColumnToContents(7)
 
         # Connections
         self.toolButtonAdd.clicked.connect(self.slotAddVariable)
