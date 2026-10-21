@@ -499,7 +499,13 @@ class case_setup_filter(object):
         if name not in self.notebookModel.getVarNameList():
             raise Exception("%s is not in the notebook!" % name)
 
-        self.notebookModel.setVariableValue(val=val, var=name)
+        vtype = self.notebookModel.getTypedVariables()[name][0]
+        value = self.notebookModel.convertValue(val, vtype)
+        if value is None:
+            raise Exception("%s is not a valid %s value for %s!"
+                            % (val, vtype, name))
+
+        self.notebookModel.setVariableValue(val=value, var=name)
 
     #---------------------------------------------------------------------------
 

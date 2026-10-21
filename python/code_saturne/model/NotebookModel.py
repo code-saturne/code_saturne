@@ -42,6 +42,23 @@ from code_saturne.model.Common import *
 from code_saturne.model.XMLvariables import Model, Variables
 
 #-------------------------------------------------------------------------------
+# Value types
+#-------------------------------------------------------------------------------
+
+# Possible types of notebook variables, also used for typed GUI fields.
+# Variables without a type attribute are real (older setup files).
+
+VALUE_TYPES = ('real', 'integer', 'string')
+
+# Name of the XML attribute marking a value which is defined by a
+# notebook variable, for example:
+#   <time_step_ref notebook="dt">0.01</time_step_ref>
+# The text value is kept equal to the variable value, so that it may be
+# read directly when the reference is not handled.
+
+REFERENCE_ATTR = 'notebook'
+
+#-------------------------------------------------------------------------------
 # Notebook model class
 #-------------------------------------------------------------------------------
 
@@ -66,6 +83,7 @@ class NotebookModel(Model):
         """
         default = {}
         default['val']         = 0.0
+        default['type']        = "real"
         default['name']        = "var"
         default['oturns']      = "No"
         default['editable']    = "No"
@@ -98,12 +116,117 @@ class NotebookModel(Model):
 
     def getNotebookList(self):
         """
-        Return list of name
+        Return list of (name, value) tuples of numerical variables
+        (real or integer), which may be used in formulas.
         """
         lst = []
         for nn in self.node_note.xmlGetNodeList("var"):
-            lst.append((nn['name'], nn['value']))
+            if self.__nodeType(nn) != 'string':
+                lst.append((nn['name'], nn['value']))
         return lst
+
+
+    def getTypedVariables(self):
+        """
+        Return a dictionary {name: (type, value)} of all variables,
+        values being given as strings.
+        """
+        variables = {}
+        for nn in self.node_note.xmlGetNodeList("var"):
+            value = nn['value']
+            if value is None:
+                value = str(self.defaultNotebookValues()['val'])
+            variables[nn['name']] = (self.__nodeType(nn), value)
+        return variables
+
+
+    def __nodeType(self, node):
+        """
+        Return the type of a variable node, without modifying it.
+        """
+        vtype = node['type']
+        if vtype not in VALUE_TYPES:
+            vtype = self.defaultNotebookValues()['type']
+        return vtype
+
+
+    @staticmethod
+    def convertValue(value, vtype):
+        """
+        Convert a value (given as a string) to the given type, and
+        return it as a string, or None if it cannot be converted
+        without loss (for example 2.5 to an integer).
+        """
+        value = str(value).strip()
+
+        if vtype == 'integer':
+            try:
+                return str(int(value))
+            except ValueError:
+                pass
+            try:
+                x = float(value)
+                if x.is_integer():
+                    return str(int(x))
+            except (ValueError, OverflowError):
+                pass
+            return None
+
+        elif vtype == 'real':
+            try:
+                float(value)
+                return value
+            except ValueError:
+                return None
+
+        return value
+
+
+    def __referencingNodes(self, name):
+        """
+        Return the list of nodes whose value is defined by the given
+        notebook variable.
+        """
+        kw = {REFERENCE_ATTR: name}
+        return self.case.root().xmlGetNodeList('*', **kw)
+
+
+    def __updateReferences(self, name, value):
+        """
+        Copy a variable value to the nodes referencing it.
+        """
+        for node in self.__referencingNodes(name):
+            node.xmlSetTextNode(str(value))
+
+
+    @Variables.noUndo
+    def getDataReference(self, node, tag):
+        """
+        Return the name of the notebook variable defining the value of
+        the child 'tag' of 'node', or None.
+        """
+        child = node.xmlGetChildNode(tag)
+        if child:
+            return child[REFERENCE_ATTR]
+        return None
+
+
+    @Variables.undoLocal
+    def setDataReference(self, node, tag, name):
+        """
+        Mark the value of the child 'tag' of 'node' as defined by a
+        notebook variable, or remove this mark if name is None.
+        The value itself must be set beforehand.
+        """
+        child = node.xmlGetChildNode(tag)
+        if not child:
+            return
+        if name:
+            if name not in self.getVarNameList():
+                raise ValueError("Unknown notebook variable: %s" % name)
+            child[REFERENCE_ATTR] = name
+        else:
+            child.xmlDelAttribute(REFERENCE_ATTR)
 
 
     @Variables.undoGlobal
@@ -123,6 +246,10 @@ class NotebookModel(Model):
         """
         n = self.node_note.xmlGetNode("var", id = idx)
         if n:
+            # Values defined by this variable keep their current value
+            for node in self.__referencingNodes(n['name']):
+                node.xmlDelAttribute(REFERENCE_ATTR)
+
             n.xmlRemoveNode()
 
             for node in self.node_note.xmlGetNodeList('var'):
@@ -181,6 +308,7 @@ class NotebookModel(Model):
                     node['restart']     = restart
                     node['log']         = log
                     node['description'] = descr
+                    self.__updateReferences(var, value)
                 else:
                     self.addVariable()
                     idx = len(self.getVarList())
@@ -209,10 +337,15 @@ class NotebookModel(Model):
     @Variables.undoGlobal
     def setVariableName(self, idx, name):
         """
-        Return list of case
+        Set the name of a variable, and update the values referencing it.
         """
         node = self.node_note.xmlInitChildNode("var", id = idx)
+        old_name = node['name']
         node['name'] = name
+
+        if old_name and old_name != name:
+            for n in self.__referencingNodes(old_name):
+                n[REFERENCE_ATTR] = name
 
 
     @Variables.noUndo
@@ -242,6 +375,54 @@ class NotebookModel(Model):
             raise Exception("No id or name were specified for setVariableValue")
 
         node['value'] = val
+
+        if node['name']:
+            self.__updateReferences(node['name'], val)
+
+
+    @Variables.noUndo
+    def getVariableType(self, idx):
+        """
+        Return the type of a variable ('real', 'integer' or 'string').
+        """
+        vtype = self._getVariableAttr(idx, 'type')
+        if vtype not in VALUE_TYPES:
+            vtype = self.defaultNotebookValues()['type']
+        return vtype
+
+
+    @Variables.undoGlobal
+    def setVariableType(self, idx, vtype):
+        """
+        Set the type of a variable, converting its value if needed.
+        Return False if the current value cannot be converted without
+        loss (the variable is then left unchanged), True otherwise.
+        """
+        if vtype not in VALUE_TYPES:
+            raise ValueError("Unknown notebook variable type: %s" % vtype)
+
+        node = self.node_note.xmlInitChildNode("var", id = idx)
+        old_type = self.__nodeType(node)
+        if old_type == vtype:
+            return True
+
+        value = node['value']
+        if value is None:
+            value = str(self.defaultNotebookValues()['val'])
+        new_value = self.convertValue(value, vtype)
+        if new_value is None:
+            return False
+
+        # A string value cannot define a numerical value (and conversely),
+        # so references are removed, values keeping their current value.
+        if 'string' in (old_type, vtype):
+            for n in self.__referencingNodes(node['name']):
+                n.xmlDelAttribute(REFERENCE_ATTR)
+
+        self._setVariableAttr(idx, 'type', vtype)
+        self.setVariableValue(new_value, idx=idx)
+
+        return True
 
 
     @Variables.undoGlobal

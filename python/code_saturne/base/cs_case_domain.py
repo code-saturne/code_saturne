@@ -698,16 +698,15 @@ class domain(base_domain):
             for k in self.notebook.keys():
                 if k in nbk_vars:
                     vs = self.notebook[k]
-                    v = None
-                    try:
-                        v = float(vs)
-                    except Exception:
+                    vtype = notebookModel.getTypedVariables()[k][0]
+                    v = notebookModel.convertValue(vs, vtype)
+                    if v is None:
                         fmt = ("Warning: notebook variable '{0}'='{1}'"
-                               " is not a real number.")
-                        msg = fmt.format(k, vs)
+                               " is not a valid {2} value.")
+                        msg = fmt.format(k, vs, vtype)
                         print(msg, file = sys.stderr)
                         n_warnings += 1
-                    if v != None:
+                    else:
                         notebookModel.setVariableValue(val=v, var=k)
                         notebookModel.setVariableRestart(restart="No", var=k)
 
