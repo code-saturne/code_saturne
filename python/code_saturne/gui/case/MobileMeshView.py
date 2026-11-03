@@ -146,18 +146,17 @@ if (xray2 < xr2) {
         self.modelALESOLVER.addItem(self.tr("cdo"), "cdo")
 
         # Connections
-        self.lineEditNALINF.textChanged[str].connect(self.slotNalinf)
         self.comboBoxALESOLVER.activated[int].connect(self.slotALESolverType)
         self.comboBoxVISCOSITY.activated[int].connect(self.slotViscosityType)
         self.pushButtonFormula.clicked.connect(self.slotFormula)
 
-        # Validators
-        validatorNALINF = IntValidator(self.lineEditNALINF, min=0)
-        self.lineEditNALINF.setValidator(validatorNALINF)
+        self.lineEditNALINF.configure('integer', min=0)
+        self.lineEditNALINF.setNotebookModel(self.notebook)
+        self.lineEditNALINF.bind(lambda: self.mdl.getSubIterations(),
+                                 lambda v: self.mdl.setSubIterations(v))
 
         # Settings
-        nalinf = self.mdl.getSubIterations()
-        self.lineEditNALINF.setText(str(nalinf))
+        self.lineEditNALINF.refresh()
         solver = self.mdl.getALESolver()
         self.modelALESOLVER.setItem(str_model=solver)
         value = self.mdl.getViscosity()
@@ -169,15 +168,6 @@ if (xray2 < xr2) {
             self.pushButtonFormula.setFormulaRequired()
 
         self.case.undoStartGlobal()
-
-    @Slot(str)
-    def slotNalinf(self, text):
-        """
-        Input viscosity type of mesh : isotrop or orthotrop.
-        """
-        if self.lineEditNALINF.validator().state == QValidator.State.Acceptable:
-            nalinf = int(text)
-            self.mdl.setSubIterations(nalinf)
 
     @Slot(int)
     def slotViscosityType(self, idx):

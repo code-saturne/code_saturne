@@ -46,8 +46,8 @@ from code_saturne.gui.base.QtWidgets import *
 #-------------------------------------------------------------------------------
 
 from code_saturne.model.Common import LABEL_LENGTH_MAX, GuiParam
-from code_saturne.gui.base.QtPage import ComboModel, DoubleValidator, RegExpValidator
-from code_saturne.gui.base.QtPage import from_qvariant
+from code_saturne.model.NotebookModel import NotebookModel
+from code_saturne.gui.base.QtPage import ComboModel, RegExpValidator
 
 from code_saturne.gui.case.ElectricalForm import Ui_ElectricalForm
 from code_saturne.model.ElectricalModel import ElectricalModel
@@ -77,6 +77,7 @@ class ElectricalView(QWidget, Ui_ElectricalForm):
         self.setupUi(self)
 
         self.case = case
+        self.notebook = NotebookModel(self.case)
         self.stbar = stbar
         self.case.undoStopGlobal()
 
@@ -102,35 +103,44 @@ class ElectricalView(QWidget, Ui_ElectricalForm):
         self.modelDirection.addItem(self.tr("Z"), "Z")
 
         # Connections
-        self.lineEditPower.textChanged[str].connect(self.slotPower)
-        self.lineEditCurrent.textChanged[str].connect(self.slotCurrent)
         self.checkBoxScaling.clicked.connect(self.slotScaling)
         self.comboBoxJouleModel.activated[int].connect(self.slotJouleModel)
         self.comboBoxScalingModel.activated[int].connect(self.slotScalingModel)
         self.comboBoxDirection.activated[int].connect(self.slotDirection)
-        self.lineEditPlaneDefinitionA.textChanged[str].connect(self.slotPlaneDefA)
-        self.lineEditPlaneDefinitionB.textChanged[str].connect(self.slotPlaneDefB)
-        self.lineEditPlaneDefinitionC.textChanged[str].connect(self.slotPlaneDefC)
-        self.lineEditPlaneDefinitionD.textChanged[str].connect(self.slotPlaneDefD)
-        self.lineEditEpsilon.textChanged[str].connect(self.slotPlaneDefEpsilon)
 
-        # Validators
-        validatorPower = DoubleValidator(self.lineEditPower, min=0.0)
-        validatorPower.setExclusiveMin(False)
-        validatorCurrent = DoubleValidator(self.lineEditCurrent, min=0.0)
-        validatorCurrent.setExclusiveMin(False)
-        validatorDefinitionA = DoubleValidator(self.lineEditPlaneDefinitionA)
-        validatorDefinitionB = DoubleValidator(self.lineEditPlaneDefinitionB)
-        validatorDefinitionC = DoubleValidator(self.lineEditPlaneDefinitionC)
-        validatorDefinitionD = DoubleValidator(self.lineEditPlaneDefinitionD)
-        validatorEpsilon     = DoubleValidator(self.lineEditEpsilon)
-        self.lineEditPower.setValidator(validatorPower)
-        self.lineEditCurrent.setValidator(validatorCurrent)
-        self.lineEditPlaneDefinitionA.setValidator(validatorDefinitionA)
-        self.lineEditPlaneDefinitionB.setValidator(validatorDefinitionB)
-        self.lineEditPlaneDefinitionC.setValidator(validatorDefinitionC)
-        self.lineEditPlaneDefinitionD.setValidator(validatorDefinitionD)
-        self.lineEditEpsilon.setValidator(validatorEpsilon)
+        self.lineEditPower.configure('real', min=0.0)
+        self.lineEditPower.setNotebookModel(self.notebook)
+        self.lineEditPower.bind(lambda: self.model.getPower(),
+                                lambda v: self.model.setPower(v))
+        self.lineEditCurrent.configure('real', min=0.0)
+        self.lineEditCurrent.setNotebookModel(self.notebook)
+        self.lineEditCurrent.bind(lambda: self.model.getCurrent(),
+                                  lambda v: self.model.setCurrent(v))
+        self.lineEditPlaneDefinitionA.configure('real')
+        self.lineEditPlaneDefinitionA.setNotebookModel(self.notebook)
+        self.lineEditPlaneDefinitionA.bind(
+            lambda: self.model.getPlaneDefinition("A"),
+            lambda v: self.model.setPlaneDefinition("A", v))
+        self.lineEditPlaneDefinitionB.configure('real')
+        self.lineEditPlaneDefinitionB.setNotebookModel(self.notebook)
+        self.lineEditPlaneDefinitionB.bind(
+            lambda: self.model.getPlaneDefinition("B"),
+            lambda v: self.model.setPlaneDefinition("B", v))
+        self.lineEditPlaneDefinitionC.configure('real')
+        self.lineEditPlaneDefinitionC.setNotebookModel(self.notebook)
+        self.lineEditPlaneDefinitionC.bind(
+            lambda: self.model.getPlaneDefinition("C"),
+            lambda v: self.model.setPlaneDefinition("C", v))
+        self.lineEditPlaneDefinitionD.configure('real')
+        self.lineEditPlaneDefinitionD.setNotebookModel(self.notebook)
+        self.lineEditPlaneDefinitionD.bind(
+            lambda: self.model.getPlaneDefinition("D"),
+            lambda v: self.model.setPlaneDefinition("D", v))
+        self.lineEditEpsilon.configure('real')
+        self.lineEditEpsilon.setNotebookModel(self.notebook)
+        self.lineEditEpsilon.bind(
+            lambda: self.model.getPlaneDefinition("epsilon"),
+            lambda v: self.model.setPlaneDefinition("epsilon", v))
 
         # Initialize widget
         self.__initializeWidget()
@@ -160,15 +170,13 @@ class ElectricalView(QWidget, Ui_ElectricalForm):
 
             model = self.model.getJouleModel()
             self.modelJoule.setItem(str_model=str(model))
-            power = self.model.getPower()
-            self.lineEditPower.setText(str(power))
+            self.lineEditPower.refresh()
 
         elif self.model.getElectricalModel() == "arc":
             self.groupBoxJoule.hide()
             self.groupBoxElectricArc.show()
 
-            current = self.model.getCurrent()
-            self.lineEditCurrent.setText(str(current))
+            self.lineEditCurrent.refresh()
 
             if self.model.getScaling() == 'on':
                 model = self.model.getScalingModel()
@@ -177,36 +185,11 @@ class ElectricalView(QWidget, Ui_ElectricalForm):
                     self.groupBoxRecalage.show()
                     direction = self.model.getDirection()
                     self.modelDirection.setItem(str_model=str(direction))
-                    definition = self.model.getPlaneDefinition("A")
-                    self.lineEditPlaneDefinitionA.setText(str(definition))
-                    definition = self.model.getPlaneDefinition("B")
-                    self.lineEditPlaneDefinitionB.setText(str(definition))
-                    definition = self.model.getPlaneDefinition("C")
-                    self.lineEditPlaneDefinitionC.setText(str(definition))
-                    definition = self.model.getPlaneDefinition("D")
-                    self.lineEditPlaneDefinitionD.setText(str(definition))
-                    definition = self.model.getPlaneDefinition("epsilon")
-                    self.lineEditEpsilon.setText(str(definition))
-
-
-    @Slot(str)
-    def slotPower(self, text):
-        """
-        Input Imposed Power
-        """
-        if self.lineEditPower.validator().state == QValidator.State.Acceptable:
-            power = from_qvariant(text, float)
-            self.model.setPower(float(power))
-
-
-    @Slot(str)
-    def slotCurrent(self, text):
-        """
-        Input Imposed current intensity
-        """
-        if self.lineEditCurrent.validator().state == QValidator.State.Acceptable:
-            current = from_qvariant(text, float)
-            self.model.setCurrent(current)
+                    self.lineEditPlaneDefinitionA.refresh()
+                    self.lineEditPlaneDefinitionB.refresh()
+                    self.lineEditPlaneDefinitionC.refresh()
+                    self.lineEditPlaneDefinitionD.refresh()
+                    self.lineEditEpsilon.refresh()
 
 
     @Slot(int)
@@ -251,56 +234,6 @@ class ElectricalView(QWidget, Ui_ElectricalForm):
         text = self.comboBoxDirection.currentText()
         direction = self.modelDirection.dicoV2M[str(text)]
         self.model.setDirection(direction)
-
-
-    @Slot(str)
-    def slotPlaneDefA(self, text):
-        """
-        Input define plane
-        """
-        if self.lineEditPlaneDefinitionA.validator().state == QValidator.State.Acceptable:
-            current = from_qvariant(text, float)
-            self.model.setPlaneDefinition("A", current)
-
-
-    @Slot(str)
-    def slotPlaneDefB(self, text):
-        """
-        Input define plane
-        """
-        if self.lineEditPlaneDefinitionB.validator().state == QValidator.State.Acceptable:
-            current = from_qvariant(text, float)
-            self.model.setPlaneDefinition("B", current)
-
-
-    @Slot(str)
-    def slotPlaneDefC(self, text):
-        """
-        Input define plane
-        """
-        if self.lineEditPlaneDefinitionC.validator().state == QValidator.State.Acceptable:
-            current = from_qvariant(text, float)
-            self.model.setPlaneDefinition("C", current)
-
-
-    @Slot(str)
-    def slotPlaneDefD(self, text):
-        """
-        Input define plane
-        """
-        if self.lineEditPlaneDefinitionD.validator().state == QValidator.State.Acceptable:
-            current = from_qvariant(text, float)
-            self.model.setPlaneDefinition("D", current)
-
-
-    @Slot(str)
-    def slotPlaneDefEpsilon(self, text):
-        """
-        Input define plane
-        """
-        if self.lineEditEpsilon.validator().state == QValidator.State.Acceptable:
-            current = from_qvariant(text, float)
-            self.model.setPlaneDefinition("epsilon", current)
 
 
 #-------------------------------------------------------------------------------

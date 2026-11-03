@@ -129,7 +129,7 @@
       <item>
        <layout class="QGridLayout" name="gridLayout_5">
         <item row="2" column="1">
-         <widget class="QLineEdit" name="lineEditMinimumTemp">
+         <widget class="ValueLineEdit" name="lineEditMinimumTemp">
           <property name="sizePolicy">
            <sizepolicy hsizetype="Maximum" vsizetype="Fixed">
             <horstretch>0</horstretch>
@@ -163,7 +163,7 @@
          </widget>
         </item>
         <item row="1" column="1">
-         <widget class="QLineEdit" name="lineEditMaximumTemp">
+         <widget class="ValueLineEdit" name="lineEditMaximumTemp">
           <property name="sizePolicy">
            <sizepolicy hsizetype="Maximum" vsizetype="Fixed">
             <horstretch>0</horstretch>
@@ -189,7 +189,7 @@
          </widget>
         </item>
         <item row="0" column="1">
-         <widget class="QLineEdit" name="lineEditNbPointsTabu">
+         <widget class="ValueLineEdit" name="lineEditNbPointsTabu">
           <property name="sizePolicy">
            <sizepolicy hsizetype="Maximum" vsizetype="Fixed">
             <horstretch>0</horstretch>
@@ -366,7 +366,7 @@
        </widget>
       </item>
       <item row="1" column="1">
-       <widget class="QLineEdit" name="lineEditO2">
+       <widget class="ValueLineEdit" name="lineEditO2">
         <property name="sizePolicy">
          <sizepolicy hsizetype="Maximum" vsizetype="Fixed">
           <horstretch>0</horstretch>
@@ -413,7 +413,7 @@
        </widget>
       </item>
       <item row="1" column="4">
-       <widget class="QLineEdit" name="lineEditN2">
+       <widget class="ValueLineEdit" name="lineEditN2">
         <property name="sizePolicy">
          <sizepolicy hsizetype="Maximum" vsizetype="Fixed">
           <horstretch>0</horstretch>
@@ -426,7 +426,7 @@
        </widget>
       </item>
       <item row="2" column="1">
-       <widget class="QLineEdit" name="lineEditCOyield">
+       <widget class="ValueLineEdit" name="lineEditCOyield">
         <property name="sizePolicy">
          <sizepolicy hsizetype="Maximum" vsizetype="Fixed">
           <horstretch>0</horstretch>
@@ -493,7 +493,7 @@
        </widget>
       </item>
       <item row="3" column="1">
-       <widget class="QLineEdit" name="lineEditCSyield">
+       <widget class="ValueLineEdit" name="lineEditCSyield">
         <property name="sizePolicy">
          <sizepolicy hsizetype="Maximum" vsizetype="Fixed">
           <horstretch>0</horstretch>
@@ -658,6 +658,13 @@
    </item>
   </layout>
  </widget>
+ <customwidgets>
+  <customwidget>
+   <class>ValueLineEdit</class>
+   <extends>QLineEdit</extends>
+   <header>code_saturne.gui.base.ValueLineEdit</header>
+  </customwidget>
+ </customwidgets>
  <resources>
   <include location="resources_pages.qrc"/>
  </resources>

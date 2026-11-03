@@ -86,7 +86,7 @@
              </widget>
             </item>
             <item>
-             <widget class="QLineEdit" name="lineEditNTLIST">
+             <widget class="ValueLineEdit" name="lineEditNTLIST">
               <property name="maximumSize">
                <size>
                 <width>60</width>
@@ -167,7 +167,7 @@
              </widget>
             </item>
             <item row="0" column="2">
-             <widget class="QLineEdit" name="lineEditNTLAL">
+             <widget class="ValueLineEdit" name="lineEditNTLAL">
               <property name="minimumSize">
                <size>
                 <width>60</width>
@@ -276,7 +276,7 @@
            </widget>
           </item>
           <item row="0" column="2">
-           <widget class="QLineEdit" name="lineEditFrequency">
+           <widget class="ValueLineEdit" name="lineEditFrequency">
             <property name="minimumSize">
              <size>
               <width>100</width>
@@ -302,7 +302,7 @@
            </spacer>
           </item>
           <item row="0" column="3">
-           <widget class="QLineEdit" name="lineEditFrequencyTime">
+           <widget class="ValueLineEdit" name="lineEditFrequencyTime">
             <property name="minimumSize">
              <size>
               <width>100</width>
@@ -1547,7 +1547,7 @@
              </widget>
             </item>
             <item>
-             <widget class="QLineEdit" name="lineEditTimePlot">
+             <widget class="ValueLineEdit" name="lineEditTimePlot">
               <property name="minimumSize">
                <size>
                 <width>30</width>
@@ -1566,7 +1566,7 @@
              </widget>
             </item>
             <item>
-             <widget class="QLineEdit" name="lineEditFRTimePlot">
+             <widget class="ValueLineEdit" name="lineEditFRTimePlot">
               <property name="minimumSize">
                <size>
                 <width>40</width>
@@ -1923,6 +1923,11 @@
    <class>FormulaButton</class>
    <extends>QPushButton</extends>
    <header>code_saturne.gui.base.FormulaButton</header>
+  </customwidget>
+  <customwidget>
+   <class>ValueLineEdit</class>
+   <extends>QLineEdit</extends>
+   <header>code_saturne.gui.base.ValueLineEdit</header>
   </customwidget>
  </customwidgets>
  <resources>

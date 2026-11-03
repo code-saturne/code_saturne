@@ -48,11 +48,12 @@ from code_saturne.gui.base.QtWidgets import *
 #-------------------------------------------------------------------------------
 
 from code_saturne.model.Common import GuiParam
-from code_saturne.gui.base.QtPage import ComboModel, DoubleValidator, RegExpValidator, IntValidator, BasicTableModel, LabelDelegate
+from code_saturne.gui.base.QtPage import ComboModel, RegExpValidator, IntValidator, BasicTableModel, LabelDelegate
 from code_saturne.gui.case.TimeTablesForm import Ui_TimeTablesForm
 from code_saturne.gui.case.TimeTablePlotDialog import TimeTablePlotDialog
 from code_saturne.model.SolutionDomainModel import RelOrAbsPath, MeshModel, SolutionDomainModel
 from code_saturne.model.TimeTablesModel import TimeTablesModel
+from code_saturne.model.NotebookModel import NotebookModel
 
 if QT_API == "PYQT6":
     from code_saturne.gui.case import resources_pages_rc
@@ -279,8 +280,12 @@ class TimeTablesView(QWidget, Ui_TimeTablesForm):
         self.spinBoxHeadersRow.valueChanged[int].connect(self.slotHeadLine)
 
         self.comboBoxTimeOffset.activated[int].connect(self.slotTimeOffsetMode)
-        self.lineEditTimeOffset.textChanged[str].connect(self.slotTimeOffsetVal)
-        self.lineEditTimeOffset.setValidator(DoubleValidator(self.lineEditTimeOffset))
+        self.lineEditTimeOffset.configure('real')
+        self.lineEditTimeOffset.setNotebookModel(NotebookModel(self.case))
+        self.lineEditTimeOffset.bind(
+            lambda: self._get_mdl_property('time_offset_value'),
+            lambda v: self.mdl.setTableProperty(self.table_id,
+                                                'time_offset_value', v))
 
     def _update_page_view(self):
         """
@@ -330,7 +335,7 @@ class TimeTablesView(QWidget, Ui_TimeTablesForm):
             self.lineEditHeadersList.setText(self._get_mdl_property('headers_list'))
             self.spinBoxHeadersRow.setValue(int(self._get_mdl_property('headers_line')))
             self.comboBoxTimeOffset.setCurrentText(self._get_mdl_property('time_offset_choice'))
-            self.lineEditTimeOffset.setText(str(self._get_mdl_property('time_offset_value')))
+            self.lineEditTimeOffset.refresh()
 
             self._update_page_view()
 
@@ -446,14 +451,6 @@ class TimeTablesView(QWidget, Ui_TimeTablesForm):
         if mode == "no":
             self.lineEditTimeOffset.setText('0')
         self._update_page_view()
-
-
-    @Slot(str)
-    def slotTimeOffsetVal(self, val):
-        """
-        Set Offset mode if needed.
-        """
-        self.mdl.setTableProperty(self.table_id, 'time_offset_value', val)
 
 
     def selectTableFile(self):

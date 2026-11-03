@@ -50,8 +50,7 @@ from code_saturne.gui.base.QtWidgets import *
 # Application modules import
 # -------------------------------------------------------------------------------
 
-from code_saturne.gui.base.QtPage import DoubleValidator, IntValidator
-from code_saturne.gui.base.QtPage import from_qvariant
+from code_saturne.gui.base.QtPage import DoubleValidator
 from code_saturne.gui.case.FluidStructureInteractionForm import (
     Ui_FluidStructureInteractionForm,
 )
@@ -239,8 +238,6 @@ class FluidStructureInteractionView(QWidget, Ui_FluidStructureInteractionForm):
         """
         Define connection for widgets that do not depend on the boundary
         """
-        self.lineEditNALIMX.textChanged[str].connect(self.__slotNalimx)
-        self.lineEditEPALIM.textChanged[str].connect(self.__slotEpalim)
         self.pushButtonAdvanced.clicked.connect(self.__slotAdvanced)
 
         self.checkBoxStructureTimePlot.stateChanged.connect(self.slotStructureTimePlot)
@@ -252,45 +249,45 @@ class FluidStructureInteractionView(QWidget, Ui_FluidStructureInteractionForm):
             self.__slotDisplacementAccelerationMethodCA
         )
 
-        self.lineEditDisplacementRelaxation.textChanged[str].connect(
-            self.__slotDisplacementRelaxationCoefficientCA
-        )
-
         self.comboBoxDisplacementPrediction.currentIndexChanged[int].connect(
             self.__slotDisplacementPredictionMethodCA
         )
 
-        self.lineEditDisplacementPredictionAlpha.textChanged[str].connect(
-            self.__slotDisplacementPredictionAlphaCA
-        )
-
-        self.lineEditDisplacementPredictionBeta.textChanged[str].connect(
-            self.__slotDisplacementPredictionBetaCA
-        )
-
     def __addValidators(self):
         """
-        Add the validator for NALIMX and EPALIM
+        Set the type and bounds of value fields, and their model accessors
         """
-        validatorNALIMX = IntValidator(self.lineEditNALIMX, min=1)
-        self.lineEditNALIMX.setValidator(validatorNALIMX)
+        notebook = NotebookModel(self.case)
 
-        validatorEPALIM = DoubleValidator(self.lineEditEPALIM, min=0.0)
-        validatorEPALIM.setExclusiveMin(True)
-        self.lineEditEPALIM.setValidator(validatorEPALIM)
+        self.lineEditNALIMX.configure('integer', min=1)
+        self.lineEditNALIMX.setNotebookModel(notebook)
+        self.lineEditNALIMX.bind(lambda: self.__model.getMaxIterations(),
+                                 lambda v: self.__model.setMaxIterations(v))
+
+        self.lineEditEPALIM.configure('real', min=0.0, exclusive_min=True)
+        self.lineEditEPALIM.setNotebookModel(notebook)
+        self.lineEditEPALIM.bind(lambda: self.__model.getPrecision(),
+                                 lambda v: self.__model.setPrecision(v))
 
         # Fixed displacement relaxation coefficient.
-        validatorRelaxation = DoubleValidator(
-            self.lineEditDisplacementRelaxation, min=0.0, max=1.0
-        )
-        self.lineEditDisplacementRelaxation.setValidator(validatorRelaxation)
+        field = self.lineEditDisplacementRelaxation
+        field.configure('real', min=0.0, max=1.0)
+        field.setNotebookModel(notebook)
+        field.bind(self.__model.getDisplacementRelaxationCoefficientCA,
+                   self.__model.setDisplacementRelaxationCoefficientCA)
 
         # User-defined displacement prediction coefficients.
-        validatorAlpha = DoubleValidator(self.lineEditDisplacementPredictionAlpha)
-        self.lineEditDisplacementPredictionAlpha.setValidator(validatorAlpha)
+        field = self.lineEditDisplacementPredictionAlpha
+        field.configure('real')
+        field.setNotebookModel(notebook)
+        field.bind(self.__model.getDisplacementPredictionAlphaCA,
+                   self.__model.setDisplacementPredictionAlphaCA)
 
-        validatorBeta = DoubleValidator(self.lineEditDisplacementPredictionBeta)
-        self.lineEditDisplacementPredictionBeta.setValidator(validatorBeta)
+        field = self.lineEditDisplacementPredictionBeta
+        field.configure('real')
+        field.setNotebookModel(notebook)
+        field.bind(self.__model.getDisplacementPredictionBetaCA,
+                   self.__model.setDisplacementPredictionBetaCA)
 
     def __setInitialValues(self):
         """
@@ -302,17 +299,8 @@ class FluidStructureInteractionView(QWidget, Ui_FluidStructureInteractionForm):
         # General coupling parameters
         # ----------------------------------------------------------
 
-        nalimx = self.__model.getMaxIterations()
-
-        self.lineEditNALIMX.blockSignals(True)
-        self.lineEditNALIMX.setText(str(nalimx))
-        self.lineEditNALIMX.blockSignals(False)
-
-        epalim = self.__model.getPrecision()
-
-        self.lineEditEPALIM.blockSignals(True)
-        self.lineEditEPALIM.setText(str(epalim))
-        self.lineEditEPALIM.blockSignals(False)
+        self.lineEditNALIMX.refresh()
+        self.lineEditEPALIM.refresh()
 
         structure_time_plot = self.__model.getInternalStructuresTimePlot()
 
@@ -356,12 +344,7 @@ class FluidStructureInteractionView(QWidget, Ui_FluidStructureInteractionForm):
 
         self.__model.setDisplacementRelaxationCoefficientCA(relaxation)
 
-        self.lineEditDisplacementRelaxation.blockSignals(True)
-
-        try:
-            self.lineEditDisplacementRelaxation.setText(str(float(relaxation)))
-        finally:
-            self.lineEditDisplacementRelaxation.blockSignals(False)
+        self.lineEditDisplacementRelaxation.refresh()
 
         self.__updateDisplacementAccelerationWidgetsCA(acceleration_method)
 
@@ -381,10 +364,7 @@ class FluidStructureInteractionView(QWidget, Ui_FluidStructureInteractionForm):
             self.comboBoxDisplacementPrediction.blockSignals(False)
 
         if prediction_method == "user":
-            alpha = self.__model.getDisplacementPredictionAlphaCA()
-            beta = self.__model.getDisplacementPredictionBetaCA()
-
-            self.__setPredictionCoefficientValuesCA(alpha, beta)
+            self.__refreshPredictionCoefficientsCA()
 
             # Do not overwrite user-defined values.
             update_values = False
@@ -398,23 +378,6 @@ class FluidStructureInteractionView(QWidget, Ui_FluidStructureInteractionForm):
             prediction_method, update_values=update_values
         )
 
-    @Slot(str)
-    def __slotNalimx(self, text):
-        """
-        Input viscosity type of mesh : isotrop or orthotrop.
-        """
-        if self.sender().validator().state == QValidator.State.Acceptable:
-            nalimx = int(text)
-            self.__model.setMaxIterations(nalimx)
-
-    @Slot(str)
-    def __slotEpalim(self, text):
-        """
-        Input viscosity type of mesh : isotrop or orthotrop.
-        """
-        if self.sender().validator().state == QValidator.State.Acceptable:
-            epalim = from_qvariant(text, float)
-            self.__model.setPrecision(float(epalim))
 
     @Slot(int)
     def slotStructureTimePlot(self, val):
@@ -472,46 +435,16 @@ class FluidStructureInteractionView(QWidget, Ui_FluidStructureInteractionForm):
 
         self.__model.setDisplacementRelaxationCoefficientCA(value)
 
-        self.lineEditDisplacementRelaxation.blockSignals(True)
-
-        try:
-            self.lineEditDisplacementRelaxation.setText(str(float(value)))
-        finally:
-            self.lineEditDisplacementRelaxation.blockSignals(False)
+        self.lineEditDisplacementRelaxation.refresh()
 
         self.__updateDisplacementAccelerationWidgetsCA(method)
 
-    @Slot(str)
-    def __slotDisplacementRelaxationCoefficientCA(self, text):
+    def __refreshPredictionCoefficientsCA(self):
         """
-        Update the fixed displacement relaxation coefficient.
+        Display alpha and beta from the model.
         """
-        if not self.lineEditDisplacementRelaxation.isEnabled():
-            return
-
-        validator = self.lineEditDisplacementRelaxation.validator()
-
-        if validator.state == QValidator.State.Acceptable:
-            value = from_qvariant(text, float)
-
-            self.__model.setDisplacementRelaxationCoefficientCA(float(value))
-
-    def __setPredictionCoefficientValuesCA(self, alpha, beta):
-        """
-        Update alpha and beta without triggering their slots.
-        """
-        alpha_widget = self.lineEditDisplacementPredictionAlpha
-        beta_widget = self.lineEditDisplacementPredictionBeta
-
-        alpha_widget.blockSignals(True)
-        beta_widget.blockSignals(True)
-
-        try:
-            alpha_widget.setText(str(float(alpha)))
-            beta_widget.setText(str(float(beta)))
-        finally:
-            alpha_widget.blockSignals(False)
-            beta_widget.blockSignals(False)
+        self.lineEditDisplacementPredictionAlpha.refresh()
+        self.lineEditDisplacementPredictionBeta.refresh()
 
     def __updateDisplacementPredictionWidgetsCA(self, method, update_values=True):
         """
@@ -527,10 +460,10 @@ class FluidStructureInteractionView(QWidget, Ui_FluidStructureInteractionForm):
         if update_values and not is_user:
             alpha, beta = DISPLACEMENT_PREDICTION_COEFFICIENTS.get(method, (0.0, 0.0))
 
-            self.__setPredictionCoefficientValuesCA(alpha, beta)
-
             self.__model.setDisplacementPredictionAlphaCA(float(alpha))
             self.__model.setDisplacementPredictionBetaCA(float(beta))
+
+            self.__refreshPredictionCoefficientsCA()
 
         labels = (
             self.labelDisplacementPredictionAlpha,
@@ -559,49 +492,13 @@ class FluidStructureInteractionView(QWidget, Ui_FluidStructureInteractionForm):
         self.__model.setDisplacementPredictionMethodCA(method)
 
         if method == "user":
-            alpha = self.__model.getDisplacementPredictionAlphaCA()
-            beta = self.__model.getDisplacementPredictionBetaCA()
-
-            self.__setPredictionCoefficientValuesCA(alpha, beta)
+            self.__refreshPredictionCoefficientsCA()
 
             self.__updateDisplacementPredictionWidgetsCA(method, update_values=False)
 
         else:
             self.__updateDisplacementPredictionWidgetsCA(method, update_values=True)
 
-    @Slot(str)
-    def __slotDisplacementPredictionAlphaCA(self, text):
-        """
-        Update the user-defined displacement prediction alpha.
-        """
-        method = self.__model.getDisplacementPredictionMethodCA()
-
-        if method != "user":
-            return
-
-        validator = self.lineEditDisplacementPredictionAlpha.validator()
-
-        if validator.state == QValidator.State.Acceptable:
-            value = from_qvariant(text, float)
-
-            self.__model.setDisplacementPredictionAlphaCA(float(value))
-
-    @Slot(str)
-    def __slotDisplacementPredictionBetaCA(self, text):
-        """
-        Update the user-defined displacement prediction beta.
-        """
-        method = self.__model.getDisplacementPredictionMethodCA()
-
-        if method != "user":
-            return
-
-        validator = self.lineEditDisplacementPredictionBeta.validator()
-
-        if validator.state == QValidator.State.Acceptable:
-            value = from_qvariant(text, float)
-
-            self.__model.setDisplacementPredictionBetaCA(float(value))
 
     @Slot()
     def __slotAdvanced(self):

@@ -48,7 +48,8 @@ from code_saturne.gui.base.QtWidgets import *
 #-------------------------------------------------------------------------------
 
 from code_saturne.model.Common import GuiParam
-from code_saturne.gui.base.QtPage import ComboModel, IntValidator, DoubleValidator
+from code_saturne.model.NotebookModel import NotebookModel
+from code_saturne.gui.base.QtPage import ComboModel, DoubleValidator
 from code_saturne.gui.base.QtPage import from_qvariant
 from code_saturne.gui.case.LagrangianForm import Ui_LagrangianForm
 from code_saturne.model.LagrangianModel import LagrangianModel
@@ -265,17 +266,17 @@ class LagrangianView(QWidget, Ui_LagrangianForm):
         self.checkBoxIMPVAR.clicked.connect(self.slotIMPVAR)
         self.checkBoxIENCRA.clicked.connect(self.slotIENCRA)
         #
-        self.lineEditNSTITS.textChanged[str].connect(self.slotNSTITS)
         self.checkBoxLTSDYN.clicked.connect(self.slotLTSDYN)
         self.checkBoxLTSMAS.clicked.connect(self.slotLTSMAS)
         self.checkBoxLTSTHE.clicked.connect(self.slotLTSTHE)
         #
         self.checkBoxMODCPL.clicked.connect(self.slotMODCPL)
 
-        # Validators
-        validatorNSTITS = IntValidator(self.lineEditNSTITS)
-
-        self.lineEditNSTITS.setValidator(validatorNSTITS)
+        self.lineEditNSTITS.configure('integer')
+        self.lineEditNSTITS.setNotebookModel(NotebookModel(self.case))
+        self.lineEditNSTITS.bind(
+            lambda: self.model.get2WayCouplingStartIteration(),
+            lambda v: self.model.set2WayCouplingStartIteration(v))
 
         # initialize Widgets
         model = self.model.getLagrangianModel()
@@ -317,8 +318,7 @@ class LagrangianView(QWidget, Ui_LagrangianForm):
         elif model == "two_way":
             self.groupBox2way.show()
 
-            start_it = self.model.get2WayCouplingStartIteration()
-            self.lineEditNSTITS.setText(str(start_it))
+            self.lineEditNSTITS.refresh()
 
             status = self.model.get2WayCouplingDynamic()
             if status == "on":
@@ -504,16 +504,6 @@ class LagrangianView(QWidget, Ui_LagrangianForm):
             if hasattr(self, "modelCoals"):
                 del self.modelCoals
             self.tableViewCoals.hide()
-
-
-    @Slot(str)
-    def slotNSTITS(self, text):
-        """
-        Input NSTITS.
-        """
-        if self.lineEditNSTITS.validator().state == QValidator.State.Acceptable:
-            value = int(text)
-            self.model.set2WayCouplingStartIteration(value)
 
 
     @Slot()

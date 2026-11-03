@@ -46,7 +46,7 @@ from code_saturne.gui.base.QtWidgets import *
 #-------------------------------------------------------------------------------
 
 from code_saturne.model.Common import GuiParam
-from code_saturne.gui.base.QtPage import DoubleValidator, ComboModel, from_qvariant
+from code_saturne.gui.base.QtPage import ComboModel
 from code_saturne.model.NotebookModel import NotebookModel
 from code_saturne.gui.case.QMegEditorView import QMegEditorView
 from code_saturne.gui.case.ImmersedBoundariesBoundaryConditionsWall import Ui_ImmersedBoundariesBoundaryConditionsWall
@@ -119,9 +119,9 @@ class ImmersedBoundariesBoundaryConditionsWallView(QWidget, Ui_ImmersedBoundarie
             self.__modelEnergy.addItem(self.tr("Temperature (user law)"), 'temperature_formula')
             #Thermal BC connections
             self.comboBoxEnergy.activated[int].connect(self.__slotChoiceEnergy)
-            self.lineEditEnergy.textChanged[str].connect(self.__slotEnergy)
-            validatorEner = DoubleValidator(self.lineEditEnergy)
-            self.lineEditEnergy.setValidator(validatorEner)
+            self.lineEditEnergy.configure('real')
+            self.lineEditEnergy.setNotebookModel(self.notebook)
+            self.lineEditEnergy.bind(self.__getEnergy, self.__setEnergy)
 
         #Velocity BC Connections
         self.radioButtonSlip.clicked.connect(self.__slotChoiceVelocity)
@@ -176,13 +176,8 @@ class ImmersedBoundariesBoundaryConditionsWallView(QWidget, Ui_ImmersedBoundarie
                 self.lineEditEnergy.setEnabled(True)
                 self.pushButtonEnergy.clearFormula()
                 self.pushButtonEnergy.setEnabled(False) #no user law
-                val = ''
-                if energy_mode == 'temperature':
-                    val = self.ibm.getObjectBoundaryTemperature(self.current_obj)
-                    self.lineEditEnergy.setText(str(val))
-                elif energy_mode == 'flux':
-                    val = self.ibm.getObjectBoundaryThermalFlux(self.current_obj)
-                    self.lineEditEnergy.setText(str(val))
+                if energy_mode in ('temperature', 'flux'):
+                    self.lineEditEnergy.refresh()
                 else:
                     self.lineEditEnergy.setEnabled(False)
                     self.pushButtonEnergy.setEnabled(True)
@@ -226,16 +221,13 @@ class ImmersedBoundariesBoundaryConditionsWallView(QWidget, Ui_ImmersedBoundarie
         self.ibm.setObjectBoundaryEnergyMode(self.current_obj, energy_mode)
 
         if energy_mode[-7:] != "formula":
-            val = ''
-            if energy_mode == 'temperature':
-                val = self.ibm.getObjectBoundaryTemperature(self.current_obj)
-            elif energy_mode == 'flux':
-                val = self.ibm.getObjectBoundaryThermalFlux(self.current_obj)
-
             self.pushButtonEnergy.clearFormula()
             self.pushButtonEnergy.setEnabled(False)
             self.lineEditEnergy.setEnabled(True)
-            self.lineEditEnergy.setText(str(val))
+            if energy_mode in ('temperature', 'flux'):
+                self.lineEditEnergy.refresh()
+            else:
+                self.lineEditEnergy.setText('')
         else:
             self.lineEditEnergy.setText(str(''))
             self.lineEditEnergy.setEnabled(False)
@@ -256,20 +248,25 @@ class ImmersedBoundariesBoundaryConditionsWallView(QWidget, Ui_ImmersedBoundarie
 
 
 
-    @Slot(str)
-    def __slotEnergy(self, text):
+    def __getEnergy(self):
         """
-        INPUT energy value
+        Return the wall temperature or thermal flux.
         """
-        if self.lineEditEnergy.validator().state == QValidator.State.Acceptable:
-            value = from_qvariant(text, float)
-            energy_mode = self.ibm.getObjectBoundaryEnergyMode(self.current_obj)
+        energy_mode = self.ibm.getObjectBoundaryEnergyMode(self.current_obj)
+        if energy_mode == 'temperature':
+            return self.ibm.getObjectBoundaryTemperature(self.current_obj)
+        return self.ibm.getObjectBoundaryThermalFlux(self.current_obj)
 
-            if (energy_mode == 'temperature'):
-                self.ibm.setObjectBoundaryTemperature(self.current_obj, value)
-            elif (energy_mode == 'flux'):
-                self.ibm.setObjectBoundaryThermalFlux(self.current_obj, value)
 
+    def __setEnergy(self, value):
+        """
+        Set the wall temperature or thermal flux.
+        """
+        energy_mode = self.ibm.getObjectBoundaryEnergyMode(self.current_obj)
+        if energy_mode == 'temperature':
+            self.ibm.setObjectBoundaryTemperature(self.current_obj, value)
+        elif energy_mode == 'flux':
+            self.ibm.setObjectBoundaryThermalFlux(self.current_obj, value)
 
 
     @Slot()

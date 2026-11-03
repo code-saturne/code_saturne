@@ -50,9 +50,9 @@ from code_saturne.gui.base.QtWidgets import *
 #-------------------------------------------------------------------------------
 
 from code_saturne.model.Common import LABEL_LENGTH_MAX, GuiParam
+from code_saturne.model.NotebookModel import NotebookModel
 from code_saturne.gui.base.QtPage import ComboModel, RegExpValidator
 from code_saturne.gui.base.QtPage import DoubleValidator, from_qvariant
-from code_saturne.gui.base.QtPage import IntValidator
 from code_saturne.gui.case.GasCombustionForm import Ui_GasCombustionForm
 from code_saturne.model.GasCombustionModel import GasCombustionModel
 from code_saturne.model.GasCombustionModel import ThermochemistryData
@@ -381,6 +381,7 @@ class GasCombustionView(QWidget, Ui_GasCombustionForm):
         self.setupUi(self)
 
         self.case = case
+        self.notebook = NotebookModel(self.case)
         self.case.undoStopGlobal()
         self.mdl = GasCombustionModel(self.case)
         self.thermodata = ThermochemistryData(self.case)
@@ -424,57 +425,67 @@ class GasCombustionView(QWidget, Ui_GasCombustionForm):
         self.comboBoxGasCombustionOption.activated[int].connect(self.slotGasCombustionOption)
         self.pushButtonThermochemistryData.pressed.connect(self.__slotSearchThermochemistryData)
         self.radioButtonCreateJanafFile.clicked.connect(self.slotCreateJanafFile)
-        self.lineEditNbPointsTabu.textChanged.connect(self.slotNbPointsTabu)
-        self.lineEditMaximumTemp.textChanged.connect(self.slotMaximumTemp)
-        self.lineEditMinimumTemp.textChanged.connect(self.slotMinimumTemp)
         self.pushButtonAddSpecies.clicked.connect(self.slotAddSpecies)
         self.pushButtonDeleteSpecies.clicked.connect(self.slotDeleteSpecies)
         self.pushButtonGenerateJanafFile.clicked.connect(self.slotGenerateJanafFile)
         self.lineEditFuel.textChanged.connect(self.slotFuel)
-        self.lineEditO2.textChanged.connect(self.slotVolPropO2)
-        self.lineEditN2.textChanged.connect(self.slotVolPropN2)
-        self.lineEditCOyield.textChanged.connect(self.slotCOyield)
-        self.lineEditCSyield.textChanged.connect(self.slotCSyield)
         self.modelSpecies.dataChanged.connect(self.dataChanged)
 
-        # Validators
-        validatorNbPointsTabu = IntValidator(self.lineEditNbPointsTabu, min=1)
-        validatorMaximumTemp  = DoubleValidator(self.lineEditMaximumTemp, min=273.0)
-        validatorMinimumTemp  = DoubleValidator(self.lineEditMinimumTemp, min=273.0)
+        self.lineEditNbPointsTabu.configure('integer', min=1)
+        self.lineEditNbPointsTabu.setNotebookModel(self.notebook)
+        self.lineEditNbPointsTabu.bind(
+            lambda: self.thermodata.getNbPointsTabu(),
+            lambda v: self.thermodata.setNbPointsTabu(v))
+        self.lineEditMaximumTemp.configure('real', min=273.0)
+        self.lineEditMaximumTemp.setNotebookModel(self.notebook)
+        self.lineEditMaximumTemp.bind(
+            lambda: self.thermodata.getMaximumTemp(),
+            lambda v: self.thermodata.setMaximumTemp(v))
+        self.lineEditMinimumTemp.configure('real', min=273.0)
+        self.lineEditMinimumTemp.setNotebookModel(self.notebook)
+        self.lineEditMinimumTemp.bind(
+            lambda: self.thermodata.getMinimumTemp(),
+            lambda v: self.thermodata.setMinimumTemp(v))
+
         rx = "[chonlCHONL()][CHONLchonl()0-9]{0," + str(LABEL_LENGTH_MAX-1) + "}"
         validatorFuel         = RegExpValidator(self.lineEditFuel,QRegularExpression(rx))
-        validatorO2  = DoubleValidator(self.lineEditO2, min=1e-12, max=1.0)
-        validatorN2  = DoubleValidator(self.lineEditN2, min=0.0, max=1.0)
-        validatorCOyield  = DoubleValidator(self.lineEditCOyield, min=0.0)
-        validatorCSyield  = DoubleValidator(self.lineEditCSyield, min=0.0)
 
-        self.lineEditNbPointsTabu.setValidator(validatorNbPointsTabu)
-        self.lineEditMaximumTemp.setValidator(validatorMaximumTemp)
-        self.lineEditMinimumTemp.setValidator(validatorMinimumTemp)
         self.lineEditFuel.setValidator(validatorFuel)
-        self.lineEditO2.setValidator(validatorO2)
-        self.lineEditN2.setValidator(validatorN2)
-        self.lineEditCOyield.setValidator(validatorCOyield)
-        self.lineEditCSyield.setValidator(validatorCSyield)
 
-        NbPointsTabu = self.thermodata.getNbPointsTabu()
-        MaximumTemp  = self.thermodata.getMaximumTemp()
-        MinimumTemp  = self.thermodata.getMinimumTemp()
+        self.lineEditO2.configure('real', min=1e-12, max=1.0)
+        self.lineEditO2.setNotebookModel(self.notebook)
+        self.lineEditO2.bind(self.thermodata.getVolPropO2,
+                             self.thermodata.setVolPropO2)
+        self.lineEditN2.configure('real', min=0.0, max=1.0)
+        self.lineEditN2.setNotebookModel(self.notebook)
+        self.lineEditN2.bind(self.thermodata.getVolPropN2,
+                             self.thermodata.setVolPropN2)
+        self.lineEditCOyield.configure('real', min=0.0)
+        self.lineEditCOyield.setNotebookModel(self.notebook)
+        self.lineEditCOyield.bind(self.thermodata.getCOyield,
+                                  self.thermodata.setCOyield)
+        self.lineEditCSyield.configure('real', min=0.0)
+        self.lineEditCSyield.setNotebookModel(self.notebook)
+        self.lineEditCSyield.bind(self.thermodata.getCSyield,
+                                  self.thermodata.setCSyield)
+        # The O2 and N2 volume proportions sum to 1
+        self.__updatingProportions = False
+        self.lineEditO2.valueChanged.connect(
+            lambda v: self.__setProportion(self.lineEditN2, v))
+        self.lineEditN2.valueChanged.connect(
+            lambda v: self.__setProportion(self.lineEditO2, v))
+
         Option_UserMode = self.thermodata.getUserModeForChemicalReaction()
         ChemicalFormulaFuel = self.thermodata.getChemicalFormulaFuel()
-        VolPropO2 = self.thermodata.getVolPropO2()
-        VolPropN2 = self.thermodata.getVolPropN2()
-        COyield = self.thermodata.getCOyield()
-        CSyield = self.thermodata.getCSyield()
 
-        self.lineEditNbPointsTabu.setText(str(NbPointsTabu))
-        self.lineEditMaximumTemp.setText(str(MaximumTemp))
-        self.lineEditMinimumTemp.setText(str(MinimumTemp))
+        self.lineEditNbPointsTabu.refresh()
+        self.lineEditMaximumTemp.refresh()
+        self.lineEditMinimumTemp.refresh()
         self.lineEditFuel.setText(str(ChemicalFormulaFuel))
-        self.lineEditO2.setText(str(VolPropO2))
-        self.lineEditN2.setText(str(VolPropN2))
-        self.lineEditCOyield.setText(str(COyield))
-        self.lineEditCSyield.setText(str(CSyield))
+        self.lineEditO2.refresh()
+        self.lineEditN2.refresh()
+        self.lineEditCOyield.refresh()
+        self.lineEditCSyield.refresh()
 
         # Initialize Widgets
 
@@ -578,9 +589,9 @@ class GasCombustionView(QWidget, Ui_GasCombustionForm):
             self.thermodata.setCreateThermoDataFile("on")
             self.groupBoxTabulation.show()
             self.groupBoxChemicalReaction.show()
-            self.lineEditNbPointsTabu.setText(str(self.thermodata.getNbPointsTabu()))
-            self.lineEditMaximumTemp.setText(str(self.thermodata.getMaximumTemp()))
-            self.lineEditMinimumTemp.setText(str(self.thermodata.getMinimumTemp()))
+            self.lineEditNbPointsTabu.refresh()
+            self.lineEditMaximumTemp.refresh()
+            self.lineEditMinimumTemp.refresh()
             self.slotUserChoice(id)
             return
         else:
@@ -604,10 +615,10 @@ class GasCombustionView(QWidget, Ui_GasCombustionForm):
             self.groupBoxDefinedByUser.hide()
             #update of the xml from the GUI
             self.slotFuel(self.lineEditFuel.text())
-            self.slotVolPropO2(self.lineEditO2.text())
-            self.slotVolPropN2(self.lineEditN2.text())
-            self.slotCOyield(self.lineEditCOyield.text())
-            self.slotCSyield(self.lineEditCSyield.text())
+            self.lineEditO2.apply()
+            self.lineEditN2.apply()
+            self.lineEditCOyield.apply()
+            self.lineEditCSyield.apply()
         elif model == 'user':
             self.groupBoxDefinedByUser.show()
             self.groupBoxAutomatic.hide()
@@ -617,32 +628,6 @@ class GasCombustionView(QWidget, Ui_GasCombustionForm):
                 data = self.modelSpecies.getItem(row)
                 self.thermodata.updateSpecies(data)
 
-    @Slot(str)
-    def slotNbPointsTabu(self, text):
-        """
-        Input Number of points for the tabulation (ENTH-TEMP)
-        """
-        if self.lineEditNbPointsTabu.validator().state == QValidator.State.Acceptable:
-            NbPointsTabu = int(text)
-            self.thermodata.setNbPointsTabu(NbPointsTabu)
-
-    @Slot(str)
-    def slotMaximumTemp(self, text):
-        """
-        Input Maximum temperature for the tabulation (ENTH-TEMP)
-        """
-        if self.lineEditMaximumTemp.validator().state == QValidator.State.Acceptable:
-            MaximumTemp = from_qvariant(text, float)
-            self.thermodata.setMaximumTemp(float(MaximumTemp))
-
-    @Slot(str)
-    def slotMinimumTemp(self, text):
-        """
-        Input Minimum temperature for the tabulation (ENTH-TEMP)
-        """
-        if self.lineEditMinimumTemp.validator().state == QValidator.State.Acceptable:
-            MinimumTemp = from_qvariant(text, float)
-            self.thermodata.setMinimumTemp(float(MinimumTemp))
 
     @Slot(str)
     def slotFuel(self, text):
@@ -653,43 +638,19 @@ class GasCombustionView(QWidget, Ui_GasCombustionForm):
             ChemicalFormula = text
             self.thermodata.setChemicalFormulaFuel(ChemicalFormula)
 
-    @Slot(str)
-    def slotVolPropO2(self, text):
-        """
-        Input volume proportion for O2
-        """
-        if self.lineEditO2.validator().state == QValidator.State.Acceptable:
-            VolPropO2 = from_qvariant(text, float)
-            self.thermodata.setVolPropO2(float(VolPropO2))
-            self.lineEditN2.setText(str(round(1.0 - float(VolPropO2),12)))
 
-    @Slot(str)
-    def slotVolPropN2(self, text):
+    def __setProportion(self, field, other):
         """
-        Input volume proportion for N2
+        Set the volume proportion of O2 or N2 from the other one.
         """
-        if self.lineEditN2.validator().state == QValidator.State.Acceptable:
-            VolPropN2 = from_qvariant(text, float)
-            self.thermodata.setVolPropN2(float(VolPropN2))
-            self.lineEditO2.setText(str(round(1.0 - float(VolPropN2),12)))
-
-    @Slot(str)
-    def slotCOyield(self, text):
-        """
-        Input the CO yield
-        """
-        if self.lineEditCOyield.validator().state == QValidator.State.Acceptable:
-            COyield = from_qvariant(text, float)
-            self.thermodata.setCOyield(float(COyield))
-
-    @Slot(str)
-    def slotCSyield(self, text):
-        """
-        Input the CS yield
-        """
-        if self.lineEditCSyield.validator().state == QValidator.State.Acceptable:
-            CSyield = from_qvariant(text, float)
-            self.thermodata.setCSyield(float(CSyield))
+        value = round(1.0 - other, 12)
+        if self.__updatingProportions or field.value() == value:
+            return
+        self.__updatingProportions = True
+        try:
+            field.setText(str(value))
+        finally:
+            self.__updatingProportions = False
 
     @Slot()
     def slotAddSpecies(self):

@@ -34,6 +34,7 @@ This module contains the following classes:
 # -------------------------------------------------------------------------------
 
 import sys, logging
+from functools import partial
 
 # -------------------------------------------------------------------------------
 # Third-party modules
@@ -48,7 +49,8 @@ from code_saturne.gui.base.QtWidgets import *
 # -------------------------------------------------------------------------------
 
 from code_saturne.model.Common import GuiParam
-from code_saturne.gui.base.QtPage import ComboModel, DoubleValidator
+from code_saturne.model.NotebookModel import NotebookModel
+from code_saturne.gui.base.QtPage import ComboModel
 from code_saturne.gui.case.GroundwaterLawForm import Ui_GroundwaterLawForm
 from code_saturne.model.LocalizationModel import LocalizationModel, Zone
 from code_saturne.gui.case.QMegEditorView import QMegEditorView
@@ -113,7 +115,7 @@ class GroundwaterLawView(QWidget, Ui_GroundwaterLawForm):
                 self.scalar = scalar_list[0]
                 for scalar in scalar_list:
                     self.modelNameDiff.addItem(scalar)
-            self.setValidators()
+            self.initValueFields()
             self.setConnections()
             self.forgetStandardWindows()
             self.selectGroundwaterLawZones()
@@ -133,60 +135,99 @@ class GroundwaterLawView(QWidget, Ui_GroundwaterLawForm):
 
     def setConnections(self):
         self.comboBoxType.activated[int].connect(self.slotGroundwaterLaw)
-        self.lineEditKs.textChanged[str].connect(lambda x: self.slotSetModelValue(x, "ks"))
-        self.lineEditKsXX.textChanged[str].connect(lambda x: self.slotSetModelValue(x, "ks_xx"))
-        self.lineEditKsYY.textChanged[str].connect(lambda x: self.slotSetModelValue(x, "ks_yy"))
-        self.lineEditKsZZ.textChanged[str].connect(lambda x: self.slotSetModelValue(x, "ks_zz"))
-        self.lineEditKsXY.textChanged[str].connect(lambda x: self.slotSetModelValue(x, "ks_xy"))
-        self.lineEditKsXZ.textChanged[str].connect(lambda x: self.slotSetModelValue(x, "ks_xz"))
-        self.lineEditKsYZ.textChanged[str].connect(lambda x: self.slotSetModelValue(x, "ks_yz"))
-        self.lineEditThetas.textChanged[str].connect(lambda x: self.slotSetModelValue(x, "thetas"))
-        self.lineEditKsSaturated.textChanged[str].connect(lambda x: self.slotSetModelValue(x, "ks"))
-        self.lineEditKsSaturatedXX.textChanged.connect(lambda x: self.slotSetModelValue(x, "ks_xx"))
-        self.lineEditKsSaturatedYY.textChanged.connect(lambda x: self.slotSetModelValue(x, "ks_yy"))
-        self.lineEditKsSaturatedZZ.textChanged.connect(lambda x: self.slotSetModelValue(x, "ks_zz"))
-        self.lineEditKsSaturatedXY.textChanged.connect(lambda x: self.slotSetModelValue(x, "ks_xy"))
-        self.lineEditKsSaturatedXZ.textChanged.connect(lambda x: self.slotSetModelValue(x, "ks_xz"))
-        self.lineEditKsSaturatedYZ.textChanged.connect(lambda x: self.slotSetModelValue(x, "ks_yz"))
-        self.lineEditThetasSaturated.textChanged.connect(lambda x: self.slotSetModelValue(x, "thetas"))
-        self.lineEditThetar.textChanged.connect(lambda x: self.slotSetModelValue(x, "thetar"))
-        self.lineEditN.textChanged.connect(lambda x: self.slotSetModelValue(x, "n"))
-        self.lineEditL.textChanged.connect(lambda x: self.slotSetModelValue(x, "l"))
-        self.lineEditAlpha.textChanged.connect(lambda x: self.slotSetModelValue(x, "alpha"))
-        self.lineEditSoilDensity.textChanged.connect(self.slotSetSoilDensity)
         self.pushButtonUserLaw.clicked.connect(self.slotFormula)
         self.comboBoxNameDiff.activated[int].connect(self.slotNameDiff)
-        self.lineEditDiffusivity.textChanged[str].connect(lambda x: self.slotSetScalarProperty(x, "diffusivity"))
-        self.lineEditKd.textChanged[str].connect(lambda x: self.slotSetScalarProperty(x, "kd"))
-        self.lineEdit_clstar.textChanged[str].connect(lambda x: self.slotSetScalarProperty(x, "clstar"))
 
-    def setValidators(self):
-        self.lineEditKs.setValidator(DoubleValidator(self.lineEditKs))
-        self.lineEditKsXX.setValidator(DoubleValidator(self.lineEditKsXX))
-        self.lineEditKsYY.setValidator(DoubleValidator(self.lineEditKsYY))
-        self.lineEditKsZZ.setValidator(DoubleValidator(self.lineEditKsZZ))
-        self.lineEditKsXY.setValidator(DoubleValidator(self.lineEditKsXY))
-        self.lineEditKsXZ.setValidator(DoubleValidator(self.lineEditKsXZ))
-        self.lineEditKsYZ.setValidator(DoubleValidator(self.lineEditKsYZ))
-        self.lineEditThetas.setValidator(DoubleValidator(self.lineEditThetas))
-        self.lineEditThetar.setValidator(DoubleValidator(self.lineEditThetar))
-        self.lineEditN.setValidator(DoubleValidator(self.lineEditN))
-        self.lineEditL.setValidator(DoubleValidator(self.lineEditL))
-        self.lineEditAlpha.setValidator(DoubleValidator(self.lineEditAlpha))
-        self.lineEditLongitudinal.setValidator(DoubleValidator(self.lineEditLongitudinal))
-        self.lineEditTransverse.setValidator(DoubleValidator(self.lineEditTransverse))
-        self.lineEditKsSaturated.setValidator(DoubleValidator(self.lineEditKsSaturated))
-        self.lineEditKsSaturatedXX.setValidator(DoubleValidator(self.lineEditKsSaturatedXX))
-        self.lineEditKsSaturatedYY.setValidator(DoubleValidator(self.lineEditKsSaturatedYY))
-        self.lineEditKsSaturatedZZ.setValidator(DoubleValidator(self.lineEditKsSaturatedZZ))
-        self.lineEditKsSaturatedXY.setValidator(DoubleValidator(self.lineEditKsSaturatedXY))
-        self.lineEditKsSaturatedXZ.setValidator(DoubleValidator(self.lineEditKsSaturatedXZ))
-        self.lineEditKsSaturatedYZ.setValidator(DoubleValidator(self.lineEditKsSaturatedYZ))
-        self.lineEditThetasSaturated.setValidator(DoubleValidator(self.lineEditThetasSaturated))
-        self.lineEditSoilDensity.setValidator(DoubleValidator(self.lineEditSoilDensity))
-        self.lineEditDiffusivity.setValidator(DoubleValidator(self.lineEditDiffusivity))
-        self.lineEditKd.setValidator(DoubleValidator(self.lineEditKd))
-        self.lineEdit_clstar.setValidator(DoubleValidator(self.lineEdit_clstar))
+    def initValueFields(self):
+        """
+        Set the model accessors of the value fields.
+        """
+        notebook = NotebookModel(self.case)
+
+        fields = [(getattr(self, 'lineEdit' + w), partial(self.__getValue, k),
+                   partial(self.__setValue, k))
+                  for w, k in (('Ks', 'ks'), ('KsXX', 'ks_xx'),
+                               ('KsYY', 'ks_yy'), ('KsZZ', 'ks_zz'),
+                               ('KsXY', 'ks_xy'), ('KsXZ', 'ks_xz'),
+                               ('KsYZ', 'ks_yz'), ('Thetas', 'thetas'),
+                               ('Thetar', 'thetar'), ('N', 'n'), ('L', 'l'),
+                               ('Alpha', 'alpha'), ('KsSaturated', 'ks'),
+                               ('KsSaturatedXX', 'ks_xx'),
+                               ('KsSaturatedYY', 'ks_yy'),
+                               ('KsSaturatedZZ', 'ks_zz'),
+                               ('KsSaturatedXY', 'ks_xy'),
+                               ('KsSaturatedXZ', 'ks_xz'),
+                               ('KsSaturatedYZ', 'ks_yz'),
+                               ('ThetasSaturated', 'thetas'))]
+        fields += [(getattr(self, 'lineEdit' + w),
+                    partial(self.__getDispersionCoefficient, k),
+                    partial(self.__setDispersionCoefficient, k))
+                   for w, k in (('Longitudinal', 'longitudinal'),
+                                ('Transverse', 'transverse'))]
+        fields += [(self.lineEditSoilDensity,
+                    self.__getSoilDensity, self.__setSoilDensity)]
+        fields += [(getattr(self, 'lineEdit' + w),
+                    partial(self.__getScalarProperty, k),
+                    partial(self.__setScalarProperty, k))
+                   for w, k in (('Diffusivity', 'diffusivity'),
+                                ('Kd', 'kd'), ('_clstar', 'clstar'))]
+
+        for field, getter, setter in fields:
+            field.configure('real')
+            field.setNotebookModel(notebook)
+            field.bind(getter, setter)
+
+    def __getValue(self, key):
+        """
+        Return a value of the groundwater law of the current zone.
+        """
+        return self.mdl.getValue(self.zone.getCodeNumber(), key)
+
+    def __setValue(self, key, value):
+        """
+        Set a value of the groundwater law of the current zone.
+        """
+        self.mdl.setValue(self.zone.getCodeNumber(), key, value)
+
+    def __getDispersionCoefficient(self, key):
+        """
+        Return a dispersion coefficient of the current zone.
+        """
+        return self.mdl.getDispersionCoefficient(self.zone.getCodeNumber(),
+                                                 key)
+
+    def __setDispersionCoefficient(self, key, value):
+        """
+        Set a dispersion coefficient of the current zone.
+        """
+        self.mdl.setDispersionCoefficient(self.zone.getCodeNumber(), key,
+                                          value)
+
+    def __getSoilDensity(self):
+        """
+        Return the soil density of the current zone.
+        """
+        return self.mdl.getSoilDensity(self.zone.getCodeNumber())
+
+    def __setSoilDensity(self, value):
+        """
+        Set the soil density of the current zone.
+        """
+        self.mdl.setSoilDensity(self.zone.getCodeNumber(), value)
+
+    def __getScalarProperty(self, key):
+        """
+        Return a property of the selected scalar in the current zone.
+        """
+        return self.mdl.getGroundWaterScalarPropertyByZone(
+            self.scalar, self.zone.getCodeNumber(), key)
+
+    def __setScalarProperty(self, key, value):
+        """
+        Set a property of the selected scalar in the current zone.
+        """
+        self.mdl.setGroundWaterScalarPropertyByZone(
+            self.scalar, self.zone.getCodeNumber(), key, value)
 
     @Slot()
     def selectGroundwaterLawZones(self):
@@ -200,8 +241,7 @@ class GroundwaterLawView(QWidget, Ui_GroundwaterLawForm):
 
         # ground properties
         self.groupBoxSoilDensity.show()
-        value = self.mdl.getSoilDensity(name)
-        self.lineEditSoilDensity.setText(str(value))
+        self.lineEditSoilDensity.refresh()
 
         if GroundwaterModel(self.case).getGroundwaterModel() not in ("off", "saturated"):
             self.groupBoxType.show()
@@ -226,18 +266,12 @@ class GroundwaterLawView(QWidget, Ui_GroundwaterLawForm):
             if GroundwaterModel(self.case).getPermeabilityType() == "anisotropic":
                 self.labelKsSaturated.hide()
                 self.lineEditKsSaturated.hide()
-                value = self.mdl.getValue(name, "ks_xx")
-                self.lineEditKsSaturatedXX.setText(str(value))
-                value = self.mdl.getValue(name, "ks_yy")
-                self.lineEditKsSaturatedYY.setText(str(value))
-                value = self.mdl.getValue(name, "ks_zz")
-                self.lineEditKsSaturatedZZ.setText(str(value))
-                value = self.mdl.getValue(name, "ks_xy")
-                self.lineEditKsSaturatedXY.setText(str(value))
-                value = self.mdl.getValue(name, "ks_xz")
-                self.lineEditKsSaturatedXZ.setText(str(value))
-                value = self.mdl.getValue(name, "ks_yz")
-                self.lineEditKsSaturatedYZ.setText(str(value))
+                self.lineEditKsSaturatedXX.refresh()
+                self.lineEditKsSaturatedYY.refresh()
+                self.lineEditKsSaturatedZZ.refresh()
+                self.lineEditKsSaturatedXY.refresh()
+                self.lineEditKsSaturatedXZ.refresh()
+                self.lineEditKsSaturatedYZ.refresh()
             else:
                 self.labelKsSaturatedXX.hide()
                 self.labelKsSaturatedYY.hide()
@@ -251,10 +285,8 @@ class GroundwaterLawView(QWidget, Ui_GroundwaterLawForm):
                 self.lineEditKsSaturatedXY.hide()
                 self.lineEditKsSaturatedXZ.hide()
                 self.lineEditKsSaturatedYZ.hide()
-                value = self.mdl.getValue(name, "ks")
-                self.lineEditKsSaturated.setText(str(value))
-            value = self.mdl.getValue(name, "thetas")
-            self.lineEditThetasSaturated.setText(str(value))
+                self.lineEditKsSaturated.refresh()
+            self.lineEditThetasSaturated.refresh()
 
         # solute properties
         scal = self.scalar
@@ -264,54 +296,38 @@ class GroundwaterLawView(QWidget, Ui_GroundwaterLawForm):
             self.groupBoxSoluteProperties.show()
 
             self.modelNameDiff.setItem(str_model=str(scal))
-            value = self.mdl.getGroundWaterScalarPropertyByZone(scal, name, 'diffusivity')
-            self.lineEditDiffusivity.setText(str(value))
-            value = self.mdl.getGroundWaterScalarPropertyByZone(scal, name, 'kd')
-            self.lineEditKd.setText(str(value))
+            self.lineEditDiffusivity.refresh()
+            self.lineEditKd.refresh()
             # chemistry model
             if GroundwaterModel(self.case).getChemistryModel(scal) == "kd_precipitation":
                 self.lineEdit_clstar.show()
                 self.label_clstar.show()
-                value = self.mdl.getGroundWaterScalarPropertyByZone(scal, name, 'clstar')
-                self.lineEdit_clstar.setText(str(value))
+                self.lineEdit_clstar.refresh()
             else:
                 self.lineEdit_clstar.hide()
                 self.label_clstar.hide()
 
-        value = self.mdl.getDispersionCoefficient(name, "longitudinal")
-        self.lineEditLongitudinal.setText(str(value))
-        value = self.mdl.getDispersionCoefficient(name, "transverse")
-        self.lineEditTransverse.setText(str(value))
+        self.lineEditLongitudinal.refresh()
+        self.lineEditTransverse.refresh()
 
     def initializeVanGenuchten(self, name):
         """
         initialize variables for groupBoxVanGenuchten
         """
-        value = self.mdl.getValue(name, "thetas")
-        self.lineEditThetas.setText(str(value))
-        value = self.mdl.getValue(name, "thetar")
-        self.lineEditThetar.setText(str(value))
-        value = self.mdl.getValue(name, "n")
-        self.lineEditN.setText(str(value))
-        value = self.mdl.getValue(name, "l")
-        self.lineEditL.setText(str(value))
-        value = self.mdl.getValue(name, "alpha")
-        self.lineEditAlpha.setText(str(value))
+        self.lineEditThetas.refresh()
+        self.lineEditThetar.refresh()
+        self.lineEditN.refresh()
+        self.lineEditL.refresh()
+        self.lineEditAlpha.refresh()
         if GroundwaterModel(self.case).getPermeabilityType() == "anisotropic":
             self.labelKs.hide()
             self.lineEditKs.hide()
-            value = self.mdl.getValue(name, "ks_xx")
-            self.lineEditKsXX.setText(str(value))
-            value = self.mdl.getValue(name, "ks_yy")
-            self.lineEditKsYY.setText(str(value))
-            value = self.mdl.getValue(name, "ks_zz")
-            self.lineEditKsZZ.setText(str(value))
-            value = self.mdl.getValue(name, "ks_xy")
-            self.lineEditKsXY.setText(str(value))
-            value = self.mdl.getValue(name, "ks_xz")
-            self.lineEditKsXZ.setText(str(value))
-            value = self.mdl.getValue(name, "ks_yz")
-            self.lineEditKsYZ.setText(str(value))
+            self.lineEditKsXX.refresh()
+            self.lineEditKsYY.refresh()
+            self.lineEditKsZZ.refresh()
+            self.lineEditKsXY.refresh()
+            self.lineEditKsXZ.refresh()
+            self.lineEditKsYZ.refresh()
         else:
             self.labelKsXX.hide()
             self.labelKsYY.hide()
@@ -325,8 +341,7 @@ class GroundwaterLawView(QWidget, Ui_GroundwaterLawForm):
             self.lineEditKsXY.hide()
             self.lineEditKsXZ.hide()
             self.lineEditKsYZ.hide()
-            value = self.mdl.getValue(name, "ks")
-            self.lineEditKs.setText(str(value))
+            self.lineEditKs.refresh()
 
     def forgetStandardWindows(self):
         """
@@ -363,44 +378,6 @@ class GroundwaterLawView(QWidget, Ui_GroundwaterLawForm):
             self.groupBoxUser.hide()
             self.initializeVanGenuchten(name)
 
-    def slotSetModelValue(self, text, field_name):
-
-        # Avoid crash when change is induced by the combobox which
-        # has no validator...
-        _v = self.sender().validator()
-        if _v and _v.state == QValidator.State.Acceptable:
-            val = float(text)
-            self.mdl.setValue(self.zone.getCodeNumber(), field_name, val)
-
-    def slotSetDispersionCoefficient(self, text, field_name):
-
-        # Avoid crash when change is induced by the combobox which
-        # has no validator...
-        _v = self.sender().validator()
-        if _v and _v.state == QValidator.State.Acceptable:
-            val = float(text)
-            self.mdl.setDispersionCoefficient(self.zone.getCodeNumber(), field_name, val)
-
-    def slotSetScalarProperty(self, text, field_name):
-
-        # Avoid crash when change is induced by the combobox which
-        # has no validator...
-        _v = self.sender().validator()
-        if _v and _v.state == QValidator.State.Acceptable:
-            value = float(text)
-            scalar = self.scalar
-            self.mdl.setGroundWaterScalarPropertyByZone(scalar,
-                                                        self.zone.getCodeNumber(),
-                                                        field_name,
-                                                        value)
-
-    @Slot(str)
-    def slotSetSoilDensity(self, text):
-        """
-        """
-        if self.lineEditSoilDensity.validator().state == QValidator.State.Acceptable:
-            val = float(text)
-            self.mdl.setSoilDensity(self.zone.getCodeNumber(), val)
 
     @Slot()
     def slotFormula(self):
@@ -434,20 +411,16 @@ class GroundwaterLawView(QWidget, Ui_GroundwaterLawForm):
         """
         Method to choose the scalar which properties shall be changed
         """
-        name = self.zone.getCodeNumber()
         text = self.comboBoxNameDiff.currentText()
         log.debug("slotNameDiff -> %s" % (text))
         self.scalar = str(text)
         scalar = self.scalar
-        value = self.mdl.getGroundWaterScalarPropertyByZone(scalar, name, 'diffusivity')
-        self.lineEditDiffusivity.setText(str(value))
-        value = self.mdl.getGroundWaterScalarPropertyByZone(scalar, name, 'kd')
-        self.lineEditKd.setText(str(value))
+        self.lineEditDiffusivity.refresh()
+        self.lineEditKd.refresh()
         if GroundwaterModel(self.case).getChemistryModel(scalar) == "EK":
             self.lineEdit_clstar.show()
             self.label_clstar.show()
-            value = self.mdl.getGroundWaterScalarPropertyByZone(scalar, name, 'clstar')
-            self.lineEdit_clstar.setText(str(value))
+            self.lineEdit_clstar.refresh()
         else:
             self.lineEdit_clstar.hide()
             self.label_clstar.hide()

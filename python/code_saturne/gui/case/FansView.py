@@ -45,6 +45,7 @@ from code_saturne.gui.base.QtWidgets import *
 #-------------------------------------------------------------------------------
 
 from code_saturne.model.Common import GuiParam
+from code_saturne.model.NotebookModel import NotebookModel
 from code_saturne.gui.base.QtPage import RegExpValidator, IntValidator, DoubleValidator
 from code_saturne.gui.base.QtPage import ComboModel, from_qvariant
 from code_saturne.gui.case.FansForm import Ui_FansForm
@@ -295,6 +296,7 @@ class FansView(QWidget, Ui_FansForm):
         self.setupUi(self)
 
         self.case = case
+        self.notebook = NotebookModel(self.case)
         self.case.undoStopGlobal()
         self.mdl = FansModel(self.case)
 
@@ -327,39 +329,74 @@ class FansView(QWidget, Ui_FansForm):
         self.tableViewFans.resizeRowsToContents()
         self.tableViewFans.horizontalHeader().setSectionResizeMode(5,QHeaderView.ResizeMode.Stretch)
 
-        # Validator
-        validatorInX = DoubleValidator(self.lineEditInletX)
-        self.lineEditInletX.setValidator(validatorInX)
-        validatorInY = DoubleValidator(self.lineEditInletY)
-        self.lineEditInletY.setValidator(validatorInY)
-        validatorInZ = DoubleValidator(self.lineEditInletZ)
-        self.lineEditInletZ.setValidator(validatorInZ)
-        validatorOutX = DoubleValidator(self.lineEditOutletX)
-        self.lineEditOutletX.setValidator(validatorOutX)
-        validatorOutY = DoubleValidator(self.lineEditOutletY)
-        self.lineEditOutletY.setValidator(validatorOutY)
-        validatorOutZ = DoubleValidator(self.lineEditOutletZ)
-        self.lineEditOutletZ.setValidator(validatorOutZ)
-        validatorCoX = DoubleValidator(self.lineEditCoefX)
-        self.lineEditCoefX.setValidator(validatorCoX)
-        validatorCoY = DoubleValidator(self.lineEditCoefY)
-        self.lineEditCoefY.setValidator(validatorCoY)
-        validatorCoZ = DoubleValidator(self.lineEditCoefZ)
-        self.lineEditCoefZ.setValidator(validatorCoZ)
+        self.lineEditInletX.configure('real')
+        self.lineEditInletX.setNotebookModel(self.notebook)
+        self.lineEditInletX.bind(
+            lambda: self.mdl.getFanProperty(
+                self.tableViewFans.currentIndex().row(), "inlet_axis_x"),
+            lambda v: self.mdl.setFanProperty(
+                self.tableViewFans.currentIndex().row(), "inlet_axis_x", v))
+        self.lineEditInletY.configure('real')
+        self.lineEditInletY.setNotebookModel(self.notebook)
+        self.lineEditInletY.bind(
+            lambda: self.mdl.getFanProperty(
+                self.tableViewFans.currentIndex().row(), "inlet_axis_y"),
+            lambda v: self.mdl.setFanProperty(
+                self.tableViewFans.currentIndex().row(), "inlet_axis_y", v))
+        self.lineEditInletZ.configure('real')
+        self.lineEditInletZ.setNotebookModel(self.notebook)
+        self.lineEditInletZ.bind(
+            lambda: self.mdl.getFanProperty(
+                self.tableViewFans.currentIndex().row(), "inlet_axis_z"),
+            lambda v: self.mdl.setFanProperty(
+                self.tableViewFans.currentIndex().row(), "inlet_axis_z", v))
+        self.lineEditOutletX.configure('real')
+        self.lineEditOutletX.setNotebookModel(self.notebook)
+        self.lineEditOutletX.bind(
+            lambda: self.mdl.getFanProperty(
+                self.tableViewFans.currentIndex().row(), "outlet_axis_x"),
+            lambda v: self.mdl.setFanProperty(
+                self.tableViewFans.currentIndex().row(), "outlet_axis_x", v))
+        self.lineEditOutletY.configure('real')
+        self.lineEditOutletY.setNotebookModel(self.notebook)
+        self.lineEditOutletY.bind(
+            lambda: self.mdl.getFanProperty(
+                self.tableViewFans.currentIndex().row(), "outlet_axis_y"),
+            lambda v: self.mdl.setFanProperty(
+                self.tableViewFans.currentIndex().row(), "outlet_axis_y", v))
+        self.lineEditOutletZ.configure('real')
+        self.lineEditOutletZ.setNotebookModel(self.notebook)
+        self.lineEditOutletZ.bind(
+            lambda: self.mdl.getFanProperty(
+                self.tableViewFans.currentIndex().row(), "outlet_axis_z"),
+            lambda v: self.mdl.setFanProperty(
+                self.tableViewFans.currentIndex().row(), "outlet_axis_z", v))
+        self.lineEditCoefX.configure('real')
+        self.lineEditCoefX.setNotebookModel(self.notebook)
+        self.lineEditCoefX.bind(
+            lambda: self.mdl.getFanProperty(
+                self.tableViewFans.currentIndex().row(), "curve_coeffs_x"),
+            lambda v: self.mdl.setFanProperty(
+                self.tableViewFans.currentIndex().row(), "curve_coeffs_x", v))
+        self.lineEditCoefY.configure('real')
+        self.lineEditCoefY.setNotebookModel(self.notebook)
+        self.lineEditCoefY.bind(
+            lambda: self.mdl.getFanProperty(
+                self.tableViewFans.currentIndex().row(), "curve_coeffs_y"),
+            lambda v: self.mdl.setFanProperty(
+                self.tableViewFans.currentIndex().row(), "curve_coeffs_y", v))
+        self.lineEditCoefZ.configure('real')
+        self.lineEditCoefZ.setNotebookModel(self.notebook)
+        self.lineEditCoefZ.bind(
+            lambda: self.mdl.getFanProperty(
+                self.tableViewFans.currentIndex().row(), "curve_coeffs_z"),
+            lambda v: self.mdl.setFanProperty(
+                self.tableViewFans.currentIndex().row(), "curve_coeffs_z", v))
 
         # Connections
         self.pushButtonAddSFan.clicked.connect(self.slotAddFan)
         self.pushButtonDeleteFan.clicked.connect(self.slotDeleteFan)
         self.tableViewFans.pressed[QModelIndex].connect(self.slotSelectFan)
-        self.lineEditInletX.textChanged[str].connect(self.slotInletX)
-        self.lineEditInletY.textChanged[str].connect(self.slotInletY)
-        self.lineEditInletZ.textChanged[str].connect(self.slotInletZ)
-        self.lineEditOutletX.textChanged[str].connect(self.slotOutletX)
-        self.lineEditOutletY.textChanged[str].connect(self.slotOutletY)
-        self.lineEditOutletZ.textChanged[str].connect(self.slotOutletZ)
-        self.lineEditCoefX.textChanged[str].connect(self.slotCoefX)
-        self.lineEditCoefY.textChanged[str].connect(self.slotCoefY)
-        self.lineEditCoefZ.textChanged[str].connect(self.slotCoefZ)
 
         if self.mdl.getFanList() != None:
             for i in range(len(self.mdl.getFanList())):
@@ -401,114 +438,15 @@ class FansView(QWidget, Ui_FansForm):
 
         row = index.row()
         log.debug("slotSelectFan -> %s" % (row,))
-        InX   = self.mdl.getFanProperty(row, "inlet_axis_x")
-        InY   = self.mdl.getFanProperty(row, "inlet_axis_y")
-        InZ   = self.mdl.getFanProperty(row, "inlet_axis_z")
-        OutX  = self.mdl.getFanProperty(row, "outlet_axis_x")
-        OutY  = self.mdl.getFanProperty(row, "outlet_axis_y")
-        OutZ  = self.mdl.getFanProperty(row, "outlet_axis_z")
-        CoefX = self.mdl.getFanProperty(row, "curve_coeffs_x")
-        CoefY = self.mdl.getFanProperty(row, "curve_coeffs_y")
-        CoefZ = self.mdl.getFanProperty(row, "curve_coeffs_z")
-        self.lineEditInletX.setText(str(InX))
-        self.lineEditInletY.setText(str(InY))
-        self.lineEditInletZ.setText(str(InZ))
-        self.lineEditOutletX.setText(str(OutX))
-        self.lineEditOutletY.setText(str(OutY))
-        self.lineEditOutletZ.setText(str(OutZ))
-        self.lineEditCoefX.setText(str(CoefX))
-        self.lineEditCoefY.setText(str(CoefY))
-        self.lineEditCoefZ.setText(str(CoefZ))
-
-
-    @Slot(str)
-    def slotInletX(self, text):
-        """
-        """
-        idx = self.tableViewFans.currentIndex().row()
-        if self.lineEditInletX.validator().state == QValidator.State.Acceptable:
-            val = from_qvariant(text, float)
-            self.mdl.setFanProperty(idx, "inlet_axis_x", val)
-
-
-    @Slot(str)
-    def slotInletY(self, text):
-        """
-        """
-        idx = self.tableViewFans.currentIndex().row()
-        if self.lineEditInletY.validator().state == QValidator.State.Acceptable:
-            val = from_qvariant(text, float)
-            self.mdl.setFanProperty(idx, "inlet_axis_y", val)
-
-
-    @Slot(str)
-    def slotInletZ(self, text):
-        """
-        """
-        idx = self.tableViewFans.currentIndex().row()
-        if self.lineEditInletZ.validator().state == QValidator.State.Acceptable:
-            val = from_qvariant(text, float)
-            self.mdl.setFanProperty(idx, "inlet_axis_z", val)
-
-
-    @Slot(str)
-    def slotOutletX(self, text):
-        """
-        """
-        idx = self.tableViewFans.currentIndex().row()
-        if self.lineEditOutletX.validator().state == QValidator.State.Acceptable:
-            val = from_qvariant(text, float)
-            self.mdl.setFanProperty(idx, "outlet_axis_x", val)
-
-
-    @Slot(str)
-    def slotOutletY(self, text):
-        """
-        """
-        idx = self.tableViewFans.currentIndex().row()
-        if self.lineEditOutletY.validator().state == QValidator.State.Acceptable:
-            val = from_qvariant(text, float)
-            self.mdl.setFanProperty(idx, "outlet_axis_y", val)
-
-
-    @Slot(str)
-    def slotOutletZ(self, text):
-        """
-        """
-        idx = self.tableViewFans.currentIndex().row()
-        if self.lineEditOutletZ.validator().state == QValidator.State.Acceptable:
-            val = from_qvariant(text, float)
-            self.mdl.setFanProperty(idx, "outlet_axis_z", val)
-
-
-    @Slot(str)
-    def slotCoefX(self, text):
-        """
-        """
-        idx = self.tableViewFans.currentIndex().row()
-        if self.lineEditCoefX.validator().state == QValidator.State.Acceptable:
-            val = from_qvariant(text, float)
-            self.mdl.setFanProperty(idx, "curve_coeffs_x", val)
-
-
-    @Slot(str)
-    def slotCoefY(self, text):
-        """
-        """
-        idx = self.tableViewFans.currentIndex().row()
-        if self.lineEditCoefY.validator().state == QValidator.State.Acceptable:
-            val = from_qvariant(text, float)
-            self.mdl.setFanProperty(idx, "curve_coeffs_y", val)
-
-
-    @Slot(str)
-    def slotCoefZ(self, text):
-        """
-        """
-        idx = self.tableViewFans.currentIndex().row()
-        if self.lineEditCoefZ.validator().state == QValidator.State.Acceptable:
-            val = from_qvariant(text, float)
-            self.mdl.setFanProperty(idx, "curve_coeffs_z", val)
+        self.lineEditInletX.refresh()
+        self.lineEditInletY.refresh()
+        self.lineEditInletZ.refresh()
+        self.lineEditOutletX.refresh()
+        self.lineEditOutletY.refresh()
+        self.lineEditOutletZ.refresh()
+        self.lineEditCoefX.refresh()
+        self.lineEditCoefY.refresh()
+        self.lineEditCoefZ.refresh()
 
 
 #-------------------------------------------------------------------------------

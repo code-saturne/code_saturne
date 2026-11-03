@@ -46,7 +46,8 @@ from code_saturne.gui.base.QtWidgets import *
 #-------------------------------------------------------------------------------
 
 from code_saturne.model.Common import GuiParam
-from code_saturne.gui.base.QtPage import ComboModel, DoubleValidator, from_qvariant
+from code_saturne.gui.base.QtPage import ComboModel
+from code_saturne.model.NotebookModel import NotebookModel
 from code_saturne.gui.case.NumericalParamGlobalForm import Ui_NumericalParamGlobalForm
 from code_saturne.model.NumericalParamGlobalModel import NumericalParamGlobalModel
 from code_saturne.model.GroundwaterModel import GroundwaterModel
@@ -127,19 +128,21 @@ class NumericalParamGlobalView(QWidget, Ui_NumericalParamGlobalForm):
         self.checkBoxIPUCOU.clicked.connect(self.slotIPUCOU)
         self.checkBoxImprovedPressure.clicked.connect(self.slotImprovedPressure)
         self.checkBoxICFGRP.clicked.connect(self.slotICFGRP)
-        self.lineEditRELAXP.textChanged[str].connect(self.slotRELAXP)
         self.comboBoxGradientType.activated[int].connect(self.slotGradientType)
         self.comboBoxExtNeighbors.activated[int].connect(self.slotExtNeighbors)
-        self.lineEditSRROM.textChanged[str].connect(self.slotSRROM)
         self.comboBoxDensityVar.activated[int].connect(self.slotDensityVar)
 
-        # Validators
-        validatorRELAXP = DoubleValidator(self.lineEditRELAXP, min=0., max=1.)
-        validatorRELAXP.setExclusiveMin(True)
-        validatorSRROM = DoubleValidator(self.lineEditSRROM, min=0., max=1.)
-        validatorSRROM.setExclusiveMax(True)
-        self.lineEditRELAXP.setValidator(validatorRELAXP)
-        self.lineEditSRROM.setValidator(validatorSRROM)
+        notebook = NotebookModel(self.case)
+        self.lineEditRELAXP.configure('real',
+                                      min=0.0, max=1.0, exclusive_min=True)
+        self.lineEditRELAXP.setNotebookModel(notebook)
+        self.lineEditRELAXP.bind(self.model.getPressureRelaxation,
+                                 self.model.setPressureRelaxation)
+        self.lineEditSRROM.configure('real',
+                                     min=0.0, max=1.0, exclusive_max=True)
+        self.lineEditSRROM.setNotebookModel(notebook)
+        self.lineEditSRROM.bind(self.model.getDensityRelaxation,
+                                self.model.setDensityRelaxation)
 
         if self.model.getTransposedGradient() == 'on':
             self.checkBoxIVISSE.setChecked(True)
@@ -162,7 +165,7 @@ class NumericalParamGlobalView(QWidget, Ui_NumericalParamGlobalForm):
         else:
             self.checkBoxImprovedPressure.setChecked(False)
 
-        self.lineEditRELAXP.setText(str(self.model.getPressureRelaxation()))
+        self.lineEditRELAXP.refresh()
         self.modelGradientType.setItem(str_model=str(self.model.getGradientReconstruction()))
         self.modelExtNeighbors.setItem(str_model=str(self.model.getExtendedNeighborType()))
         self.modelDensityVar.setItem(str_model=str(self.model.getDensityVar()))
@@ -177,7 +180,7 @@ class NumericalParamGlobalView(QWidget, Ui_NumericalParamGlobalForm):
         if modl_joul != 'off' or modl_gas != 'off' or modl_coal != 'off':
             self.labelSRROM.show()
             self.lineEditSRROM.show()
-            self.lineEditSRROM.setText(str(self.model.getDensityRelaxation()))
+            self.lineEditSRROM.refresh()
 
         if modl_comp != 'off':
             self.checkBoxICFGRP.show()
@@ -257,28 +260,6 @@ class NumericalParamGlobalView(QWidget, Ui_NumericalParamGlobalForm):
             self.model.setHydrostaticPressure("on")
         else:
             self.model.setHydrostaticPressure("off")
-
-
-    @Slot(str)
-    def slotRELAXP(self, text):
-        """
-        Set value for parameter RELAXP
-        """
-        if self.lineEditRELAXP.validator().state == QValidator.State.Acceptable:
-            relaxp = float(from_qvariant(text, float))
-            self.model.setPressureRelaxation(relaxp)
-            log.debug("slotRELAXP-> %s" % relaxp)
-
-
-    @Slot(str)
-    def slotSRROM(self, text):
-        """
-        Set value for parameter SRROM
-        """
-        if self.lineEditSRROM.validator().state == QValidator.State.Acceptable:
-            srrom = from_qvariant(text, float)
-            self.model.setDensityRelaxation(float(srrom))
-            log.debug("slotSRROM-> %s" % srrom)
 
 
     @Slot(int)

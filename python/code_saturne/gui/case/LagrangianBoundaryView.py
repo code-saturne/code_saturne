@@ -48,8 +48,8 @@ from code_saturne.gui.base.QtWidgets import *
 
 
 from code_saturne.model.Common import GuiParam
-from code_saturne.gui.base.QtPage import IntValidator, DoubleValidator, ComboModel
-from code_saturne.gui.base.QtPage import from_qvariant
+from code_saturne.model.NotebookModel import NotebookModel
+from code_saturne.gui.base.QtPage import ComboModel
 
 from code_saturne.gui.case.LagrangianBoundaryForm import Ui_LagrangianBoundaryForm
 from code_saturne.model.LagrangianBoundariesModel import LagrangianBoundariesModel
@@ -86,6 +86,7 @@ class LagrangianBoundaryView(QWidget, Ui_LagrangianBoundaryForm):
     def setup(self, case):
 
         self.case = case
+        self.notebook = NotebookModel(self.case)
         self.case.undoStopGlobal()
         self.model = LagrangianBoundariesModel(self.case)
         self.zone = None
@@ -98,70 +99,140 @@ class LagrangianBoundaryView(QWidget, Ui_LagrangianBoundaryForm):
         self.case.undoStartGlobal()
 
     def _setValidators(self):
-        validatorIJNBP = IntValidator(self.lineEditIJNBP, min=0)
-        validatorIJFRE = IntValidator(self.lineEditIJFRE, min=0)
-        validatorICLST = IntValidator(self.lineEditICLST, min=0)
-        validatorIDEBT = DoubleValidator(self.lineEditIDEBT, min=0.)
-        validatorIPOIT = DoubleValidator(self.lineEditIPOIT, min=0.)
-        validatorIPOIT.setExclusiveMin(True)
-        validatorIROPT = DoubleValidator(self.lineEditIROPT, min=0.)
-        validatorIROPT.setExclusiveMin(True)
-        validatorIRCOLM = DoubleValidator(self.lineEditIRCOLM, min=0.)
-        validatorIUNO = DoubleValidator(self.lineEditIUNO)
-        validatorIUPT = DoubleValidator(self.lineEditIUPT)
-        validatorIVPT = DoubleValidator(self.lineEditIVPT)
-        validatorIWPT = DoubleValidator(self.lineEditIWPT)
-        validatorITPT = DoubleValidator(self.lineEditITPT)
-        validatorICPT = DoubleValidator(self.lineEditICPT)
-        validatorIEPSI = DoubleValidator(self.lineEditIEPSI)
-        validatorIDPT = DoubleValidator(self.lineEditIDPT, min=0.)
-        validatorIVDPT = DoubleValidator(self.lineEditIVDPT)
-        validatorINUCHL = IntValidator(self.lineEditINUCHL, min=0)
-        validatorIHPT = DoubleValidator(self.lineEditIHPT)
-        self.lineEditIJNBP.setValidator(validatorIJNBP)
-        self.lineEditIJFRE.setValidator(validatorIJFRE)
-        self.lineEditICLST.setValidator(validatorICLST)
-        self.lineEditIDEBT.setValidator(validatorIDEBT)
-        self.lineEditIPOIT.setValidator(validatorIPOIT)
-        self.lineEditIROPT.setValidator(validatorIROPT)
-        self.lineEditIRCOLM.setValidator(validatorIRCOLM)
-        self.lineEditIUNO.setValidator(validatorIUNO)
-        self.lineEditIUPT.setValidator(validatorIUPT)
-        self.lineEditIVPT.setValidator(validatorIVPT)
-        self.lineEditIWPT.setValidator(validatorIWPT)
-        self.lineEditITPT.setValidator(validatorITPT)
-        self.lineEditICPT.setValidator(validatorICPT)
-        self.lineEditIEPSI.setValidator(validatorIEPSI)
-        self.lineEditIDPT.setValidator(validatorIDPT)
-        self.lineEditIVDPT.setValidator(validatorIVDPT)
-        self.lineEditINUCHL.setValidator(validatorINUCHL)
-        self.lineEditIHPT.setValidator(validatorIHPT)
+        self.lineEditIJNBP.configure('integer', min=0)
+        self.lineEditIJNBP.setNotebookModel(self.notebook)
+        self.lineEditIJNBP.bind(
+            lambda: self.model.getNumberOfParticulesInSetValue(
+                self.zone.getLabel(), self.iset),
+            lambda v: self.model.setNumberOfParticulesInSetValue(
+                self.zone.getLabel(), self.iset, v))
+        self.lineEditIJFRE.configure('integer', min=0)
+        self.lineEditIJFRE.setNotebookModel(self.notebook)
+        self.lineEditIJFRE.bind(
+            lambda: self.model.getInjectionFrequencyValue(
+                self.zone.getLabel(), self.iset),
+            lambda v: self.model.setInjectionFrequencyValue(
+                self.zone.getLabel(), self.iset, v))
+        self.lineEditICLST.configure('integer', min=0)
+        self.lineEditICLST.setNotebookModel(self.notebook)
+        self.lineEditICLST.bind(
+            lambda: self.model.getParticleGroupNumberValue(
+                self.zone.getLabel(), self.iset),
+            lambda v: self.model.setParticleGroupNumberValue(
+                self.zone.getLabel(), self.iset, v))
+        self.lineEditIDEBT.configure('real', min=0.0)
+        self.lineEditIDEBT.setNotebookModel(self.notebook)
+        self.lineEditIDEBT.bind(
+            lambda: self.model.getMassFlowRateValue(
+                self.zone.getLabel(), self.iset),
+            lambda v: self.model.setMassFlowRateValue(
+                self.zone.getLabel(), self.iset, v))
+        self.lineEditIPOIT.configure('real', min=0.0, exclusive_min=True)
+        self.lineEditIPOIT.setNotebookModel(self.notebook)
+        self.lineEditIPOIT.bind(
+            lambda: self.model.getStatisticalWeightValue(
+                self.zone.getLabel(), self.iset),
+            lambda v: self.model.setStatisticalWeightValue(
+                self.zone.getLabel(), self.iset, v))
+        self.lineEditIROPT.configure('real', min=0.0, exclusive_min=True)
+        self.lineEditIROPT.setNotebookModel(self.notebook)
+        self.lineEditIROPT.bind(
+            lambda: self.model.getDensityValue(
+                self.zone.getLabel(), self.iset),
+            lambda v: self.model.setDensityValue(
+                self.zone.getLabel(), self.iset, v))
+        self.lineEditIRCOLM.configure('real', min=0.0)
+        self.lineEditIRCOLM.setNotebookModel(self.notebook)
+        self.lineEditIRCOLM.bind(
+            lambda: self.model.getFoulingIndexValue(
+                self.zone.getLabel(), self.iset),
+            lambda v: self.model.setFoulingIndexValue(
+                self.zone.getLabel(), self.iset, v))
+        self.lineEditIUNO.configure('real')
+        self.lineEditIUNO.setNotebookModel(self.notebook)
+        self.lineEditIUNO.bind(
+            lambda: self.model.getVelocityNormValue(
+                self.zone.getLabel(), self.iset),
+            lambda v: self.model.setVelocityNormValue(
+                self.zone.getLabel(), self.iset, v))
+        self.lineEditIUPT.configure('real')
+        self.lineEditIUPT.setNotebookModel(self.notebook)
+        self.lineEditIUPT.bind(
+            lambda: self.model.getVelocityDirectionValue(
+                self.zone.getLabel(), self.iset, "x"),
+            lambda v: self.model.setVelocityDirectionValue(
+                self.zone.getLabel(), self.iset, "x", v))
+        self.lineEditIVPT.configure('real')
+        self.lineEditIVPT.setNotebookModel(self.notebook)
+        self.lineEditIVPT.bind(
+            lambda: self.model.getVelocityDirectionValue(
+                self.zone.getLabel(), self.iset, "y"),
+            lambda v: self.model.setVelocityDirectionValue(
+                self.zone.getLabel(), self.iset, "y", v))
+        self.lineEditIWPT.configure('real')
+        self.lineEditIWPT.setNotebookModel(self.notebook)
+        self.lineEditIWPT.bind(
+            lambda: self.model.getVelocityDirectionValue(
+                self.zone.getLabel(), self.iset, "z"),
+            lambda v: self.model.setVelocityDirectionValue(
+                self.zone.getLabel(), self.iset, "z", v))
+        self.lineEditITPT.configure('real')
+        self.lineEditITPT.setNotebookModel(self.notebook)
+        self.lineEditITPT.bind(
+            lambda: self.model.getTemperatureValue(
+                self.zone.getLabel(), self.iset),
+            lambda v: self.model.setTemperatureValue(
+                self.zone.getLabel(), self.iset, v))
+        self.lineEditICPT.configure('real')
+        self.lineEditICPT.setNotebookModel(self.notebook)
+        self.lineEditICPT.bind(
+            lambda: self.model.getSpecificHeatValue(
+                self.zone.getLabel(), self.iset),
+            lambda v: self.model.setSpecificHeatValue(
+                self.zone.getLabel(), self.iset, v))
+        self.lineEditIEPSI.configure('real')
+        self.lineEditIEPSI.setNotebookModel(self.notebook)
+        self.lineEditIEPSI.bind(
+            lambda: self.model.getEmissivityValue(
+                self.zone.getLabel(), self.iset),
+            lambda v: self.model.setEmissivityValue(
+                self.zone.getLabel(), self.iset, v))
+        self.lineEditIDPT.configure('real', min=0.0)
+        self.lineEditIDPT.setNotebookModel(self.notebook)
+        self.lineEditIDPT.bind(
+            lambda: self.model.getDiameterValue(
+                self.zone.getLabel(), self.iset),
+            lambda v: self.model.setDiameterValue(
+                self.zone.getLabel(), self.iset, v))
+        self.lineEditIVDPT.configure('real')
+        self.lineEditIVDPT.setNotebookModel(self.notebook)
+        self.lineEditIVDPT.bind(
+            lambda: self.model.getDiameterVarianceValue(
+                self.zone.getLabel(), self.iset),
+            lambda v: self.model.setDiameterVarianceValue(
+                self.zone.getLabel(), self.iset, v))
+        self.lineEditINUCHL.configure('integer', min=0)
+        self.lineEditINUCHL.setNotebookModel(self.notebook)
+        self.lineEditINUCHL.bind(
+            lambda: self.model.getCoalNumberValue(
+                self.zone.getLabel(), self.iset),
+            lambda v: self.model.setCoalNumberValue(
+                self.zone.getLabel(), self.iset, v))
+        self.lineEditIHPT.configure('real')
+        self.lineEditIHPT.setNotebookModel(self.notebook)
+        self.lineEditIHPT.bind(
+            lambda: self.model.getCoalTemperatureValue(
+                self.zone.getLabel(), self.iset),
+            lambda v: self.model.setCoalTemperatureValue(
+                self.zone.getLabel(), self.iset, v))
 
     def _setConnections(self):
         self.comboBoxBoundary.activated[int].connect(self.slotSetParticleBoundary)
         self.lineEditNbSets.editingFinished.connect(self.slotNbSets)
         self.spinBoxICLAS.valueChanged.connect(self.slotICLAS)
-        self.lineEditIJNBP.textChanged.connect(self.slotIJNBP)
-        self.lineEditIJFRE.textChanged.connect(self.slotIJFRE)
-        self.lineEditICLST.textChanged.connect(self.slotICLST)
-        self.lineEditIDEBT.textChanged[str].connect(self.slotIDEBT)
         self.comboBoxIPOIT.activated[int].connect(self.slotIPOITChoice)
-        self.lineEditIPOIT.textChanged[str].connect(self.slotIPOIT)
-        self.lineEditIROPT.textChanged[str].connect(self.slotIROPT)
-        self.lineEditIRCOLM.textChanged[str].connect(self.slotIRCOLM)
         self.comboBoxIJUVW.activated[int].connect(self.slotIJUVW)
-        self.lineEditIUNO.textChanged[str].connect(self.slotIUNO)
-        self.lineEditIUPT.textChanged[str].connect(self.slotIUPT)
-        self.lineEditIVPT.textChanged[str].connect(self.slotIVPT)
-        self.lineEditIWPT.textChanged[str].connect(self.slotIWPT)
         self.comboBoxIJRTP.activated[int].connect(self.slotIJRTP)
-        self.lineEditITPT.textChanged[str].connect(self.slotITPT)
-        self.lineEditICPT.textChanged[str].connect(self.slotICPT)
-        self.lineEditIEPSI.textChanged[str].connect(self.slotIEPSI)
-        self.lineEditIDPT.textChanged[str].connect(self.slotIDPT)
-        self.lineEditIVDPT.textChanged[str].connect(self.slotIVDPT)
-        self.lineEditINUCHL.textChanged[str].connect(self.slotINUCHL)
-        self.lineEditIHPT.textChanged[str].connect(self.slotIHPT)
 
     def showWidget(self, zone):
         self.zone = zone
@@ -310,15 +381,12 @@ class LagrangianBoundaryView(QWidget, Ui_LagrangianBoundaryForm):
 
         # Main variables
         self.groupBoxMain.show()
-        npart = self.model.getNumberOfParticulesInSetValue(label, self.iset)
-        self.lineEditIJNBP.setText(str(npart))
-        freq = self.model.getInjectionFrequencyValue(label, self.iset)
-        self.lineEditIJFRE.setText(str(freq))
+        self.lineEditIJNBP.refresh()
+        self.lineEditIJFRE.refresh()
 
         lagStatisticsModel = LagrangianStatisticsModel(self.case)
         if lagStatisticsModel.getGroupOfParticlesValue() > 0:
-            igroup = self.model.getParticleGroupNumberValue(label, self.iset)
-            self.lineEditICLST.setText(str(igroup))
+            self.lineEditICLST.refresh()
             self.labelICLST.show()
             self.lineEditICLST.show()
         else:
@@ -340,8 +408,7 @@ class LagrangianBoundaryView(QWidget, Ui_LagrangianBoundaryForm):
         self.slotIJUVW(text)
 
         # Fouling
-        colm = self.model.getFoulingIndexValue(label, self.iset)
-        self.lineEditIRCOLM.setText(str(colm))
+        self.lineEditIRCOLM.refresh()
 
         # Temperature
         lagModel = LagrangianModel(self.case)
@@ -354,26 +421,20 @@ class LagrangianBoundaryView(QWidget, Ui_LagrangianBoundaryForm):
             text = self.modelIJRTP.dicoM2V[choice]
             self.slotIJRTP(text)
 
-            cp = self.model.getSpecificHeatValue(label, self.iset)
-            self.lineEditICPT.setText(str(cp))
-            eps = self.model.getEmissivityValue(label, self.iset)
-            self.lineEditIEPSI.setText(str(eps))
+            self.lineEditICPT.refresh()
+            self.lineEditIEPSI.refresh()
 
         # Coals
         if CoalCombustionModel(self.case).getCoalCombustionModel("only") != 'off':
             self.groupBoxCoal.show()
-            icoal = self.model.getCoalNumberValue(label, self.iset)
-            self.lineEditINUCHL.setText(str(icoal))
-            temp = self.model.getCoalTemperatureValue(label, self.iset)
-            self.lineEditIHPT.setText(str(temp))
+            self.lineEditINUCHL.refresh()
+            self.lineEditIHPT.refresh()
 
         # Diameter
         self.groupBoxDiameter.show()
 
-        diam = self.model.getDiameterValue(label, self.iset)
-        vdiam = self.model.getDiameterVarianceValue(label, self.iset)
-        self.lineEditIDPT.setText(str(diam))
-        self.lineEditIVDPT.setText(str(vdiam))
+        self.lineEditIDPT.refresh()
+        self.lineEditIVDPT.refresh()
 
         # Coal
         if CoalCombustionModel(self.case).getCoalCombustionModel("only") != 'off':
@@ -384,44 +445,8 @@ class LagrangianBoundaryView(QWidget, Ui_LagrangianBoundaryForm):
             self.labelIROPT.show()
             self.labelUnitIROPT.show()
             self.lineEditIROPT.show()
-            rho = self.model.getDensityValue(label, self.iset)
-            self.lineEditIROPT.setText(str(rho))
+            self.lineEditIROPT.refresh()
 
-    @Slot(str)
-    def slotIJNBP(self, text):
-        """
-        Input IJNBP.
-        """
-        if self.lineEditIJNBP.validator().state == QValidator.State.Acceptable:
-            value = int(text)
-            self.model.setNumberOfParticulesInSetValue(self.zone.getLabel(), self.iset, value)
-
-    @Slot(str)
-    def slotIJFRE(self, text):
-        """
-        Input IJFRE.
-        """
-        if self.lineEditIJFRE.validator().state == QValidator.State.Acceptable:
-            value = int(text)
-            self.model.setInjectionFrequencyValue(self.zone.getLabel(), self.iset, value)
-
-    @Slot(str)
-    def slotICLST(self, text):
-        """
-        Input ICLST.
-        """
-        if self.lineEditICLST.validator().state == QValidator.State.Acceptable:
-            value = int(text)
-            self.model.setParticleGroupNumberValue(self.zone.getLabel(), self.iset, value)
-
-    @Slot(str)
-    def slotIDEBT(self, text):
-        """
-        Input IDEBT.
-        """
-        if self.lineEditIDEBT.validator().state == QValidator.State.Acceptable:
-            value = from_qvariant(text, float)
-            self.model.setMassFlowRateValue(self.zone.getLabel(), self.iset, value)
 
     @Slot(int)
     def slotIPOITChoice(self, idx):
@@ -435,40 +460,12 @@ class LagrangianBoundaryView(QWidget, Ui_LagrangianBoundaryForm):
         self.frameStatisticalWeight.hide()
         if choice == "rate":
             self.frameMassRate.show()
-            rate = self.model.getMassFlowRateValue(self.zone.getLabel(), self.iset)
-            self.lineEditIDEBT.setText(str(rate))
+            self.lineEditIDEBT.refresh()
             self.model.setStatisticalWeightValue(self.zone.getLabel(), self.iset, 1)
         elif choice == "prescribed":
             self.frameStatisticalWeight.show()
-            weight = self.model.getStatisticalWeightValue(self.zone.getLabel(), self.iset)
-            self.lineEditIPOIT.setText(str(weight))
+            self.lineEditIPOIT.refresh()
 
-    @Slot(str)
-    def slotIPOIT(self, text):
-        """
-        Input IPOIT.
-        """
-        if self.lineEditIPOIT.validator().state == QValidator.State.Acceptable:
-            value = from_qvariant(text, float)
-            self.model.setStatisticalWeightValue(self.zone.getLabel(), self.iset, value)
-
-    @Slot(str)
-    def slotIROPT(self, text):
-        """
-        Input IROPT.
-        """
-        if self.lineEditIROPT.validator().state == QValidator.State.Acceptable:
-            value = from_qvariant(text, float)
-            self.model.setDensityValue(self.zone.getLabel(), self.iset, value)
-
-    @Slot(str)
-    def slotIRCOLM(self, text):
-        """
-        Input IRCOLM.
-        """
-        if self.lineEditIRCOLM.validator().state == QValidator.State.Acceptable:
-            value = from_qvariant(text, float)
-            self.model.setFoulingIndexValue(self.zone.getLabel(), self.iset, value)
 
     @Slot(int)
     def slotIJUVW(self, idx):
@@ -482,52 +479,13 @@ class LagrangianBoundaryView(QWidget, Ui_LagrangianBoundaryForm):
         self.frameVelocityValues.hide()
         if choice == "norm":
             self.frameVelocityNorm.show()
-            norm = self.model.getVelocityNormValue(self.zone.getLabel(), self.iset)
-            self.lineEditIUNO.setText(str(norm))
+            self.lineEditIUNO.refresh()
         elif choice == "components":
             self.frameVelocityValues.show()
-            vu = self.model.getVelocityDirectionValue(self.zone.getLabel(), self.iset, "x")
-            vv = self.model.getVelocityDirectionValue(self.zone.getLabel(), self.iset, "y")
-            vw = self.model.getVelocityDirectionValue(self.zone.getLabel(), self.iset, "z")
-            self.lineEditIUPT.setText(str(vu))
-            self.lineEditIVPT.setText(str(vv))
-            self.lineEditIWPT.setText(str(vw))
+            self.lineEditIUPT.refresh()
+            self.lineEditIVPT.refresh()
+            self.lineEditIWPT.refresh()
 
-    @Slot(str)
-    def slotIUNO(self, text):
-        """
-        Input IUNO.
-        """
-        if self.lineEditIUNO.validator().state == QValidator.State.Acceptable:
-            value = from_qvariant(text, float)
-            self.model.setVelocityNormValue(self.zone.getLabel(), self.iset, value)
-
-    @Slot(str)
-    def slotIUPT(self, text):
-        """
-        Input IUPT.
-        """
-        if self.lineEditIUPT.validator().state == QValidator.State.Acceptable:
-            value = from_qvariant(text, float)
-            self.model.setVelocityDirectionValue(self.zone.getLabel(), self.iset, "x", value)
-
-    @Slot(str)
-    def slotIVPT(self, text):
-        """
-        Input IVPT.
-        """
-        if self.lineEditIVPT.validator().state == QValidator.State.Acceptable:
-            value = from_qvariant(text, float)
-            self.model.setVelocityDirectionValue(self.zone.getLabel(), self.iset, "y", value)
-
-    @Slot(str)
-    def slotIWPT(self, text):
-        """
-        Input IWPT.
-        """
-        if self.lineEditIWPT.validator().state == QValidator.State.Acceptable:
-            value = from_qvariant(text, float)
-            self.model.setVelocityDirectionValue(self.zone.getLabel(), self.iset, "z", value)
 
     @Slot(int)
     def slotIJRTP(self, idx):
@@ -539,73 +497,10 @@ class LagrangianBoundaryView(QWidget, Ui_LagrangianBoundaryForm):
         self.model.setTemperatureChoice(self.zone.getLabel(), self.iset, choice)
         if choice == "prescribed":
             self.frameTemperature.show()
-            temp = self.model.getTemperatureValue(self.zone.getLabel(), self.iset)
-            self.lineEditITPT.setText(str(temp))
+            self.lineEditITPT.refresh()
         else:
             self.frameTemperature.hide()
 
-    @Slot(str)
-    def slotITPT(self, text):
-        """
-        Input ITPT.
-        """
-        if self.lineEditITPT.validator().state == QValidator.State.Acceptable:
-            value = from_qvariant(text, float)
-            self.model.setTemperatureValue(self.zone.getLabel(), self.iset, value)
-
-    @Slot(str)
-    def slotICPT(self, text):
-        """
-        Input ICPT.
-        """
-        if self.lineEditICPT.validator().state == QValidator.State.Acceptable:
-            value = from_qvariant(text, float)
-            self.model.setSpecificHeatValue(self.zone.getLabel(), self.iset, value)
-
-    @Slot(str)
-    def slotIEPSI(self, text):
-        """
-        Input IEPSI.
-        """
-        if self.lineEditIEPSI.validator().state == QValidator.State.Acceptable:
-            value = from_qvariant(text, float)
-            self.model.setEmissivityValue(self.zone.getLabel(), self.iset, value)
-
-    @Slot(str)
-    def slotIDPT(self, text):
-        """
-        Input IDPT.
-        """
-        if self.lineEditIDPT.validator().state == QValidator.State.Acceptable:
-            value = from_qvariant(text, float)
-            self.model.setDiameterValue(self.zone.getLabel(), self.iset, value)
-
-    @Slot(str)
-    def slotIVDPT(self, text):
-        """
-        Input IVDPT.
-        """
-        if self.lineEditIVDPT.validator().state == QValidator.State.Acceptable:
-            value = from_qvariant(text, float)
-            self.model.setDiameterVarianceValue(self.zone.getLabel(), self.iset, value)
-
-    @Slot(str)
-    def slotINUCHL(self, text):
-        """
-        Input IHPT.
-        """
-        if self.lineEditINUCHL.validator().state == QValidator.State.Acceptable:
-            value = int(text)
-            self.model.setCoalNumberValue(self.zone.getLabel(), self.iset, value)
-
-    @Slot(str)
-    def slotIHPT(self, text):
-        """
-        Input IHPT.
-        """
-        if self.lineEditIHPT.validator().state == QValidator.State.Acceptable:
-            value = from_qvariant(text, float)
-            self.model.setCoalTemperatureValue(self.zone.getLabel(), self.iset, value)
 
 # -------------------------------------------------------------------------------
 # End

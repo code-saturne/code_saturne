@@ -48,7 +48,8 @@ from code_saturne.gui.base.QtWidgets import *
 #-------------------------------------------------------------------------------
 
 from code_saturne.model.Common import GuiParam
-from code_saturne.gui.base.QtPage import ComboModel, IntValidator, DoubleValidator, from_qvariant
+from code_saturne.model.NotebookModel import NotebookModel
+from code_saturne.gui.base.QtPage import ComboModel, IntValidator
 from code_saturne.gui.case.ThermalForm import Ui_ThermalForm
 from code_saturne.model.ElectricalModel import ElectricalModel
 from code_saturne.model.CoalCombustionModel import CoalCombustionModel
@@ -188,6 +189,7 @@ class ThermalView(QWidget, Ui_ThermalForm):
 
         self.browser = tree
         self.case = case
+        self.notebook = NotebookModel(self.case)
         self.case.undoStopGlobal()
 
         # Current physics
@@ -298,23 +300,30 @@ class ThermalView(QWidget, Ui_ThermalForm):
     def _update_emissivity_line(self):
         """
         """
+        self.lineEditEmissivity.refresh()
+
+    def _get_emissivity(self):
+        """
+        Return the emissivity of the current particles field.
+        """
         val = self.partRadiationModel.getEmissivity(self._current_particle_f_id)
         if val == None:
             val = 1.0 # default
-        self.lineEditEmissivity.setText(str(val))
+        return val
 
     def __setParticlesRadiation__(self):
         """
         Setup particles radiation view
         """
 
-        # Validators
-        validator = DoubleValidator(self.lineEditEmissivity, min=0.0)
-        validator.setExclusiveMin(False)
-        self.lineEditEmissivity.setValidator(validator)
+        self.lineEditEmissivity.configure('real', min=0.0)
+        self.lineEditEmissivity.setNotebookModel(self.notebook)
+        self.lineEditEmissivity.bind(
+            self._get_emissivity,
+            lambda v: self.partRadiationModel.setEmissivity(
+                self._current_particle_f_id, v))
 
         self.groupBoxParticlesRadiation.toggled[bool].connect(self.slotActivateParticlesRadiation)
-        self.lineEditEmissivity.textChanged.connect(self.slotSetEmissivity)
 
         # Initialization from XML model
         if self.partRadiationModel.isActivated == "on":
@@ -336,11 +345,6 @@ class ThermalView(QWidget, Ui_ThermalForm):
             self.lineEditEmissivity.hide()
             self.labelEmissivity.hide()
 
-
-    def slotSetEmissivity(self, value):
-        if self.lineEditEmissivity.validator().state == QValidator.State.Acceptable:
-            field_id = self._current_particle_f_id
-            self.partRadiationModel.setEmissivity(field_id, value)
 
     def __setFluidRadiation__(self, model):
         """
@@ -378,18 +382,18 @@ class ThermalView(QWidget, Ui_ThermalForm):
         self.comboBoxRadModel.activated[int].connect(self.slotFluidRadiativeTransfer)
         self.checkBoxRadRestart.stateChanged[int].connect(self.slotRadRestart)
         self.comboBoxQuadrature.activated[int].connect(self.slotDirection)
-        self.lineEditNdirec.textChanged.connect(self.slotNdirec)
         self.comboBoxAbsorption.activated[int].connect(self.slotTypeCoefficient)
-        self.lineEditCoeff.textChanged[str].connect(self.slotAbsorptionCoefficient)
         self.toolButtonAdvanced.clicked.connect(self.slotAdvancedOptions)
 
-        # Validator
+        self.lineEditCoeff.configure('real', min=0.0)
+        self.lineEditCoeff.setNotebookModel(self.notebook)
+        self.lineEditCoeff.bind(lambda: self.rmdl.getAbsorCoeff(),
+                                lambda v: self.rmdl.setAbsorCoeff(v))
 
-        validatorCoeff = DoubleValidator(self.lineEditCoeff, min=0.0)
-        self.lineEditCoeff.setValidator(validatorCoeff)
-
-        validatorNdir = IntValidator(self.lineEditNdirec, min=2)
-        self.lineEditNdirec.setValidator(validatorNdir)
+        self.lineEditNdirec.configure('integer', min=2)
+        self.lineEditNdirec.setNotebookModel(self.notebook)
+        self.lineEditNdirec.bind(lambda: self.rmdl.getNbDir(),
+                                 lambda v: self.rmdl.setNbDir(v))
 
         self.modelAbsorption.addItem('constant', 'constant')
         self.modelAbsorption.addItem('user function (cs_user_rad_transfer_absorption)', 'variable')
@@ -432,7 +436,7 @@ class ThermalView(QWidget, Ui_ThermalForm):
         self.modelAbsorption.setItem(str_model=value)
         self.slotTypeCoefficient(self.modelAbsorption.dicoM2V[value])
 
-        self.lineEditCoeff.setText(str(self.rmdl.getAbsorCoeff()))
+        self.lineEditCoeff.refresh()
 
 
     def __setSoot__(self):
@@ -463,20 +467,21 @@ class ThermalView(QWidget, Ui_ThermalForm):
         # Connections
 
         self.comboBoxSoot.activated[int].connect(self.slotSoot)
-        self.lineEditSootDensity.textChanged.connect(self.slotSootDensity)
-        self.lineEditSootFraction.textChanged.connect(self.slotSootFraction)
-        self.lineEditLspFuel.textChanged.connect(self.slotLspFuel)
 
-        # Validator
+        self.lineEditSootDensity.configure('real', min=0.0)
+        self.lineEditSootDensity.setNotebookModel(self.notebook)
+        self.lineEditSootDensity.bind(lambda: self.gas.getSootDensity(),
+                                      lambda v: self.gas.setSootDensity(v))
 
-        validatorSootDensity = DoubleValidator(self.lineEditSootDensity, min=0.0)
-        self.lineEditSootDensity.setValidator(validatorSootDensity)
+        self.lineEditSootFraction.configure('real', min=0.0, max=1.0)
+        self.lineEditSootFraction.setNotebookModel(self.notebook)
+        self.lineEditSootFraction.bind(lambda: self.gas.getSootFraction(),
+                                       lambda v: self.gas.setSootFraction(v))
 
-        validatorSootFraction = DoubleValidator(self.lineEditSootFraction, min=0.0, max=1.0)
-        self.lineEditSootFraction.setValidator(validatorSootFraction)
-
-        validatorLspFuel = DoubleValidator(self.lineEditLspFuel, min=0.0)
-        self.lineEditLspFuel.setValidator(validatorLspFuel)
+        self.lineEditLspFuel.configure('real', min=0.0)
+        self.lineEditLspFuel.setNotebookModel(self.notebook)
+        self.lineEditLspFuel.bind(lambda: self.gas.getSootLspFuel(),
+                                  lambda v: self.gas.setSootLspFuel(v))
 
         # Initialization
 
@@ -538,7 +543,7 @@ class ThermalView(QWidget, Ui_ThermalForm):
                 if str(n) == "6":
                     self.label_2.show()
                     self.lineEditNdirec.show()
-                    self.lineEditNdirec.setText(str(self.rmdl.getNbDir()))
+                    self.lineEditNdirec.refresh()
                 else:
                     self.label_2.hide()
                     self.lineEditNdirec.hide()
@@ -565,19 +570,10 @@ class ThermalView(QWidget, Ui_ThermalForm):
         if n == 6:
             self.label_2.show()
             self.lineEditNdirec.show()
-            self.lineEditNdirec.setText(str(self.rmdl.getNbDir()))
+            self.lineEditNdirec.refresh()
         else:
             self.label_2.hide()
             self.lineEditNdirec.hide()
-
-
-    @Slot(str)
-    def slotNdirec(self, text):
-        """
-        """
-        if self.lineEditNdirec.validator().state == QValidator.State.Acceptable:
-            n = int(text)
-            self.rmdl.setNbDir(n)
 
 
     @Slot(int)
@@ -612,15 +608,6 @@ class ThermalView(QWidget, Ui_ThermalForm):
             self.label.hide()
         else:
             self.lineEditCoeff.setDisabled(True)
-
-
-    @Slot(str)
-    def slotAbsorptionCoefficient(self, text):
-        """
-        """
-        if self.lineEditCoeff.validator().state == QValidator.State.Acceptable:
-            c  = from_qvariant(text, float)
-            self.rmdl.setAbsorCoeff(float(c))
 
 
     @Slot()
@@ -670,13 +657,13 @@ class ThermalView(QWidget, Ui_ThermalForm):
 
             self.labelSootDensity.show()
             self.lineEditSootDensity.show()
-            self.lineEditSootDensity.setText(str(self.gas.getSootDensity()))
+            self.lineEditSootDensity.refresh()
             self.label_4.show()
 
             self.labelSootFraction.show()
             self.labelSootFractionbis.show()
             self.lineEditSootFraction.show()
-            self.lineEditSootFraction.setText(str(self.gas.getSootFraction()))
+            self.lineEditSootFraction.refresh()
 
             self.labelLspFuel.hide()
             self.lineEditLspFuel.hide()
@@ -686,7 +673,7 @@ class ThermalView(QWidget, Ui_ThermalForm):
 
             self.labelSootDensity.show()
             self.lineEditSootDensity.show()
-            self.lineEditSootDensity.setText(str(self.gas.getSootDensity()))
+            self.lineEditSootDensity.refresh()
             self.label_4.show()
 
             self.labelSootFraction.hide()
@@ -701,41 +688,18 @@ class ThermalView(QWidget, Ui_ThermalForm):
 
             self.labelSootDensity.show()
             self.lineEditSootDensity.show()
-            self.lineEditSootDensity.setText(str(self.gas.getSootDensity()))
+            self.lineEditSootDensity.refresh()
             self.label_4.show()
 
             self.labelLspFuel.show()
             self.lineEditLspFuel.show()
-            self.lineEditLspFuel.setText(str(self.gas.getSootLspFuel()))
+            self.lineEditLspFuel.refresh()
             self.label_5.show()
 
             self.labelSootFraction.hide()
             self.labelSootFractionbis.hide()
             self.lineEditSootFraction.hide()
 
-    @Slot(str)
-    def slotSootDensity(self, text):
-        """
-        """
-        if self.lineEditSootDensity.validator().state == QValidator.State.Acceptable:
-            c  = from_qvariant(text, float)
-            self.gas.setSootDensity(float(c))
-
-    @Slot(str)
-    def slotSootFraction(self, text):
-        """
-        """
-        if self.lineEditSootFraction.validator().state == QValidator.State.Acceptable:
-            c  = from_qvariant(text, float)
-            self.gas.setSootFraction(c)
-
-    @Slot(str)
-    def slotLspFuel(self, text):
-        """
-        """
-        if self.lineEditLspFuel.validator().state == QValidator.State.Acceptable:
-            c  = from_qvariant(text, float)
-            self.gas.setSootLspFuel(c)
 
 #-------------------------------------------------------------------------------
 # Testing part

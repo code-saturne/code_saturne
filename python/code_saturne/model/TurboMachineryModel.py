@@ -404,6 +404,26 @@ class TurboMachineryModel(Variables, Model):
         return px, py, pz
 
 
+    @Variables.noUndo
+    def getRotationComponent(self, rotor_id, tag):
+        """
+        Get a component of the rotation direction ('axis_x', 'axis_y' or
+        'axis_z') or of the rotation center ('invariant_x', 'invariant_y'
+        or 'invariant_z') of a rotor
+        """
+        self.isInList(tag, ('axis_x', 'axis_y', 'axis_z',
+                            'invariant_x', 'invariant_y', 'invariant_z'))
+
+        node = self._getRotorNode(rotor_id)
+
+        n = node.xmlInitChildNode('rotation')
+        val = n.xmlGetString(tag)
+        if not val:
+            val = self.defaultValues()[tag.split('_')[0]]
+
+        return val
+
+
     @Variables.undoGlobal
     def setRotationCenter(self, rotor_id, pos, val):
         """

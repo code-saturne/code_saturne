@@ -48,8 +48,8 @@ from code_saturne.gui.base.QtWidgets import *
 #-------------------------------------------------------------------------------
 
 from code_saturne.model.Common import GuiParam
-from code_saturne.gui.base.QtPage import ComboModel, IntValidator, DoubleValidator
-from code_saturne.gui.base.QtPage import from_qvariant
+from code_saturne.model.NotebookModel import NotebookModel
+from code_saturne.gui.base.QtPage import ComboModel
 from code_saturne.gui.case.LagrangianStatisticsForm import Ui_LagrangianStatisticsForm
 from code_saturne.model.LagrangianStatisticsModel import LagrangianStatisticsModel
 from code_saturne.model.LagrangianModel import LagrangianModel
@@ -306,31 +306,36 @@ class LagrangianStatisticsView(QWidget, Ui_LagrangianStatisticsForm):
         self.setupUi(self)
 
         self.case = case
+        self.notebook = NotebookModel(self.case)
         self.case.undoStopGlobal()
         self.model = LagrangianStatisticsModel(self.case)
 
         self.checkBoxISUIST.clicked.connect(self.slotISUIST)
-        self.lineEditNBCLST.textChanged.connect(self.slotNBCLST)
 
         self.groupBoxISTALA.clicked.connect(self.slotISTALA)
         self.lineEditIDSTNT.editingFinished.connect(self.slotIDSTNT)
         self.lineEditNSTIST.editingFinished.connect(self.slotNSTIST)
 
-        self.lineEditSEUIL.textChanged.connect(self.slotSEUIL)
-
         self.groupBoxIENSI3.clicked.connect(self.slotIENSI3)
 
-        validatorNBCLST = IntValidator(self.lineEditNBCLST, min=0) # max=100
+        self.lineEditNBCLST.configure('integer', min=0)
+        self.lineEditNBCLST.setNotebookModel(self.notebook)
+        self.lineEditNBCLST.bind(
+            lambda: self.model.getGroupOfParticlesValue(),
+            lambda v: self.model.setGroupOfParticlesValue(v))
 
-        validatorIDSTNT = IntValidator(self.lineEditIDSTNT, min=0)
-        validatorIDSTNT.setExclusiveMin(True)
-        validatorNSTIST = IntValidator(self.lineEditNSTIST, min=0)
-        validatorSEUIL = DoubleValidator(self.lineEditSEUIL, min=0.)
-
-        self.lineEditNBCLST.setValidator(validatorNBCLST)
-        self.lineEditIDSTNT.setValidator(validatorIDSTNT)
-        self.lineEditNSTIST.setValidator(validatorNSTIST)
-        self.lineEditSEUIL.setValidator(validatorSEUIL)
+        self.lineEditIDSTNT.configure('integer', min=0, exclusive_min=True)
+        self.lineEditIDSTNT.setNotebookModel(self.notebook)
+        self.lineEditIDSTNT.bind(self.model.getIterationStart,
+                                 self.model.setIterationStart)
+        self.lineEditNSTIST.configure('integer', min=0)
+        self.lineEditNSTIST.setNotebookModel(self.notebook)
+        self.lineEditNSTIST.bind(self.model.getIterSteadyStart,
+                                 self.model.setIterSteadyStart)
+        self.lineEditSEUIL.configure('real', min=0.0)
+        self.lineEditSEUIL.setNotebookModel(self.notebook)
+        self.lineEditSEUIL.bind(lambda: self.model.getThresholdValue(),
+                                lambda v: self.model.setThresholdValue(v))
 
         # initialize Widgets
         status = self.model.getRestartStatisticsStatus()
@@ -339,17 +344,13 @@ class LagrangianStatisticsView(QWidget, Ui_LagrangianStatisticsForm):
         else:
             self.checkBoxISUIST.setChecked(False)
 
-        nclust = self.model.getGroupOfParticlesValue()
-        self.lineEditNBCLST.setText(str(nclust))
+        self.lineEditNBCLST.refresh()
 
-        it = self.model.getIterationStart()
-        self.lineEditIDSTNT.setText(str(it))
+        self.lineEditIDSTNT.refresh()
 
-        it = self.model.getIterSteadyStart()
-        self.lineEditNSTIST.setText(str(it))
+        self.lineEditNSTIST.refresh()
 
-        seuil = self.model.getThresholdValue()
-        self.lineEditSEUIL.setText(str(seuil))
+        self.lineEditSEUIL.refresh()
 
         # volume
         status = self.model.getVolumeStatisticsStatus()
@@ -410,15 +411,6 @@ class LagrangianStatisticsView(QWidget, Ui_LagrangianStatisticsForm):
         self.model.setRestartStatisticsStatus(status)
 
 
-    @Slot(str)
-    def slotNBCLST(self, text):
-        """
-        Input NBCLST.
-        """
-        if self.lineEditNBCLST.validator().state == QValidator.State.Acceptable:
-            value = int(text)
-            self.model.setGroupOfParticlesValue(int(value))
-
     @Slot()
     def slotISTALA(self):
         """
@@ -439,51 +431,21 @@ class LagrangianStatisticsView(QWidget, Ui_LagrangianStatisticsForm):
     @Slot()
     def slotIDSTNT(self):
         """
-        Input IDSTNT.
+        Input IDSTNT: the start of steady statistics may not be before.
         """
-        if self.lineEditIDSTNT.validator().state == QValidator.State.Acceptable:
-            text = self.lineEditIDSTNT.text()
-            value = int(text)
-            valnds =  self.model.getIterSteadyStart()
-
-            if value > valnds:
-                self.lineEditNSTIST.setText(str(value))
-                self.model.setIterSteadyStart(value)
-            else:
-                valndsl = int(self.lineEditNSTIST.text())
-                self.model.setIterSteadyStart(valndsl)
-
-            self.model.setIterationStart(value)
+        value = self.lineEditIDSTNT.value()
+        if value is not None and value > self.model.getIterSteadyStart():
+            self.lineEditNSTIST.setText(str(value))
 
 
     @Slot()
     def slotNSTIST(self):
         """
-        Input NSTIST.
+        Input NSTIST: the start of statistics may not be after.
         """
-        if self.lineEditNSTIST.validator().state == QValidator.State.Acceptable:
-            text = self.lineEditNSTIST.text()
-            value = int(text)
-            valids =  self.model.getIterationStart()
-
-            if value < valids:
-                self.lineEditIDSTNT.setText(str(value))
-                self.model.setIterationStart(value)
-            else:
-                validsl = int(self.lineEditIDSTNT.text())
-                self.model.setIterationStart(validsl)
-
-            self.model.setIterSteadyStart(value)
-
-
-    @Slot(str)
-    def slotSEUIL(self, text):
-        """
-        Input SEUIL.
-        """
-        if self.lineEditSEUIL.validator().state == QValidator.State.Acceptable:
-            value = from_qvariant(text, float)
-            self.model.setThresholdValue(float(value))
+        value = self.lineEditNSTIST.value()
+        if value is not None and value < self.model.getIterationStart():
+            self.lineEditIDSTNT.setText(str(value))
 
 
     @Slot()

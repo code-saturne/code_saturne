@@ -812,7 +812,7 @@
               </widget>
              </item>
              <item>
-              <widget class="QLineEdit" name="lineEditMinSubCycles">
+              <widget class="ValueLineEdit" name="lineEditMinSubCycles">
                <property name="maximumSize">
                 <size>
                  <width>50</width>
@@ -888,7 +888,7 @@
               </widget>
              </item>
              <item>
-              <widget class="QLineEdit" name="lineEditMaxSubCycles">
+              <widget class="ValueLineEdit" name="lineEditMaxSubCycles">
                <property name="maximumSize">
                 <size>
                  <width>50</width>
@@ -964,7 +964,7 @@
               </widget>
              </item>
              <item>
-              <widget class="QLineEdit" name="lineEditConvergenceCriteria">
+              <widget class="ValueLineEdit" name="lineEditConvergenceCriteria">
                <property name="maximumSize">
                 <size>
                  <width>50</width>
@@ -1001,6 +1001,13 @@
    </item>
   </layout>
  </widget>
+ <customwidgets>
+  <customwidget>
+   <class>ValueLineEdit</class>
+   <extends>QLineEdit</extends>
+   <header>code_saturne.gui.base.ValueLineEdit</header>
+  </customwidget>
+ </customwidgets>
  <resources>
   <include location="resources_pages.qrc"/>
  </resources>

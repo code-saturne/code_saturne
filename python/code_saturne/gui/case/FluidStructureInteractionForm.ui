@@ -37,7 +37,7 @@
        </spacer>
       </item>
       <item row="0" column="2">
-       <widget class="QLineEdit" name="lineEditNALIMX">
+       <widget class="ValueLineEdit" name="lineEditNALIMX">
         <property name="maximumSize">
          <size>
           <width>100</width>
@@ -83,7 +83,7 @@
        </widget>
       </item>
       <item row="1" column="2">
-       <widget class="QLineEdit" name="lineEditEPALIM">
+       <widget class="ValueLineEdit" name="lineEditEPALIM">
         <property name="maximumSize">
          <size>
           <width>100</width>
@@ -345,7 +345,7 @@
                     </item>
 
                     <item row="1" column="1">
-                      <widget class="QLineEdit"
+                      <widget class="ValueLineEdit"
                         name="lineEditDisplacementRelaxation">
                         <property name="enabled">
                           <bool>false</bool>
@@ -449,7 +449,7 @@
                     </item>
 
                     <item row="1" column="1">
-                      <widget class="QLineEdit" name="lineEditDisplacementPredictionAlpha">
+                      <widget class="ValueLineEdit" name="lineEditDisplacementPredictionAlpha">
                         <property name="enabled">
                           <bool>false</bool>
                         </property>
@@ -483,7 +483,7 @@
                     </item>
 
                     <item row="2" column="1">
-                      <widget class="QLineEdit" name="lineEditDisplacementPredictionBeta">
+                      <widget class="ValueLineEdit" name="lineEditDisplacementPredictionBeta">
                         <property name="enabled">
                           <bool>false</bool>
                         </property>
@@ -541,6 +541,13 @@
    </item>
   </layout>
  </widget>
+ <customwidgets>
+  <customwidget>
+   <class>ValueLineEdit</class>
+   <extends>QLineEdit</extends>
+   <header>code_saturne.gui.base.ValueLineEdit</header>
+  </customwidget>
+ </customwidgets>
  <resources>
   <include location="resources_pages.qrc"/>
  </resources>

@@ -31,6 +31,7 @@ This module contains the following classes:
 #-------------------------------------------------------------------------------
 
 import logging
+from functools import partial
 
 #-------------------------------------------------------------------------------
 # Third-party modules
@@ -45,6 +46,7 @@ from code_saturne.gui.base.QtWidgets import *
 #-------------------------------------------------------------------------------
 
 from code_saturne.model.Common import GuiParam
+from code_saturne.model.NotebookModel import NotebookModel
 from code_saturne.gui.base.QtPage import ComboModel, RegExpValidator, DoubleValidator
 from code_saturne.gui.base.QtPage import from_qvariant
 from code_saturne.gui.case.TurboMachineryForm import Ui_TurboMachineryForm
@@ -235,13 +237,18 @@ class TurboMachineryView(QWidget, Ui_TurboMachineryForm):
         self.case.undoStopGlobal()
         self.mdl = TurboMachineryModel(self.case)
 
-        # Set up validators
-        self.lineEditDX.setValidator(DoubleValidator(self.lineEditDX))
-        self.lineEditDY.setValidator(DoubleValidator(self.lineEditDY))
-        self.lineEditDZ.setValidator(DoubleValidator(self.lineEditDZ))
-        self.lineEditX1.setValidator(DoubleValidator(self.lineEditX1))
-        self.lineEditY1.setValidator(DoubleValidator(self.lineEditY1))
-        self.lineEditZ1.setValidator(DoubleValidator(self.lineEditZ1))
+        # Rotation direction and center
+        notebook = NotebookModel(self.case)
+        for field, tag in ((self.lineEditDX, 'axis_x'),
+                           (self.lineEditDY, 'axis_y'),
+                           (self.lineEditDZ, 'axis_z'),
+                           (self.lineEditX1, 'invariant_x'),
+                           (self.lineEditY1, 'invariant_y'),
+                           (self.lineEditZ1, 'invariant_z')):
+            field.configure('real')
+            field.setNotebookModel(notebook)
+            field.bind(partial(self.__getRotation, tag),
+                       partial(self.__setRotation, tag))
 
         # tableView TurboMachinery
         self.rotorModel = StandardItemModelRotor(self.mdl)
@@ -273,14 +280,6 @@ class TurboMachineryView(QWidget, Ui_TurboMachineryForm):
         self.pushButtonAdd.clicked.connect(self.slotAddRotor)
         self.pushButtonDelete.clicked.connect(self.slotDeleteRotor)
 
-        self.lineEditDX.textChanged[str].connect(self.slotRotationX)
-        self.lineEditDY.textChanged[str].connect(self.slotRotationY)
-        self.lineEditDZ.textChanged[str].connect(self.slotRotationZ)
-
-        self.lineEditX1.textChanged[str].connect(self.slotCenterRotationX1)
-        self.lineEditY1.textChanged[str].connect(self.slotCenterRotationY1)
-        self.lineEditZ1.textChanged[str].connect(self.slotCenterRotationZ1)
-
         if self.mdl.getRotorList() != None:
             for i in range(len(self.mdl.getRotorList())):
                 self.rotorModel.addItem(i)
@@ -295,16 +294,33 @@ class TurboMachineryView(QWidget, Ui_TurboMachineryForm):
         """
         Put values found in xml file as soon as mode is "rotation"
         """
-        rotor_id = self.tableViewTurboMachinery.currentIndex().row()
-        rx, ry, rz = self.mdl.getRotationDirection(rotor_id)
-        px, py, pz = self.mdl.getRotationCenter(rotor_id)
+        self.lineEditDX.refresh()
+        self.lineEditDY.refresh()
+        self.lineEditDZ.refresh()
+        self.lineEditX1.refresh()
+        self.lineEditY1.refresh()
+        self.lineEditZ1.refresh()
 
-        self.lineEditDX.setText(str(rx))
-        self.lineEditDY.setText(str(ry))
-        self.lineEditDZ.setText(str(rz))
-        self.lineEditX1.setText(str(px))
-        self.lineEditY1.setText(str(py))
-        self.lineEditZ1.setText(str(pz))
+
+    def __getRotation(self, tag):
+        """
+        Return a component of the rotation direction or center of the
+        selected rotor.
+        """
+        rotor_id = self.tableViewTurboMachinery.currentIndex().row()
+        return self.mdl.getRotationComponent(rotor_id, tag)
+
+
+    def __setRotation(self, tag, value):
+        """
+        Set a component of the rotation direction or center of the
+        selected rotor.
+        """
+        rotor_id = self.tableViewTurboMachinery.currentIndex().row()
+        if tag.startswith('axis'):
+            self.mdl.setRotationVector(rotor_id, tag, value)
+        else:
+            self.mdl.setRotationCenter(rotor_id, tag, value)
 
 
     def updateView(self):
@@ -383,72 +399,6 @@ class TurboMachineryView(QWidget, Ui_TurboMachineryForm):
         self.rotorModel.delItem(rotor_id)
         self.tableViewTurboMachinery.clearSelection()
         self.updateView()
-
-
-    @Slot(str)
-    def slotRotationX(self, text):
-        """
-        Periodicity rotation for X
-        """
-        rotor_id = self.tableViewTurboMachinery.currentIndex().row()
-        if self.lineEditDX.validator().state == QValidator.State.Acceptable:
-            val = float(text)
-            self.mdl.setRotationVector(rotor_id, "axis_x", val)
-
-
-    @Slot(str)
-    def slotRotationY(self, text):
-        """
-        Periodicity rotation for Y
-        """
-        rotor_id = self.tableViewTurboMachinery.currentIndex().row()
-        if self.lineEditDY.validator().state == QValidator.State.Acceptable:
-            val = float(text)
-            self.mdl.setRotationVector(rotor_id, "axis_y", val)
-
-
-    @Slot(str)
-    def slotRotationZ(self, text):
-        """
-        Periodicity rotation for Z
-        """
-        rotor_id = self.tableViewTurboMachinery.currentIndex().row()
-        if self.lineEditDZ.validator().state == QValidator.State.Acceptable:
-            val = float(text)
-            self.mdl.setRotationVector(rotor_id, "axis_z", val)
-
-
-    @Slot(str)
-    def slotCenterRotationX1(self, text):
-        """
-        Periodicity : center of rotation
-        """
-        rotor_id = self.tableViewTurboMachinery.currentIndex().row()
-        if self.lineEditX1.validator().state == QValidator.State.Acceptable:
-            val = float(text)
-            self.mdl.setRotationCenter(rotor_id, "invariant_x", val)
-
-
-    @Slot(str)
-    def slotCenterRotationY1(self, text):
-        """
-        Periodicity : center of rotation
-        """
-        rotor_id = self.tableViewTurboMachinery.currentIndex().row()
-        if self.lineEditY1.validator().state == QValidator.State.Acceptable:
-            val = float(text)
-            self.mdl.setRotationCenter(rotor_id, "invariant_y", val)
-
-
-    @Slot(str)
-    def slotCenterRotationZ1(self, text):
-        """
-        Periodicity : center of rotation
-        """
-        rotor_id = self.tableViewTurboMachinery.currentIndex().row()
-        if self.lineEditZ1.validator().state == QValidator.State.Acceptable:
-            val = float(text)
-            self.mdl.setRotationCenter(rotor_id, "invariant_z", val)
 
 
 #-------------------------------------------------------------------------------

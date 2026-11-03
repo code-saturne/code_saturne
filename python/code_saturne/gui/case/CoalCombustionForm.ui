@@ -472,7 +472,7 @@
                       </widget>
                      </item>
                      <item>
-                      <widget class="QLineEdit" name="lineEditC"/>
+                      <widget class="ValueLineEdit" name="lineEditC"/>
                      </item>
                      <item>
                       <widget class="QLabel" name="labelUnitC">
@@ -493,7 +493,7 @@
                       </widget>
                      </item>
                      <item>
-                      <widget class="QLineEdit" name="lineEditH"/>
+                      <widget class="ValueLineEdit" name="lineEditH"/>
                      </item>
                      <item>
                       <widget class="QLabel" name="labelUnitH">
@@ -514,7 +514,7 @@
                       </widget>
                      </item>
                      <item>
-                      <widget class="QLineEdit" name="lineEditO"/>
+                      <widget class="ValueLineEdit" name="lineEditO"/>
                      </item>
                      <item>
                       <widget class="QLabel" name="labelUnitO">
@@ -535,7 +535,7 @@
                       </widget>
                      </item>
                      <item>
-                      <widget class="QLineEdit" name="lineEditN"/>
+                      <widget class="ValueLineEdit" name="lineEditN"/>
                      </item>
                      <item>
                       <widget class="QLabel" name="labelUnitN">
@@ -556,7 +556,7 @@
                       </widget>
                      </item>
                      <item>
-                      <widget class="QLineEdit" name="lineEditS"/>
+                      <widget class="ValueLineEdit" name="lineEditS"/>
                      </item>
                      <item>
                       <widget class="QLabel" name="labelUnitS">
@@ -617,7 +617,7 @@
                     <widget class="QComboBox" name="comboBoxPCIList"/>
                    </item>
                    <item row="0" column="2" colspan="2">
-                    <widget class="QLineEdit" name="lineEditPCI"/>
+                    <widget class="ValueLineEdit" name="lineEditPCI"/>
                    </item>
                    <item row="0" column="4" colspan="2">
                     <widget class="QLabel" name="labelUnitPCI">
@@ -650,7 +650,7 @@
                     </widget>
                    </item>
                    <item row="1" column="3" colspan="3">
-                    <widget class="QLineEdit" name="lineEditVolatileMatter"/>
+                    <widget class="ValueLineEdit" name="lineEditVolatileMatter"/>
                    </item>
                    <item row="1" column="7">
                     <widget class="QLabel" name="labelUnitAshesRatio_3">
@@ -693,7 +693,7 @@
                     </widget>
                    </item>
                    <item row="2" column="3" colspan="3">
-                    <widget class="QLineEdit" name="lineEditAshesRatio"/>
+                    <widget class="ValueLineEdit" name="lineEditAshesRatio"/>
                    </item>
                    <item row="2" column="7">
                     <widget class="QLabel" name="labelUnitAshesRatio_2">
@@ -777,7 +777,7 @@
                        </spacer>
                       </item>
                       <item>
-                       <widget class="QLineEdit" name="lineEditMoisture"/>
+                       <widget class="ValueLineEdit" name="lineEditMoisture"/>
                       </item>
                      </layout>
                     </widget>
@@ -831,7 +831,7 @@
                       </widget>
                      </item>
                      <item row="0" column="1">
-                      <widget class="QLineEdit" name="lineEditCp"/>
+                      <widget class="ValueLineEdit" name="lineEditCp"/>
                      </item>
                      <item row="0" column="2">
                       <widget class="QLabel" name="labelUnitPCI_5">
@@ -853,7 +853,7 @@
                       </widget>
                      </item>
                      <item row="1" column="1">
-                      <widget class="QLineEdit" name="lineEditDensity"/>
+                      <widget class="ValueLineEdit" name="lineEditDensity"/>
                      </item>
                      <item row="1" column="2">
                       <widget class="QLabel" name="labelUnitPCI_4">
@@ -879,7 +879,7 @@ p, li { white-space: pre-wrap; }
                       </widget>
                      </item>
                      <item row="2" column="1">
-                      <widget class="QLineEdit" name="lineEditThermalCond"/>
+                      <widget class="ValueLineEdit" name="lineEditThermalCond"/>
                      </item>
                      <item row="2" column="2">
                       <widget class="QLabel" name="labelUnitThermalCond">
@@ -943,7 +943,7 @@ p, li { white-space: pre-wrap; }
                       </widget>
                      </item>
                      <item row="0" column="1">
-                      <widget class="QLineEdit" name="lineEditAshesEnthalpy"/>
+                      <widget class="ValueLineEdit" name="lineEditAshesEnthalpy"/>
                      </item>
                      <item row="0" column="2">
                       <widget class="QLabel" name="labelUnitPCI_6">
@@ -965,7 +965,7 @@ p, li { white-space: pre-wrap; }
                       </widget>
                      </item>
                      <item row="1" column="1">
-                      <widget class="QLineEdit" name="lineEditAshesCp"/>
+                      <widget class="ValueLineEdit" name="lineEditAshesCp"/>
                      </item>
                      <item row="1" column="2">
                       <widget class="QLabel" name="labelUnitPCI_7">
@@ -1025,7 +1025,7 @@ p, li { white-space: pre-wrap; }
                       </widget>
                      </item>
                      <item>
-                      <widget class="QLineEdit" name="lineEditCCoke"/>
+                      <widget class="ValueLineEdit" name="lineEditCCoke"/>
                      </item>
                      <item>
                       <widget class="QLabel" name="labelUnitCCoke">
@@ -1046,7 +1046,7 @@ p, li { white-space: pre-wrap; }
                       </widget>
                      </item>
                      <item>
-                      <widget class="QLineEdit" name="lineEditHCoke"/>
+                      <widget class="ValueLineEdit" name="lineEditHCoke"/>
                      </item>
                      <item>
                       <widget class="QLabel" name="labelUnitHCoke">
@@ -1067,7 +1067,7 @@ p, li { white-space: pre-wrap; }
                       </widget>
                      </item>
                      <item>
-                      <widget class="QLineEdit" name="lineEditOCoke"/>
+                      <widget class="ValueLineEdit" name="lineEditOCoke"/>
                      </item>
                      <item>
                       <widget class="QLabel" name="labelUnitOCoke">
@@ -1088,7 +1088,7 @@ p, li { white-space: pre-wrap; }
                       </widget>
                      </item>
                      <item>
-                      <widget class="QLineEdit" name="lineEditNCoke"/>
+                      <widget class="ValueLineEdit" name="lineEditNCoke"/>
                      </item>
                      <item>
                       <widget class="QLabel" name="labelUnitNCoke">
@@ -1109,7 +1109,7 @@ p, li { white-space: pre-wrap; }
                       </widget>
                      </item>
                      <item>
-                      <widget class="QLineEdit" name="lineEditSCoke"/>
+                      <widget class="ValueLineEdit" name="lineEditSCoke"/>
                      </item>
                      <item>
                       <widget class="QLabel" name="labelUnitSCoke">
@@ -1242,7 +1242,7 @@ p, li { white-space: pre-wrap; }
                          </widget>
                         </item>
                         <item row="0" column="1">
-                         <widget class="QLineEdit" name="lineEditCoefY1"/>
+                         <widget class="ValueLineEdit" name="lineEditCoefY1"/>
                         </item>
                         <item row="1" column="0">
                          <widget class="QLabel" name="labelY2">
@@ -1256,7 +1256,7 @@ p, li { white-space: pre-wrap; }
                          </widget>
                         </item>
                         <item row="1" column="1">
-                         <widget class="QLineEdit" name="lineEditCoefY2"/>
+                         <widget class="ValueLineEdit" name="lineEditCoefY2"/>
                         </item>
                        </layout>
                       </widget>
@@ -1284,7 +1284,7 @@ p, li { white-space: pre-wrap; }
                         </widget>
                        </item>
                        <item row="0" column="1">
-                        <widget class="QLineEdit" name="lineEditCoefA1"/>
+                        <widget class="ValueLineEdit" name="lineEditCoefA1"/>
                        </item>
                        <item row="0" column="2">
                         <widget class="QLabel" name="labelUnitA1">
@@ -1301,7 +1301,7 @@ p, li { white-space: pre-wrap; }
                         </widget>
                        </item>
                        <item row="1" column="1">
-                        <widget class="QLineEdit" name="lineEditCoefA2"/>
+                        <widget class="ValueLineEdit" name="lineEditCoefA2"/>
                        </item>
                        <item row="1" column="2">
                         <widget class="QLabel" name="labelUnitA2">
@@ -1318,7 +1318,7 @@ p, li { white-space: pre-wrap; }
                         </widget>
                        </item>
                        <item row="2" column="1">
-                        <widget class="QLineEdit" name="lineEditCoefE1"/>
+                        <widget class="ValueLineEdit" name="lineEditCoefE1"/>
                        </item>
                        <item row="2" column="2">
                         <widget class="QLabel" name="labelUnitE1">
@@ -1335,7 +1335,7 @@ p, li { white-space: pre-wrap; }
                         </widget>
                        </item>
                        <item row="3" column="1">
-                        <widget class="QLineEdit" name="lineEditCoefE2"/>
+                        <widget class="ValueLineEdit" name="lineEditCoefE2"/>
                        </item>
                        <item row="3" column="2">
                         <widget class="QLabel" name="labelUnitE2">
@@ -1434,7 +1434,7 @@ p, li { white-space: pre-wrap; }
                           </widget>
                          </item>
                          <item row="0" column="1">
-                          <widget class="QLineEdit" name="lineEditConstO2"/>
+                          <widget class="ValueLineEdit" name="lineEditConstO2"/>
                          </item>
                          <item row="0" column="2">
                           <widget class="QLabel" name="labelUnitConstO2">
@@ -1451,7 +1451,7 @@ p, li { white-space: pre-wrap; }
                           </widget>
                          </item>
                          <item row="1" column="1">
-                          <widget class="QLineEdit" name="lineEditEnergyO2"/>
+                          <widget class="ValueLineEdit" name="lineEditEnergyO2"/>
                          </item>
                          <item row="1" column="2">
                           <widget class="QLabel" name="labelUnitO2">
@@ -1523,10 +1523,10 @@ p, li { white-space: pre-wrap; }
                          <item row="0" column="1" rowspan="3">
                           <layout class="QVBoxLayout" name="verticalLayout">
                            <item>
-                            <widget class="QLineEdit" name="lineEditConstCO2"/>
+                            <widget class="ValueLineEdit" name="lineEditConstCO2"/>
                            </item>
                            <item>
-                            <widget class="QLineEdit" name="lineEditEnergyCO2"/>
+                            <widget class="ValueLineEdit" name="lineEditEnergyCO2"/>
                            </item>
                            <item>
                             <widget class="QComboBox" name="comboBoxReactCO2"/>
@@ -1614,10 +1614,10 @@ p, li { white-space: pre-wrap; }
                          <item row="0" column="1" rowspan="3">
                           <layout class="QVBoxLayout" name="verticalLayout_11">
                            <item>
-                            <widget class="QLineEdit" name="lineEditConstH2O"/>
+                            <widget class="ValueLineEdit" name="lineEditConstH2O"/>
                            </item>
                            <item>
-                            <widget class="QLineEdit" name="lineEditEnergyH2O"/>
+                            <widget class="ValueLineEdit" name="lineEditEnergyH2O"/>
                            </item>
                            <item>
                             <widget class="QComboBox" name="comboBoxReactH2O"/>
@@ -1781,7 +1781,7 @@ p, li { white-space: pre-wrap; }
                     </widget>
                    </item>
                    <item row="0" column="1">
-                    <widget class="QLineEdit" name="lineEditQPR"/>
+                    <widget class="ValueLineEdit" name="lineEditQPR"/>
                    </item>
                    <item row="1" column="0">
                     <widget class="QLabel" name="labelNitrogenConcentration">
@@ -1791,7 +1791,7 @@ p, li { white-space: pre-wrap; }
                     </widget>
                    </item>
                    <item row="1" column="1">
-                    <widget class="QLineEdit" name="lineEditNitrogenConcentration"/>
+                    <widget class="ValueLineEdit" name="lineEditNitrogenConcentration"/>
                    </item>
                    <item row="2" column="0">
                     <widget class="QLabel" name="labelKobayashi1">
@@ -1802,7 +1802,7 @@ p, li { white-space: pre-wrap; }
                     </widget>
                    </item>
                    <item row="2" column="1">
-                    <widget class="QLineEdit" name="lineEditKobayashi1"/>
+                    <widget class="ValueLineEdit" name="lineEditKobayashi1"/>
                    </item>
                    <item row="3" column="0">
                     <widget class="QLabel" name="labelKobayashi2">
@@ -1813,7 +1813,7 @@ p, li { white-space: pre-wrap; }
                     </widget>
                    </item>
                    <item row="3" column="1">
-                    <widget class="QLineEdit" name="lineEditKobayashi2"/>
+                    <widget class="ValueLineEdit" name="lineEditKobayashi2"/>
                    </item>
                    <item row="4" column="0">
                     <widget class="QLabel" name="labelNitrogenLowTemp">
@@ -1824,7 +1824,7 @@ p, li { white-space: pre-wrap; }
                     </widget>
                    </item>
                    <item row="4" column="1">
-                    <widget class="QLineEdit" name="lineEditNitrogenLowTemp"/>
+                    <widget class="ValueLineEdit" name="lineEditNitrogenLowTemp"/>
                    </item>
                    <item row="5" column="0">
                     <widget class="QLabel" name="labelNitrogenHighTemp">
@@ -1835,7 +1835,7 @@ p, li { white-space: pre-wrap; }
                     </widget>
                    </item>
                    <item row="5" column="1">
-                    <widget class="QLineEdit" name="lineEditNitrogenHighTemp"/>
+                    <widget class="ValueLineEdit" name="lineEditNitrogenHighTemp"/>
                    </item>
                    <item row="6" column="0">
                     <widget class="QLabel" name="labelHCNChar">
@@ -1845,7 +1845,7 @@ p, li { white-space: pre-wrap; }
                     </widget>
                    </item>
                    <item row="6" column="1">
-                    <widget class="QLineEdit" name="lineEditHCNChar"/>
+                    <widget class="ValueLineEdit" name="lineEditHCNChar"/>
                    </item>
                   </layout>
                  </item>
@@ -2017,6 +2017,13 @@ p, li { white-space: pre-wrap; }
    </item>
   </layout>
  </widget>
+ <customwidgets>
+  <customwidget>
+   <class>ValueLineEdit</class>
+   <extends>QLineEdit</extends>
+   <header>code_saturne.gui.base.ValueLineEdit</header>
+  </customwidget>
+ </customwidgets>
  <resources/>
  <connections/>
 </ui>

@@ -51,6 +51,7 @@ from code_saturne.gui.base.Toolbox           import GuiParam
 from code_saturne.gui.base.QtPage            import ComboModel, DoubleValidator
 from code_saturne.gui.case.GroundwaterForm  import Ui_GroundwaterForm
 from code_saturne.model.GroundwaterModel import GroundwaterModel
+from code_saturne.model.NotebookModel import NotebookModel
 from code_saturne.model.DefineUserScalarsModel import DefineUserScalarsModel
 
 if QT_API == "PYQT6":
@@ -82,6 +83,7 @@ class GroundwaterView(QWidget, Ui_GroundwaterForm):
         self.setupUi(self)
 
         self.case = case
+        self.notebook = NotebookModel(self.case)
         self.case.undoStopGlobal()
         self.mdl = GroundwaterModel(self.case)
 
@@ -114,13 +116,16 @@ class GroundwaterView(QWidget, Ui_GroundwaterForm):
             self.groupBoxTransport.hide()
 
         # Set up validators
-        self.lineEditDecayRate.setValidator(DoubleValidator(self.lineEditDecayRate))
+        self.lineEditDecayRate.configure('real')
+        self.lineEditDecayRate.setNotebookModel(self.notebook)
+        self.lineEditDecayRate.bind(
+            lambda: self.mdl.getDecayRate(self.scalar),
+            lambda v: self.mdl.setDecayRate(self.scalar, v))
 
         # Connections
         self.comboBoxPermeability.activated[int].connect(self.slotPermeabilityType)
         self.comboBoxChemistryModel.activated[int].connect(self.slotChemistryModel)
         self.comboBoxSpeciesName.activated[int].connect(self.slotSpeciesName)
-        self.lineEditDecayRate.textChanged[str].connect(self.slotDecayRate)
 
         self.initializeWidget(scalar_list)
 
@@ -135,8 +140,7 @@ class GroundwaterView(QWidget, Ui_GroundwaterForm):
         self.modelPermeability.setItem(str_model=value)
 
         if scalar_list != []:
-            value = self.mdl.getDecayRate(self.scalar)
-            self.lineEditDecayRate.setText(str(value))
+            self.lineEditDecayRate.refresh()
             value = self.mdl.getChemistryModel(self.scalar)
             self.modelChemistryModel.setItem(str_model=value)
 
@@ -160,8 +164,7 @@ class GroundwaterView(QWidget, Ui_GroundwaterForm):
         mdl = self.modelSpeciesName.dicoV2M[str(text)]
         self.scalar = str(text)
         scal = self.scalar
-        value = self.mdl.getDecayRate(scal)
-        self.lineEditDecayRate.setText(str(value))
+        self.lineEditDecayRate.refresh()
         value = self.mdl.getChemistryModel(scal)
         self.modelChemistryModel.setItem(str_model=value)
 
@@ -175,16 +178,6 @@ class GroundwaterView(QWidget, Ui_GroundwaterForm):
         choice = self.modelChemistryModel.dicoV2M[str(text)]
         scal = self.scalar
         self.mdl.setChemistryModel(scal, choice)
-
-
-    @Slot(str)
-    def slotDecayRate(self, text):
-        """
-        """
-        if self.lineEditDecayRate.validator().state == QValidator.State.Acceptable:
-            val = float(text)
-            scal = self.scalar
-            self.mdl.setDecayRate(scal, val)
 
 
 #-------------------------------------------------------------------------------

@@ -35,6 +35,7 @@ This module contains the following classes:
 # -------------------------------------------------------------------------------
 
 import sys, logging
+from functools import partial
 
 # -------------------------------------------------------------------------------
 # Third-party modules
@@ -49,11 +50,11 @@ from code_saturne.gui.base.QtWidgets import *
 # -------------------------------------------------------------------------------
 
 from code_saturne.model.Common import GuiParam
-from code_saturne.gui.base.QtPage import DoubleValidator, ComboModel
-from code_saturne.gui.base.QtPage import from_qvariant
+from code_saturne.gui.base.QtPage import ComboModel
 from code_saturne.gui.case.HeadLossesForm import Ui_HeadLossesForm
 from code_saturne.model.LocalizationModel import LocalizationModel, Zone
 from code_saturne.model.HeadLossesModel import HeadLossesModel
+from code_saturne.model.NotebookModel import NotebookModel
 
 # -------------------------------------------------------------------------------
 # log config
@@ -92,55 +93,59 @@ class HeadLossesView(QWidget, Ui_HeadLossesForm):
                 self.zone = zone
         if self.zone.isNatureActivated("head_losses"):
             self.model = HeadLossesModel(self.case)
+            self.initValueFields()
             self.selectHeadLossesZones()
             self.setConnections()
-            self.setValidators()
         else:  # TODO check if content of tab should remain visible
             self.displayDefaultView()
             self.setEnabled(False)
         self.case.undoStartGlobal()
 
-    def setValidators(self):
-        validator_kxx = DoubleValidator(self.lineEdit_kxx, min=0.0)
-        validator_kyy = DoubleValidator(self.lineEdit_kyy, min=0.0)
-        validator_kzz = DoubleValidator(self.lineEdit_kzz, min=0.0)
-        validator_a11 = DoubleValidator(self.lineEdit_a11)
-        validator_a12 = DoubleValidator(self.lineEdit_a12)
-        validator_a13 = DoubleValidator(self.lineEdit_a13)
-        validator_a21 = DoubleValidator(self.lineEdit_a21)
-        validator_a22 = DoubleValidator(self.lineEdit_a22)
-        validator_a23 = DoubleValidator(self.lineEdit_a23)
-        validator_a31 = DoubleValidator(self.lineEdit_a31)
-        validator_a32 = DoubleValidator(self.lineEdit_a32)
-        validator_a33 = DoubleValidator(self.lineEdit_a33)
-        # Apply validators
-        self.lineEdit_kxx.setValidator(validator_kxx)
-        self.lineEdit_kyy.setValidator(validator_kyy)
-        self.lineEdit_kzz.setValidator(validator_kzz)
-        self.lineEdit_a11.setValidator(validator_a11)
-        self.lineEdit_a12.setValidator(validator_a12)
-        self.lineEdit_a13.setValidator(validator_a13)
-        self.lineEdit_a21.setValidator(validator_a21)
-        self.lineEdit_a22.setValidator(validator_a22)
-        self.lineEdit_a23.setValidator(validator_a23)
-        self.lineEdit_a31.setValidator(validator_a31)
-        self.lineEdit_a32.setValidator(validator_a32)
-        self.lineEdit_a33.setValidator(validator_a33)
+    def initValueFields(self):
+        """
+        Set the type, bounds and model accessors of the value fields.
+        """
+        notebook = NotebookModel(self.case)
+        for k in ('kxx', 'kyy', 'kzz'):
+            field = getattr(self, 'lineEdit_' + k)
+            field.configure('real', min=0.0)
+            field.setNotebookModel(notebook)
+            field.bind(partial(self.__getCoefficient, k),
+                       partial(self.__setCoefficient, k))
+        for a in ('a11', 'a12', 'a13', 'a21', 'a22', 'a23',
+                  'a31', 'a32', 'a33'):
+            field = getattr(self, 'lineEdit_' + a)
+            field.configure('real')
+            field.setNotebookModel(notebook)
+            field.bind(partial(self.__getMatrixComponent, a),
+                       partial(self.__setMatrixComponent, a))
+
+    def __getCoefficient(self, k):
+        """
+        Return a head loss coefficient of the current zone.
+        """
+        return self.model.getCoefficient(self.zone.getCodeNumber(), k)
+
+    def __setCoefficient(self, k, value):
+        """
+        Set a head loss coefficient of the current zone.
+        """
+        self.model.setCoefficient(self.zone.getCodeNumber(), k, value)
+
+    def __getMatrixComponent(self, a):
+        """
+        Return a component of the change of reference frame matrix.
+        """
+        return self.model.getMatrixComponent(self.zone.getCodeNumber(), a)
+
+    def __setMatrixComponent(self, a, value):
+        """
+        Set a component of the change of reference frame matrix.
+        """
+        self.model.setMatrixComponent(self.zone.getCodeNumber(), a, value)
 
     def setConnections(self):
         self.groupBox_3.clicked[bool].connect(self.slotTransfoMatrix)
-        self.lineEdit_kxx.textChanged[str].connect(self.slotKxx)
-        self.lineEdit_kyy.textChanged[str].connect(self.slotKyy)
-        self.lineEdit_kzz.textChanged[str].connect(self.slotKzz)
-        self.lineEdit_a11.textChanged[str].connect(self.slotA11)
-        self.lineEdit_a12.textChanged[str].connect(self.slotA12)
-        self.lineEdit_a13.textChanged[str].connect(self.slotA13)
-        self.lineEdit_a21.textChanged[str].connect(self.slotA21)
-        self.lineEdit_a22.textChanged[str].connect(self.slotA22)
-        self.lineEdit_a23.textChanged[str].connect(self.slotA23)
-        self.lineEdit_a31.textChanged[str].connect(self.slotA31)
-        self.lineEdit_a32.textChanged[str].connect(self.slotA32)
-        self.lineEdit_a33.textChanged[str].connect(self.slotA33)
 
     def selectHeadLossesZones(self):
         label = self.zone.getLabel()
@@ -150,10 +155,9 @@ class HeadLossesView(QWidget, Ui_HeadLossesForm):
         log.debug("slotSelectHeadLossesZones label %s " % label)
         self.groupBoxDef.show()
         self.groupBox_3.show()
-        kxx, kyy, kzz = self.model.getKCoefficients(name)
-        self.lineEdit_kxx.setText(str(kxx))
-        self.lineEdit_kyy.setText(str(kyy))
-        self.lineEdit_kzz.setText(str(kzz))
+        self.lineEdit_kxx.refresh()
+        self.lineEdit_kyy.refresh()
+        self.lineEdit_kzz.refresh()
 
         if self.model.getMatrixChoice(name, 'choice') == 'on':
             self.groupBox_3.setChecked(True)
@@ -169,29 +173,6 @@ class HeadLossesView(QWidget, Ui_HeadLossesForm):
         self.groupBox_3.setChecked(False)
         self.groupBox_3.hide()
 
-    @Slot(str)
-    def slotKxx(self, text):
-        zone_id = self.zone.getCodeNumber()
-        model = HeadLossesModel(self.case)
-        if self.lineEdit_kxx.validator().state == QValidator.State.Acceptable:
-            value = from_qvariant(text, float)
-            model.setCoefficient(zone_id, 'kxx', value)
-
-    @Slot(str)
-    def slotKyy(self, text):
-        zone_id = self.zone.getCodeNumber()
-        model = HeadLossesModel(self.case)
-        if self.lineEdit_kyy.validator().state == QValidator.State.Acceptable:
-            value = from_qvariant(text, float)
-            model.setCoefficient(zone_id, 'kyy', value)
-
-    @Slot(str)
-    def slotKzz(self, text):
-        zone_id = self.zone.getCodeNumber()
-        model = HeadLossesModel(self.case)
-        if self.lineEdit_kzz.validator().state == QValidator.State.Acceptable:
-            value = from_qvariant(text, float)
-            model.setCoefficient(zone_id, 'kzz', value)
 
     @Slot(bool)
     def slotTransfoMatrix(self, checked):
@@ -202,94 +183,24 @@ class HeadLossesView(QWidget, Ui_HeadLossesForm):
             self.model.setMatrixChoice(zone_id, 'choice', 'on')
             self.groupBox_3.setChecked(True)
             self.frameTransfo.show()
-            a11, a12, a13, a21, a22, a23, a31, a32, a33 = self.model.getMatrix(zone_id)
+            for a in ('a11', 'a12', 'a13', 'a21', 'a22', 'a23',
+                      'a31', 'a32', 'a33'):
+                getattr(self, 'lineEdit_' + a).refresh()
         else:
             self.model.setMatrixChoice(zone_id, 'choice', 'off')
             self.frameTransfo.hide()
             a11, a12, a13, a21, a22, a23, a31, a32, a33 = 1.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 1.0
             self.groupBox_3.setChecked(False)
 
-        self.lineEdit_a11.setText(str(a11))
-        self.lineEdit_a12.setText(str(a12))
-        self.lineEdit_a13.setText(str(a13))
-        self.lineEdit_a21.setText(str(a21))
-        self.lineEdit_a22.setText(str(a22))
-        self.lineEdit_a23.setText(str(a23))
-        self.lineEdit_a31.setText(str(a31))
-        self.lineEdit_a32.setText(str(a32))
-        self.lineEdit_a33.setText(str(a33))
-
-    @Slot(str)
-    def slotA11(self, text):
-        zone_id = self.zone.getCodeNumber()
-        model = HeadLossesModel(self.case)
-        if self.lineEdit_a11.validator().state == QValidator.State.Acceptable:
-            value = from_qvariant(text, float)
-            model.setMatrixComponent(zone_id, 'a11', value)
-
-    @Slot(str)
-    def slotA12(self, text):
-        zone_id = self.zone.getCodeNumber()
-        model = HeadLossesModel(self.case)
-        if self.lineEdit_a12.validator().state == QValidator.State.Acceptable:
-            value = from_qvariant(text, float)
-            model.setMatrixComponent(zone_id, 'a12', value)
-
-    @Slot(str)
-    def slotA13(self, text):
-        zone_id = self.zone.getCodeNumber()
-        model = HeadLossesModel(self.case)
-        if self.lineEdit_a13.validator().state == QValidator.State.Acceptable:
-            value = from_qvariant(text, float)
-            model.setMatrixComponent(zone_id, 'a13', value)
-
-    @Slot(str)
-    def slotA21(self, text):
-        zone_id = self.zone.getCodeNumber()
-        model = HeadLossesModel(self.case)
-        if self.lineEdit_a21.validator().state == QValidator.State.Acceptable:
-            value = from_qvariant(text, float)
-            model.setMatrixComponent(zone_id, 'a21', value)
-
-    @Slot(str)
-    def slotA22(self, text):
-        zone_id = self.zone.getCodeNumber()
-        model = HeadLossesModel(self.case)
-        if self.lineEdit_a22.validator().state == QValidator.State.Acceptable:
-            value = from_qvariant(text, float)
-            model.setMatrixComponent(zone_id, 'a22', value)
-
-    @Slot(str)
-    def slotA23(self, text):
-        zone_id = self.zone.getCodeNumber()
-        model = HeadLossesModel(self.case)
-        if self.lineEdit_a23.validator().state == QValidator.State.Acceptable:
-            value = from_qvariant(text, float)
-            model.setMatrixComponent(zone_id, 'a23', value)
-
-    @Slot(str)
-    def slotA31(self, text):
-        zone_id = self.zone.getCodeNumber()
-        model = HeadLossesModel(self.case)
-        if self.lineEdit_a31.validator().state == QValidator.State.Acceptable:
-            value = from_qvariant(text, float)
-            model.setMatrixComponent(zone_id, 'a31', value)
-
-    @Slot(str)
-    def slotA32(self, text):
-        zone_id = self.zone.getCodeNumber()
-        model = HeadLossesModel(self.case)
-        if self.lineEdit_a32.validator().state == QValidator.State.Acceptable:
-            value = from_qvariant(text, float)
-            model.setMatrixComponent(zone_id, 'a32', value)
-
-    @Slot(str)
-    def slotA33(self, text):
-        zone_id = self.zone.getCodeNumber()
-        model = HeadLossesModel(self.case)
-        if self.lineEdit_a33.validator().state == QValidator.State.Acceptable:
-            value = from_qvariant(text, float)
-            model.setMatrixComponent(zone_id, 'a33', value)
+            self.lineEdit_a11.setText(str(a11))
+            self.lineEdit_a12.setText(str(a12))
+            self.lineEdit_a13.setText(str(a13))
+            self.lineEdit_a21.setText(str(a21))
+            self.lineEdit_a22.setText(str(a22))
+            self.lineEdit_a23.setText(str(a23))
+            self.lineEdit_a31.setText(str(a31))
+            self.lineEdit_a32.setText(str(a32))
+            self.lineEdit_a33.setText(str(a33))
 
 
 # -------------------------------------------------------------------------------

@@ -72,7 +72,7 @@
                    </spacer>
                   </item>
                   <item row="0" column="2">
-                   <widget class="QLineEdit" name="lineEditLongitudinal"/>
+                   <widget class="ValueLineEdit" name="lineEditLongitudinal"/>
                   </item>
                   <item row="1" column="0">
                    <widget class="QLabel" name="labelTransverse">
@@ -95,7 +95,7 @@
                    </spacer>
                   </item>
                   <item row="1" column="2">
-                   <widget class="QLineEdit" name="lineEditTransverse"/>
+                   <widget class="ValueLineEdit" name="lineEditTransverse"/>
                   </item>
                  </layout>
                 </item>
@@ -173,7 +173,7 @@
                      </spacer>
                     </item>
                     <item>
-                     <widget class="QLineEdit" name="lineEditDiffusivity"/>
+                     <widget class="ValueLineEdit" name="lineEditDiffusivity"/>
                     </item>
                    </layout>
                   </item>
@@ -200,7 +200,7 @@
                      </spacer>
                     </item>
                     <item>
-                     <widget class="QLineEdit" name="lineEditKd"/>
+                     <widget class="ValueLineEdit" name="lineEditKd"/>
                     </item>
                    </layout>
                   </item>
@@ -227,7 +227,7 @@
                      </spacer>
                     </item>
                     <item>
-                     <widget class="QLineEdit" name="lineEdit_clstar"/>
+                     <widget class="ValueLineEdit" name="lineEdit_clstar"/>
                     </item>
                    </layout>
                   </item>
@@ -323,7 +323,7 @@
                  </spacer>
                 </item>
                 <item row="0" column="2">
-                 <widget class="QLineEdit" name="lineEditThetas"/>
+                 <widget class="ValueLineEdit" name="lineEditThetas"/>
                 </item>
                 <item row="1" column="0">
                  <widget class="QLabel" name="labelThetar">
@@ -346,7 +346,7 @@
                  </spacer>
                 </item>
                 <item row="1" column="2">
-                 <widget class="QLineEdit" name="lineEditThetar"/>
+                 <widget class="ValueLineEdit" name="lineEditThetar"/>
                 </item>
                 <item row="2" column="0">
                  <widget class="QLabel" name="labeln">
@@ -369,7 +369,7 @@
                  </spacer>
                 </item>
                 <item row="2" column="2">
-                 <widget class="QLineEdit" name="lineEditN"/>
+                 <widget class="ValueLineEdit" name="lineEditN"/>
                 </item>
                 <item row="3" column="0">
                  <widget class="QLabel" name="labelL">
@@ -392,7 +392,7 @@
                  </spacer>
                 </item>
                 <item row="3" column="2">
-                 <widget class="QLineEdit" name="lineEditL"/>
+                 <widget class="ValueLineEdit" name="lineEditL"/>
                 </item>
                 <item row="4" column="0">
                  <widget class="QLabel" name="labelAlpha">
@@ -420,7 +420,7 @@
                  </spacer>
                 </item>
                 <item row="4" column="2">
-                 <widget class="QLineEdit" name="lineEditAlpha"/>
+                 <widget class="ValueLineEdit" name="lineEditAlpha"/>
                 </item>
                 <item row="5" column="0">
                  <widget class="QLabel" name="labelKs">
@@ -443,7 +443,7 @@
                  </spacer>
                 </item>
                 <item row="5" column="2">
-                 <widget class="QLineEdit" name="lineEditKs"/>
+                 <widget class="ValueLineEdit" name="lineEditKs"/>
                 </item>
                 <item row="6" column="0">
                  <widget class="QLabel" name="labelKsXX">
@@ -466,7 +466,7 @@
                  </spacer>
                 </item>
                 <item row="6" column="2">
-                 <widget class="QLineEdit" name="lineEditKsXX"/>
+                 <widget class="ValueLineEdit" name="lineEditKsXX"/>
                 </item>
                 <item row="7" column="0">
                  <widget class="QLabel" name="labelKsYY">
@@ -489,7 +489,7 @@
                  </spacer>
                 </item>
                 <item row="7" column="2">
-                 <widget class="QLineEdit" name="lineEditKsYY"/>
+                 <widget class="ValueLineEdit" name="lineEditKsYY"/>
                 </item>
                 <item row="8" column="0">
                  <widget class="QLabel" name="labelKsZZ">
@@ -512,7 +512,7 @@
                  </spacer>
                 </item>
                 <item row="8" column="2">
-                 <widget class="QLineEdit" name="lineEditKsZZ"/>
+                 <widget class="ValueLineEdit" name="lineEditKsZZ"/>
                 </item>
                 <item row="9" column="0">
                  <widget class="QLabel" name="labelKsXY">
@@ -535,7 +535,7 @@
                  </spacer>
                 </item>
                 <item row="9" column="2">
-                 <widget class="QLineEdit" name="lineEditKsXY"/>
+                 <widget class="ValueLineEdit" name="lineEditKsXY"/>
                 </item>
                 <item row="10" column="0">
                  <widget class="QLabel" name="labelKsXZ">
@@ -558,7 +558,7 @@
                  </spacer>
                 </item>
                 <item row="10" column="2">
-                 <widget class="QLineEdit" name="lineEditKsXZ"/>
+                 <widget class="ValueLineEdit" name="lineEditKsXZ"/>
                 </item>
                 <item row="11" column="0">
                  <widget class="QLabel" name="labelKsYZ">
@@ -581,7 +581,7 @@
                  </spacer>
                 </item>
                 <item row="11" column="2">
-                 <widget class="QLineEdit" name="lineEditKsYZ"/>
+                 <widget class="ValueLineEdit" name="lineEditKsYZ"/>
                 </item>
                </layout>
               </item>
@@ -643,7 +643,7 @@
                  </spacer>
                 </item>
                 <item row="0" column="3">
-                 <widget class="QLineEdit" name="lineEditThetasSaturated"/>
+                 <widget class="ValueLineEdit" name="lineEditThetasSaturated"/>
                 </item>
                 <item row="1" column="0">
                  <widget class="QLabel" name="labelKsSaturated">
@@ -666,7 +666,7 @@
                  </spacer>
                 </item>
                 <item row="1" column="3">
-                 <widget class="QLineEdit" name="lineEditKsSaturated"/>
+                 <widget class="ValueLineEdit" name="lineEditKsSaturated"/>
                 </item>
                 <item row="2" column="0">
                  <widget class="QLabel" name="labelKsSaturatedXX">
@@ -689,7 +689,7 @@
                  </spacer>
                 </item>
                 <item row="2" column="3">
-                 <widget class="QLineEdit" name="lineEditKsSaturatedXX"/>
+                 <widget class="ValueLineEdit" name="lineEditKsSaturatedXX"/>
                 </item>
                 <item row="3" column="0">
                  <widget class="QLabel" name="labelKsSaturatedYY">
@@ -712,7 +712,7 @@
                  </spacer>
                 </item>
                 <item row="3" column="3">
-                 <widget class="QLineEdit" name="lineEditKsSaturatedYY"/>
+                 <widget class="ValueLineEdit" name="lineEditKsSaturatedYY"/>
                 </item>
                 <item row="4" column="0">
                  <widget class="QLabel" name="labelKsSaturatedZZ">
@@ -735,7 +735,7 @@
                  </spacer>
                 </item>
                 <item row="4" column="3">
-                 <widget class="QLineEdit" name="lineEditKsSaturatedZZ"/>
+                 <widget class="ValueLineEdit" name="lineEditKsSaturatedZZ"/>
                 </item>
                 <item row="5" column="0">
                  <widget class="QLabel" name="labelKsSaturatedXY">
@@ -758,7 +758,7 @@
                  </spacer>
                 </item>
                 <item row="5" column="3">
-                 <widget class="QLineEdit" name="lineEditKsSaturatedXY"/>
+                 <widget class="ValueLineEdit" name="lineEditKsSaturatedXY"/>
                 </item>
                 <item row="6" column="0">
                  <widget class="QLabel" name="labelKsSaturatedXZ">
@@ -781,7 +781,7 @@
                  </spacer>
                 </item>
                 <item row="6" column="3">
-                 <widget class="QLineEdit" name="lineEditKsSaturatedXZ"/>
+                 <widget class="ValueLineEdit" name="lineEditKsSaturatedXZ"/>
                 </item>
                 <item row="7" column="0">
                  <widget class="QLabel" name="labelKsSaturatedYZ">
@@ -804,7 +804,7 @@
                  </spacer>
                 </item>
                 <item row="7" column="3">
-                 <widget class="QLineEdit" name="lineEditKsSaturatedYZ"/>
+                 <widget class="ValueLineEdit" name="lineEditKsSaturatedYZ"/>
                 </item>
                </layout>
               </item>
@@ -936,7 +936,7 @@
              </property>
              <layout class="QGridLayout" name="gridLayout_13">
               <item row="0" column="0">
-               <widget class="QLineEdit" name="lineEditSoilDensity"/>
+               <widget class="ValueLineEdit" name="lineEditSoilDensity"/>
               </item>
               <item row="0" column="1">
                <spacer name="horizontalSpacer_41">
@@ -1008,6 +1008,11 @@
    <class>FormulaButton</class>
    <extends>QPushButton</extends>
    <header>code_saturne.gui.base.FormulaButton</header>
+  </customwidget>
+  <customwidget>
+   <class>ValueLineEdit</class>
+   <extends>QLineEdit</extends>
+   <header>code_saturne.gui.base.ValueLineEdit</header>
   </customwidget>
  </customwidgets>
  <resources>

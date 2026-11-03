@@ -46,7 +46,8 @@ from code_saturne.gui.base.QtWidgets import *
 #-------------------------------------------------------------------------------
 
 from code_saturne.model.Common import GuiParam
-from code_saturne.gui.base.QtPage import DoubleValidator, from_qvariant
+from code_saturne.model.NotebookModel import NotebookModel
+from code_saturne.gui.base.QtPage import from_qvariant
 from code_saturne.model.AtmosphericFlowsModel  import AtmosphericFlowsModel
 from code_saturne.gui.case.AtmosphericFlowsForm   import Ui_AtmosphericFlowsForm
 
@@ -83,6 +84,7 @@ class AtmosphericFlowsView(QWidget, Ui_AtmosphericFlowsForm):
         self.__model = model
         self.case = case
 
+        self.notebook = NotebookModel(self.case)
         self.case.undoStopGlobal()
 
         # Define connection
@@ -95,24 +97,16 @@ class AtmosphericFlowsView(QWidget, Ui_AtmosphericFlowsForm):
         self.comboBoxChemistryModel.currentIndexChanged[int].connect(
             self.__slotComboBoxChemistryModel)
 
+        # The definitions selected while initializing only change the
+        # displayed quantities: values are not stored before the end
+        # of the initialization.
+        self.__initializing = True
         self.comboBoxUstarOrdLMO.currentIndexChanged[int].connect(self.__slotComboBoxUstarOrDlmo)
         self.comboBoxUrefOrdLMO.currentIndexChanged[int].connect(self.__slotComboBoxUrefOrDlmo)
 
-        self.lineEditLongCenter.textChanged[str].connect(self.slotLongitude)
-        self.lineEditLatCenter.textChanged[str].connect(self.slotLatitude)
         self.spinBoxDomainOrientation.valueChanged[int].connect(self.slotDomainOrientation)
         self.dateTimeEdit.dateTimeChanged[QDateTime].connect(self.__slotDateTime)
-        self.lineEditLargeScaleRoughness.textChanged[str].connect(self.slotMeteoZ0)
-        self.lineEditPressureSeaLevel.textChanged[str].connect(self.slotMeteoPsea)
-        self.lineEditTemperatureSeaLevel.textChanged[str].connect(self.slotMeteoT0)
         self.spinBoxWindDir.valueChanged[int].connect(self.slotWindDir)
-        self.lineEditUstarOrDlmo.textChanged[str].connect(self.slotMeteoUstarOrDlmo)
-        self.lineEditUrefOrDlmo.textChanged[str].connect(self.slotMeteoUrefOrDlmo)
-
-        self.lineEditZref.textChanged[str].connect(self.slotMeteoZref)
-
-        self.lineEditHumiditySeaLevel.textChanged[str].connect(self.slotMeteoQw0)
-        self.lineEditHumidityFriction.textChanged[str].connect(self.slotMeteoQwstar)
 
         # Initialize the widgets in groupBoxMeteoData
         isMeteoDataChecked = model.getMeteoDataStatus() == 'on'
@@ -121,54 +115,70 @@ class AtmosphericFlowsView(QWidget, Ui_AtmosphericFlowsForm):
         self.labelMeteoFile.setText(str(self.__model.getMeteoDataFileName()))
 
         # Validate lineEdits in groupBoxLargeScaleMeteo
-        validatorLongitude = DoubleValidator(self.lineEditLongCenter)
-        validatorLatitude = DoubleValidator(self.lineEditLatCenter)
+        self.lineEditLongCenter.configure('real')
+        self.lineEditLongCenter.setNotebookModel(self.notebook)
+        self.lineEditLongCenter.bind(lambda: self.__model.getLongitude(),
+                                     lambda v: self.__model.setLongitude(v))
+        self.lineEditLatCenter.configure('real')
+        self.lineEditLatCenter.setNotebookModel(self.notebook)
+        self.lineEditLatCenter.bind(lambda: self.__model.getLatitude(),
+                                    lambda v: self.__model.setLatitude(v))
 
-        validatorZ0 = DoubleValidator(self.lineEditLargeScaleRoughness)
-        validatorPsea = DoubleValidator(self.lineEditPressureSeaLevel)
-        validatorT0 = DoubleValidator(self.lineEditTemperatureSeaLevel)
+        self.lineEditLargeScaleRoughness.configure('real')
+        self.lineEditLargeScaleRoughness.setNotebookModel(self.notebook)
+        self.lineEditLargeScaleRoughness.bind(
+            lambda: self.__model.getMeteoZ0(),
+            lambda v: self.__model.setMeteoZ0(v))
+        self.lineEditPressureSeaLevel.configure('real')
+        self.lineEditPressureSeaLevel.setNotebookModel(self.notebook)
+        self.lineEditPressureSeaLevel.bind(
+            lambda: self.__model.getMeteoPsea(),
+            lambda v: self.__model.setMeteoPsea(v))
+        self.lineEditTemperatureSeaLevel.configure('real')
+        self.lineEditTemperatureSeaLevel.setNotebookModel(self.notebook)
+        self.lineEditTemperatureSeaLevel.bind(
+            lambda: self.__model.getMeteoT0(),
+            lambda v: self.__model.setMeteoT0(v))
 
-        validatorZref = DoubleValidator(self.lineEditZref)
-        validatorUstarOrDlmo = DoubleValidator(self.lineEditUstarOrDlmo)
-        validatorUrefOrDlmo = DoubleValidator(self.lineEditUrefOrDlmo)
+        self.lineEditZref.configure('real')
+        self.lineEditZref.setNotebookModel(self.notebook)
+        self.lineEditZref.bind(lambda: self.__model.getMeteoZref(),
+                               lambda v: self.__model.setMeteoZref(v))
 
-        self.lineEditLongCenter.setValidator(validatorLongitude)
-        self.lineEditLatCenter.setValidator(validatorLatitude)
+        self.lineEditHumiditySeaLevel.configure('real')
+        self.lineEditHumiditySeaLevel.setNotebookModel(self.notebook)
+        self.lineEditHumiditySeaLevel.bind(
+            lambda: self.__model.getMeteoQw0(),
+            lambda v: self.__model.setMeteoQw0(v))
+        self.lineEditUstarOrDlmo.configure('real')
+        self.lineEditUstarOrDlmo.setNotebookModel(self.notebook)
+        self.lineEditUstarOrDlmo.bind(self.__getUstarOrDlmo,
+                                      self.__setUstarOrDlmo)
+        self.lineEditUrefOrDlmo.configure('real')
+        self.lineEditUrefOrDlmo.setNotebookModel(self.notebook)
+        self.lineEditUrefOrDlmo.bind(self.__getUrefOrDlmo,
+                                     self.__setUrefOrDlmo)
+        self.lineEditHumidityFriction.configure('real')
+        self.lineEditHumidityFriction.setNotebookModel(self.notebook)
+        self.lineEditHumidityFriction.bind(
+            lambda: self.__model.getMeteoQwstar(),
+            lambda v: self.__model.setMeteoQwstar(v))
 
-        self.lineEditLargeScaleRoughness.setValidator(validatorZ0)
-        self.lineEditPressureSeaLevel.setValidator(validatorPsea)
-        self.lineEditTemperatureSeaLevel.setValidator(validatorT0)
-
-        self.lineEditZref.setValidator(validatorZref)
-        self.lineEditUstarOrDlmo.setValidator(validatorUstarOrDlmo)
-        self.lineEditUrefOrDlmo.setValidator(validatorUrefOrDlmo)
-
-        validatorQw0 = DoubleValidator(self.lineEditHumiditySeaLevel)
-        validatorQwstar = DoubleValidator(self.lineEditHumidityFriction)
-
-        self.lineEditHumiditySeaLevel.setValidator(validatorQw0)
-        self.lineEditHumidityFriction.setValidator(validatorQwstar)
         # Initialize the widgets in groupBoxLargeScaleMeteo
         isLargeScaleMeteoChecked = model.getLargeScaleMeteoStatus() == 'on'
         self.radioButtonLargeScaleMeteo.setChecked(isLargeScaleMeteoChecked)
         #self.groupBoxLargeScaleMeteo.setChecked(isLargeScaleMeteoChecked)
 
-        tmpVar = model.getLongitude();
-        self.lineEditLongCenter.setText(str(tmpVar))
-        tmpVar = model.getLatitude();
-        self.lineEditLatCenter.setText(str(tmpVar))
+        self.lineEditLongCenter.refresh()
+        self.lineEditLatCenter.refresh()
 
-        tmpVar = model.getMeteoZ0();
-        self.lineEditLargeScaleRoughness.setText(str(tmpVar))
+        self.lineEditLargeScaleRoughness.refresh()
 
-        tmpVar = model.getMeteoPsea();
-        self.lineEditPressureSeaLevel.setText(str(tmpVar))
+        self.lineEditPressureSeaLevel.refresh()
 
-        tmpVar = model.getMeteoT0();
-        self.lineEditTemperatureSeaLevel.setText(str(tmpVar))
+        self.lineEditTemperatureSeaLevel.refresh()
 
-        tmpVar = model.getMeteoZref();
-        self.lineEditZref.setText(str(tmpVar))
+        self.lineEditZref.refresh()
 
         tmpVar = model.getMeteoUstar()
         if tmpVar >= 0:
@@ -178,7 +188,7 @@ class AtmosphericFlowsView(QWidget, Ui_AtmosphericFlowsForm):
             tmpVar = model.getMeteoDlmo()
             self.comboBoxUstarOrdLMO.setCurrentIndex(1)
 
-        self.lineEditUstarOrDlmo.setText(str(tmpVar))
+        self.lineEditUstarOrDlmo.refresh()
 
         tmpVar = model.getMeteoUref()
         if tmpVar >= 0:
@@ -188,7 +198,9 @@ class AtmosphericFlowsView(QWidget, Ui_AtmosphericFlowsForm):
             tmpVar = model.getMeteoDlmo()
             self.comboBoxUrefOrdLMO.setCurrentIndex(1)
 
-        self.lineEditUrefOrDlmo.setText(str(tmpVar))
+        self.lineEditUrefOrDlmo.refresh()
+
+        self.__initializing = False
 
         tmpVar=model.getDomainOrientation()
         self.spinBoxDomainOrientation.setValue(int(tmpVar))
@@ -196,11 +208,9 @@ class AtmosphericFlowsView(QWidget, Ui_AtmosphericFlowsForm):
         tmpVar=model.getWindDir()
         self.spinBoxWindDir.setValue(int(tmpVar))
 
-        tmpVar = model.getMeteoQw0();
-        self.lineEditHumiditySeaLevel.setText(str(tmpVar))
+        self.lineEditHumiditySeaLevel.refresh()
 
-        tmpVar = model.getMeteoQwstar();
-        self.lineEditHumidityFriction.setText(str(tmpVar))
+        self.lineEditHumidityFriction.refresh()
 
 
         startTimeStr = model.getStartTime()
@@ -250,12 +260,9 @@ class AtmosphericFlowsView(QWidget, Ui_AtmosphericFlowsForm):
 
     @Slot(int)
     def __slotComboBoxUrefOrDlmo(self, indCurrent):
-        text = self.lineEditUrefOrDlmo.text()
-        val = from_qvariant(text, float)
         if indCurrent==0:
             self.labelDimRefVel.setText("m/s")
             self.comboBoxUrefOrdLMO.model().item(1).setEnabled(True)
-            self.__model.setMeteoUref(val)
             self.labelReferenceHeight.setEnabled(True)
             self.lineEditZref.setEnabled(True)
             self.labelDimZref.setEnabled(True)
@@ -264,107 +271,84 @@ class AtmosphericFlowsView(QWidget, Ui_AtmosphericFlowsForm):
             self.comboBoxUrefOrdLMO.SelectedIndex = 0;
             self.comboBoxUrefOrdLMO.model().item(1).setEnabled(False)
             self.__model.setMeteoUref(-1.)
-            self.__model.setMeteoDlmo(val)
             self.labelReferenceHeight.setEnabled(False)
             self.lineEditZref.setEnabled(False)
             self.labelDimZref.setEnabled(False)
 
+        # Store the current value (or notebook variable) for the selected
+        # definition.
+        if not self.__initializing:
+            self.lineEditUrefOrDlmo.apply()
+
+    def __getUstarOrDlmo(self):
+        """
+        Return the friction velocity or the inverse Monin-Obukhov length,
+        depending on the selected definition.
+        """
+        if self.comboBoxUstarOrdLMO.currentIndex() == 1:
+            return self.__model.getMeteoDlmo()
+        return self.__model.getMeteoUstar()
+
+    def __setUstarOrDlmo(self, val):
+        """
+        Set the friction velocity or the inverse Monin-Obukhov length,
+        depending on the selected definition.
+        """
+        if self.comboBoxUstarOrdLMO.currentIndex() == 0:
+            self.__model.setMeteoUstar(val)
+        elif self.comboBoxUstarOrdLMO.currentIndex() == 1:
+            self.__model.setMeteoDlmo(val)
+            self.__model.setMeteoUstar(-1.)
+
+    def __getUrefOrDlmo(self):
+        """
+        Return the reference velocity or the inverse Monin-Obukhov length,
+        depending on the selected definition.
+        """
+        if self.comboBoxUrefOrdLMO.currentIndex() == 1:
+            return self.__model.getMeteoDlmo()
+        return self.__model.getMeteoUref()
+
+    def __setUrefOrDlmo(self, val):
+        """
+        Set the reference velocity or the inverse Monin-Obukhov length,
+        depending on the selected definition.
+        """
+        if self.comboBoxUrefOrdLMO.currentIndex() == 0:
+            self.__model.setMeteoUref(val)
+        elif self.comboBoxUrefOrdLMO.currentIndex() == 1:
+            self.__model.setMeteoDlmo(val)
+            self.__model.setMeteoUref(-1.)
+
     @Slot(int)
     def __slotComboBoxUstarOrDlmo(self, indCurrent):
-        text = self.lineEditUstarOrDlmo.text()
-        val = from_qvariant(text, float)
         if indCurrent==0:
             self.labelDimZRef.setText("m/s")
             self.comboBoxUstarOrdLMO.model().item(1).setEnabled(True)
-            self.__model.setMeteoUstar(val)
         elif indCurrent==1:
             self.labelDimZRef.setText("m<sup>-1</sup>")
             self.comboBoxUstarOrdLMO.SelectedIndex = 0;
             self.comboBoxUstarOrdLMO.model().item(1).setEnabled(False)
-            self.__model.setMeteoDlmo(val)
             self.__model.setMeteoUstar(-1.)
 
+        # Store the current value (or notebook variable) for the selected
+        # definition.
+        if not self.__initializing:
+            self.lineEditUstarOrDlmo.apply()
 
-    @Slot(str)
-    def slotLongitude(self, text):
-        if self.lineEditLongCenter.validator().state == QValidator.State.Acceptable:
-            val = from_qvariant(text, float)
-            self.__model.setLongitude(val)
-
-    @Slot(str)
-    def slotLatitude(self, text):
-        if self.lineEditLatCenter.validator().state == QValidator.State.Acceptable:
-            val = from_qvariant(text, float)
-            self.__model.setLatitude(val)
 
     @Slot(int)
     def slotDomainOrientation(self, text):
         val = self.spinBoxDomainOrientation.value()
         self.__model.setDomainOrientation(val)
 
-    @Slot(str)
-    def slotMeteoZ0(self, text):
-        if self.lineEditLargeScaleRoughness.validator().state == QValidator.State.Acceptable:
-            val = from_qvariant(text, float)
-            self.__model.setMeteoZ0(val)
-
-    @Slot(str)
-    def slotMeteoPsea(self, text):
-        if self.lineEditPressureSeaLevel.validator().state == QValidator.State.Acceptable:
-            val = from_qvariant(text, float)
-            self.__model.setMeteoPsea(val)
-
-    @Slot(str)
-    def slotMeteoT0(self, text):
-        if self.lineEditTemperatureSeaLevel.validator().state == QValidator.State.Acceptable:
-            val = from_qvariant(text, float)
-            self.__model.setMeteoT0(val)
 
     @Slot(int)
     def slotWindDir(self, idx):
         val = self.spinBoxWindDir.value()
         self.__model.setWindDir(val)
 
-    @Slot(str)
-    def slotMeteoZref(self, text):
-        if self.lineEditZref.validator().state == QValidator.State.Acceptable:
-            val = from_qvariant(text, float)
-            self.__model.setMeteoZref(val)
 
-    @Slot(str)
-    def slotMeteoUstarOrDlmo(self, text):
-        if self.lineEditUstarOrDlmo.validator().state == QValidator.State.Acceptable:
-            val = from_qvariant(text, float)
-            if self.comboBoxUstarOrdLMO.currentIndex() == 0:
-                self.__model.setMeteoUstar(val)
-            elif self.comboBoxUstarOrdLMO.currentIndex() == 1:
-                self.__model.setMeteoDlmo(val)
-                self.__model.setMeteoUstar(-1.)
-
-    @Slot(str)
-    def slotMeteoUrefOrDlmo(self, text):
-        if self.lineEditUrefOrDlmo.validator().state == QValidator.State.Acceptable:
-            val = from_qvariant(text, float)
-            if self.comboBoxUrefOrdLMO.currentIndex() == 0:
-                self.__model.setMeteoUref(val)
-            elif self.comboBoxUrefOrdLMO.currentIndex() == 1:
-                self.__model.setMeteoDlmo(val)
-                self.__model.setMeteoUref(-1.)
-
-    @Slot(str)
-    def slotMeteoQw0(self, text):
-        if self.lineEditHumiditySeaLevel.validator().state == QValidator.State.Acceptable:
-            val = from_qvariant(text, float)
-            self.__model.setMeteoQw0(val)
-
-    @Slot(str)
-    def slotMeteoQwstar(self, text):
-        if self.lineEditHumidityFriction.validator().state == QValidator.State.Acceptable:
-            val = from_qvariant(text, float)
-            self.__model.setMeteoQwstar(val)
-
-
-    #--------------- Functions for the groupBox Activate Chemistry--------------
     @Slot(bool)
     def __slotGroupBoxActChemistry(self, checked):
         """

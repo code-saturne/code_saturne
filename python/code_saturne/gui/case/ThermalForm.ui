@@ -178,7 +178,7 @@
           </spacer>
          </item>
          <item row="0" column="2">
-          <widget class="QLineEdit" name="lineEditNdirec">
+          <widget class="ValueLineEdit" name="lineEditNdirec">
            <property name="maximumSize">
             <size>
              <width>50</width>
@@ -242,7 +242,7 @@
           </widget>
          </item>
          <item row="0" column="1">
-          <widget class="QLineEdit" name="lineEditCoeff">
+          <widget class="ValueLineEdit" name="lineEditCoeff">
            <property name="maximumSize">
             <size>
              <width>80</width>
@@ -343,7 +343,7 @@
             </spacer>
            </item>
            <item row="0" column="1">
-            <widget class="QLineEdit" name="lineEditSootDensity">
+            <widget class="ValueLineEdit" name="lineEditSootDensity">
              <property name="sizePolicy">
               <sizepolicy hsizetype="MinimumExpanding" vsizetype="Fixed">
                <horstretch>0</horstretch>
@@ -382,7 +382,7 @@
             </widget>
            </item>
            <item row="2" column="1">
-            <widget class="QLineEdit" name="lineEditLspFuel">
+            <widget class="ValueLineEdit" name="lineEditLspFuel">
              <property name="maximumSize">
               <size>
                <width>80</width>
@@ -409,7 +409,7 @@
             </widget>
            </item>
            <item row="1" column="1">
-            <widget class="QLineEdit" name="lineEditSootFraction">
+            <widget class="ValueLineEdit" name="lineEditSootFraction">
              <property name="sizePolicy">
               <sizepolicy hsizetype="MinimumExpanding" vsizetype="Fixed">
                <horstretch>0</horstretch>
@@ -569,7 +569,7 @@
        </spacer>
       </item>
       <item row="0" column="2">
-       <widget class="QLineEdit" name="lineEditEmissivity"/>
+       <widget class="ValueLineEdit" name="lineEditEmissivity"/>
       </item>
       <item row="0" column="0">
        <widget class="QLabel" name="labelEmissivity">
@@ -586,6 +586,13 @@
    </item>
   </layout>
  </widget>
+ <customwidgets>
+  <customwidget>
+   <class>ValueLineEdit</class>
+   <extends>QLineEdit</extends>
+   <header>code_saturne.gui.base.ValueLineEdit</header>
+  </customwidget>
+ </customwidgets>
  <resources>
   <include location="resources_pages.qrc"/>
  </resources>

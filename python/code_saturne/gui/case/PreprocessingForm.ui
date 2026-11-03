@@ -215,7 +215,7 @@ periodic faces become interior faces.</string>
              </widget>
             </item>
             <item row="1" column="1">
-             <widget class="QLineEdit" name="lineEditAngle">
+             <widget class="ValueLineEdit" name="lineEditAngle">
               <property name="toolTip">
                <string>&lt;html&gt;&lt;head/&gt;&lt;body&gt;&lt;p&gt;&lt;span style=&quot; font-size:9pt;&quot;&gt;Angle of rotation, in degrees.&lt;/span&gt;&lt;/p&gt;&lt;/body&gt;&lt;/html&gt;</string>
               </property>
@@ -245,7 +245,7 @@ periodic faces become interior faces.</string>
              </widget>
             </item>
             <item row="1" column="4">
-             <widget class="QLineEdit" name="lineEditDX">
+             <widget class="ValueLineEdit" name="lineEditDX">
               <property name="toolTip">
                <string>&lt;html&gt;&lt;head/&gt;&lt;body&gt;&lt;p&gt;&lt;span style=&quot; font-size:9pt;&quot;&gt;Vector defining the axis direction (does not need to be normalized)&lt;/span&gt;&lt;/p&gt;&lt;/body&gt;&lt;/html&gt;</string>
               </property>
@@ -275,7 +275,7 @@ periodic faces become interior faces.</string>
              </widget>
             </item>
             <item row="1" column="7">
-             <widget class="QLineEdit" name="lineEditX1">
+             <widget class="ValueLineEdit" name="lineEditX1">
               <property name="toolTip">
                <string>&lt;html&gt;&lt;head/&gt;&lt;body&gt;&lt;p&gt;&lt;span style=&quot; font-size:9pt;&quot;&gt;Coordinates of the invariant point.&lt;/span&gt;&lt;/p&gt;&lt;/body&gt;&lt;/html&gt;</string>
               </property>
@@ -318,7 +318,7 @@ periodic faces become interior faces.</string>
              </widget>
             </item>
             <item row="2" column="4">
-             <widget class="QLineEdit" name="lineEditDY">
+             <widget class="ValueLineEdit" name="lineEditDY">
               <property name="toolTip">
                <string>&lt;html&gt;&lt;head/&gt;&lt;body&gt;&lt;p&gt;&lt;span style=&quot; font-size:9pt;&quot;&gt;Vector defining the axis direction (does not need to be normalized)&lt;/span&gt;&lt;/p&gt;&lt;/body&gt;&lt;/html&gt;</string>
               </property>
@@ -348,7 +348,7 @@ periodic faces become interior faces.</string>
              </widget>
             </item>
             <item row="2" column="7">
-             <widget class="QLineEdit" name="lineEditY1">
+             <widget class="ValueLineEdit" name="lineEditY1">
               <property name="toolTip">
                <string>&lt;html&gt;&lt;head/&gt;&lt;body&gt;&lt;p&gt;&lt;span style=&quot; font-size:9pt;&quot;&gt;Coordinates of the invariant point.&lt;/span&gt;&lt;/p&gt;&lt;/body&gt;&lt;/html&gt;</string>
               </property>
@@ -394,7 +394,7 @@ periodic faces become interior faces.</string>
              </widget>
             </item>
             <item row="3" column="4">
-             <widget class="QLineEdit" name="lineEditDZ">
+             <widget class="ValueLineEdit" name="lineEditDZ">
               <property name="enabled">
                <bool>true</bool>
               </property>
@@ -433,7 +433,7 @@ periodic faces become interior faces.</string>
              </widget>
             </item>
             <item row="3" column="7">
-             <widget class="QLineEdit" name="lineEditZ1">
+             <widget class="ValueLineEdit" name="lineEditZ1">
               <property name="enabled">
                <bool>true</bool>
               </property>
@@ -512,7 +512,7 @@ periodic faces become interior faces.</string>
              </widget>
             </item>
             <item row="0" column="1">
-             <widget class="QLineEdit" name="lineEditM11"/>
+             <widget class="ValueLineEdit" name="lineEditM11"/>
             </item>
             <item row="0" column="2">
              <spacer>
@@ -535,7 +535,7 @@ periodic faces become interior faces.</string>
              </widget>
             </item>
             <item row="0" column="4">
-             <widget class="QLineEdit" name="lineEditM12"/>
+             <widget class="ValueLineEdit" name="lineEditM12"/>
             </item>
             <item row="0" column="5">
              <spacer>
@@ -558,7 +558,7 @@ periodic faces become interior faces.</string>
              </widget>
             </item>
             <item row="0" column="7">
-             <widget class="QLineEdit" name="lineEditM13"/>
+             <widget class="ValueLineEdit" name="lineEditM13"/>
             </item>
             <item row="0" column="8">
              <spacer>
@@ -581,7 +581,7 @@ periodic faces become interior faces.</string>
              </widget>
             </item>
             <item row="0" column="10">
-             <widget class="QLineEdit" name="lineEditM14"/>
+             <widget class="ValueLineEdit" name="lineEditM14"/>
             </item>
             <item row="1" column="0">
              <widget class="QLabel" name="labelM21">
@@ -591,7 +591,7 @@ periodic faces become interior faces.</string>
              </widget>
             </item>
             <item row="1" column="1">
-             <widget class="QLineEdit" name="lineEditM21"/>
+             <widget class="ValueLineEdit" name="lineEditM21"/>
             </item>
             <item row="1" column="2">
              <spacer>
@@ -614,7 +614,7 @@ periodic faces become interior faces.</string>
              </widget>
             </item>
             <item row="1" column="4">
-             <widget class="QLineEdit" name="lineEditM22"/>
+             <widget class="ValueLineEdit" name="lineEditM22"/>
             </item>
             <item row="1" column="5">
              <spacer>
@@ -637,7 +637,7 @@ periodic faces become interior faces.</string>
              </widget>
             </item>
             <item row="1" column="7">
-             <widget class="QLineEdit" name="lineEditM23"/>
+             <widget class="ValueLineEdit" name="lineEditM23"/>
             </item>
             <item row="1" column="8">
              <spacer>
@@ -660,7 +660,7 @@ periodic faces become interior faces.</string>
              </widget>
             </item>
             <item row="1" column="10">
-             <widget class="QLineEdit" name="lineEditM24"/>
+             <widget class="ValueLineEdit" name="lineEditM24"/>
             </item>
             <item row="2" column="0">
              <widget class="QLabel" name="labelM31">
@@ -670,7 +670,7 @@ periodic faces become interior faces.</string>
              </widget>
             </item>
             <item row="2" column="1">
-             <widget class="QLineEdit" name="lineEditM31"/>
+             <widget class="ValueLineEdit" name="lineEditM31"/>
             </item>
             <item row="2" column="2">
              <spacer>
@@ -693,7 +693,7 @@ periodic faces become interior faces.</string>
              </widget>
             </item>
             <item row="2" column="4">
-             <widget class="QLineEdit" name="lineEditM32"/>
+             <widget class="ValueLineEdit" name="lineEditM32"/>
             </item>
             <item row="2" column="5">
              <spacer>
@@ -716,7 +716,7 @@ periodic faces become interior faces.</string>
              </widget>
             </item>
             <item row="2" column="7">
-             <widget class="QLineEdit" name="lineEditM33"/>
+             <widget class="ValueLineEdit" name="lineEditM33"/>
             </item>
             <item row="2" column="8">
              <spacer>
@@ -739,7 +739,7 @@ periodic faces become interior faces.</string>
              </widget>
             </item>
             <item row="2" column="10">
-             <widget class="QLineEdit" name="lineEditM34"/>
+             <widget class="ValueLineEdit" name="lineEditM34"/>
             </item>
             <item row="3" column="0">
              <widget class="QLabel" name="labelM41">
@@ -914,7 +914,7 @@ periodic faces become interior faces.</string>
            </widget>
           </item>
           <item row="0" column="2">
-           <widget class="QLineEdit" name="lineEditTX">
+           <widget class="ValueLineEdit" name="lineEditTX">
             <property name="sizePolicy">
              <sizepolicy hsizetype="Expanding" vsizetype="Fixed">
               <horstretch>0</horstretch>
@@ -975,7 +975,7 @@ periodic faces become interior faces.</string>
            </widget>
           </item>
           <item row="1" column="2">
-           <widget class="QLineEdit" name="lineEditTY">
+           <widget class="ValueLineEdit" name="lineEditTY">
             <property name="minimumSize">
              <size>
               <width>20</width>
@@ -1024,7 +1024,7 @@ periodic faces become interior faces.</string>
            </widget>
           </item>
           <item row="2" column="2">
-           <widget class="QLineEdit" name="lineEditTZ">
+           <widget class="ValueLineEdit" name="lineEditTZ">
             <property name="minimumSize">
              <size>
               <width>20</width>
@@ -1269,7 +1269,7 @@ periodic faces become interior faces.</string>
                   </spacer>
                  </item>
                  <item>
-                  <widget class="QLineEdit" name="lineEditMeshSmooth">
+                  <widget class="ValueLineEdit" name="lineEditMeshSmooth">
                    <property name="maximumSize">
                     <size>
                      <width>100</width>
@@ -1482,7 +1482,7 @@ periodic faces become interior faces.</string>
                   </spacer>
                  </item>
                  <item>
-                  <widget class="QLineEdit" name="lineEditWarp">
+                  <widget class="ValueLineEdit" name="lineEditWarp">
                    <property name="maximumSize">
                     <size>
                      <width>100</width>
@@ -1529,6 +1529,11 @@ periodic faces become interior faces.</string>
    <extends>QWidget</extends>
    <header>code_saturne.gui.case.FacesSelectionView</header>
    <container>1</container>
+  </customwidget>
+  <customwidget>
+   <class>ValueLineEdit</class>
+   <extends>QLineEdit</extends>
+   <header>code_saturne.gui.base.ValueLineEdit</header>
   </customwidget>
  </customwidgets>
  <resources>

@@ -54,7 +54,7 @@ from code_saturne.gui.base.QtWidgets import *
 #-------------------------------------------------------------------------------
 
 from code_saturne.model.Common import GuiParam
-from code_saturne.gui.base.QtPage import DoubleValidator, ComboModel
+from code_saturne.gui.base.QtPage import ComboModel
 from code_saturne.gui.case.ImmersedBoundariesThermodynamicsField import Ui_ImmersedBoundariesThermodynamicsField
 from code_saturne.model.ImmersedBoundariesModel import ImmersedBoundariesModel
 from code_saturne.model.MainFieldsModel import MainFieldsModel
@@ -95,6 +95,7 @@ class ImmersedBoundariesThermodynamicsFieldView(QWidget, Ui_ImmersedBoundariesTh
     def setup(self, case, ibm, current_obj):
         self.case = case
         self.ibm = ibm
+        self.notebook = NotebookModel(self.case)
         self.current_obj = current_obj
         self.case.undoStopGlobal()
 
@@ -125,31 +126,41 @@ class ImmersedBoundariesThermodynamicsFieldView(QWidget, Ui_ImmersedBoundariesTh
         self.modelThermalConductivity.addItem(self.tr('user law'), 'user_law')
 
         # Validators
-        validatorRho = DoubleValidator(self.lineEditDensity, min = 0.0)
-        validatorMass = DoubleValidator(self.lineEditMass, min = 0.0)
-        validatorSti = DoubleValidator(self.lineEditStiffness, min = 0.0)
-        validatorDam = DoubleValidator(self.lineEditDamping, min = 0.0)
-        validatorCp = DoubleValidator(self.lineEditSpecificHeat, min = 0.0)
-        validatorAl = DoubleValidator(self.lineEditThermalConductivity, min = 0.0)
+        self.lineEditDensity.configure('real', min=0.0)
+        self.lineEditDensity.setNotebookModel(self.notebook)
+        self.lineEditDensity.bind(
+            lambda: self.ibm.getObjectDensity(self.current_obj),
+            lambda v: self.ibm.setObjectDensity(self.current_obj, v))
+        self.lineEditMass.configure('real', min=0.0, exclusive_min=True)
+        self.lineEditMass.setNotebookModel(self.notebook)
+        self.lineEditMass.bind(
+            lambda: self.ibm.getObjectMass(self.current_obj),
+            lambda v: self.ibm.setObjectMass(self.current_obj, v))
+        self.lineEditStiffness.configure('real', min=0.0)
+        self.lineEditStiffness.setNotebookModel(self.notebook)
+        self.lineEditStiffness.bind(
+            lambda: self.ibm.getObjectStiffness(self.current_obj),
+            lambda v: self.ibm.setObjectStiffness(self.current_obj, v))
+        self.lineEditDamping.configure('real', min=0.0)
+        self.lineEditDamping.setNotebookModel(self.notebook)
+        self.lineEditDamping.bind(
+            lambda: self.ibm.getObjectDamping(self.current_obj),
+            lambda v: self.ibm.setObjectDamping(self.current_obj, v))
+        self.lineEditSpecificHeat.configure('real', min=0.0)
+        self.lineEditSpecificHeat.setNotebookModel(self.notebook)
+        self.lineEditSpecificHeat.bind(
+            lambda: self.ibm.getObjectSpecificHeat(self.current_obj),
+            lambda v: self.ibm.setObjectSpecificHeat(self.current_obj, v))
+        self.lineEditThermalConductivity.configure('real', min=0.0)
+        self.lineEditThermalConductivity.setNotebookModel(self.notebook)
+        self.lineEditThermalConductivity.bind(
+            lambda: self.ibm.getObjectThermalConductivity(self.current_obj),
+            lambda v: self.ibm.setObjectThermalConductivity(
+                self.current_obj, v))
 
         validatorRho.setExclusiveMin(True)
-        validatorMass.setExclusiveMin(True)
         validatorCp.setExclusiveMin(True)
         validatorAl.setExclusiveMin(True)
-
-        self.lineEditDensity.setValidator(validatorRho)
-        self.lineEditMass.setValidator(validatorMass)
-        self.lineEditStiffness.setValidator(validatorSti)
-        self.lineEditDamping.setValidator(validatorDam)
-        self.lineEditSpecificHeat.setValidator(validatorCp)
-        self.lineEditThermalConductivity.setValidator(validatorAl)
-
-        self.lineEditDensity.textChanged[str].connect(self.slotObjDensity)
-        self.lineEditMass.textChanged[str].connect(self.slotObjMass)
-        self.lineEditStiffness.textChanged[str].connect(self.slotObjStiffness)
-        self.lineEditDamping.textChanged[str].connect(self.slotObjDamping)
-        self.lineEditSpecificHeat.textChanged[str].connect(self.slotObjSpecificHeat)
-        self.lineEditThermalConductivity.textChanged[str].connect(self.slotObjThermalConductivity)
 
         #radioButton
         self.radioButtonDensity.clicked.connect(self.__slotChoiceModeling)
@@ -240,7 +251,7 @@ class ImmersedBoundariesThermodynamicsFieldView(QWidget, Ui_ImmersedBoundariesTh
             self.groupBoxDensity.hide()
             self.radioButtonDensity.setChecked(False)
             self.radioButtonMass.setChecked(True)
-            self.lineEditMass.setText(str(self.ibm.getObjectMass(self.current_obj)))
+            self.lineEditMass.refresh()
             exp = self.ibm.getObjectInertiaFormula(self.current_obj-1)
             if exp:
                 self.pushButtonInertia.setFormula(exp)
@@ -268,17 +279,7 @@ class ImmersedBoundariesThermodynamicsFieldView(QWidget, Ui_ImmersedBoundariesTh
                 __button.setEnabled(False)
                 __line.setEnabled(True)
 
-                # Set correct values for each slot
-                if tag == 'density':
-                    __line.setText(str(self.ibm.getObjectDensity(self.current_obj)))
-                elif tag == 'stiffness':
-                    __line.setText(str(self.ibm.getObjectStiffness(self.current_obj)))
-                elif tag == 'damping':
-                    __line.setText(str(self.ibm.getObjectDamping(self.current_obj)))
-                elif tag == 'specific_heat':
-                    __line.setText(str(self.ibm.getObjectSpecificHeat(self.current_obj)))
-                elif tag == 'thermal_conductivity':
-                    __line.setText(str(self.ibm.getObjectThermalConductivity(self.current_obj)))
+                __line.refresh()
 
                 __button.clearFormula()
 
@@ -356,47 +357,6 @@ class ImmersedBoundariesThermodynamicsFieldView(QWidget, Ui_ImmersedBoundariesTh
                 __button.setFormula(exp)
             else:
                 __button.setFormulaRequired()
-
-
-    @Slot(str)
-    def slotObjDensity(self, text):
-        if self.lineEditDensity.validator().state == QValidator.State.Acceptable:
-            val = float(text)
-            self.ibm.setObjectDensity(self.current_obj, val)
-
-
-    @Slot(str)
-    def slotObjMass(self, text):
-        if self.lineEditMass.validator().state == QValidator.State.Acceptable:
-            val = float(text)
-            self.ibm.setObjectMass(self.current_obj, val)
-
-
-    @Slot(str)
-    def slotObjStiffness(self, text):
-        if self.lineEditStiffness.validator().state == QValidator.State.Acceptable:
-            val = float(text)
-            self.ibm.setObjectStiffness(self.current_obj, val)
-
-
-    @Slot(str)
-    def slotObjDamping(self, text):
-        if self.lineEditDamping.validator().state == QValidator.State.Acceptable:
-            val = float(text)
-            self.ibm.setObjectDamping(self.current_obj, val)
-
-
-    @Slot(str)
-    def slotObjSpecificHeat(self, text):
-        if self.lineEditSpecificHeat.validator().state == QValidator.State.Acceptable:
-            val = float(text)
-            self.ibm.setObjectSpecificHeat(self.current_obj, val)
-
-    @Slot(str)
-    def slotObjThermalConductivity(self, text):
-        if self.lineEditThermalConductivity.validator().state == QValidator.State.Acceptable:
-            val = float(text)
-            self.ibm.setObjectThermalConductivity(self.current_obj, val)
 
 
     @Slot(int)

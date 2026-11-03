@@ -49,7 +49,8 @@ from code_saturne.gui.base.QtWidgets import *
 #-------------------------------------------------------------------------------
 
 from code_saturne.model.Common import GuiParam
-from code_saturne.gui.base.QtPage import ComboModel, DoubleValidator, from_qvariant
+from code_saturne.model.NotebookModel import NotebookModel
+from code_saturne.gui.base.QtPage import ComboModel
 from code_saturne.gui.case.TurbulenceForm import Ui_TurbulenceForm
 from code_saturne.model.TurbulenceModel import TurbulenceModel
 
@@ -80,6 +81,7 @@ class TurbulenceView(QWidget, Ui_TurbulenceForm):
         self.setupUi(self)
 
         self.case = case
+        self.notebook = NotebookModel(self.case)
         self.case.undoStopGlobal()
         self.model = TurbulenceModel(self.case)
 
@@ -161,28 +163,28 @@ class TurbulenceView(QWidget, Ui_TurbulenceForm):
         self.comboBoxTurbDiff.activated[int].connect(self.slotTurbDiff)
         self.checkBoxGravity.clicked.connect(self.slotGravity)
         self.checkBoxRijCoupled.clicked.connect(self.slotRijCoupled)
-        self.lineEditLength.textChanged[str].connect(self.slotLengthScale)
 
-        self.lineEditV0.textChanged[str].connect(self.slotVelocity)
         self.comboBoxLength.activated[int].connect(self.slotLengthChoice)
-        self.lineEditL0.textChanged[str].connect(self.slotLength)
 
         # Frames display
 
         self.groupBoxAdvanced.hide()
         self.frameLength.hide()
 
-        # Validators
+        self.lineEditLength.configure('real', min=0.0, exclusive_min=True)
+        self.lineEditLength.setNotebookModel(self.notebook)
+        self.lineEditLength.bind(lambda: self.model.getLengthScale(),
+                                 lambda v: self.model.setLengthScale(v))
 
-        validator = DoubleValidator(self.lineEditLength, min=0.0)
-        validator.setExclusiveMin(True)
-        self.lineEditLength.setValidator(validator)
+        self.lineEditV0.configure('real', min=0.0)
+        self.lineEditV0.setNotebookModel(self.notebook)
+        self.lineEditV0.bind(lambda: self.model.getVelocity(),
+                             lambda v: self.model.setVelocity(v))
 
-        validatorV0 = DoubleValidator(self.lineEditV0, min=0.0)
-        self.lineEditV0.setValidator(validatorV0)
-
-        validatorL0 = DoubleValidator(self.lineEditL0, min=0.0)
-        self.lineEditL0.setValidator(validatorL0)
+        self.lineEditL0.configure('real', min=0.0)
+        self.lineEditL0.setNotebookModel(self.notebook)
+        self.lineEditL0.bind(lambda: self.model.getLength(),
+                             lambda v: self.model.setLength(v))
 
         # Update the turbulence models list with the calculation features
 
@@ -198,13 +200,11 @@ class TurbulenceView(QWidget, Ui_TurbulenceForm):
 
         # Length scale
 
-        l_scale = self.model.getLengthScale()
-        self.lineEditLength.setText(str(l_scale))
+        self.lineEditLength.refresh()
 
         # Initialization
 
-        v = self.model.getVelocity()
-        self.lineEditV0.setText(str(v))
+        self.lineEditV0.refresh()
 
         init_length_choice = self.model.getLengthChoice()
         self.modelLength.setItem(str_model=init_length_choice)
@@ -215,8 +215,7 @@ class TurbulenceView(QWidget, Ui_TurbulenceForm):
         else:
             self.lineEditL0.show()
             self.labelUnitL0.show()
-            l = self.model.getLength()
-            self.lineEditL0.setText(str(l))
+            self.lineEditL0.refresh()
 
         self.case.undoStartGlobal()
 
@@ -305,17 +304,6 @@ class TurbulenceView(QWidget, Ui_TurbulenceForm):
             self.checkBoxRijCoupled.setChecked(False)
 
 
-    @Slot(str)
-    def slotLengthScale(self, text):
-        """
-        Private slot.
-        Input XLOMLG.
-        """
-        if self.lineEditLength.validator().state == QValidator.State.Acceptable:
-            l_scale = from_qvariant(text, float)
-            self.model.setLengthScale(float(l_scale))
-
-
     @Slot(int)
     def slotTurbulenceModel(self, idx):
         """
@@ -351,17 +339,6 @@ class TurbulenceView(QWidget, Ui_TurbulenceForm):
         self.model.setTurbDiffModel(m)
 
 
-    @Slot(str)
-    def slotVelocity(self,  text):
-        """
-        Private slot.
-        Input reference velocity.
-        """
-        if self.lineEditV0.validator().state == QValidator.State.Acceptable:
-            v = from_qvariant(text, float)
-            self.model.setVelocity(float(v))
-
-
     @Slot(int)
     def slotLengthChoice(self,idx):
         """
@@ -377,20 +354,8 @@ class TurbulenceView(QWidget, Ui_TurbulenceForm):
         else:
             self.lineEditL0.show()
             self.labelUnitL0.show()
-            value = self.model.getLength()
-            self.lineEditL0.setText(str(value))
+            self.lineEditL0.refresh()
         log.debug("slotlengthchoice-> %s" % choice)
-
-
-    @Slot(str)
-    def slotLength(self,  text):
-        """
-        Private slot.
-        Input reference length.
-        """
-        if self.lineEditL0.validator().state == QValidator.State.Acceptable:
-            l = from_qvariant(text, float)
-            self.model.setLength(float(l))
 
 
     @Slot()

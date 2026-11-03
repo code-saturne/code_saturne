@@ -73,7 +73,7 @@
            </widget>
           </item>
           <item>
-           <widget class="QLineEdit" name="lineEdit_kxx">
+           <widget class="ValueLineEdit" name="lineEdit_kxx">
             <property name="toolTip">
              <string>&lt;html&gt;&lt;head/&gt;&lt;body&gt;&lt;p&gt;&lt;span style=&quot; font-size:9pt;&quot;&gt;Define the first diagonal component of the head losses tensor.&lt;/span&gt;&lt;/p&gt;&lt;/body&gt;&lt;/html&gt;</string>
             </property>
@@ -103,7 +103,7 @@
            </widget>
           </item>
           <item>
-           <widget class="QLineEdit" name="lineEdit_kyy">
+           <widget class="ValueLineEdit" name="lineEdit_kyy">
             <property name="toolTip">
              <string>&lt;html&gt;&lt;head/&gt;&lt;body&gt;&lt;p&gt;&lt;span style=&quot; font-size:9pt;&quot;&gt;Define the second diagonal component of the head losses tensor.&lt;/span&gt;&lt;/p&gt;&lt;/body&gt;&lt;/html&gt;</string>
             </property>
@@ -133,7 +133,7 @@
            </widget>
           </item>
           <item>
-           <widget class="QLineEdit" name="lineEdit_kzz">
+           <widget class="ValueLineEdit" name="lineEdit_kzz">
             <property name="toolTip">
              <string>&lt;html&gt;&lt;head/&gt;&lt;body&gt;&lt;p&gt;&lt;span style=&quot; font-size:9pt;&quot;&gt;Define the third diagonal component of the head losses tensor.&lt;/span&gt;&lt;/p&gt;&lt;/body&gt;&lt;/html&gt;</string>
             </property>
@@ -263,7 +263,7 @@
               </widget>
              </item>
              <item row="0" column="1">
-              <widget class="QLineEdit" name="lineEdit_a11">
+              <widget class="ValueLineEdit" name="lineEdit_a11">
                <property name="minimumSize">
                 <size>
                  <width>50</width>
@@ -300,7 +300,7 @@
               </widget>
              </item>
              <item row="0" column="3">
-              <widget class="QLineEdit" name="lineEdit_a12">
+              <widget class="ValueLineEdit" name="lineEdit_a12">
                <property name="minimumSize">
                 <size>
                  <width>50</width>
@@ -336,7 +336,7 @@
               </widget>
              </item>
              <item row="0" column="5">
-              <widget class="QLineEdit" name="lineEdit_a13">
+              <widget class="ValueLineEdit" name="lineEdit_a13">
                <property name="minimumSize">
                 <size>
                  <width>50</width>
@@ -382,7 +382,7 @@
               </widget>
              </item>
              <item row="1" column="1">
-              <widget class="QLineEdit" name="lineEdit_a21">
+              <widget class="ValueLineEdit" name="lineEdit_a21">
                <property name="minimumSize">
                 <size>
                  <width>50</width>
@@ -418,7 +418,7 @@
               </widget>
              </item>
              <item row="1" column="3">
-              <widget class="QLineEdit" name="lineEdit_a22">
+              <widget class="ValueLineEdit" name="lineEdit_a22">
                <property name="minimumSize">
                 <size>
                  <width>50</width>
@@ -454,7 +454,7 @@
               </widget>
              </item>
              <item row="1" column="5">
-              <widget class="QLineEdit" name="lineEdit_a23">
+              <widget class="ValueLineEdit" name="lineEdit_a23">
                <property name="minimumSize">
                 <size>
                  <width>50</width>
@@ -500,7 +500,7 @@
               </widget>
              </item>
              <item row="2" column="1">
-              <widget class="QLineEdit" name="lineEdit_a31">
+              <widget class="ValueLineEdit" name="lineEdit_a31">
                <property name="minimumSize">
                 <size>
                  <width>50</width>
@@ -536,7 +536,7 @@
               </widget>
              </item>
              <item row="2" column="3">
-              <widget class="QLineEdit" name="lineEdit_a32">
+              <widget class="ValueLineEdit" name="lineEdit_a32">
                <property name="minimumSize">
                 <size>
                  <width>50</width>
@@ -572,7 +572,7 @@
               </widget>
              </item>
              <item row="2" column="5">
-              <widget class="QLineEdit" name="lineEdit_a33">
+              <widget class="ValueLineEdit" name="lineEdit_a33">
                <property name="minimumSize">
                 <size>
                  <width>50</width>
@@ -645,6 +645,13 @@
    </item>
   </layout>
  </widget>
+ <customwidgets>
+  <customwidget>
+   <class>ValueLineEdit</class>
+   <extends>QLineEdit</extends>
+   <header>code_saturne.gui.base.ValueLineEdit</header>
+  </customwidget>
+ </customwidgets>
  <resources/>
  <connections/>
 </ui>

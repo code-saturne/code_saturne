@@ -34,6 +34,7 @@ This module contains the following classes and function:
 #-------------------------------------------------------------------------------
 
 import os, sys, logging
+from functools import partial
 
 #-------------------------------------------------------------------------------
 # Third-party modules
@@ -48,6 +49,7 @@ from code_saturne.gui.base.QtWidgets import *
 #-------------------------------------------------------------------------------
 
 from code_saturne.model.Common import GuiParam, GuiLabelManager
+from code_saturne.model.NotebookModel import NotebookModel
 from code_saturne.gui.base.QtPage import ComboModel, DoubleValidator, RegExpValidator, IntValidator
 from code_saturne.gui.base.QtPage import from_qvariant
 from code_saturne.gui.case.PreprocessingForm import Ui_PreprocessingForm
@@ -430,15 +432,16 @@ class PreprocessingView(QWidget, Ui_PreprocessingForm):
         # 2.2) Connections
 
         self.groupBoxWarp.clicked[bool].connect(self.slotFacesCutting)
-        self.lineEditWarp.textChanged[str].connect(self.slotWarpParam)
         self.groupBoxMeshSmooth.clicked[bool].connect(self.slotMeshSmooth)
-        self.lineEditMeshSmooth.textChanged[str].connect(self.slotMeshSmoothParam)
 
-        # 2.3) Set up validators
-        validatorWarp = DoubleValidator(self.lineEditWarp, min=0.0)
-        self.lineEditWarp.setValidator(validatorWarp)
-        validatorSmooth = DoubleValidator(self.lineEditMeshSmooth, min=0.0, max=90.0)
-        self.lineEditMeshSmooth.setValidator(validatorSmooth)
+        # 2.3) Value fields
+        self.lineEditWarp.configure('real', min=0.0)
+        self.lineEditWarp.setNotebookModel(NotebookModel(self.case))
+        self.lineEditWarp.bind(self.mdl.getCutAngle, self.mdl.setCutAngle)
+        self.lineEditMeshSmooth.configure('real', min=0.0, max=90.0)
+        self.lineEditMeshSmooth.setNotebookModel(NotebookModel(self.case))
+        self.lineEditMeshSmooth.bind(self.mdl.getSmoothAngle,
+                                     self.mdl.setSmoothAngle)
 
         # 2.4) Faces to join selection (Custom Widgets)
 
@@ -522,31 +525,28 @@ class PreprocessingView(QWidget, Ui_PreprocessingForm):
         self.groupBoxRotation.hide()
         self.groupBoxMixed.hide()
 
-        # Set up validators
-
-        # 4)
-        self.lineEditTX.setValidator(DoubleValidator(self.lineEditTX))
-        self.lineEditTY.setValidator(DoubleValidator(self.lineEditTY))
-        self.lineEditTZ.setValidator(DoubleValidator(self.lineEditTZ))
-        self.lineEditAngle.setValidator(DoubleValidator(self.lineEditAngle))
-        self.lineEditDX.setValidator(DoubleValidator(self.lineEditDX))
-        self.lineEditDY.setValidator(DoubleValidator(self.lineEditDY))
-        self.lineEditDZ.setValidator(DoubleValidator(self.lineEditDZ))
-        self.lineEditX1.setValidator(DoubleValidator(self.lineEditX1))
-        self.lineEditY1.setValidator(DoubleValidator(self.lineEditY1))
-        self.lineEditZ1.setValidator(DoubleValidator(self.lineEditZ1))
-        self.lineEditM11.setValidator(DoubleValidator(self.lineEditM11))
-        self.lineEditM12.setValidator(DoubleValidator(self.lineEditM12))
-        self.lineEditM13.setValidator(DoubleValidator(self.lineEditM13))
-        self.lineEditM14.setValidator(DoubleValidator(self.lineEditM14))
-        self.lineEditM21.setValidator(DoubleValidator(self.lineEditM21))
-        self.lineEditM22.setValidator(DoubleValidator(self.lineEditM22))
-        self.lineEditM23.setValidator(DoubleValidator(self.lineEditM23))
-        self.lineEditM24.setValidator(DoubleValidator(self.lineEditM24))
-        self.lineEditM31.setValidator(DoubleValidator(self.lineEditM31))
-        self.lineEditM32.setValidator(DoubleValidator(self.lineEditM32))
-        self.lineEditM33.setValidator(DoubleValidator(self.lineEditM33))
-        self.lineEditM34.setValidator(DoubleValidator(self.lineEditM34))
+        # Periodicity values
+        notebook = NotebookModel(self.case)
+        for field, transformation, tag in \
+            [(self.lineEditTX, 'translation', 'translation_x'),
+             (self.lineEditTY, 'translation', 'translation_y'),
+             (self.lineEditTZ, 'translation', 'translation_z'),
+             (self.lineEditAngle, 'rotation', 'angle'),
+             (self.lineEditDX, 'rotation', 'axis_x'),
+             (self.lineEditDY, 'rotation', 'axis_y'),
+             (self.lineEditDZ, 'rotation', 'axis_z'),
+             (self.lineEditX1, 'rotation', 'invariant_x'),
+             (self.lineEditY1, 'rotation', 'invariant_y'),
+             (self.lineEditZ1, 'rotation', 'invariant_z')] + \
+            [(getattr(self, 'lineEditM%d%d' % (i, j)), 'mixed',
+              'matrix_%d%d' % (i, j)) for i in (1, 2, 3) for j in (1, 2, 3, 4)]:
+            if tag == 'angle':
+                field.configure('real', min=0.0)
+            else:
+                field.configure('real')
+            field.setNotebookModel(notebook)
+            field.bind(partial(self.__getPeriodicityValue, transformation, tag),
+                       partial(self.__setPeriodicityValue, transformation, tag))
 
         # Connections
 
@@ -557,32 +557,6 @@ class PreprocessingView(QWidget, Ui_PreprocessingForm):
 
         self.comboBoxPeriodicity.activated[int].connect(self.slotPeriodicityMode)
 
-        self.lineEditTX.textChanged[str].connect(self.slotTranslationX)
-        self.lineEditTY.textChanged[str].connect(self.slotTranslationY)
-        self.lineEditTZ.textChanged[str].connect(self.slotTranslationZ)
-
-        self.lineEditAngle.textChanged[str].connect(self.slotAngleRotation)
-
-        self.lineEditDX.textChanged[str].connect(self.slotRotationX)
-        self.lineEditDY.textChanged[str].connect(self.slotRotationY)
-        self.lineEditDZ.textChanged[str].connect(self.slotRotationZ)
-
-        self.lineEditX1.textChanged[str].connect(self.slotCenterRotationX1)
-        self.lineEditY1.textChanged[str].connect(self.slotCenterRotationY1)
-        self.lineEditZ1.textChanged[str].connect(self.slotCenterRotationZ1)
-
-        self.lineEditM11.textChanged[str].connect(self.slotMatrix11)
-        self.lineEditM12.textChanged[str].connect(self.slotMatrix12)
-        self.lineEditM13.textChanged[str].connect(self.slotMatrix13)
-        self.lineEditM14.textChanged[str].connect(self.slotMatrix14)
-        self.lineEditM21.textChanged[str].connect(self.slotMatrix21)
-        self.lineEditM22.textChanged[str].connect(self.slotMatrix22)
-        self.lineEditM23.textChanged[str].connect(self.slotMatrix23)
-        self.lineEditM24.textChanged[str].connect(self.slotMatrix24)
-        self.lineEditM31.textChanged[str].connect(self.slotMatrix31)
-        self.lineEditM32.textChanged[str].connect(self.slotMatrix32)
-        self.lineEditM33.textChanged[str].connect(self.slotMatrix33)
-        self.lineEditM34.textChanged[str].connect(self.slotMatrix34)
         self.tabWidget.currentChanged[int].connect(self.slotchanged)
 
         # Warped faces cutting
@@ -594,9 +568,7 @@ class PreprocessingView(QWidget, Ui_PreprocessingForm):
             self.groupBoxWarp.setChecked(False)
             self.slotFacesCutting(False)
 
-        v = self.mdl.getCutAngle()
-        self.warp = v
-        self.lineEditWarp.setText(str(self.warp))
+        self.lineEditWarp.refresh()
 
 
         # Mesh Smoothing
@@ -608,9 +580,7 @@ class PreprocessingView(QWidget, Ui_PreprocessingForm):
             self.groupBoxMeshSmooth.setChecked(False)
             self.slotMeshSmooth(False)
 
-        v = self.mdl.getSmoothAngle()
-        self.smooth = v
-        self.lineEditMeshSmooth.setText(str(self.smooth))
+        self.lineEditMeshSmooth.refresh()
 
         # tab Widget
         self.tabWidget.setCurrentIndex(self.case['current_tab'])
@@ -637,19 +607,6 @@ class PreprocessingView(QWidget, Ui_PreprocessingForm):
             self.frameWarp.hide()
 
 
-    @Slot(str)
-    def slotWarpParam(self, text):
-        """
-        Private slot.
-
-        @type text: C{QString}
-        @param text: max angle of warped faces
-        """
-        if self.lineEditWarp.validator().state == QValidator.State.Acceptable:
-            var = float(text)
-            self.mdl.setCutAngle(var)
-
-
     @Slot(bool)
     def slotMeshSmooth(self, checked):
         """
@@ -667,19 +624,6 @@ class PreprocessingView(QWidget, Ui_PreprocessingForm):
         else:
             self.mdl.setSmoothingStatus("off")
             self.frameSmooth.hide()
-
-
-    @Slot(str)
-    def slotMeshSmoothParam(self, text):
-        """
-        Private slot.
-
-        @type text: C{QString}
-        @param text: angle for mesh smoothing
-        """
-        if self.lineEditMeshSmooth.validator().state == QValidator.State.Acceptable:
-            var = float(text)
-            self.mdl.setSmoothAngle(var)
 
 
     @Slot()
@@ -717,48 +661,51 @@ class PreprocessingView(QWidget, Ui_PreprocessingForm):
         """
         Put values found in xml file as soon as mode is "translation"
         """
-        dx, dy, dz = self.mdl.getTranslationDirection(perio_id)
-
-        self.lineEditTX.setText(str(dx))
-        self.lineEditTY.setText(str(dy))
-        self.lineEditTZ.setText(str(dz))
+        self.lineEditTX.refresh()
+        self.lineEditTY.refresh()
+        self.lineEditTZ.refresh()
 
 
     def __setValuesRotation(self, perio_id):
         """
         Put values found in xml file as soon as mode is "rotation"
         """
-        angle = self.mdl.getRotationAngle(perio_id)
-        rx, ry, rz = self.mdl.getRotationDirection(perio_id)
-        px, py, pz = self.mdl.getRotationCenter(perio_id)
-
-        self.lineEditAngle.setText(str((angle)))
-        self.lineEditDX.setText(str(rx))
-        self.lineEditDY.setText(str(ry))
-        self.lineEditDZ.setText(str(rz))
-        self.lineEditX1.setText(str(px))
-        self.lineEditY1.setText(str(py))
-        self.lineEditZ1.setText(str(pz))
+        for field in (self.lineEditAngle,
+                      self.lineEditDX, self.lineEditDY, self.lineEditDZ,
+                      self.lineEditX1, self.lineEditY1, self.lineEditZ1):
+            field.refresh()
 
 
     def __setValuesMixed(self, perio_id):
         """
         Put values found in xml file as soon as mode is "rotation"2
         """
-        m11,m12,m13,m14,m21,m22,m23,m24,m31,m32,m33,m34 = self.mdl.getTransformationMatrix(perio_id)
+        for i in (1, 2, 3):
+            for j in (1, 2, 3, 4):
+                getattr(self, 'lineEditM%d%d' % (i, j)).refresh()
 
-        self.lineEditM11.setText(str(m11))
-        self.lineEditM12.setText(str(m12))
-        self.lineEditM13.setText(str(m13))
-        self.lineEditM14.setText(str(m14))
-        self.lineEditM21.setText(str(m21))
-        self.lineEditM22.setText(str(m22))
-        self.lineEditM23.setText(str(m23))
-        self.lineEditM24.setText(str(m24))
-        self.lineEditM31.setText(str(m31))
-        self.lineEditM32.setText(str(m32))
-        self.lineEditM33.setText(str(m33))
-        self.lineEditM34.setText(str(m34))
+
+    def __getPeriodicityValue(self, transformation, tag):
+        """
+        Return a value of the transformation of the selected periodicity.
+        """
+        return self.mdl.getPeriodicityValue(self.perio_id, transformation, tag)
+
+
+    def __setPeriodicityValue(self, transformation, tag, value):
+        """
+        Set a value of the transformation of the selected periodicity.
+        """
+        if transformation == 'translation':
+            self.mdl.setTranslationDirection(self.perio_id, tag, value)
+        elif self.perio_mode == 'rotation' and tag == 'angle':
+            self.mdl.setRotationAngle(self.perio_id, value)
+        elif self.perio_mode == 'rotation' and tag.startswith('axis'):
+            self.mdl.setRotationVector(self.perio_id, tag, value)
+        elif self.perio_mode != 'translation' and tag.startswith('invariant'):
+            self.mdl.setRotationCenter(self.perio_id, tag, value)
+        elif self.perio_mode == 'mixed' and transformation == 'mixed':
+            self.mdl.setTransformationMatrix(self.perio_id, tag, value)
 
 
     def __setValuesPeriodicTransformation(self, perio, mode):
@@ -851,187 +798,6 @@ class PreprocessingView(QWidget, Ui_PreprocessingForm):
                 self.__setValuesMixed(perio_id)
 
             self.__setValuesPeriodicTransformation(self.perio_id, self.perio_mode)
-
-
-    @Slot(str)
-    def slotTranslationX(self, text):
-        """
-        Periodicity translation for X
-        """
-        if self.perio_mode != "rotation" or self.perio_mode != "mixed":
-            if self.lineEditTX.validator().state == QValidator.State.Acceptable:
-                val = float(text)
-                self.mdl.setTranslationDirection(self.perio_id, 'translation_x', val)
-
-
-    @Slot(str)
-    def slotTranslationY(self, text):
-        """
-        Periodicity translation for Y
-        """
-        if self.perio_mode != "rotation" or self.perio_mode != "mixed":
-            if self.lineEditTY.validator().state == QValidator.State.Acceptable:
-                val = float(text)
-                self.mdl.setTranslationDirection(self.perio_id, 'translation_y', val)
-
-
-    @Slot(str)
-    def slotTranslationZ(self, text):
-        """
-        Periodicity translation for Z
-        """
-        if self.perio_mode != "rotation" or self.perio_mode != "mixed":
-            if self.lineEditTZ.validator().state == QValidator.State.Acceptable:
-                val = float(text)
-                self.mdl.setTranslationDirection(self.perio_id, 'translation_z', val)
-
-
-    @Slot(str)
-    def slotAngleRotation(self, text):
-        """
-        Periodicity rotation angle
-        """
-        if self.perio_mode == "rotation":
-            if self.lineEditAngle.validator().state == QValidator.State.Acceptable:
-                angle = float(text)
-                self.mdl.setRotationAngle(self.perio_id, angle)
-
-
-    @Slot(str)
-    def slotRotationX(self, text):
-        """
-        Periodicity rotation for X
-        """
-        if self.perio_mode == "rotation":
-            if self.lineEditDX.validator().state == QValidator.State.Acceptable:
-                val = float(text)
-                self.mdl.setRotationVector(self.perio_id, "axis_x", val)
-
-
-    @Slot(str)
-    def slotRotationY(self, text):
-        """
-        Periodicity rotation for Y
-        """
-        if self.perio_mode == "rotation":
-            if self.lineEditDY.validator().state == QValidator.State.Acceptable:
-                val = float(text)
-                self.mdl.setRotationVector(self.perio_id, "axis_y", val)
-
-
-    @Slot(str)
-    def slotRotationZ(self, text):
-        """
-        Periodicity rotation for Z
-        """
-        if self.perio_mode == "rotation":
-            if self.lineEditDZ.validator().state == QValidator.State.Acceptable:
-                val = float(text)
-                self.mdl.setRotationVector(self.perio_id, "axis_z", val)
-
-
-    @Slot(str)
-    def slotCenterRotationX1(self, text):
-        """
-        Periodicity : center of rotation
-        """
-        if self.perio_mode != "translation":
-            if self.lineEditX1.validator().state == QValidator.State.Acceptable:
-                val = float(text)
-                self.mdl.setRotationCenter(self.perio_id, "invariant_x", val)
-
-
-    @Slot(str)
-    def slotCenterRotationY1(self, text):
-        """
-        Periodicity : center of rotation
-        """
-        if self.perio_mode != "translation":
-            if self.lineEditY1.validator().state == QValidator.State.Acceptable:
-                val = float(text)
-                self.mdl.setRotationCenter(self.perio_id, "invariant_y", val)
-
-
-    @Slot(str)
-    def slotCenterRotationZ1(self, text):
-        """
-        Periodicity : center of rotation
-        """
-        if self.perio_mode != "translation":
-            if self.lineEditZ1.validator().state == QValidator.State.Acceptable:
-                val = float(text)
-                self.mdl.setRotationCenter(self.perio_id, "invariant_z", val)
-
-
-    # Methods for matrix components
-    @Slot(str)
-    def slotMatrix11(self, text):
-        self.__cmdTransformationMatrix("matrix_11", text)
-
-
-    @Slot(str)
-    def slotMatrix12(self, text):
-        self.__cmdTransformationMatrix("matrix_12", text)
-
-
-    @Slot(str)
-    def slotMatrix13(self, text):
-        self.__cmdTransformationMatrix("matrix_13", text)
-
-
-    @Slot(str)
-    def slotMatrix14(self, text):
-        self.__cmdTransformationMatrix("matrix_14", text)
-
-
-    @Slot(str)
-    def slotMatrix21(self, text):
-        self.__cmdTransformationMatrix("matrix_21", text)
-
-
-    @Slot(str)
-    def slotMatrix22(self, text):
-        self.__cmdTransformationMatrix("matrix_22", text)
-
-
-    @Slot(str)
-    def slotMatrix23(self, text):
-        self.__cmdTransformationMatrix("matrix_23", text)
-
-
-    @Slot(str)
-    def slotMatrix24(self, text):
-        self.__cmdTransformationMatrix("matrix_24", text)
-
-
-    @Slot(str)
-    def slotMatrix31(self, text):
-        self.__cmdTransformationMatrix("matrix_31", text)
-
-
-    @Slot(str)
-    def slotMatrix32(self, text):
-        self.__cmdTransformationMatrix("matrix_32", text)
-
-
-    @Slot(str)
-    def slotMatrix33(self, text):
-        self.__cmdTransformationMatrix("matrix_33", text)
-
-
-    @Slot(str)
-    def slotMatrix34(self, text):
-        self.__cmdTransformationMatrix("matrix_34", text)
-
-
-    def __cmdTransformationMatrix(self, pos, text):
-        """
-        Periodicity translation
-        """
-        if self.perio_mode == "mixed":
-            if self.sender().validator().state == QValidator.State.Acceptable:
-                val = float(text)
-                self.mdl.setTransformationMatrix(self.perio_id, pos, val)
 
 
     @Slot()

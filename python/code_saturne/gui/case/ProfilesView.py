@@ -47,12 +47,13 @@ from code_saturne.gui.base.QtWidgets import *
 #-------------------------------------------------------------------------------
 
 from code_saturne.model.Common import LABEL_LENGTH_MAX, GuiParam
-from code_saturne.gui.base.QtPage import IntValidator, DoubleValidator, RegExpValidator, ComboModel
+from code_saturne.gui.base.QtPage import RegExpValidator, ComboModel
 from code_saturne.gui.case.ProfilesForm import Ui_ProfilesForm
 from code_saturne.model.ProfilesModel import ProfilesModel
 from code_saturne.gui.case.QMegEditorView import QMegEditorView
 from code_saturne.model.NotebookModel import NotebookModel
 from code_saturne.gui.base.PyVistaWrapper import pyvistaWrapper
+from code_saturne.model.XMLengine import notebookName, notebookValue
 
 if QT_API == "PYQT6":
     from code_saturne.gui.case import resources_pages_rc
@@ -238,24 +239,28 @@ class ProfilesView(QWidget, Ui_ProfilesForm):
         self.horizontalLayout.addWidget(self.comboBoxProfileDisplay)
 
         self.lineEditBaseName.textChanged[str].connect(self.slotBaseName)
-        self.lineEditFreq.textChanged[str].connect(self.slotFrequence)
-        self.lineEditFreqTime.textChanged[str].connect(self.slotFrequenceTime)
-        self.lineEditNbPoint.textChanged[str].connect(self.slotNbPoint)
 
         self.checkBoxSnapToCenter.clicked.connect(self.slotSnapToCenter)
         self.checkBoxActivateInterpolation.clicked.connect(self.slotActivateInterpolation)
 
         # Validators
-        validatorFreq = IntValidator(self.lineEditFreq, min=0)
-        validatorFreq.setExclusiveMin(True)
-        self.lineEditFreq.setValidator(validatorFreq)
+        self.lineEditFreq.configure('integer', min=0, exclusive_min=True)
+        self.lineEditFreq.setNotebookModel(self.notebook)
+        self.lineEditFreq.bind(
+            lambda: self.__getIntegerFrequency(),
+            lambda v: self.mdl.setOutputFrequency(self.label_select, v))
 
-        validatorFreqT = DoubleValidator(self.lineEditFreqTime, min=0.)
-        validatorFreqT.setExclusiveMin(True)
-        self.lineEditFreqTime.setValidator(validatorFreqT)
+        self.lineEditFreqTime.configure('real', min=0.0, exclusive_min=True)
+        self.lineEditFreqTime.setNotebookModel(self.notebook)
+        self.lineEditFreqTime.bind(
+            lambda: self.mdl.getOutputFrequency(self.label_select),
+            lambda v: self.mdl.setOutputFrequency(self.label_select, v))
 
-        validatorNbPoint = IntValidator(self.lineEditNbPoint, min=0)
-        self.lineEditNbPoint.setValidator(validatorNbPoint)
+        self.lineEditNbPoint.configure('integer', min=0)
+        self.lineEditNbPoint.setNotebookModel(self.notebook)
+        self.lineEditNbPoint.bind(
+            lambda: self.mdl.getNbPoint(self.label_select),
+            lambda v: self.mdl.setNbPoint(self.label_select, v))
 
         rx = r"[\-_A-Za-z0-9]{1," + str(LABEL_LENGTH_MAX) + "}"
         validatorBaseName =  RegExpValidator(self.lineEditBaseName, QRegularExpression(rx))
@@ -297,6 +302,15 @@ class ProfilesView(QWidget, Ui_ProfilesForm):
                 if result['label'] == default['label']:
                     label = ""
         return label
+
+
+    def __getIntegerFrequency(self):
+        """
+        Return the output frequency of the selected profile as an
+        integer, keeping the notebook variable defining it, if any.
+        """
+        value = self.mdl.getOutputFrequency(self.label_select)
+        return notebookValue(int(value), notebookName(value))
 
 
     @Slot(int)
@@ -417,14 +431,14 @@ class ProfilesView(QWidget, Ui_ProfilesForm):
             self.lineEditFreq.show()
             self.lineEditFreqTime.hide()
             self.lineEditFreq.setEnabled(True)
-            self.lineEditFreq.setText(str(freq))
+            self.lineEditFreq.refresh()
 
         elif choice == "time_value":
             self.lineEditFreq.hide()
             self.lineEditFreqTime.show()
-            self.lineEditFreqTime.setText(str(freq))
+            self.lineEditFreqTime.refresh()
 
-        self.lineEditNbPoint.setText(str(nb_point))
+        self.lineEditNbPoint.refresh()
 
         if self.mdl.getSnapMode(label) == "snap_to_center":
             self.checkBoxSnapToCenter.setChecked(True)
@@ -548,30 +562,6 @@ z = z1*s + z0*(1.-s);"""
                 row = self.treeViewProfile.currentIndex().row()
                 liste = self.mdl.getVariable(self.label_select)
                 self.modelProfile.replaceItem(row, self.label_select, " ; ".join(liste))
-
-
-    @Slot(str)
-    def slotFrequence(self, text):
-        """
-        """
-        if self.lineEditFreq.validator().state == QValidator.State.Acceptable:
-            self.mdl.setOutputFrequency(self.label_select, int(text))
-
-
-    @Slot(str)
-    def slotFrequenceTime(self, text):
-        """
-        """
-        if self.lineEditFreqTime.validator().state == QValidator.State.Acceptable:
-            self.mdl.setOutputFrequency(self.label_select, float(text))
-
-
-    @Slot(str)
-    def slotNbPoint(self, text):
-        """
-        """
-        if self.lineEditNbPoint.validator().state == QValidator.State.Acceptable:
-            self.mdl.setNbPoint(self.label_select, int(text))
 
 
     @Slot()

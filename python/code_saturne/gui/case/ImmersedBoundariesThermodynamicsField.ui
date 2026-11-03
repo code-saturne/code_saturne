@@ -233,7 +233,7 @@
                   </spacer>
                  </item>
                  <item>
-                  <widget class="QLineEdit" name="lineEditDensity"/>
+                  <widget class="ValueLineEdit" name="lineEditDensity"/>
                  </item>
                  <item>
                   <widget class="QLabel" name="labelUnitDensity">
@@ -380,7 +380,7 @@
                   </spacer>
                  </item>
                  <item>
-                  <widget class="QLineEdit" name="lineEditMass"/>
+                  <widget class="ValueLineEdit" name="lineEditMass"/>
                  </item>
                  <item>
                   <widget class="QLabel" name="labelUnitDensity_2">
@@ -536,7 +536,7 @@
                  </spacer>
                 </item>
                 <item>
-                 <widget class="QLineEdit" name="lineEditStiffness"/>
+                 <widget class="ValueLineEdit" name="lineEditStiffness"/>
                 </item>
                 <item>
                  <widget class="QLabel" name="labelUnitThermalConductivity_6">
@@ -683,7 +683,7 @@
                  </spacer>
                 </item>
                 <item>
-                 <widget class="QLineEdit" name="lineEditDamping"/>
+                 <widget class="ValueLineEdit" name="lineEditDamping"/>
                 </item>
                 <item>
                  <widget class="QLabel" name="labelUnitThermalConductivity_10">
@@ -825,7 +825,7 @@
                  </spacer>
                 </item>
                 <item>
-                 <widget class="QLineEdit" name="lineEditSpecificHeat"/>
+                 <widget class="ValueLineEdit" name="lineEditSpecificHeat"/>
                 </item>
                 <item>
                  <widget class="QLabel" name="labelUnitSpecificHeat">
@@ -972,7 +972,7 @@
                  </spacer>
                 </item>
                 <item>
-                 <widget class="QLineEdit" name="lineEditThermalConductivity"/>
+                 <widget class="ValueLineEdit" name="lineEditThermalConductivity"/>
                 </item>
                 <item>
                  <widget class="QLabel" name="labelUnitThermalConductivity">
@@ -1057,6 +1057,11 @@
    <class>FormulaButton</class>
    <extends>QPushButton</extends>
    <header>code_saturne.gui.base.FormulaButton</header>
+  </customwidget>
+  <customwidget>
+   <class>ValueLineEdit</class>
+   <extends>QLineEdit</extends>
+   <header>code_saturne.gui.base.ValueLineEdit</header>
   </customwidget>
  </customwidgets>
  <resources>

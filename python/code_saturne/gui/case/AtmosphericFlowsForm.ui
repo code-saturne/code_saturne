@@ -216,7 +216,7 @@
          </widget>
         </item>
         <item row="12" column="1">
-         <widget class="QLineEdit" name="lineEditHumidityFriction">
+         <widget class="ValueLineEdit" name="lineEditHumidityFriction">
           <property name="text">
            <string>0.0</string>
           </property>
@@ -281,7 +281,7 @@
          </widget>
         </item>
         <item row="10" column="1">
-         <widget class="QLineEdit" name="lineEditZref">
+         <widget class="ValueLineEdit" name="lineEditZref">
           <property name="text">
            <string>0.0</string>
           </property>
@@ -316,21 +316,21 @@
          </widget>
         </item>
         <item row="5" column="1">
-         <widget class="QLineEdit" name="lineEditPressureSeaLevel">
+         <widget class="ValueLineEdit" name="lineEditPressureSeaLevel">
           <property name="text">
            <string>0.0</string>
           </property>
          </widget>
         </item>
         <item row="8" column="1">
-         <widget class="QLineEdit" name="lineEditUstarOrDlmo">
+         <widget class="ValueLineEdit" name="lineEditUstarOrDlmo">
           <property name="text">
            <string>0.0</string>
           </property>
          </widget>
         </item>
         <item row="9" column="1">
-         <widget class="QLineEdit" name="lineEditUrefOrDlmo">
+         <widget class="ValueLineEdit" name="lineEditUrefOrDlmo">
           <property name="text">
            <string>0.0</string>
           </property>
@@ -375,7 +375,7 @@
          </widget>
         </item>
         <item row="0" column="1">
-         <widget class="QLineEdit" name="lineEditLongCenter">
+         <widget class="ValueLineEdit" name="lineEditLongCenter">
           <property name="text">
            <string>0.0</string>
           </property>
@@ -389,7 +389,7 @@
          </widget>
         </item>
         <item row="11" column="1">
-         <widget class="QLineEdit" name="lineEditHumiditySeaLevel">
+         <widget class="ValueLineEdit" name="lineEditHumiditySeaLevel">
           <property name="text">
            <string>0.0</string>
           </property>
@@ -417,7 +417,7 @@
          </widget>
         </item>
         <item row="4" column="1">
-         <widget class="QLineEdit" name="lineEditLargeScaleRoughness">
+         <widget class="ValueLineEdit" name="lineEditLargeScaleRoughness">
           <property name="text">
            <string>0.0</string>
           </property>
@@ -452,7 +452,7 @@
          </widget>
         </item>
         <item row="1" column="1">
-         <widget class="QLineEdit" name="lineEditLatCenter">
+         <widget class="ValueLineEdit" name="lineEditLatCenter">
           <property name="text">
            <string>0.0</string>
           </property>
@@ -473,7 +473,7 @@
          </widget>
         </item>
         <item row="6" column="1">
-         <widget class="QLineEdit" name="lineEditTemperatureSeaLevel">
+         <widget class="ValueLineEdit" name="lineEditTemperatureSeaLevel">
           <property name="text">
            <string>0.0</string>
           </property>
@@ -499,6 +499,13 @@
    </item>
   </layout>
  </widget>
+ <customwidgets>
+  <customwidget>
+   <class>ValueLineEdit</class>
+   <extends>QLineEdit</extends>
+   <header>code_saturne.gui.base.ValueLineEdit</header>
+  </customwidget>
+ </customwidgets>
  <tabstops>
   <tabstop>lineEditLongCenter</tabstop>
   <tabstop>lineEditLatCenter</tabstop>

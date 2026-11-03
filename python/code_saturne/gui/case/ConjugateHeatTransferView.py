@@ -52,7 +52,8 @@ from code_saturne.gui.base.QtWidgets import *
 #-------------------------------------------------------------------------------
 
 from code_saturne.model.Common import LABEL_LENGTH_MAX, GuiParam
-from code_saturne.gui.base.QtPage import IntValidator, DoubleValidator, RegExpValidator, ComboModel
+from code_saturne.model.NotebookModel import NotebookModel
+from code_saturne.gui.base.QtPage import RegExpValidator, ComboModel
 from code_saturne.gui.case.ConjugateHeatTransferForm import Ui_ConjugateHeatTransferForm
 from code_saturne.model.ConjugateHeatTransferModel import ConjugateHeatTransferModel
 from code_saturne.model.LocalizationModel import LocalizationModel
@@ -182,15 +183,20 @@ class ConjugateHeatTransferView(QWidget, Ui_ConjugateHeatTransferForm):
 
         # connections
         self.comboBoxProjectionAxis.currentTextChanged[str].connect(self.slotProjectionAxis)
-        self.lineEditVerbosity.textChanged[str].connect(self.slotVerbosity)
-        self.lineEditVisualization.textChanged[str].connect(self.slotVisualization)
-        self.lineEditTolerance.editingFinished.connect(self.slotTolerance)
-        self.lineEditVerbosity.setValidator(IntValidator(self.lineEditVerbosity))
-        self.lineEditVisualization.setValidator(IntValidator(self.lineEditVisualization))
 
-        _tolValidator = DoubleValidator(self.lineEditTolerance, min=0.)
-        _tolValidator.setExclusiveMin()
-        self.lineEditTolerance.setValidator(_tolValidator)
+        notebook = NotebookModel(self.case)
+        self.lineEditVerbosity.configure('integer')
+        self.lineEditVerbosity.setNotebookModel(notebook)
+        self.lineEditVerbosity.bind(self.__model.getSyrthesVerbosity,
+                                    self.__model.setSyrthesVerbosity)
+        self.lineEditVisualization.configure('integer')
+        self.lineEditVisualization.setNotebookModel(notebook)
+        self.lineEditVisualization.bind(self.__model.getSyrthesVisualization,
+                                        self.__model.setSyrthesVisualization)
+        self.lineEditTolerance.configure('real', min=0.0, exclusive_min=True)
+        self.lineEditTolerance.setNotebookModel(notebook)
+        self.lineEditTolerance.bind(self.__model.getSyrthesTolerance,
+                                    self.__model.setSyrthesTolerance)
 
         self.initializeParameters()
 
@@ -206,18 +212,17 @@ class ConjugateHeatTransferView(QWidget, Ui_ConjugateHeatTransferForm):
 
         verbosity = self.__model.getSyrthesVerbosity()
         if verbosity not in ["", None]:
-            self.lineEditVerbosity.setText(verbosity)
+            self.lineEditVerbosity.refresh()
         else:
             self.lineEditVerbosity.setText("0")
 
         visualization = self.__model.getSyrthesVisualization()
         if visualization not in ["", None]:
-            self.lineEditVisualization.setText(visualization)
+            self.lineEditVisualization.refresh()
         else:
             self.lineEditVisualization.setText("1")
 
-        tolerance = self.__model.getSyrthesTolerance()
-        self.lineEditTolerance.setText(tolerance)
+        self.lineEditTolerance.refresh()
 
         for syrthes_name, boundary_labels in self.__model.getSyrthesCouplingList():
             self.modelSyrthes.addItem([syrthes_name, ", ".join(boundary_labels)])
@@ -227,24 +232,6 @@ class ConjugateHeatTransferView(QWidget, Ui_ConjugateHeatTransferForm):
         self.__model.setSyrthesProjectionAxis(value)
         return
 
-    @Slot(str)
-    def slotVerbosity(self, value):
-        self.__model.setSyrthesVerbosity(value)
-        pass
-
-    @Slot(str)
-    def slotVisualization(self, value):
-        self.__model.setSyrthesVisualization(value)
-        pass
-
-    @Slot()
-    def slotTolerance(self):
-        """
-        Input tolerance value.
-        """
-        if self.lineEditTolerance.validator().state == QValidator.State.Acceptable:
-            text = self.lineEditTolerance.text()
-            self.__model.setSyrthesTolerance(text)
 
 #-------------------------------------------------------------------------------
 # End

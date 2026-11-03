@@ -85,7 +85,7 @@ intensity</string>
             </widget>
            </item>
            <item>
-            <widget class="QLineEdit" name="lineEditCurrent">
+            <widget class="ValueLineEdit" name="lineEditCurrent">
              <property name="toolTip">
               <string>&lt;html&gt;&lt;head/&gt;&lt;body&gt;&lt;p&gt;&lt;span style=&quot; font-size:9pt;&quot;&gt;Define the imposed current intensity. This is the target current intensity (A) for the calculations with boundary condition tuning for the potential. The target intensity will be reached if the boundary conditions are expressed using the variable &lt;/span&gt;&lt;span style=&quot; font-size:9pt; font-weight:600;&quot;&gt;dpot&lt;/span&gt;&lt;span style=&quot; font-size:9pt;&quot;&gt; or if the initial boundary conditions are multiplied by the variable &lt;/span&gt;&lt;span style=&quot; font-size:9pt; font-weight:600;&quot;&gt;coejou&lt;/span&gt;&lt;span style=&quot; font-size:9pt;&quot;&gt;.&lt;/span&gt;&lt;/p&gt;&lt;p&gt;&lt;span style=&quot; font-size:9pt;&quot;&gt;(code_saturne key word: &lt;/span&gt;&lt;span style=&quot; font-size:9pt; font-weight:600;&quot;&gt;COUIMP&lt;/span&gt;&lt;span style=&quot; font-size:9pt;&quot;&gt;)&lt;/span&gt;&lt;/p&gt;&lt;/body&gt;&lt;/html&gt;</string>
              </property>
@@ -197,7 +197,7 @@ direction</string>
             <item row="2" column="0" colspan="2">
              <layout class="QHBoxLayout" name="horizontalLayout_4">
               <item>
-               <widget class="QLineEdit" name="lineEditPlaneDefinitionA">
+               <widget class="ValueLineEdit" name="lineEditPlaneDefinitionA">
                 <property name="toolTip">
                  <string>&lt;html&gt;&lt;head/&gt;&lt;body&gt;&lt;p&gt;&lt;span style=&quot; font-size:9pt;&quot;&gt;Define the plane equation coefficients &lt;/span&gt;&lt;span style=&quot; font-size:9pt; font-weight:600;&quot;&gt;a&lt;/span&gt;&lt;span style=&quot; font-size:9pt;&quot;&gt;,&lt;/span&gt;&lt;span style=&quot; font-size:9pt; font-weight:600;&quot;&gt;b&lt;/span&gt;&lt;span style=&quot; font-size:9pt;&quot;&gt; and &lt;/span&gt;&lt;span style=&quot; font-size:9pt; font-weight:600;&quot;&gt;c&lt;/span&gt;&lt;span style=&quot; font-size:9pt;&quot;&gt; where &lt;/span&gt;&lt;span style=&quot; font-size:9pt; font-weight:600;&quot;&gt;aX + bY + cZ = 0&lt;/span&gt;&lt;span style=&quot; font-size:9pt;&quot;&gt;.&lt;/span&gt;&lt;/p&gt;&lt;/body&gt;&lt;/html&gt;</string>
                 </property>
@@ -214,7 +214,7 @@ direction</string>
                </widget>
               </item>
               <item>
-               <widget class="QLineEdit" name="lineEditPlaneDefinitionB">
+               <widget class="ValueLineEdit" name="lineEditPlaneDefinitionB">
                 <property name="toolTip">
                  <string>&lt;html&gt;&lt;head/&gt;&lt;body&gt;&lt;p&gt;&lt;span style=&quot; font-size:9pt;&quot;&gt;Define the plane equation coefficients &lt;/span&gt;&lt;span style=&quot; font-size:9pt; font-weight:600;&quot;&gt;a&lt;/span&gt;&lt;span style=&quot; font-size:9pt;&quot;&gt;,&lt;/span&gt;&lt;span style=&quot; font-size:9pt; font-weight:600;&quot;&gt;b&lt;/span&gt;&lt;span style=&quot; font-size:9pt;&quot;&gt; and &lt;/span&gt;&lt;span style=&quot; font-size:9pt; font-weight:600;&quot;&gt;c&lt;/span&gt;&lt;span style=&quot; font-size:9pt;&quot;&gt; where &lt;/span&gt;&lt;span style=&quot; font-size:9pt; font-weight:600;&quot;&gt;aX + bY + cZ = 0&lt;/span&gt;&lt;span style=&quot; font-size:9pt;&quot;&gt;.&lt;/span&gt;&lt;/p&gt;&lt;/body&gt;&lt;/html&gt;</string>
                 </property>
@@ -231,7 +231,7 @@ direction</string>
                </widget>
               </item>
               <item>
-               <widget class="QLineEdit" name="lineEditPlaneDefinitionC">
+               <widget class="ValueLineEdit" name="lineEditPlaneDefinitionC">
                 <property name="toolTip">
                  <string>&lt;html&gt;&lt;head/&gt;&lt;body&gt;&lt;p&gt;&lt;span style=&quot; font-size:9pt;&quot;&gt;Define the plane equation coefficients &lt;/span&gt;&lt;span style=&quot; font-size:9pt; font-weight:600;&quot;&gt;a&lt;/span&gt;&lt;span style=&quot; font-size:9pt;&quot;&gt;,&lt;/span&gt;&lt;span style=&quot; font-size:9pt; font-weight:600;&quot;&gt;b&lt;/span&gt;&lt;span style=&quot; font-size:9pt;&quot;&gt; and &lt;/span&gt;&lt;span style=&quot; font-size:9pt; font-weight:600;&quot;&gt;c&lt;/span&gt;&lt;span style=&quot; font-size:9pt;&quot;&gt; where &lt;/span&gt;&lt;span style=&quot; font-size:9pt; font-weight:600;&quot;&gt;aX + bY + cZ = 0&lt;/span&gt;&lt;span style=&quot; font-size:9pt;&quot;&gt;.&lt;/span&gt;&lt;/p&gt;&lt;/body&gt;&lt;/html&gt;</string>
                 </property>
@@ -248,7 +248,7 @@ direction</string>
                </widget>
               </item>
               <item>
-               <widget class="QLineEdit" name="lineEditPlaneDefinitionD">
+               <widget class="ValueLineEdit" name="lineEditPlaneDefinitionD">
                 <property name="toolTip">
                  <string>&lt;html&gt;&lt;head/&gt;&lt;body&gt;&lt;p&gt;&lt;span style=&quot; font-size:9pt;&quot;&gt;Define the plane equation coefficients &lt;/span&gt;&lt;span style=&quot; font-size:9pt; font-weight:600;&quot;&gt;a&lt;/span&gt;&lt;span style=&quot; font-size:9pt;&quot;&gt;,&lt;/span&gt;&lt;span style=&quot; font-size:9pt; font-weight:600;&quot;&gt;b&lt;/span&gt;&lt;span style=&quot; font-size:9pt;&quot;&gt; and &lt;/span&gt;&lt;span style=&quot; font-size:9pt; font-weight:600;&quot;&gt;c&lt;/span&gt;&lt;span style=&quot; font-size:9pt;&quot;&gt; where &lt;/span&gt;&lt;span style=&quot; font-size:9pt; font-weight:600;&quot;&gt;aX + bY + cZ = 0&lt;/span&gt;&lt;span style=&quot; font-size:9pt;&quot;&gt;.&lt;/span&gt;&lt;/p&gt;&lt;/body&gt;&lt;/html&gt;</string>
                 </property>
@@ -276,7 +276,7 @@ direction</string>
                </widget>
               </item>
               <item>
-               <widget class="QLineEdit" name="lineEditEpsilon"/>
+               <widget class="ValueLineEdit" name="lineEditEpsilon"/>
               </item>
              </layout>
             </item>
@@ -341,7 +341,7 @@ direction</string>
             </widget>
            </item>
            <item row="1" column="1">
-            <widget class="QLineEdit" name="lineEditPower">
+            <widget class="ValueLineEdit" name="lineEditPower">
              <property name="toolTip">
               <string>&lt;html&gt;&lt;head/&gt;&lt;body&gt;&lt;p&gt;&lt;span style=&quot; font-size:9pt;&quot;&gt;Specify the imposed power in case of a Joule model. This is the target dissipated power (W) for the calculations with boundary condition tuning for the potential.&lt;/span&gt;&lt;/p&gt;&lt;p&gt;&lt;span style=&quot; font-size:9pt;&quot;&gt;The target power will be reached if the boundary conditions are expressed using the variable &lt;/span&gt;&lt;span style=&quot; font-size:9pt; font-weight:600;&quot;&gt;dpot&lt;/span&gt;&lt;span style=&quot; font-size:9pt;&quot;&gt; or if the initial boundary conditions are multiplied by the variable &lt;/span&gt;&lt;span style=&quot; font-size:9pt; font-weight:600;&quot;&gt;coejou&lt;/span&gt;&lt;span style=&quot; font-size:9pt;&quot;&gt;.&lt;/span&gt;&lt;/p&gt;&lt;p&gt;&lt;span style=&quot; font-size:9pt;&quot;&gt;(code_saturne key word: &lt;/span&gt;&lt;span style=&quot; font-size:9pt; font-weight:600;&quot;&gt;PUISIM&lt;/span&gt;&lt;span style=&quot; font-size:9pt;&quot;&gt;)&lt;/span&gt;&lt;/p&gt;&lt;/body&gt;&lt;/html&gt;</string>
              </property>
@@ -383,6 +383,13 @@ direction</string>
    </item>
   </layout>
  </widget>
+ <customwidgets>
+  <customwidget>
+   <class>ValueLineEdit</class>
+   <extends>QLineEdit</extends>
+   <header>code_saturne.gui.base.ValueLineEdit</header>
+  </customwidget>
+ </customwidgets>
  <resources>
   <include location="resources_pages.qrc"/>
  </resources>

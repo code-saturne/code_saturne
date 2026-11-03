@@ -86,7 +86,7 @@
             </spacer>
            </item>
            <item row="0" column="2" colspan="2">
-            <widget class="QLineEdit" name="lineEditNALINF">
+            <widget class="ValueLineEdit" name="lineEditNALINF">
              <property name="maximumSize">
               <size>
                <width>100</width>
@@ -297,6 +297,11 @@ the mesh viscosity</string>
    <class>FormulaButton</class>
    <extends>QPushButton</extends>
    <header>code_saturne.gui.base.FormulaButton</header>
+  </customwidget>
+  <customwidget>
+   <class>ValueLineEdit</class>
+   <extends>QLineEdit</extends>
+   <header>code_saturne.gui.base.ValueLineEdit</header>
   </customwidget>
  </customwidgets>
  <resources>

@@ -54,11 +54,12 @@ import os, re
 #-------------------------------------------------------------------------------
 
 from code_saturne.model.Common import LABEL_LENGTH_MAX, GuiParam, GuiLabelManager
-from code_saturne.gui.base.QtPage import ComboModel, DoubleValidator, IntValidator
+from code_saturne.gui.base.QtPage import ComboModel, DoubleValidator
 from code_saturne.gui.base.QtPage import RegExpValidator
 from code_saturne.gui.base.QtPage import from_qvariant
 from code_saturne.gui.case.OutputControlForm import Ui_OutputControlForm
 from code_saturne.model.OutputControlModel import OutputControlModel
+from code_saturne.model.XMLengine import textToNumber
 from code_saturne.gui.case.QMegEditorView import QMegEditorView
 from code_saturne.model.LagrangianModel import LagrangianModel
 from code_saturne.model.NotebookModel import NotebookModel
@@ -1579,12 +1580,6 @@ class OutputControlView(QWidget, Ui_OutputControlForm):
             lambda: self.pushButtonVisuProbes.setEnabled(self.pyvista.isActive()))
 
         # lineEdit
-        self.lineEditNTLIST.textChanged[str].connect(self.slotListingFrequency)
-        self.lineEditNTLAL.textChanged[str].connect(self.slotNTLAL)
-        self.lineEditFrequency.textChanged[str].connect(self.slotWriterFrequency)
-        self.lineEditFrequencyTime.textChanged[str].connect(self.slotWriterFrequencyTime)
-        self.lineEditTimePlot.textChanged[str].connect(self.slotMonitoringPointFrequency)
-        self.lineEditFRTimePlot.textChanged[str].connect(self.slotMonitoringPointFrequencyTime)
 
         # comboBox
         self.comboBoxOutput.activated[int].connect(self.slotOutputListing)
@@ -1609,22 +1604,33 @@ class OutputControlView(QWidget, Ui_OutputControlForm):
 
         # Validators
 
-        validatorNTLIST = IntValidator(self.lineEditNTLIST, min=1)
-        validatorNTLAL = IntValidator(self.lineEditNTLAL)
-        validatorFrequency = IntValidator(self.lineEditFrequency, min=1)
-        validatorNTHIST = IntValidator(self.lineEditTimePlot, min=1)
-        validatorFrequencyTime = DoubleValidator(self.lineEditFrequencyTime)
-        validatorFRHIST = DoubleValidator(self.lineEditFRTimePlot)
         validatorRadius = DoubleValidator(self.lineEditProbesRadius, min=0.)
         validatorRadius.setExclusiveMin(True)
 
-        self.lineEditNTLIST.setValidator(validatorNTLIST)
-        self.lineEditNTLAL.setValidator(validatorNTLAL)
-        self.lineEditFrequency.setValidator(validatorFrequency)
-        self.lineEditTimePlot.setValidator(validatorNTHIST)
-        self.lineEditFrequencyTime.setValidator(validatorFrequencyTime)
-        self.lineEditFRTimePlot.setValidator(validatorFRHIST)
         self.lineEditProbesRadius.setValidator(validatorRadius)
+
+        self.lineEditNTLIST.configure('integer', min=1)
+        self.lineEditNTLIST.setNotebookModel(self.notebook)
+        self.lineEditNTLIST.bind(self.mdl.getListingFrequency,
+                                 self.mdl.setListingFrequency)
+        self.lineEditNTLAL.configure('integer')
+        self.lineEditNTLAL.setNotebookModel(self.notebook)
+        self.lineEditNTLAL.bind(self.mdl.getListingFrequencyLagrangian,
+                                self.mdl.setListingFrequencyLagrangian)
+        self.lineEditTimePlot.configure('integer', min=1)
+        self.lineEditTimePlot.setNotebookModel(self.notebook)
+        self.lineEditTimePlot.bind(self.mdl.getMonitoringPointFrequency,
+                                   self.mdl.setMonitoringPointFrequency)
+        self.lineEditFRTimePlot.configure('real')
+        self.lineEditFRTimePlot.setNotebookModel(self.notebook)
+        self.lineEditFRTimePlot.bind(self.mdl.getMonitoringPointFrequencyTime,
+                                     self.mdl.setMonitoringPointFrequencyTime)
+        self.lineEditFrequency.configure('integer', min=1)
+        self.lineEditFrequencyTime.configure('real')
+        for field in (self.lineEditFrequency, self.lineEditFrequencyTime):
+            field.setNotebookModel(self.notebook)
+            field.bind(self.__getWriterFrequency,
+                       self.__setWriterFrequency)
 
         # Initialisation of the listing frequency
 
@@ -1651,7 +1657,7 @@ class OutputControlView(QWidget, Ui_OutputControlForm):
                     m = "Frequency_l"
                 self.modelNTLAL.setItem(str_model = m)
                 t = self.modelNTLAL.dicoM2V[m]
-                self.lineEditNTLAL.setText(str(period))
+                self.lineEditNTLAL.refresh()
                 self.slotChoiceNTLAL(t)
 
                 # lagrangian mesh
@@ -1671,11 +1677,9 @@ class OutputControlView(QWidget, Ui_OutputControlForm):
 
         m = self.mdl.getMonitoringPointType()
         if m == 'Frequency_h_x' :
-            frhist = self.mdl.getMonitoringPointFrequencyTime()
-            self.lineEditFRTimePlot.setText(str(frhist))
+            self.lineEditFRTimePlot.refresh()
         else :
-            nthist = self.mdl.getMonitoringPointFrequency()
-            self.lineEditTimePlot.setText(str(nthist))
+            self.lineEditTimePlot.refresh()
         self.modelTimePlot.setItem(str_model=m)
         t = self.modelTimePlot.dicoM2V[m]
         self.slotMonitoringPoint(t)
@@ -1796,7 +1800,7 @@ class OutputControlView(QWidget, Ui_OutputControlForm):
             if ntlist < 1:
                 ntlist = 1
                 self.mdl.setListingFrequency(ntlist)
-            self.lineEditNTLIST.setText(str(ntlist))
+            self.lineEditNTLIST.refresh()
 
 
     @Slot(int)
@@ -1822,33 +1826,11 @@ class OutputControlView(QWidget, Ui_OutputControlForm):
 
         elif listing == "Frequency_l":
             self.lineEditNTLAL.setEnabled(True)
-            ntlist = int(self.lineEditNTLAL.text())
+            ntlist = self.mdl.getListingFrequencyLagrangian()
             if int(ntlist) < 1:
                 ntlist = 1
                 self.mdl.setListingFrequencyLagrangian(ntlist)
-                self.lineEditNTLAL.setText(str(ntlist))
-
-
-    @Slot(str)
-    def slotListingFrequency(self, text):
-        """
-        Input the frequency of the listing output
-        """
-        if self.lineEditNTLIST.validator().state == QValidator.State.Acceptable:
-            n = int(text)
-            log.debug("slotListingFrequency-> NTLIST = %s" % n)
-            self.mdl.setListingFrequency(int(n))
-
-
-    @Slot(str)
-    def slotNTLAL(self, text):
-        """
-        Input the frequency of the listing output for lagrangian variables
-        """
-        if self.lineEditNTLAL.validator().state == QValidator.State.Acceptable:
-            n = int(text)
-            log.debug("slotNTLAL-> NTLIST = %s" % n)
-            self.mdl.setListingFrequencyLagrangian(int(n))
+                self.lineEditNTLAL.refresh()
 
 
     def __insertWriter(self, name, writer_id, format, directory):
@@ -2001,19 +1983,20 @@ class OutputControlView(QWidget, Ui_OutputControlForm):
             if frequency_choice == "time_step":
                 self.lineEditFrequency.show()
                 self.lineEditFrequency.setEnabled(True)
-                ntchr = int(self.mdl.getWriterFrequency(writer_id))
-                if ntchr < 1:
+                ntchr = textToNumber(self.case.doc,
+                                     self.mdl.getWriterFrequency(writer_id),
+                                     int)
+                if ntchr is None or ntchr < 1:
                     ntchr = 1
                     self.mdl.setWriterFrequency(writer_id, ntchr)
-                self.lineEditFrequency.setText(str(ntchr))
+                self.lineEditFrequency.refresh()
                 self.lineEditFrequencyTime.hide()
                 self.pushButtonFrequency.hide()
 
             if frequency_choice == "time_value":
                 self.lineEditFrequency.hide()
                 self.lineEditFrequencyTime.show()
-                frchr = float(self.mdl.getWriterFrequency(writer_id))
-                self.lineEditFrequencyTime.setText(str(frchr))
+                self.lineEditFrequencyTime.refresh()
                 self.pushButtonFrequency.hide()
 
             if frequency_choice == "formula":
@@ -2043,6 +2026,28 @@ class OutputControlView(QWidget, Ui_OutputControlForm):
             self.__updateOptionsFormat(options, row)
 
 
+    def __currentWriterId(self):
+        """
+        Return the id of the writer selected in the writers table.
+        """
+        row = self.tableViewWriter.currentIndex().row()
+        return self.modelWriter.getItem(row)['id']
+
+
+    def __getWriterFrequency(self):
+        """
+        Return the output frequency of the selected writer.
+        """
+        return self.mdl.getWriterFrequency(self.__currentWriterId())
+
+
+    def __setWriterFrequency(self, value):
+        """
+        Set the output frequency of the selected writer.
+        """
+        self.mdl.setWriterFrequency(self.__currentWriterId(), value)
+
+
     @Slot(int)
     def slotWriterFrequencyChoice(self, idx):
         """
@@ -2066,11 +2071,13 @@ class OutputControlView(QWidget, Ui_OutputControlForm):
                 self.lineEditFrequency.show()
                 self.lineEditFrequency.setEnabled(True)
                 self.pushButtonFrequency.setEnabled(False)
-                ntchr = int(self.mdl.getWriterFrequency(writer_id))
-                if ntchr < 1:
+                ntchr = textToNumber(self.case.doc,
+                                     self.mdl.getWriterFrequency(writer_id),
+                                     int)
+                if ntchr is None or ntchr < 1:
                     ntchr = 1
                     self.mdl.setWriterFrequency(writer_id, ntchr)
-                self.lineEditFrequency.setText(str(ntchr))
+                self.lineEditFrequency.refresh()
                 self.lineEditFrequencyTime.hide()
                 self.pushButtonFrequency.hide()
 
@@ -2078,8 +2085,7 @@ class OutputControlView(QWidget, Ui_OutputControlForm):
                 self.lineEditFrequency.hide()
                 self.lineEditFrequencyTime.show()
                 self.pushButtonFrequency.setEnabled(False)
-                frchr = self.mdl.getWriterFrequency(writer_id)
-                self.lineEditFrequencyTime.setText(str(frchr))
+                self.lineEditFrequencyTime.refresh()
                 self.pushButtonFrequency.hide()
 
             elif chrono == "formula":
@@ -2092,42 +2098,6 @@ class OutputControlView(QWidget, Ui_OutputControlForm):
                 else:
                     self.pushButtonFrequency.setFormulaRequired()
                 self.pushButtonFrequency.show()
-
-
-
-    @Slot(str)
-    def slotWriterFrequency(self, text):
-        """
-        Input the frequency of the post-processing output
-        """
-        cindex = self.tableViewWriter.currentIndex()
-        if cindex != (-1,-1):
-            row = cindex.row()
-            writer_id = self.modelWriter.getItem(row)['id']
-            self.lineEditFrequency.setEnabled(True)
-            # Robustness to avoid crash when text is empty:
-            if self.lineEditFrequency.text() != '':
-                n = int(self.lineEditFrequency.text())
-            else:
-                n = 1
-            if self.lineEditFrequency.validator().state == QValidator.State.Acceptable:
-                log.debug("slotPostproFrequency = %s" % n)
-                self.mdl.setWriterFrequency(writer_id, str(n))
-
-
-    @Slot(str)
-    def slotWriterFrequencyTime(self, text):
-        """
-        Input the frequency of the post-processing output
-        """
-        cindex = self.tableViewWriter.currentIndex()
-        if cindex != (-1,-1):
-            row = cindex.row()
-            writer_id = self.modelWriter.getItem(row)['id']
-            if self.lineEditFrequencyTime.validator().state == QValidator.State.Acceptable:
-                n = from_qvariant(text, float)
-                log.debug("slotPostproFrequencyTime-> FRCHR = %s" % n)
-                self.mdl.setWriterFrequency(writer_id, str(n))
 
 
     @Slot()
@@ -2823,36 +2793,13 @@ class OutputControlView(QWidget, Ui_OutputControlForm):
             if nthist < 1:
                 nthist = 1
                 self.mdl.setMonitoringPointFrequency(nthist)
-            self.lineEditTimePlot.setText(str(nthist))
+            self.lineEditTimePlot.refresh()
             self.lineEditFRTimePlot.hide()
 
         if histo == "Frequency_h_x":
             self.lineEditTimePlot.hide()
             self.lineEditFRTimePlot.show()
-            frlist = self.mdl.getMonitoringPointFrequencyTime()
-            self.lineEditFRTimePlot.setText(str(frlist))
-
-
-    @Slot(str)
-    def slotMonitoringPointFrequencyTime(self, text):
-        """
-        Input the frequency of the monitoring point output
-        """
-        if self.lineEditFRTimePlot.validator().state == QValidator.State.Acceptable:
-            n = from_qvariant(text, float)
-            log.debug("slotMonitoringPointFrequencyTime-> FRHIST = %s" % n)
-            self.mdl.setMonitoringPointFrequencyTime(n)
-
-
-    @Slot(str)
-    def slotMonitoringPointFrequency(self, text):
-        """
-        Input the frequency of the monitoring point output
-        """
-        if self.lineEditTimePlot.validator().state == QValidator.State.Acceptable:
-            n = int(text)
-            log.debug("slotMonitoringPointFrequency-> NTHIST = %s" % n)
-            self.mdl.setMonitoringPointFrequency(n)
+            self.lineEditFRTimePlot.refresh()
 
 
     def __insertMonitoringPoint(self, num, name, X, Y, Z):

@@ -193,7 +193,7 @@
             </widget>
            </item>
            <item row="0" column="3">
-            <widget class="QLineEdit" name="lineEditIJNBP">
+            <widget class="ValueLineEdit" name="lineEditIJNBP">
              <property name="maximumSize">
               <size>
                <width>80</width>
@@ -220,7 +220,7 @@
             </widget>
            </item>
            <item row="1" column="3">
-            <widget class="QLineEdit" name="lineEditIJFRE">
+            <widget class="ValueLineEdit" name="lineEditIJFRE">
              <property name="maximumSize">
               <size>
                <width>80</width>
@@ -247,7 +247,7 @@
             </widget>
            </item>
            <item row="2" column="3">
-            <widget class="QLineEdit" name="lineEditICLST">
+            <widget class="ValueLineEdit" name="lineEditICLST">
              <property name="maximumSize">
               <size>
                <width>80</width>
@@ -274,7 +274,7 @@
             </widget>
            </item>
            <item row="3" column="3">
-            <widget class="QLineEdit" name="lineEditIROPT">
+            <widget class="ValueLineEdit" name="lineEditIROPT">
              <property name="maximumSize">
               <size>
                <width>80</width>
@@ -312,7 +312,7 @@
             </widget>
            </item>
            <item row="4" column="3">
-            <widget class="QLineEdit" name="lineEditIRCOLM">
+            <widget class="ValueLineEdit" name="lineEditIRCOLM">
              <property name="maximumSize">
               <size>
                <width>80</width>
@@ -474,7 +474,7 @@
                  </spacer>
                 </item>
                 <item row="0" column="2">
-                 <widget class="QLineEdit" name="lineEditIDEBT">
+                 <widget class="ValueLineEdit" name="lineEditIDEBT">
                   <property name="maximumSize">
                    <size>
                     <width>80</width>
@@ -549,7 +549,7 @@
                  </spacer>
                 </item>
                 <item row="0" column="2">
-                 <widget class="QLineEdit" name="lineEditIPOIT">
+                 <widget class="ValueLineEdit" name="lineEditIPOIT">
                   <property name="maximumSize">
                    <size>
                     <width>80</width>
@@ -654,7 +654,7 @@
                  </widget>
                 </item>
                 <item row="0" column="1">
-                 <widget class="QLineEdit" name="lineEditIUNO">
+                 <widget class="ValueLineEdit" name="lineEditIUNO">
                   <property name="toolTip">
                    <string>&lt;html&gt;&lt;head/&gt;&lt;body&gt;&lt;p&gt;&lt;span style=&quot; font-size:9pt;&quot;&gt;Specify
                     the norm of the velocity vector. Its direction is normal to boundary faces.&lt;/span&gt;&lt;/p&gt;&lt;/body&gt;&lt;/html&gt;
@@ -725,7 +725,7 @@
                  </widget>
                 </item>
                 <item row="0" column="1">
-                 <widget class="QLineEdit" name="lineEditIUPT">
+                 <widget class="ValueLineEdit" name="lineEditIUPT">
                   <property name="maximumSize">
                    <size>
                     <width>80</width>
@@ -777,7 +777,7 @@
                  </widget>
                 </item>
                 <item row="0" column="5">
-                 <widget class="QLineEdit" name="lineEditIVPT">
+                 <widget class="ValueLineEdit" name="lineEditIVPT">
                   <property name="maximumSize">
                    <size>
                     <width>80</width>
@@ -829,7 +829,7 @@
                  </widget>
                 </item>
                 <item row="0" column="9">
-                 <widget class="QLineEdit" name="lineEditIWPT">
+                 <widget class="ValueLineEdit" name="lineEditIWPT">
                   <property name="maximumSize">
                    <size>
                     <width>80</width>
@@ -924,7 +924,7 @@
                  </widget>
                 </item>
                 <item row="0" column="1">
-                 <widget class="QLineEdit" name="lineEditIDPT">
+                 <widget class="ValueLineEdit" name="lineEditIDPT">
                   <property name="maximumSize">
                    <size>
                     <width>80</width>
@@ -976,7 +976,7 @@
                  </widget>
                 </item>
                 <item row="0" column="5">
-                 <widget class="QLineEdit" name="lineEditIVDPT">
+                 <widget class="ValueLineEdit" name="lineEditIVDPT">
                   <property name="maximumSize">
                    <size>
                     <width>80</width>
@@ -1092,7 +1092,7 @@
                  </widget>
                 </item>
                 <item row="0" column="1">
-                 <widget class="QLineEdit" name="lineEditITPT">
+                 <widget class="ValueLineEdit" name="lineEditITPT">
                   <property name="maximumSize">
                    <size>
                     <width>60</width>
@@ -1145,7 +1145,7 @@
               </widget>
              </item>
              <item row="0" column="1">
-              <widget class="QLineEdit" name="lineEditICPT">
+              <widget class="ValueLineEdit" name="lineEditICPT">
                <property name="maximumSize">
                 <size>
                  <width>60</width>
@@ -1184,7 +1184,7 @@
               </widget>
              </item>
              <item row="1" column="1">
-              <widget class="QLineEdit" name="lineEditIEPSI">
+              <widget class="ValueLineEdit" name="lineEditIEPSI">
                <property name="maximumSize">
                 <size>
                  <width>60</width>
@@ -1245,7 +1245,7 @@
          <item row="0" column="0">
           <layout class="QGridLayout" name="gridLayout">
            <item row="1" column="3">
-            <widget class="QLineEdit" name="lineEditIHPT">
+            <widget class="ValueLineEdit" name="lineEditIHPT">
              <property name="maximumSize">
               <size>
                <width>16777215</width>
@@ -1285,7 +1285,7 @@
             </widget>
            </item>
            <item row="0" column="3">
-            <widget class="QLineEdit" name="lineEditINUCHL">
+            <widget class="ValueLineEdit" name="lineEditINUCHL">
              <property name="maximumSize">
               <size>
                <width>16777215</width>
@@ -1362,6 +1362,13 @@
    </item>
   </layout>
  </widget>
+ <customwidgets>
+  <customwidget>
+   <class>ValueLineEdit</class>
+   <extends>QLineEdit</extends>
+   <header>code_saturne.gui.base.ValueLineEdit</header>
+  </customwidget>
+ </customwidgets>
  <resources/>
  <connections/>
 </ui>

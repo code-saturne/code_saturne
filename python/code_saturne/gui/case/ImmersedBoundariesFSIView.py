@@ -49,7 +49,8 @@ from code_saturne.gui.base.QtWidgets import *
 #-------------------------------------------------------------------------------
 
 from code_saturne.model.Common import GuiParam
-from code_saturne.gui.base.QtPage import ComboModel, DoubleValidator
+from code_saturne.model.NotebookModel import NotebookModel
+from code_saturne.gui.base.QtPage import ComboModel
 from code_saturne.gui.case.ImmersedBoundariesFSI import Ui_ImmersedBoundariesFSI
 from code_saturne.model.ImmersedBoundariesModel import ImmersedBoundariesModel
 from code_saturne.gui.case.QMegEditorView import QMegEditorView
@@ -85,6 +86,7 @@ class ImmersedBoundariesFSIView(QWidget, Ui_ImmersedBoundariesFSI):
 
     def setup(self, case, ibm, current_obj):
         self.case = case
+        self.notebook = NotebookModel(self.case)
         self.ibm = ibm
         self.current_obj = current_obj
         self.case.undoStopGlobal()
@@ -123,21 +125,24 @@ class ImmersedBoundariesFSIView(QWidget, Ui_ImmersedBoundariesFSI):
         self.checkBoxBlockRZ.stateChanged.connect(self.slotCheckBoxBlockRZ)
 
         # FSI parameters
-        validatorMinCycle = DoubleValidator(self.lineEditMinSubCycles, min = 0.0)
-        validatorMaxCycle = DoubleValidator(self.lineEditMaxSubCycles, min = 0.0)
-        validatorCvCriteria = DoubleValidator(self.lineEditConvergenceCriteria, min = 0.0)
-
-        validatorMinCycle.setExclusiveMin(True)
-        validatorMaxCycle.setExclusiveMin(True)
-        validatorCvCriteria.setExclusiveMin(True)
-
-        self.lineEditMinSubCycles.setValidator(validatorMinCycle)
-        self.lineEditMaxSubCycles.setValidator(validatorMaxCycle)
-        self.lineEditConvergenceCriteria.setValidator(validatorCvCriteria)
-
-        self.lineEditMinSubCycles.textChanged[str].connect(self.slotObjMinCycle)
-        self.lineEditMaxSubCycles.textChanged[str].connect(self.slotObjMaxCycle)
-        self.lineEditConvergenceCriteria.textChanged[str].connect(self.slotObjCvCriteria)
+        self.lineEditMinSubCycles.configure('real',
+                                            min=0.0, exclusive_min=True)
+        self.lineEditMinSubCycles.setNotebookModel(self.notebook)
+        self.lineEditMinSubCycles.bind(
+            lambda: self.ibm.getObjectMinCycle(self.current_obj),
+            lambda v: self.ibm.setObjectMinCycle(self.current_obj, v))
+        self.lineEditMaxSubCycles.configure('real',
+                                            min=0.0, exclusive_min=True)
+        self.lineEditMaxSubCycles.setNotebookModel(self.notebook)
+        self.lineEditMaxSubCycles.bind(
+            lambda: self.ibm.getObjectMaxCycle(self.current_obj),
+            lambda v: self.ibm.setObjectMaxCycle(self.current_obj, v))
+        self.lineEditConvergenceCriteria.configure('real',
+                                                   min=0.0, exclusive_min=True)
+        self.lineEditConvergenceCriteria.setNotebookModel(self.notebook)
+        self.lineEditConvergenceCriteria.bind(
+            lambda: self.ibm.getObjectCvCriteria(self.current_obj),
+            lambda v: self.ibm.setObjectCvCriteria(self.current_obj, v))
 
         self.update()
         self.case.undoStartGlobal()
@@ -154,9 +159,9 @@ class ImmersedBoundariesFSIView(QWidget, Ui_ImmersedBoundariesFSI):
             self.groupBoxFSIParam.show()
 
             #FSI parameters
-            self.lineEditMinSubCycles.setText(str(self.ibm.getObjectMinCycle(self.current_obj)))
-            self.lineEditMaxSubCycles.setText(str(self.ibm.getObjectMaxCycle(self.current_obj)))
-            self.lineEditConvergenceCriteria.setText(str(self.ibm.getObjectCvCriteria(self.current_obj)))
+            self.lineEditMinSubCycles.refresh()
+            self.lineEditMaxSubCycles.refresh()
+            self.lineEditConvergenceCriteria.refresh()
 
             #Blocking
             if self.ibm.getObjectBlockDX(self.current_obj) == 'off':
@@ -235,27 +240,6 @@ class ImmersedBoundariesFSIView(QWidget, Ui_ImmersedBoundariesFSI):
             self.groupBoxObjFSIProperties.hide()
             self.groupBoxBlocking.hide()
             self.groupBoxFSIParam.hide()
-
-
-    @Slot(str)
-    def slotObjMinCycle(self, text):
-        if self.lineEditMinSubCycles.validator().state == QValidator.State.Acceptable:
-            val = int(text)
-            self.ibm.setObjectMinCycle(self.current_obj, text)
-
-
-    @Slot(str)
-    def slotObjMaxCycle(self, text):
-        if self.lineEditMaxSubCycles.validator().state == QValidator.State.Acceptable:
-            val = int(text)
-            self.ibm.setObjectMaxCycle(self.current_obj, text)
-
-
-    @Slot(str)
-    def slotObjCvCriteria(self, text):
-        if self.lineEditConvergenceCriteria.validator().state == QValidator.State.Acceptable:
-            val = float(text)
-            self.ibm.setObjectCvCriteria(self.current_obj, text)
 
 
     @Slot(str)

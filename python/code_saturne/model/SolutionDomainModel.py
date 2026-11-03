@@ -1088,6 +1088,21 @@ class SolutionDomainModel(MeshModel, Model):
         return dx, dy, dz
 
 
+    @Variables.noUndo
+    def getPeriodicityValue(self, perio_id, transformation, tag):
+        """
+        Get one value ('translation_x', 'axis_x', 'angle', 'invariant_x',
+        'matrix_11', ...) of the 'translation', 'rotation' or 'mixed'
+        transformation of a periodicity
+        """
+        self.isInList(transformation, ('translation', 'rotation', 'mixed'))
+
+        node = self._getPerioNode(perio_id)
+
+        n = node.xmlGetChildNode(transformation)
+        return n.xmlGetString(tag)
+
+
     @Variables.undoLocal
     def setTranslationDirection(self, perio_id, dir, valcoor):
         """

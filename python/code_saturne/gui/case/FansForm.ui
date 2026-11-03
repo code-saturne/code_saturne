@@ -224,7 +224,7 @@
             </widget>
            </item>
            <item row="1" column="2">
-            <widget class="QLineEdit" name="lineEditInletX">
+            <widget class="ValueLineEdit" name="lineEditInletX">
              <property name="toolTip">
               <string>&lt;html&gt;&lt;head/&gt;&lt;body&gt;&lt;p&gt;&lt;span style=&quot; font-size:9pt;&quot;&gt;Vector defining the axis direction (does not need to be normalized)&lt;/span&gt;&lt;/p&gt;&lt;/body&gt;&lt;/html&gt;</string>
              </property>
@@ -254,7 +254,7 @@
             </widget>
            </item>
            <item row="1" column="5">
-            <widget class="QLineEdit" name="lineEditOutletX">
+            <widget class="ValueLineEdit" name="lineEditOutletX">
              <property name="toolTip">
               <string>&lt;html&gt;&lt;head/&gt;&lt;body&gt;&lt;p&gt;&lt;span style=&quot; font-size:9pt;&quot;&gt;Vector defining the axis direction (does not need to be normalized)&lt;/span&gt;&lt;/p&gt;&lt;/body&gt;&lt;/html&gt;</string>
              </property>
@@ -284,7 +284,7 @@
             </widget>
            </item>
            <item row="1" column="8">
-            <widget class="QLineEdit" name="lineEditCoefX">
+            <widget class="ValueLineEdit" name="lineEditCoefX">
              <property name="toolTip">
               <string>&lt;html&gt;&lt;head/&gt;&lt;body&gt;&lt;p&gt;&lt;span style=&quot; font-size:9pt;&quot;&gt;Coefficients of the terms of degree 0, 1 and 2 of the pressure drop/flow rate&lt;/span&gt;&lt;/p&gt;&lt;/body&gt;&lt;/html&gt;</string>
              </property>
@@ -314,7 +314,7 @@
             </widget>
            </item>
            <item row="2" column="2">
-            <widget class="QLineEdit" name="lineEditInletY">
+            <widget class="ValueLineEdit" name="lineEditInletY">
              <property name="toolTip">
               <string>&lt;html&gt;&lt;head/&gt;&lt;body&gt;&lt;p&gt;&lt;span style=&quot; font-size:9pt;&quot;&gt;Vector defining the axis direction (does not need to be normalized)&lt;/span&gt;&lt;/p&gt;&lt;/body&gt;&lt;/html&gt;</string>
              </property>
@@ -344,7 +344,7 @@
             </widget>
            </item>
            <item row="2" column="5">
-            <widget class="QLineEdit" name="lineEditOutletY">
+            <widget class="ValueLineEdit" name="lineEditOutletY">
              <property name="toolTip">
               <string>&lt;html&gt;&lt;head/&gt;&lt;body&gt;&lt;p&gt;&lt;span style=&quot; font-size:9pt;&quot;&gt;Vector defining the axis direction (does not need to be normalized)&lt;/span&gt;&lt;/p&gt;&lt;/body&gt;&lt;/html&gt;</string>
              </property>
@@ -374,7 +374,7 @@
             </widget>
            </item>
            <item row="2" column="8">
-            <widget class="QLineEdit" name="lineEditCoefY">
+            <widget class="ValueLineEdit" name="lineEditCoefY">
              <property name="toolTip">
               <string>&lt;html&gt;&lt;head/&gt;&lt;body&gt;&lt;p&gt;&lt;span style=&quot; font-size:9pt;&quot;&gt;Coefficients of the terms of degree 0, 1 and 2 of the pressure drop/flow rate&lt;/span&gt;&lt;/p&gt;&lt;/body&gt;&lt;/html&gt;</string>
              </property>
@@ -407,7 +407,7 @@
             </widget>
            </item>
            <item row="3" column="2">
-            <widget class="QLineEdit" name="lineEditInletZ">
+            <widget class="ValueLineEdit" name="lineEditInletZ">
              <property name="enabled">
               <bool>true</bool>
              </property>
@@ -446,7 +446,7 @@
             </widget>
            </item>
            <item row="3" column="5">
-            <widget class="QLineEdit" name="lineEditOutletZ">
+            <widget class="ValueLineEdit" name="lineEditOutletZ">
              <property name="enabled">
               <bool>true</bool>
              </property>
@@ -485,7 +485,7 @@
             </widget>
            </item>
            <item row="3" column="8">
-            <widget class="QLineEdit" name="lineEditCoefZ">
+            <widget class="ValueLineEdit" name="lineEditCoefZ">
              <property name="enabled">
               <bool>true</bool>
              </property>
@@ -520,6 +520,13 @@
    </item>
   </layout>
  </widget>
+ <customwidgets>
+  <customwidget>
+   <class>ValueLineEdit</class>
+   <extends>QLineEdit</extends>
+   <header>code_saturne.gui.base.ValueLineEdit</header>
+  </customwidget>
+ </customwidgets>
  <resources>
   <include location="resources_pages.qrc"/>
  </resources>

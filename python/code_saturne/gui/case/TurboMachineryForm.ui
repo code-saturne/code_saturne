@@ -159,7 +159,7 @@
             </widget>
            </item>
            <item row="1" column="2">
-            <widget class="QLineEdit" name="lineEditDX">
+            <widget class="ValueLineEdit" name="lineEditDX">
              <property name="toolTip">
               <string>&lt;html&gt;&lt;head/&gt;&lt;body&gt;&lt;p&gt;&lt;span style=&quot; font-size:9pt;&quot;&gt;Specify the vector defining the axis direction (does not need to be normalized).&lt;/span&gt;&lt;/p&gt;&lt;/body&gt;&lt;/html&gt;</string>
              </property>
@@ -189,7 +189,7 @@
             </widget>
            </item>
            <item row="1" column="5">
-            <widget class="QLineEdit" name="lineEditX1">
+            <widget class="ValueLineEdit" name="lineEditX1">
              <property name="toolTip">
               <string>&lt;html&gt;&lt;head/&gt;&lt;body&gt;&lt;p&gt;&lt;span style=&quot; font-size:9pt;&quot;&gt;Specify the coordinates of the invariant point.&lt;/span&gt;&lt;/p&gt;&lt;/body&gt;&lt;/html&gt;</string>
              </property>
@@ -232,7 +232,7 @@
             </widget>
            </item>
            <item row="2" column="2">
-            <widget class="QLineEdit" name="lineEditDY">
+            <widget class="ValueLineEdit" name="lineEditDY">
              <property name="toolTip">
               <string>&lt;html&gt;&lt;head/&gt;&lt;body&gt;&lt;p&gt;&lt;span style=&quot; font-size:9pt;&quot;&gt;Specify the vector defining the axis direction (does not need to be normalized).&lt;/span&gt;&lt;/p&gt;&lt;/body&gt;&lt;/html&gt;</string>
              </property>
@@ -262,7 +262,7 @@
             </widget>
            </item>
            <item row="2" column="5">
-            <widget class="QLineEdit" name="lineEditY1">
+            <widget class="ValueLineEdit" name="lineEditY1">
              <property name="toolTip">
               <string>&lt;html&gt;&lt;head/&gt;&lt;body&gt;&lt;p&gt;&lt;span style=&quot; font-size:9pt;&quot;&gt;Specify the coordinates of the invariant point.&lt;/span&gt;&lt;/p&gt;&lt;/body&gt;&lt;/html&gt;</string>
              </property>
@@ -308,7 +308,7 @@
             </widget>
            </item>
            <item row="3" column="2">
-            <widget class="QLineEdit" name="lineEditDZ">
+            <widget class="ValueLineEdit" name="lineEditDZ">
              <property name="enabled">
               <bool>true</bool>
              </property>
@@ -347,7 +347,7 @@
             </widget>
            </item>
            <item row="3" column="5">
-            <widget class="QLineEdit" name="lineEditZ1">
+            <widget class="ValueLineEdit" name="lineEditZ1">
              <property name="enabled">
               <bool>true</bool>
              </property>
@@ -504,6 +504,11 @@
    <extends>QWidget</extends>
    <header>code_saturne.gui.case.FacesSelectionView</header>
    <container>1</container>
+  </customwidget>
+  <customwidget>
+   <class>ValueLineEdit</class>
+   <extends>QLineEdit</extends>
+   <header>code_saturne.gui.base.ValueLineEdit</header>
   </customwidget>
  </customwidgets>
  <resources/>

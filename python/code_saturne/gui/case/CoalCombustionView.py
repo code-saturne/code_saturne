@@ -50,6 +50,7 @@ from code_saturne.gui.base.QtWidgets import *
 #-------------------------------------------------------------------------------
 
 from code_saturne.model.Common import LABEL_LENGTH_MAX, GuiParam
+from code_saturne.model.NotebookModel import NotebookModel
 from code_saturne.gui.base.QtPage import ComboModel, DoubleValidator, RegExpValidator
 from code_saturne.gui.base.QtPage import from_qvariant
 
@@ -707,6 +708,7 @@ class CoalCombustionView(QWidget, Ui_CoalCombustionForm):
         self.setupUi(self)
 
         self.case = case
+        self.notebook = NotebookModel(self.case)
         self.case.undoStopGlobal()
 
         self.stbar = stbar
@@ -797,7 +799,6 @@ class CoalCombustionView(QWidget, Ui_CoalCombustionForm):
         self.modelReburning.addItem(self.tr("Model of Dimitriou et al."),
                                     "dimitriou")
 
-        # Connections
         # -----------
         self.comboBoxKineticModel.activated[int].connect(self.slotKineticModel)
         self.treeViewCoals.clicked[QModelIndex].connect(self.slotSelectCoal)
@@ -811,56 +812,16 @@ class CoalCombustionView(QWidget, Ui_CoalCombustionForm):
         self.pushButtonAddOxidant.clicked.connect(self.slotCreateOxidant)
         self.pushButtonDeleteOxidant.clicked.connect(self.slotDeleteOxidant)
 
-        self.lineEditC.textChanged[str].connect(self.slotCComposition)
-        self.lineEditH.textChanged[str].connect(self.slotHComposition)
-        self.lineEditO.textChanged[str].connect(self.slotOComposition)
-        self.lineEditN.textChanged[str].connect(self.slotNComposition)
-        self.lineEditS.textChanged[str].connect(self.slotSComposition)
-        self.lineEditPCI.textChanged[str].connect(self.slotPCI)
-        self.lineEditVolatileMatter.textChanged[str].connect(self.slotVolatileMatter)
-        self.lineEditMoisture.textChanged[str].connect(self.slotMoisture)
-        self.lineEditCp.textChanged[str].connect(self.slotThermalCapacity)
-        self.lineEditThermalCond.textChanged[str].connect(self.slotThermalConductivity)
-        self.lineEditDensity.textChanged[str].connect(self.slotDensity)
         self.comboBoxPCIList.activated[int].connect(self.slotPCIChoice)
         self.comboBoxPCIType.activated[int].connect(self.slotPCIType)
-        self.lineEditCCoke.textChanged[str].connect(self.slotCCompositionCoke)
-        self.lineEditHCoke.textChanged[str].connect(self.slotHCompositionCoke)
-        self.lineEditOCoke.textChanged[str].connect(self.slotOCompositionCoke)
-        self.lineEditNCoke.textChanged[str].connect(self.slotNCompositionCoke)
-        self.lineEditSCoke.textChanged[str].connect(self.slotSCompositionCoke)
-
-        self.lineEditAshesRatio.textChanged[str].connect(self.slotAshesRatio)
-        self.lineEditAshesEnthalpy.textChanged[str].connect(self.slotAshesFormingEnthalpy)
-        self.lineEditAshesCp.textChanged[str].connect(self.slotAshesThermalCapacity)
 
         self.comboBoxY1Y2.activated[int].connect(self.slotY1Y2)
-        self.lineEditCoefY1.textChanged[str].connect(self.slotY1CH)
-        self.lineEditCoefY2.textChanged[str].connect(self.slotY2CH)
-        self.lineEditCoefA1.textChanged[str].connect(self.slotA1CH)
-        self.lineEditCoefA2.textChanged[str].connect(self.slotA2CH)
-        self.lineEditCoefE1.textChanged[str].connect(self.slotE1CH)
-        self.lineEditCoefE2.textChanged[str].connect(self.slotE2CH)
 
-        self.lineEditConstO2.textChanged[str].connect(self.slotPreExpoCstO2)
-        self.lineEditEnergyO2.textChanged[str].connect(self.slotActivEnergyO2)
         self.comboBoxReactO2.activated[int].connect(self.slotReactTypeO2)
-        self.lineEditConstCO2.textChanged[str].connect(self.slotPreExpoCstCO2)
-        self.lineEditEnergyCO2.textChanged[str].connect(self.slotActivEnergyCO2)
         self.comboBoxReactCO2.activated[int].connect(self.slotReactTypeCO2)
-        self.lineEditConstH2O.textChanged[str].connect(self.slotPreExpoCstH2O)
-        self.lineEditEnergyH2O.textChanged[str].connect(self.slotActivEnergyH2O)
         self.comboBoxReactH2O.activated[int].connect(self.slotReactTypeH2O)
         self.comboBoxOxidant.activated[int].connect(self.slotOxidantType)
         self.comboBoxReburning.activated[int].connect(self.slotReburning)
-
-        self.lineEditQPR.textChanged[str].connect(self.slotQPR)
-        self.lineEditNitrogenConcentration.textChanged[str].connect(self.slotNitrogenConcentration)
-        self.lineEditKobayashi1.textChanged[str].connect(self.slotKobayashi1)
-        self.lineEditKobayashi2.textChanged[str].connect(self.slotKobayashi2)
-        self.lineEditNitrogenLowTemp.textChanged[str].connect(self.slotNLowTemp)
-        self.lineEditNitrogenHighTemp.textChanged[str].connect(self.slotNHighTemp)
-        self.lineEditHCNChar.textChanged[str].connect(self.slotHCNChar)
 
         self.checkBoxNOxFormation.clicked[bool].connect(self.slotNOxFormation)
         self.checkBoxNOxFormationFeature.clicked[bool].connect(self.slotNOxFeature)
@@ -869,93 +830,229 @@ class CoalCombustionView(QWidget, Ui_CoalCombustionForm):
 
         self.tabWidget.currentChanged[int].connect(self.slotchanged)
 
-        # Validators
         # ----------
-        validatorC   = DoubleValidator(self.lineEditC, min=0., max=100.)
-        validatorH   = DoubleValidator(self.lineEditH, min=0., max=100.)
-        validatorO   = DoubleValidator(self.lineEditO, min=0., max=100.)
-        validatorN   = DoubleValidator(self.lineEditN, min=0., max=100.)
-        validatorS   = DoubleValidator(self.lineEditS, min=0., max=100.)
-        validatorPCI = DoubleValidator(self.lineEditPCI, min=0.)
-        validatorCp  = DoubleValidator(self.lineEditCp, min=0.)
-        validatorla  = DoubleValidator(self.lineEditThermalCond, min=0.)
-        validatorDensity = DoubleValidator(self.lineEditDensity, min=0.)
-        validatorMoisture = DoubleValidator(self.lineEditMoisture, min=0., max=100.)
-        validatorVolatileMatter = DoubleValidator(self.lineEditVolatileMatter, min=0., max=100.)
-        validatorCCoke = DoubleValidator(self.lineEditCCoke, min=0., max=100.)
-        validatorHCoke = DoubleValidator(self.lineEditHCoke, min=0., max=100.)
-        validatorOCoke = DoubleValidator(self.lineEditOCoke, min=0., max=100.)
-        validatorNCoke = DoubleValidator(self.lineEditNCoke, min=0., max=100.)
-        validatorSCoke = DoubleValidator(self.lineEditSCoke, min=0., max=100.)
+        self.lineEditC.configure('real', min=0.0, max=100.0)
+        self.lineEditC.setNotebookModel(self.notebook)
+        self.lineEditC.bind(
+            lambda: self.model.getComposition(self.fuel, "C"),
+            lambda v: self.model.setComposition(self.fuel, "C", v))
+        self.lineEditH.configure('real', min=0.0, max=100.0)
+        self.lineEditH.setNotebookModel(self.notebook)
+        self.lineEditH.bind(
+            lambda: self.model.getComposition(self.fuel, "H"),
+            lambda v: self.model.setComposition(self.fuel, "H", v))
+        self.lineEditO.configure('real', min=0.0, max=100.0)
+        self.lineEditO.setNotebookModel(self.notebook)
+        self.lineEditO.bind(
+            lambda: self.model.getComposition(self.fuel, "O"),
+            lambda v: self.model.setComposition(self.fuel, "O", v))
+        self.lineEditN.configure('real', min=0.0, max=100.0)
+        self.lineEditN.setNotebookModel(self.notebook)
+        self.lineEditN.bind(
+            lambda: self.model.getComposition(self.fuel, "N"),
+            lambda v: self.model.setComposition(self.fuel, "N", v))
+        self.lineEditS.configure('real', min=0.0, max=100.0)
+        self.lineEditS.setNotebookModel(self.notebook)
+        self.lineEditS.bind(
+            lambda: self.model.getComposition(self.fuel, "S"),
+            lambda v: self.model.setComposition(self.fuel, "S", v))
+        self.lineEditPCI.configure('real', min=0.0)
+        self.lineEditPCI.setNotebookModel(self.notebook)
+        self.lineEditPCI.bind(lambda: self.model.getPCIValue(self.fuel),
+                              lambda v: self.model.setPCIValue(self.fuel, v))
+        self.lineEditCp.configure('real', min=0.0)
+        self.lineEditCp.setNotebookModel(self.notebook)
+        self.lineEditCp.bind(
+            lambda: self.model.getProperty(self.fuel, "specific_heat_average"),
+            lambda v: self.model.setProperty(
+                self.fuel, "specific_heat_average", v))
+        self.lineEditThermalCond.configure('real', min=0.0)
+        self.lineEditThermalCond.setNotebookModel(self.notebook)
+        self.lineEditThermalCond.bind(
+            lambda: self.model.getProperty(self.fuel, "thermal_conductivity"),
+            lambda v: self.model.setProperty(
+                self.fuel, "thermal_conductivity", v))
+        self.lineEditDensity.configure('real', min=0.0)
+        self.lineEditDensity.setNotebookModel(self.notebook)
+        self.lineEditDensity.bind(
+            lambda: self.model.getProperty(self.fuel, "density"),
+            lambda v: self.model.setProperty(self.fuel, "density", v))
+        self.lineEditMoisture.configure('real', min=0.0, max=100.0)
+        self.lineEditMoisture.setNotebookModel(self.notebook)
+        self.lineEditMoisture.bind(
+            lambda: self.model.getProperty(self.fuel, "moisture"),
+            lambda v: self.model.setProperty(self.fuel, "moisture", v))
+        self.lineEditVolatileMatter.configure('real', min=0.0, max=100.0)
+        self.lineEditVolatileMatter.setNotebookModel(self.notebook)
+        self.lineEditVolatileMatter.bind(
+            lambda: self.model.getProperty(self.fuel, "volatile_matter"),
+            lambda v: self.model.setProperty(self.fuel, "volatile_matter", v))
+        self.lineEditCCoke.configure('real', min=0.0, max=100.0)
+        self.lineEditCCoke.setNotebookModel(self.notebook)
+        self.lineEditCCoke.bind(
+            lambda: self.model.getCokeComposition(self.fuel, "C"),
+            lambda v: self.model.setCokeComposition(self.fuel, "C", v))
+        self.lineEditHCoke.configure('real', min=0.0, max=100.0)
+        self.lineEditHCoke.setNotebookModel(self.notebook)
+        self.lineEditHCoke.bind(
+            lambda: self.model.getCokeComposition(self.fuel, "H"),
+            lambda v: self.model.setCokeComposition(self.fuel, "H", v))
+        self.lineEditOCoke.configure('real', min=0.0, max=100.0)
+        self.lineEditOCoke.setNotebookModel(self.notebook)
+        self.lineEditOCoke.bind(
+            lambda: self.model.getCokeComposition(self.fuel, "O"),
+            lambda v: self.model.setCokeComposition(self.fuel, "O", v))
+        self.lineEditNCoke.configure('real', min=0.0, max=100.0)
+        self.lineEditNCoke.setNotebookModel(self.notebook)
+        self.lineEditNCoke.bind(
+            lambda: self.model.getCokeComposition(self.fuel, "N"),
+            lambda v: self.model.setCokeComposition(self.fuel, "N", v))
+        self.lineEditSCoke.configure('real', min=0.0, max=100.0)
+        self.lineEditSCoke.setNotebookModel(self.notebook)
+        self.lineEditSCoke.bind(
+            lambda: self.model.getCokeComposition(self.fuel, "S"),
+            lambda v: self.model.setCokeComposition(self.fuel, "S", v))
 
-        validatorAshesRatio = DoubleValidator(self.lineEditAshesRatio, min=0., max=100.)
-        validatorAshesEnthalpy = DoubleValidator(self.lineEditAshesEnthalpy, min=0.)
-        validatorAshesCp = DoubleValidator(self.lineEditAshesCp, min=0.)
+        self.lineEditAshesRatio.configure('real', min=0.0, max=100.0)
+        self.lineEditAshesRatio.setNotebookModel(self.notebook)
+        self.lineEditAshesRatio.bind(
+            lambda: self.model.getProperty(self.fuel, "rate_of_ashes_on_mass"),
+            lambda v: self.model.setProperty(
+                self.fuel, "rate_of_ashes_on_mass", v))
+        self.lineEditAshesEnthalpy.configure('real', min=0.0)
+        self.lineEditAshesEnthalpy.setNotebookModel(self.notebook)
+        self.lineEditAshesEnthalpy.bind(
+            lambda: self.model.getProperty(self.fuel, "ashes_enthalpy"),
+            lambda v: self.model.setProperty(self.fuel, "ashes_enthalpy", v))
+        self.lineEditAshesCp.configure('real', min=0.0)
+        self.lineEditAshesCp.setNotebookModel(self.notebook)
+        self.lineEditAshesCp.bind(
+            lambda: self.model.getProperty(
+                self.fuel, "ashes_thermal_capacity"),
+            lambda v: self.model.setProperty(
+                self.fuel, "ashes_thermal_capacity", v))
 
-        validatorY1 = DoubleValidator(self.lineEditCoefY1, min=0.)
-        validatorY2 = DoubleValidator(self.lineEditCoefY2, min=0.)
-        validatorA1 = DoubleValidator(self.lineEditCoefA1, min=0.)
-        validatorA2 = DoubleValidator(self.lineEditCoefA2, min=0.)
-        validatorE1 = DoubleValidator(self.lineEditCoefE1, min=0.)
-        validatorE2 = DoubleValidator(self.lineEditCoefE2, min=0.)
+        self.lineEditCoefY1.configure('real', min=0.0)
+        self.lineEditCoefY1.setNotebookModel(self.notebook)
+        self.lineEditCoefY1.bind(
+            lambda: self.model.getY1StoichiometricCoefficient(self.fuel),
+            lambda v: self.model.setY1StoichiometricCoefficient(self.fuel, v))
+        self.lineEditCoefY2.configure('real', min=0.0)
+        self.lineEditCoefY2.setNotebookModel(self.notebook)
+        self.lineEditCoefY2.bind(
+            lambda: self.model.getY2StoichiometricCoefficient(self.fuel),
+            lambda v: self.model.setY2StoichiometricCoefficient(self.fuel, v))
+        self.lineEditCoefA1.configure('real', min=0.0)
+        self.lineEditCoefA1.setNotebookModel(self.notebook)
+        self.lineEditCoefA1.bind(
+            lambda: self.model.getDevolatilisationParameter(
+                self.fuel, "A1_pre-exponential_factor"),
+            lambda v: self.model.setDevolatilisationParameter(
+                self.fuel, "A1_pre-exponential_factor", v))
+        self.lineEditCoefA2.configure('real', min=0.0)
+        self.lineEditCoefA2.setNotebookModel(self.notebook)
+        self.lineEditCoefA2.bind(
+            lambda: self.model.getDevolatilisationParameter(
+                self.fuel, "A2_pre-exponential_factor"),
+            lambda v: self.model.setDevolatilisationParameter(
+                self.fuel, "A2_pre-exponential_factor", v))
+        self.lineEditCoefE1.configure('real', min=0.0)
+        self.lineEditCoefE1.setNotebookModel(self.notebook)
+        self.lineEditCoefE1.bind(
+            lambda: self.model.getDevolatilisationParameter(
+                self.fuel, "E1_energy_of_activation"),
+            lambda v: self.model.setDevolatilisationParameter(
+                self.fuel, "E1_energy_of_activation", v))
+        self.lineEditCoefE2.configure('real', min=0.0)
+        self.lineEditCoefE2.setNotebookModel(self.notebook)
+        self.lineEditCoefE2.bind(
+            lambda: self.model.getDevolatilisationParameter(
+                self.fuel, "E2_energy_of_activation"),
+            lambda v: self.model.setDevolatilisationParameter(
+                self.fuel, "E2_energy_of_activation", v))
 
-        validatorConstO2   = DoubleValidator(self.lineEditConstO2, min=0.)
-        validatorEnergyO2  = DoubleValidator(self.lineEditEnergyO2, min=0.)
-        validatorConstCO2  = DoubleValidator(self.lineEditConstCO2, min=0.)
-        validatorEnergyCO2 = DoubleValidator(self.lineEditEnergyCO2, min=0.)
-        validatorConstH2O  = DoubleValidator(self.lineEditConstH2O, min=0.)
-        validatorEnergyH2O = DoubleValidator(self.lineEditEnergyH2O, min=0.)
+        self.lineEditConstO2.configure('real', min=0.0)
+        self.lineEditConstO2.setNotebookModel(self.notebook)
+        self.lineEditConstO2.bind(
+            lambda: self.model.getPreExponentialConstant(self.fuel, "O2"),
+            lambda v: self.model.setPreExponentialConstant(self.fuel, "O2", v))
+        self.lineEditEnergyO2.configure('real', min=0.0)
+        self.lineEditEnergyO2.setNotebookModel(self.notebook)
+        self.lineEditEnergyO2.bind(
+            lambda: self.model.getEnergyOfActivation(self.fuel, "O2"),
+            lambda v: self.model.setEnergyOfActivation(self.fuel, "O2", v))
+        self.lineEditConstCO2.configure('real', min=0.0)
+        self.lineEditConstCO2.setNotebookModel(self.notebook)
+        self.lineEditConstCO2.bind(
+            lambda: self.model.getPreExponentialConstant(self.fuel, "CO2"),
+            lambda v: self.model.setPreExponentialConstant(
+                self.fuel, "CO2", v))
+        self.lineEditEnergyCO2.configure('real', min=0.0)
+        self.lineEditEnergyCO2.setNotebookModel(self.notebook)
+        self.lineEditEnergyCO2.bind(
+            lambda: self.model.getEnergyOfActivation(self.fuel, "CO2"),
+            lambda v: self.model.setEnergyOfActivation(self.fuel, "CO2", v))
+        self.lineEditConstH2O.configure('real', min=0.0)
+        self.lineEditConstH2O.setNotebookModel(self.notebook)
+        self.lineEditConstH2O.bind(
+            lambda: self.model.getPreExponentialConstant(self.fuel, "H2O"),
+            lambda v: self.model.setPreExponentialConstant(
+                self.fuel, "H2O", v))
+        self.lineEditEnergyH2O.configure('real', min=0.0)
+        self.lineEditEnergyH2O.setNotebookModel(self.notebook)
+        self.lineEditEnergyH2O.bind(
+            lambda: self.model.getEnergyOfActivation(self.fuel, "H2O"),
+            lambda v: self.model.setEnergyOfActivation(self.fuel, "H2O", v))
 
-        validatorQPR = DoubleValidator(self.lineEditQPR, min=0.)
-        validatorNitrogenConcentration = DoubleValidator(self.lineEditNitrogenConcentration, min=0.)
-        validatorKobayashi1 = DoubleValidator(self.lineEditKobayashi1, min=0., max = 1.)
-        validatorKobayashi2 = DoubleValidator(self.lineEditKobayashi2, min=0., max = 1.)
-        validatorNitrogenLowTemp = DoubleValidator(self.lineEditNitrogenLowTemp, min=0.)
-        validatorNitrogenHighTemp = DoubleValidator(self.lineEditNitrogenHighTemp, min=0.)
-        validatorHCNChar = DoubleValidator(self.lineEditHCNChar, min=0.)
-
-        self.lineEditC.setValidator(validatorC)
-        self.lineEditH.setValidator(validatorH)
-        self.lineEditO.setValidator(validatorO)
-        self.lineEditN.setValidator(validatorN)
-        self.lineEditS.setValidator(validatorS)
-        self.lineEditPCI.setValidator(validatorPCI)
-        self.lineEditCp.setValidator(validatorCp)
-        self.lineEditThermalCond.setValidator(validatorla)
-        self.lineEditDensity.setValidator(validatorDensity)
-        self.lineEditCCoke.setValidator(validatorCCoke)
-        self.lineEditHCoke.setValidator(validatorHCoke)
-        self.lineEditOCoke.setValidator(validatorOCoke)
-        self.lineEditNCoke.setValidator(validatorNCoke)
-        self.lineEditSCoke.setValidator(validatorSCoke)
-
-        self.lineEditAshesRatio.setValidator(validatorAshesRatio)
-        self.lineEditAshesEnthalpy.setValidator(validatorAshesEnthalpy)
-        self.lineEditAshesCp.setValidator(validatorAshesCp)
-        self.lineEditMoisture.setValidator(validatorMoisture)
-        self.lineEditVolatileMatter.setValidator(validatorVolatileMatter)
-
-        self.lineEditCoefY1.setValidator(validatorY1)
-        self.lineEditCoefY2.setValidator(validatorY2)
-        self.lineEditCoefA1.setValidator(validatorA1)
-        self.lineEditCoefA2.setValidator(validatorA2)
-        self.lineEditCoefE1.setValidator(validatorE1)
-        self.lineEditCoefE2.setValidator(validatorE2)
-
-        self.lineEditConstO2.setValidator(validatorConstO2)
-        self.lineEditEnergyO2.setValidator(validatorEnergyO2)
-        self.lineEditConstCO2.setValidator(validatorConstCO2)
-        self.lineEditEnergyCO2.setValidator(validatorEnergyCO2)
-        self.lineEditConstH2O.setValidator(validatorConstH2O)
-        self.lineEditEnergyH2O.setValidator(validatorEnergyH2O)
-
-        self.lineEditQPR.setValidator(validatorQPR)
-        self.lineEditNitrogenConcentration.setValidator(validatorNitrogenConcentration)
-        self.lineEditKobayashi1.setValidator(validatorKobayashi1)
-        self.lineEditKobayashi2.setValidator(validatorKobayashi2)
-        self.lineEditNitrogenLowTemp.setValidator(validatorNitrogenLowTemp)
-        self.lineEditNitrogenHighTemp.setValidator(validatorNitrogenHighTemp)
-        self.lineEditHCNChar.setValidator(validatorHCNChar)
+        self.lineEditQPR.configure('real', min=0.0)
+        self.lineEditQPR.setNotebookModel(self.notebook)
+        self.lineEditQPR.bind(
+            lambda: self.model.getNOxFormationParameter(
+                self.fuel, 'nitrogen_fraction'),
+            lambda v: self.model.setNOxFormationParameter(
+                self.fuel, 'nitrogen_fraction', v))
+        self.lineEditNitrogenConcentration.configure('real', min=0.0)
+        self.lineEditNitrogenConcentration.setNotebookModel(self.notebook)
+        self.lineEditNitrogenConcentration.bind(
+            lambda: self.model.getNOxFormationParameter(
+                self.fuel, 'nitrogen_concentration'),
+            lambda v: self.model.setNOxFormationParameter(
+                self.fuel, 'nitrogen_concentration', v))
+        self.lineEditKobayashi1.configure('real', min=0.0, max=1.0)
+        self.lineEditKobayashi1.setNotebookModel(self.notebook)
+        self.lineEditKobayashi1.bind(
+            lambda: self.model.getHCNParameter(
+                self.fuel, "HCN_NH3_partitionning_reaction_1"),
+            lambda v: self.model.setHCNParameter(
+                self.fuel, "HCN_NH3_partitionning_reaction_1", v))
+        self.lineEditKobayashi2.configure('real', min=0.0, max=1.0)
+        self.lineEditKobayashi2.setNotebookModel(self.notebook)
+        self.lineEditKobayashi2.bind(
+            lambda: self.model.getHCNParameter(
+                self.fuel, "HCN_NH3_partitionning_reaction_2"),
+            lambda v: self.model.setHCNParameter(
+                self.fuel, "HCN_NH3_partitionning_reaction_2", v))
+        self.lineEditNitrogenLowTemp.configure('real', min=0.0)
+        self.lineEditNitrogenLowTemp.setNotebookModel(self.notebook)
+        self.lineEditNitrogenLowTemp.bind(
+            lambda: self.model.getNOxFormationParameter(
+                self.fuel, "nitrogen_in_char_at_low_temperatures"),
+            lambda v: self.model.setNOxFormationParameter(
+                self.fuel, 'nitrogen_in_char_at_low_temperatures', v))
+        self.lineEditNitrogenHighTemp.configure('real', min=0.0)
+        self.lineEditNitrogenHighTemp.setNotebookModel(self.notebook)
+        self.lineEditNitrogenHighTemp.bind(
+            lambda: self.model.getNOxFormationParameter(
+                self.fuel, "nitrogen_in_char_at_high_temperatures"),
+            lambda v: self.model.setNOxFormationParameter(
+                self.fuel, 'nitrogen_in_char_at_high_temperatures', v))
+        self.lineEditHCNChar.configure('real', min=0.0)
+        self.lineEditHCNChar.setNotebookModel(self.notebook)
+        self.lineEditHCNChar.bind(
+            lambda: self.model.getNOxFormationParameter(
+                self.fuel, "percentage_HCN_char_combustion"),
+            lambda v: self.model.setNOxFormationParameter(
+                self.fuel, 'percentage_HCN_char_combustion', v))
 
         # Initialize widgets
         self.initializeView()
@@ -1090,19 +1187,13 @@ class CoalCombustionView(QWidget, Ui_CoalCombustionForm):
             self.checkBoxNOxFormation.setChecked(True)
             self.groupBoxNOxFormation.show()
             self.checkBoxNOxFormationFeature.show()
-            self.lineEditQPR.setText(str(self.model.getNOxFormationParameter(self.fuel, 'nitrogen_fraction')))
-            self.lineEditNitrogenConcentration.setText \
-                (str(self.model.getNOxFormationParameter(self.fuel, 'nitrogen_concentration')))
-            self.lineEditKobayashi1.setText(str(self.model.getHCNParameter \
-                (self.fuel, "HCN_NH3_partitionning_reaction_1")))
-            self.lineEditKobayashi2.setText(str(self.model.getHCNParameter \
-                (self.fuel, "HCN_NH3_partitionning_reaction_2")))
-            self.lineEditNitrogenLowTemp.setText(str(self.model.getNOxFormationParameter \
-                (self.fuel, "nitrogen_in_char_at_low_temperatures")))
-            self.lineEditNitrogenHighTemp.setText(str(self.model.getNOxFormationParameter \
-                (self.fuel, "nitrogen_in_char_at_high_temperatures")))
-            self.lineEditHCNChar.setText(str(self.model.getNOxFormationParameter \
-                (self.fuel, "percentage_HCN_char_combustion")))
+            self.lineEditQPR.refresh()
+            self.lineEditNitrogenConcentration.refresh()
+            self.lineEditKobayashi1.refresh()
+            self.lineEditKobayashi2.refresh()
+            self.lineEditNitrogenLowTemp.refresh()
+            self.lineEditNitrogenHighTemp.refresh()
+            self.lineEditHCNChar.refresh()
             if self.model.getNOxFormationFeature(self.fuel) == 'on':
                 self.checkBoxNOxFormationFeature.setChecked(True)
                 self.labelReburning.show()
@@ -1123,8 +1214,8 @@ class CoalCombustionView(QWidget, Ui_CoalCombustionForm):
         if self.model.getCO2KineticsStatus() == 'on':
             self.checkBoxCO2Kinetics.setChecked(True)
             self.groupBoxParametersCO2.show()
-            self.lineEditConstCO2.setText(str(self.model.getPreExponentialConstant(self.fuel, "CO2")))
-            self.lineEditEnergyCO2.setText(str(self.model.getEnergyOfActivation(self.fuel, "CO2")))
+            self.lineEditConstCO2.refresh()
+            self.lineEditEnergyCO2.refresh()
 
             key = self.model.getOrderOfReaction(self.fuel, "CO2")
             self.modelReactTypeCO2.setItem(str_model=key)
@@ -1139,8 +1230,8 @@ class CoalCombustionView(QWidget, Ui_CoalCombustionForm):
         if self.model.getH2OKineticsStatus() == 'on':
             self.checkBoxH2OKinetics.setChecked(True)
             self.groupBoxParametersH2O.show()
-            self.lineEditConstH2O.setText(str(self.model.getPreExponentialConstant(self.fuel, "H2O")))
-            self.lineEditEnergyH2O.setText(str(self.model.getEnergyOfActivation(self.fuel, "H2O")))
+            self.lineEditConstH2O.refresh()
+            self.lineEditEnergyH2O.refresh()
 
             key = self.model.getOrderOfReaction(self.fuel, "H2O")
             self.modelReactTypeH2O.setItem(str_model=key)
@@ -1169,33 +1260,33 @@ class CoalCombustionView(QWidget, Ui_CoalCombustionForm):
         self._updateClassButton()
 
         # General (composition)
-        self.lineEditC.setText(str(self.model.getComposition(self.fuel, "C")))
-        self.lineEditH.setText(str(self.model.getComposition(self.fuel, "H")))
-        self.lineEditO.setText(str(self.model.getComposition(self.fuel, "O")))
-        self.lineEditN.setText(str(self.model.getComposition(self.fuel, "N")))
-        self.lineEditS.setText(str(self.model.getComposition(self.fuel, "S")))
-        self.lineEditCCoke.setText(str(self.model.getCokeComposition(self.fuel, "C")))
-        self.lineEditHCoke.setText(str(self.model.getCokeComposition(self.fuel, "H")))
-        self.lineEditOCoke.setText(str(self.model.getCokeComposition(self.fuel, "O")))
-        self.lineEditNCoke.setText(str(self.model.getCokeComposition(self.fuel, "N")))
-        self.lineEditSCoke.setText(str(self.model.getCokeComposition(self.fuel, "S")))
-        self.lineEditPCI.setText(str(self.model.getPCIValue(self.fuel)))
-        self.lineEditCp.setText(str(self.model.getProperty(self.fuel, "specific_heat_average")))
+        self.lineEditC.refresh()
+        self.lineEditH.refresh()
+        self.lineEditO.refresh()
+        self.lineEditN.refresh()
+        self.lineEditS.refresh()
+        self.lineEditCCoke.refresh()
+        self.lineEditHCoke.refresh()
+        self.lineEditOCoke.refresh()
+        self.lineEditNCoke.refresh()
+        self.lineEditSCoke.refresh()
+        self.lineEditPCI.refresh()
+        self.lineEditCp.refresh()
 
         if self.model.getCoalCombustionModel() == 'homogeneous_fuel_moisture':
             if self.model.node_lagr != 'off':
                 self.labelThermalCond.show()
                 self.labelUnitThermalCond.show()
                 self.lineEditThermalCond.show()
-                self.lineEditThermalCond.setText(str(self.model.getProperty(self.fuel, "thermal_conductivity")))
+                self.lineEditThermalCond.refresh()
             else:
                 self.labelThermalCond.hide()
                 self.labelUnitThermalCond.hide()
                 self.lineEditThermalCond.hide()
 
-        self.lineEditDensity.setText(str(self.model.getProperty(self.fuel, "density")))
-        self.lineEditMoisture.setText(str(self.model.getProperty(self.fuel, "moisture")))
-        self.lineEditVolatileMatter.setText(str(self.model.getProperty(self.fuel, "volatile_matter")))
+        self.lineEditDensity.refresh()
+        self.lineEditMoisture.refresh()
+        self.lineEditVolatileMatter.refresh()
 
         PCIChoice = self.model.getPCIChoice(self.fuel)
         self.modelPCI.setItem(str_model=PCIChoice)
@@ -1209,12 +1300,12 @@ class CoalCombustionView(QWidget, Ui_CoalCombustionForm):
             self.labelUnitPCI.show()
             PCIType = self.model.getPCIType(self.fuel)
             self.modelPCIType.setItem(str_model=PCIType)
-            self.lineEditPCI.setText(str(self.model.getPCIValue(self.fuel)))
+            self.lineEditPCI.refresh()
 
         # Ashes
-        self.lineEditAshesRatio.setText(str(self.model.getProperty(self.fuel, "rate_of_ashes_on_mass")))
-        self.lineEditAshesEnthalpy.setText(str(self.model.getProperty(self.fuel, "ashes_enthalpy")))
-        self.lineEditAshesCp.setText(str(self.model.getProperty(self.fuel, "ashes_thermal_capacity")))
+        self.lineEditAshesRatio.refresh()
+        self.lineEditAshesEnthalpy.refresh()
+        self.lineEditAshesCp.refresh()
 
         # Devolatilisation
         Y1Y2Choice = self.model.getY1Y2(self.fuel)
@@ -1223,21 +1314,17 @@ class CoalCombustionView(QWidget, Ui_CoalCombustionForm):
             self.frameY1Y2.hide()
         else:
             self.frameY1Y2.show()
-        self.lineEditCoefY1.setText(str(self.model.getY1StoichiometricCoefficient(self.fuel)))
-        self.lineEditCoefY2.setText(str(self.model.getY2StoichiometricCoefficient(self.fuel)))
+        self.lineEditCoefY1.refresh()
+        self.lineEditCoefY2.refresh()
 
-        A1 = self.model.getDevolatilisationParameter(self.fuel, "A1_pre-exponential_factor")
-        A2 = self.model.getDevolatilisationParameter(self.fuel, "A2_pre-exponential_factor")
-        E1 = self.model.getDevolatilisationParameter(self.fuel, "E1_energy_of_activation")
-        E2 = self.model.getDevolatilisationParameter(self.fuel, "E2_energy_of_activation")
-        self.lineEditCoefA1.setText(str(A1))
-        self.lineEditCoefA2.setText(str(A2))
-        self.lineEditCoefE1.setText(str(E1))
-        self.lineEditCoefE2.setText(str(E2))
+        self.lineEditCoefA1.refresh()
+        self.lineEditCoefA2.refresh()
+        self.lineEditCoefE1.refresh()
+        self.lineEditCoefE2.refresh()
 
         # Combustion heterogene
-        self.lineEditConstO2.setText(str(self.model.getPreExponentialConstant(self.fuel, "O2")))
-        self.lineEditEnergyO2.setText(str(self.model.getEnergyOfActivation(self.fuel, "O2")))
+        self.lineEditConstO2.refresh()
+        self.lineEditEnergyO2.refresh()
 
         key = self.model.getOrderOfReaction(self.fuel, "O2")
         self.modelReactTypeO2.setItem(str_model=key)
@@ -1250,8 +1337,7 @@ class CoalCombustionView(QWidget, Ui_CoalCombustionForm):
         self.modelOxidantType.setItem(str_model=key)
 
         if self.model.getCoalCombustionModel() == 'homogeneous_fuel':
-            moisture = self.model.getProperty(self.fuel, "moisture")
-            self.lineEditMoisture.setText(str(moisture))
+            self.lineEditMoisture.refresh()
             self.labelMoisture.setDisabled(True)
             self.lineEditMoisture.setDisabled(True)
 
@@ -1435,81 +1521,6 @@ class CoalCombustionView(QWidget, Ui_CoalCombustionForm):
         self._updateOxidantButton()
 
 
-    @Slot(str)
-    def slotCComposition(self, text):
-        """
-        Change the C composition
-        """
-        if self.lineEditC.validator().state == QValidator.State.Acceptable:
-            composition = from_qvariant(text, float)
-            self.model.setComposition(self.fuel, "C", composition)
-        else:
-            msg = self.tr("This value must be between 0 and 100.")
-            self.stbar.showMessage(msg, 2000)
-
-
-    @Slot(str)
-    def slotHComposition(self, text):
-        """
-        Change the H composition
-        """
-        if self.lineEditH.validator().state == QValidator.State.Acceptable:
-            composition = from_qvariant(text, float)
-            self.model.setComposition(self.fuel, "H", composition)
-        else:
-            msg = self.tr("This value must be between 0 and 100.")
-            self.stbar.showMessage(msg, 2000)
-
-
-    @Slot(str)
-    def slotOComposition(self, text):
-        """
-        Change the O composition
-        """
-        if self.lineEditO.validator().state == QValidator.State.Acceptable:
-            composition = from_qvariant(text, float)
-            self.model.setComposition(self.fuel, "O", composition)
-        else:
-            msg = self.tr("This value must be between 0 and 100.")
-            self.stbar.showMessage(msg, 2000)
-
-
-    @Slot(str)
-    def slotNComposition(self, text):
-        """
-        Change the N composition
-        """
-        if self.lineEditN.validator().state == QValidator.State.Acceptable:
-            composition = from_qvariant(text, float)
-            self.model.setComposition(self.fuel, "N", composition)
-        else:
-            msg = self.tr("This value must be between 0 and 100.")
-            self.stbar.showMessage(msg, 2000)
-
-
-    @Slot(str)
-    def slotSComposition(self, text):
-        """
-        Change the S composition
-        """
-        if self.lineEditS.validator().state == QValidator.State.Acceptable:
-            composition = from_qvariant(text, float)
-            self.model.setComposition(self.fuel, "S", composition)
-        else:
-            msg = self.tr("This value must be between 0 and 100.")
-            self.stbar.showMessage(msg, 2000)
-
-
-    @Slot(str)
-    def slotPCI(self, text):
-        """
-        Change the PCI value
-        """
-        if self.lineEditPCI.validator().state == QValidator.State.Acceptable:
-            PCI = from_qvariant(text, float)
-            self.model.setPCIValue(self.fuel, PCI)
-
-
     @Slot(int)
     def slotPCIType(self, idx):
         """
@@ -1538,72 +1549,7 @@ class CoalCombustionView(QWidget, Ui_CoalCombustionForm):
             self.labelUnitPCI.show()
             PCIType = self.model.getPCIType(self.fuel)
             self.modelPCIType.setItem(str_model=PCIType)
-            self.lineEditPCI.setText(str(self.model.getPCIValue(self.fuel)))
-
-
-    @Slot(str)
-    def slotCCompositionCoke(self, text):
-        """
-        Change the C composition for coke
-        """
-        if self.lineEditCCoke.validator().state == QValidator.State.Acceptable:
-            composition = from_qvariant(text, float)
-            self.model.setCokeComposition(self.fuel, "C", composition)
-        else:
-            msg = self.tr("This value must be between 0 and 100.")
-            self.stbar.showMessage(msg, 2000)
-
-
-    @Slot(str)
-    def slotHCompositionCoke(self, text):
-        """
-        Change the H composition for coke
-        """
-        if self.lineEditHCoke.validator().state == QValidator.State.Acceptable:
-            composition = from_qvariant(text, float)
-            self.model.setCokeComposition(self.fuel, "H", composition)
-        else:
-            msg = self.tr("This value must be between 0 and 100.")
-            self.stbar.showMessage(msg, 2000)
-
-
-    @Slot(str)
-    def slotOCompositionCoke(self, text):
-        """
-        Change the O composition for coke
-        """
-        if self.lineEditOCoke.validator().state == QValidator.State.Acceptable:
-            composition = from_qvariant(text, float)
-            self.model.setCokeComposition(self.fuel, "O", composition)
-        else:
-            msg = self.tr("This value must be between 0 and 100.")
-            self.stbar.showMessage(msg, 2000)
-
-
-    @Slot(str)
-    def slotNCompositionCoke(self, text):
-        """
-        Change the N composition for coke
-        """
-        if self.lineEditNCoke.validator().state == QValidator.State.Acceptable:
-            composition = from_qvariant(text, float)
-            self.model.setCokeComposition(self.fuel, "N", composition)
-        else:
-            msg = self.tr("This value must be between 0 and 100.")
-            self.stbar.showMessage(msg, 2000)
-
-
-    @Slot(str)
-    def slotSCompositionCoke(self, text):
-        """
-        Change the S composition for coke
-        """
-        if self.lineEditSCoke.validator().state == QValidator.State.Acceptable:
-            composition = from_qvariant(text, float)
-            self.model.setCokeComposition(self.fuel, "S", composition)
-        else:
-            msg = self.tr("This value must be between 0 and 100.")
-            self.stbar.showMessage(msg, 2000)
+            self.lineEditPCI.refresh()
 
 
     @Slot(int)
@@ -1624,112 +1570,6 @@ class CoalCombustionView(QWidget, Ui_CoalCombustionForm):
         self._updateClassButton()
 
 
-    @Slot(str)
-    def slotVolatileMatter(self, text):
-        """
-        Change the volatile matter
-        """
-        if self.lineEditVolatileMatter.validator().state == QValidator.State.Acceptable:
-            value = from_qvariant(text, float)
-            self.model.setProperty(self.fuel, "volatile_matter", value)
-
-
-    @Slot(str)
-    def slotThermalCapacity(self, text):
-        """
-        Change the thermal capacity
-        """
-        if self.lineEditCp.validator().state == QValidator.State.Acceptable:
-            Cp = from_qvariant(text, float)
-            self.model.setProperty(self.fuel, "specific_heat_average", Cp)
-
-
-    @Slot(str)
-    def slotThermalConductivity(self, text):
-        """
-        Change the thermal conductivity
-        """
-        if self.lineEditThermalCond.validator().state == QValidator.State.Acceptable:
-            lam = from_qvariant(text, float)
-            self.model.setProperty(self.fuel, "thermal_conductivity", lam)
-
-
-    @Slot(str)
-    def slotDensity(self, text):
-        """
-        Change the density
-        """
-        if self.lineEditDensity.validator().state == QValidator.State.Acceptable:
-            density = from_qvariant(text, float)
-            self.model.setProperty(self.fuel, "density", density)
-
-
-    @Slot(str)
-    def slotMoisture(self, text):
-        """
-        Change the moisture
-        """
-        if self.lineEditMoisture.validator().state == QValidator.State.Acceptable:
-            moisture = from_qvariant(text, float)
-            self.model.setProperty(self.fuel, "moisture", moisture)
-        else:
-            msg = self.tr("This value must be between 0 and 100.")
-            self.stbar.showMessage(msg, 2000)
-
-
-    @Slot(str)
-    def slotAshesRatio(self, text):
-        """
-        Change the ashes ratio
-        """
-        if self.lineEditAshesRatio.validator().state == QValidator.State.Acceptable:
-            ashesRatio = from_qvariant(text, float)
-            self.model.setProperty(self.fuel, "rate_of_ashes_on_mass", ashesRatio)
-        else:
-            msg = self.tr("This value must be between 0 and 100.")
-            self.stbar.showMessage(msg, 2000)
-
-
-    @Slot(str)
-    def slotAshesFormingEnthalpy(self, text):
-        """
-        Change the ashes forming enthalpy
-        """
-        if self.lineEditAshesEnthalpy.validator().state == QValidator.State.Acceptable:
-            ashesFormingEnthalpy = from_qvariant(text, float)
-            self.model.setProperty(self.fuel, "ashes_enthalpy", ashesFormingEnthalpy)
-
-
-    @Slot(str)
-    def slotAshesThermalCapacity(self, text):
-        """
-        Change the ashes thermal capacity
-        """
-        if self.lineEditAshesCp.validator().state == QValidator.State.Acceptable:
-            ashesThermalCapacity = from_qvariant(text, float)
-            self.model.setProperty(self.fuel, "ashes_thermal_capacity", ashesThermalCapacity)
-
-
-    @Slot(str)
-    def slotY1CH(self, text):
-        """
-        Change the Y1 stoichiometric coefficient
-        """
-        if self.lineEditCoefY1.validator().state == QValidator.State.Acceptable:
-            Y1CH = from_qvariant(text, float)
-            self.model.setY1StoichiometricCoefficient(self.fuel, Y1CH)
-
-
-    @Slot(str)
-    def slotY2CH(self, text):
-        """
-        Change the Y2 stoichiometric coefficient
-        """
-        if self.lineEditCoefY2.validator().state == QValidator.State.Acceptable:
-            Y2CH = from_qvariant(text, float)
-            self.model.setY2StoichiometricCoefficient(self.fuel, Y2CH)
-
-
     @Slot(int)
     def slotY1Y2(self, idx):
         """
@@ -1742,68 +1582,8 @@ class CoalCombustionView(QWidget, Ui_CoalCombustionForm):
             self.frameY1Y2.hide()
         else:
             self.frameY1Y2.show()
-            self.lineEditCoefY1.setText(str(self.model.getY1StoichiometricCoefficient(self.fuel)))
-            self.lineEditCoefY2.setText(str(self.model.getY2StoichiometricCoefficient(self.fuel)))
-
-
-    @Slot(str)
-    def slotA1CH(self, text):
-        """
-        Change the pre exponential factor A1
-        """
-        if self.lineEditCoefA1.validator().state == QValidator.State.Acceptable:
-            A1CH = from_qvariant(text, float)
-            self.model.setDevolatilisationParameter(self.fuel, "A1_pre-exponential_factor", A1CH)
-
-
-    @Slot(str)
-    def slotA2CH(self, text):
-        """
-        Change the pre exponentiel factor A2
-        """
-        if self.lineEditCoefA2.validator().state == QValidator.State.Acceptable:
-            A2CH = from_qvariant(text, float)
-            self.model.setDevolatilisationParameter(self.fuel, "A2_pre-exponential_factor", A2CH)
-
-
-    @Slot(str)
-    def slotE1CH(self, text):
-        """
-        Change the energy of activation E1
-        """
-        if self.lineEditCoefE1.validator().state == QValidator.State.Acceptable:
-            E1CH = from_qvariant(text, float)
-            self.model.setDevolatilisationParameter(self.fuel, "E1_energy_of_activation", E1CH)
-
-
-    @Slot(str)
-    def slotE2CH(self, text):
-        """
-        Change the Energy of activation E2
-        """
-        if self.lineEditCoefE2.validator().state == QValidator.State.Acceptable:
-            E2CH = from_qvariant(text, float)
-            self.model.setDevolatilisationParameter(self.fuel, "E2_energy_of_activation", E2CH)
-
-
-    @Slot(str)
-    def slotPreExpoCstO2(self, text):
-        """
-        Change the pre exponential constant for O2
-        """
-        if self.lineEditConstO2.validator().state == QValidator.State.Acceptable:
-            value = from_qvariant(text, float)
-            self.model.setPreExponentialConstant(self.fuel, "O2", value)
-
-
-    @Slot(str)
-    def slotActivEnergyO2(self, text):
-        """
-        Change the energy of activation for O2
-        """
-        if self.lineEditEnergyO2.validator().state == QValidator.State.Acceptable:
-            value = from_qvariant(text, float)
-            self.model.setEnergyOfActivation(self.fuel, "O2", value)
+            self.lineEditCoefY1.refresh()
+            self.lineEditCoefY2.refresh()
 
 
     @Slot(int)
@@ -1820,26 +1600,6 @@ class CoalCombustionView(QWidget, Ui_CoalCombustionForm):
             self.labelUnitConstO2.setText('kg/m<sup>2</sup>/s/atm<sup>1/2</sup>')
 
 
-    @Slot(str)
-    def slotPreExpoCstCO2(self, text):
-        """
-        Change the preexponential constant for CO2
-        """
-        if self.lineEditConstCO2.validator().state == QValidator.State.Acceptable:
-            value = from_qvariant(text, float)
-            self.model.setPreExponentialConstant(self.fuel, "CO2", value)
-
-
-    @Slot(str)
-    def slotActivEnergyCO2(self, text):
-        """
-        Change the energy of activation for CO2
-        """
-        if self.lineEditEnergyCO2.validator().state == QValidator.State.Acceptable:
-            value = from_qvariant(text, float)
-            self.model.setEnergyOfActivation(self.fuel, "CO2", value)
-
-
     @Slot(int)
     def slotReactTypeCO2(self, idx):
         """
@@ -1854,26 +1614,6 @@ class CoalCombustionView(QWidget, Ui_CoalCombustionForm):
             self.labelUnitConstCO2.setText('kg/m<sup>2</sup>/s/atm<sup>1/2</sup>')
 
 
-    @Slot(str)
-    def slotPreExpoCstH2O(self, text):
-        """
-        Change the pre exponential constant for H2O
-        """
-        if self.lineEditConstH2O.validator().state == QValidator.State.Acceptable:
-            value = from_qvariant(text, float)
-            self.model.setPreExponentialConstant(self.fuel, "H2O", value)
-
-
-    @Slot(str)
-    def slotActivEnergyH2O(self, text):
-        """
-        Change the energy of activation for H2O
-        """
-        if self.lineEditEnergyH2O.validator().state == QValidator.State.Acceptable:
-            value = from_qvariant(text, float)
-            self.model.setEnergyOfActivation(self.fuel, "H2O", value)
-
-
     @Slot(int)
     def slotReactTypeH2O(self, idx):
         """
@@ -1886,76 +1626,6 @@ class CoalCombustionView(QWidget, Ui_CoalCombustionForm):
             self.labelUnitConstH2O.setText('kg/m<sup>2</sup>/s/atm')
         elif text =='0.5':
             self.labelUnitConstH2O.setText('kg/m<sup>2</sup>/s/atm<sup>1/2</sup>')
-
-
-    @Slot(str)
-    def slotQPR(self, text):
-        """
-        Change the nitrogen fraction
-        """
-        if self.lineEditQPR.validator().state == QValidator.State.Acceptable:
-            value = from_qvariant(text, float)
-            self.model.setNOxFormationParameter(self.fuel, 'nitrogen_fraction', value)
-
-
-    @Slot(str)
-    def slotNitrogenConcentration(self, text):
-        """
-        Change the nitrogen concentration
-        """
-        if self.lineEditNitrogenConcentration.validator().state == QValidator.State.Acceptable:
-            value = from_qvariant(text, float)
-            self.model.setNOxFormationParameter(self.fuel, 'nitrogen_concentration', value)
-
-
-    @Slot(str)
-    def slotKobayashi1(self, text):
-        """
-        Change the nitrogen partition reaction of reaction 1
-        """
-        if self.lineEditKobayashi1.validator().state == QValidator.State.Acceptable:
-            value = from_qvariant(text, float)
-            self.model.setHCNParameter(self.fuel, "HCN_NH3_partitionning_reaction_1", value)
-
-
-    @Slot(str)
-    def slotKobayashi2(self, text):
-        """
-        Change the Nitrogen partition reaction of reaction 2
-        """
-        if self.lineEditKobayashi2.validator().state == QValidator.State.Acceptable:
-            value = from_qvariant(text, float)
-            self.model.setHCNParameter(self.fuel, "HCN_NH3_partitionning_reaction_2", value)
-
-
-    @Slot(str)
-    def slotNLowTemp(self, text):
-        """
-        Change the nitrogen in char at low temperatures
-        """
-        if self.lineEditNitrogenLowTemp.validator().state == QValidator.State.Acceptable:
-            value = from_qvariant(text, float)
-            self.model.setNOxFormationParameter(self.fuel, 'nitrogen_in_char_at_low_temperatures', value)
-
-
-    @Slot(str)
-    def slotNHighTemp(self, text):
-        """
-        Change the nitrogen in char at  temperatures
-        """
-        if self.lineEditNitrogenHighTemp.validator().state == QValidator.State.Acceptable:
-            value = from_qvariant(text, float)
-            self.model.setNOxFormationParameter(self.fuel, 'nitrogen_in_char_at_high_temperatures', value)
-
-
-    @Slot(str)
-    def slotHCNChar(self, text):
-        """
-        Change the nitrogen percentage in char combustion
-        """
-        if self.lineEditHCNChar.validator().state == QValidator.State.Acceptable:
-            value = from_qvariant(text, float)
-            self.model.setNOxFormationParameter(self.fuel, 'percentage_HCN_char_combustion', value)
 
 
     @Slot(int)
