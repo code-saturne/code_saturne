@@ -592,78 +592,33 @@ _gui_atmo_get_set_meteo_profile(void)
   }
   else if (is_large_scale_meteo && !is_meteo_file) {
     cs_glob_atmo_option->meteo_profile = 2;
-    const char *str_latitude
-      = cs_tree_node_get_child_value_str(tn, "latitude");
-    const char *str_longitude
-      = cs_tree_node_get_child_value_str(tn, "longitude");
-    const char *str_domain_orient
-      = cs_tree_node_get_child_value_str(tn, "domain_orientation");
-    const char *str_wind_dir
-      = cs_tree_node_get_child_value_str(tn, "wind_direction");
 
-    const char *str_meteo_z0
-      = cs_tree_node_get_child_value_str(tn, "meteo_z0");
-    const char *str_meteo_uref
-      = cs_tree_node_get_child_value_str(tn, "meteo_uref");
-    const char *str_meteo_ustar
-      = cs_tree_node_get_child_value_str(tn, "meteo_ustar");
-    const char *str_meteo_dlmo
-      = cs_tree_node_get_child_value_str(tn, "meteo_dlmo");
-    const char *str_meteo_zref
-      = cs_tree_node_get_child_value_str(tn, "meteo_zref");
-    const char *str_meteo_psea
-      = cs_tree_node_get_child_value_str(tn, "meteo_psea");
-    const char *str_meteo_t0
-      = cs_tree_node_get_child_value_str(tn, "meteo_t0");
-    const char *str_meteo_qw0
-      = cs_tree_node_get_child_value_str(tn, "meteo_qw0");
-    const char *str_meteo_qwstar
-      = cs_tree_node_get_child_value_str(tn, "meteo_qwstar");
+    /* Values may also be defined by notebook parameters,
+       which are handled by the tree value accessors. */
 
-    const char *str_syear = cs_tree_node_get_child_value_str(tn, "start_year");
-    const char *str_sday = cs_tree_node_get_child_value_str(tn, "start_day");
-    const char *str_shour = cs_tree_node_get_child_value_str(tn, "start_hour");
-    const char *str_smin = cs_tree_node_get_child_value_str(tn, "start_min");
-    const char *str_ssec = cs_tree_node_get_child_value_str(tn, "start_sec");
+    cs_atmo_option_t *at_opt = cs_glob_atmo_option;
 
-    if (str_latitude != nullptr)
-      cs_glob_atmo_option->latitude = atof(str_latitude);
-    if (str_longitude != nullptr)
-      cs_glob_atmo_option->longitude = atof(str_longitude);
-    if (str_domain_orient != nullptr)
-      cs_glob_atmo_option->domain_orientation = atof(str_domain_orient);
-    if (str_wind_dir != nullptr)
-      cs_glob_atmo_option->meteo_angle = atof(str_wind_dir);
+    cs_gui_node_get_child_real(tn, "latitude", &(at_opt->latitude));
+    cs_gui_node_get_child_real(tn, "longitude", &(at_opt->longitude));
+    cs_gui_node_get_child_real(tn, "domain_orientation",
+                               &(at_opt->domain_orientation));
+    cs_gui_node_get_child_real(tn, "wind_direction", &(at_opt->meteo_angle));
 
-    if (str_meteo_z0 != nullptr)
-      cs_glob_atmo_option->meteo_z0  = atof(str_meteo_z0);
-    if (str_meteo_uref != nullptr)
-      cs_glob_atmo_option->meteo_uref  = atof(str_meteo_uref);
-    if (str_meteo_ustar != nullptr)
-      cs_glob_atmo_option->meteo_ustar0  = atof(str_meteo_ustar);
-    if (str_meteo_dlmo != nullptr)
-      cs_glob_atmo_option->meteo_dlmo  = atof(str_meteo_dlmo);
-    if (str_meteo_zref != nullptr)
-      cs_glob_atmo_option->meteo_zref  = atof(str_meteo_zref);
-    if (str_meteo_psea != nullptr)
-      cs_glob_atmo_option->meteo_psea  = atof(str_meteo_psea);
-    if (str_meteo_t0 != nullptr)
-      cs_glob_atmo_option->meteo_t0  = atof(str_meteo_t0);
-    if (str_meteo_qw0 != nullptr)
-      cs_glob_atmo_option->meteo_qw0  = atof(str_meteo_qw0);
-    if (str_meteo_qwstar != nullptr)
-      cs_glob_atmo_option->meteo_qwstar  = atof(str_meteo_qwstar);
+    cs_gui_node_get_child_real(tn, "meteo_z0", &(at_opt->meteo_z0));
+    cs_gui_node_get_child_real(tn, "meteo_uref", &(at_opt->meteo_uref));
+    cs_gui_node_get_child_real(tn, "meteo_ustar", &(at_opt->meteo_ustar0));
+    cs_gui_node_get_child_real(tn, "meteo_dlmo", &(at_opt->meteo_dlmo));
+    cs_gui_node_get_child_real(tn, "meteo_zref", &(at_opt->meteo_zref));
+    cs_gui_node_get_child_real(tn, "meteo_psea", &(at_opt->meteo_psea));
+    cs_gui_node_get_child_real(tn, "meteo_t0", &(at_opt->meteo_t0));
+    cs_gui_node_get_child_real(tn, "meteo_qw0", &(at_opt->meteo_qw0));
+    cs_gui_node_get_child_real(tn, "meteo_qwstar", &(at_opt->meteo_qwstar));
 
-    if(str_syear != nullptr)
-      cs_glob_atmo_option->syear = atoi(str_syear);
-    if(str_sday != nullptr)
-      cs_glob_atmo_option->squant = atoi(str_sday);
-    if(str_shour != nullptr)
-      cs_glob_atmo_option->shour = atoi(str_shour);
-    if(str_smin != nullptr)
-      cs_glob_atmo_option->smin = atoi(str_smin);
-    if(str_ssec != nullptr)
-      cs_glob_atmo_option->ssec = atof(str_ssec);
+    cs_gui_node_get_child_int(tn, "start_year", &(at_opt->syear));
+    cs_gui_node_get_child_int(tn, "start_day", &(at_opt->squant));
+    cs_gui_node_get_child_int(tn, "start_hour", &(at_opt->shour));
+    cs_gui_node_get_child_int(tn, "start_min", &(at_opt->smin));
+    cs_gui_node_get_child_real(tn, "start_sec", &(at_opt->ssec));
     /*TODO how to split which way profile definition we are using ? */
 
   }
