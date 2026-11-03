@@ -162,6 +162,53 @@ class Dico:
 
 
 #-------------------------------------------------------------------------------
+# Conversion of values which may be defined by a notebook variable
+#-------------------------------------------------------------------------------
+
+def _notebookValue(doc, name):
+    """
+    Return the value (as a string) of the notebook variable 'name'
+    of a document, or None if there is no such variable.
+    """
+    root = doc.documentElement
+    for pp in root.childNodes:
+        if pp.nodeType != Node.ELEMENT_NODE \
+           or pp.tagName != 'physical_properties':
+            continue
+        for nb in pp.getElementsByTagName('notebook'):
+            for var in nb.getElementsByTagName('var'):
+                if var.getAttribute('name') == name:
+                    return var.getAttribute('value')
+    return None
+
+
+def textToNumber(doc, text, number_type):
+    """
+    Convert the text of a node to an integer or real value. The text may
+    be a number, or the name of a notebook variable, whose value is then
+    used (an integer value requiring an integral variable value).
+    Return None if the text can not be converted.
+    """
+    try:
+        return number_type(text)
+    except (TypeError, ValueError):
+        pass
+
+    value = _notebookValue(doc, str(text).strip())
+    if value is None:
+        return None
+
+    try:
+        x = float(value)
+    except ValueError:
+        return None
+    if number_type == int:
+        if not x.is_integer():
+            return None
+        return int(x)
+    return x
+
+#-------------------------------------------------------------------------------
 # Lightweight XML constructor and reader
 #-------------------------------------------------------------------------------
 
@@ -571,15 +618,50 @@ class XMLElement:
         return self._inst(self.el.insertBefore(el, nn))
 
 
-    def xmlSetTextNode(self, newTextNode):
+    def __keepsNotebookName(self, newTextNode):
+        """
+        Return True if the current text is the name of a notebook
+        variable whose value is the new text.
+        """
+        text = ''
+        for n in self.el.childNodes:
+            if n.nodeType == Node.TEXT_NODE:
+                text += n.data
+        text = text.strip()
+        if not text:
+            return False
+
+        value = _notebookValue(self.doc, text)
+        if value is None:
+            return False
+        if newTextNode.strip() == value:
+            return True
+        try:
+            a = float(newTextNode)
+            b = float(value)
+        except ValueError:
+            return False
+        # Real values are written with 12 significant digits
+        return abs(a - b) <= 1.e-11 * max(abs(a), abs(b))
+
+
+    def xmlSetTextNode(self, newTextNode, keep_names=True):
         """
         Replace old text value of a TEXT_NODE by the new one.
         If the elementNode 'node' has no TEXT_NODE as childNodes,
         it will be created.
+
+        A value defined by a notebook variable keeps the variable name
+        when it is set again to the variable value (for example when
+        a model method reads then writes back several values), unless
+        keep_names is False.
         """
         if newTextNode == "" or newTextNode is None : return
 
         if type(newTextNode) != str: newTextNode = str(newTextNode)
+
+        if keep_names and self.__keepsNotebookName(newTextNode):
+            return
 
         if self.el.hasChildNodes():
             for n in self.el.childNodes:
@@ -740,16 +822,14 @@ class XMLElement:
     def xmlGetInt(self, tag, *attrList, **kwargs):
         """
         Just verify that te returned list contains only one string variable.
-        Return an integer and not a list of one string.
+        Return an integer and not a list of one string. The value may be
+        defined by the name of a notebook variable.
         """
         stringList = self.xmlGetStringList(tag, *attrList, **kwargs)
 
         if stringList:
             if len(stringList) == 1:
-                try:
-                    integer = int(stringList[0])
-                except:
-                    integer = None
+                integer = textToNumber(self.doc, stringList[0], int)
             else:
                 msg = "There is an error in with the use of the xmlGetInt method. "\
                       "There is more than one occurence of the tagName: " + tag
@@ -763,16 +843,14 @@ class XMLElement:
     def xmlGetDouble(self, tag, *attrList, **kwargs):
         """
         Just verify that the returned list contains only one string variable.
-        Return a float and not a list of one string.
+        Return a float and not a list of one string. The value may be
+        defined by the name of a notebook variable.
         """
         stringList = self.xmlGetStringList(tag, *attrList, **kwargs)
 
         if stringList:
             if len(stringList) == 1:
-                try:
-                    double = float(stringList[0])
-                except:
-                    double = None
+                double = textToNumber(self.doc, stringList[0], float)
             else:
                 msg = "There is an error in with the use of the xmlGetDouble method. "\
                       "There is more than one occurence of the tagName: " + tag
@@ -786,16 +864,14 @@ class XMLElement:
     def xmlGetChildDouble(self, tag, *attrList, **kwargs):
         """
         Just verify that te returned list contains only one string variable.
-        Return a float and not a list of one string.
+        Return a float and not a list of one string. The value may be
+        defined by the name of a notebook variable.
         """
         stringList = self.xmlGetChildStringList(tag, *attrList, **kwargs)
 
         if stringList:
             if len(stringList) == 1:
-                try:
-                    double = float(stringList[0])
-                except:
-                    double = None
+                double = textToNumber(self.doc, stringList[0], float)
             else:
                 msg = "There is an error in with the use of the xmlGetChildDouble method. "\
                       "There is more than one occurence of the tagName: " + tag

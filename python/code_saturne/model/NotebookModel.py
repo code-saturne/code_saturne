@@ -50,13 +50,11 @@ from code_saturne.model.XMLvariables import Model, Variables
 
 VALUE_TYPES = ('real', 'integer', 'string')
 
-# Name of the XML attribute marking a value which is defined by a
-# notebook variable, for example:
-#   <time_step_ref notebook="dt">0.01</time_step_ref>
-# The text value is kept equal to the variable value, so that it may be
-# read directly when the reference is not handled.
-
-REFERENCE_ATTR = 'notebook'
+# A numerical value defined by a notebook variable holds the name of the
+# variable instead of a number, for example:
+#   <time_step_ref>dt</time_step_ref>
+# This name is replaced by the variable value when the value is read,
+# both by the GUI (see XMLengine) and by the solver.
 
 #-------------------------------------------------------------------------------
 # Notebook model class
@@ -185,18 +183,51 @@ class NotebookModel(Model):
     def __referencingNodes(self, name):
         """
         Return the list of nodes whose value is defined by the given
-        notebook variable.
+        notebook variable, that is whose text is the variable name.
         """
-        kw = {REFERENCE_ATTR: name}
-        return self.case.root().xmlGetNodeList('*', **kw)
+        nodes = []
+        if not name:
+            return nodes
+
+        root = self.case.root()
+        notebook = self.node_note.el
+        stack = [root.el]
+        while stack:
+            el = stack.pop()
+            if el is notebook:
+                continue
+            text = ''
+            for c in el.childNodes:
+                if c.nodeType == c.ELEMENT_NODE:
+                    stack.append(c)
+                elif c.nodeType == c.TEXT_NODE:
+                    text += c.data
+            if text.strip() == name:
+                nodes.append(root._inst(el))
+
+        return nodes
 
 
-    def __updateReferences(self, name, value):
+    def __replaceReferences(self, name, text):
         """
-        Copy a variable value to the nodes referencing it.
+        Replace the name of a variable by a given text (a new name or
+        a value) in the nodes whose value is defined by this variable.
         """
         for node in self.__referencingNodes(name):
-            node.xmlSetTextNode(str(value))
+            node.xmlSetTextNode(str(text), keep_names=False)
+
+
+    def __removeReference(self, element):
+        """
+        If the value of an element is defined by a notebook variable,
+        replace the variable name by its value.
+        """
+        name = element.xmlGetTextNode()
+        if name:
+            name = name.strip()
+            if name in self.getVarNameList():
+                value = self.node_note.xmlGetNode("var", name=name)['value']
+                element.xmlSetTextNode(value, keep_names=False)
 
 
     @Variables.noUndo
@@ -207,26 +238,30 @@ class NotebookModel(Model):
         """
         child = node.xmlGetChildNode(tag)
         if child:
-            return child[REFERENCE_ATTR]
+            text = child.xmlGetTextNode()
+            if text:
+                text = text.strip()
+                if text in self.getVarNameList():
+                    return text
         return None
 
 
     @Variables.undoLocal
     def setDataReference(self, node, tag, name):
         """
-        Mark the value of the child 'tag' of 'node' as defined by a
-        notebook variable, or remove this mark if name is None.
+        Define the value of the child 'tag' of 'node' by a notebook
+        variable, writing the variable name instead of the value, or
+        replace the name by the value if name is None.
         The value itself must be set beforehand.
         """
-        child = node.xmlGetChildNode(tag)
-        if not child:
+        if not name:
+            child = node.xmlGetChildNode(tag)
+            if child:
+                self.__removeReference(child)
             return
-        if name:
-            if name not in self.getVarNameList():
-                raise ValueError("Unknown notebook variable: %s" % name)
-            child[REFERENCE_ATTR] = name
-        else:
-            child.xmlDelAttribute(REFERENCE_ATTR)
+        if name not in self.getVarNameList():
+            raise ValueError("Unknown notebook variable: %s" % name)
+        node.xmlInitChildNode(tag).xmlSetTextNode(name)
 
 
     @Variables.undoGlobal
@@ -247,8 +282,10 @@ class NotebookModel(Model):
         n = self.node_note.xmlGetNode("var", id = idx)
         if n:
             # Values defined by this variable keep their current value
-            for node in self.__referencingNodes(n['name']):
-                node.xmlDelAttribute(REFERENCE_ATTR)
+            value = n['value']
+            if value is None:
+                value = self.defaultNotebookValues()['val']
+            self.__replaceReferences(n['name'], value)
 
             n.xmlRemoveNode()
 
@@ -308,7 +345,6 @@ class NotebookModel(Model):
                     node['restart']     = restart
                     node['log']         = log
                     node['description'] = descr
-                    self.__updateReferences(var, value)
                 else:
                     self.addVariable()
                     idx = len(self.getVarList())
@@ -344,8 +380,7 @@ class NotebookModel(Model):
         node['name'] = name
 
         if old_name and old_name != name:
-            for n in self.__referencingNodes(old_name):
-                n[REFERENCE_ATTR] = name
+            self.__replaceReferences(old_name, name)
 
 
     @Variables.noUndo
@@ -375,9 +410,6 @@ class NotebookModel(Model):
             raise Exception("No id or name were specified for setVariableValue")
 
         node['value'] = val
-
-        if node['name']:
-            self.__updateReferences(node['name'], val)
 
 
     @Variables.noUndo
@@ -413,11 +445,10 @@ class NotebookModel(Model):
         if new_value is None:
             return False
 
-        # A string value cannot define a numerical value (and conversely),
-        # so references are removed, values keeping their current value.
-        if 'string' in (old_type, vtype):
-            for n in self.__referencingNodes(node['name']):
-                n.xmlDelAttribute(REFERENCE_ATTR)
+        # A string value cannot define a numerical value, so values
+        # defined by this variable keep their current value.
+        if vtype == 'string':
+            self.__replaceReferences(node['name'], value)
 
         self._setVariableAttr(idx, 'type', vtype)
         self.setVariableValue(new_value, idx=idx)
