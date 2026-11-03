@@ -35,6 +35,7 @@ This module contains the following classes and function:
 #-------------------------------------------------------------------------------
 
 import logging
+from functools import partial
 
 #-------------------------------------------------------------------------------
 # Third-party modules
@@ -49,7 +50,7 @@ from code_saturne.gui.base.QtWidgets import *
 #-------------------------------------------------------------------------------
 
 from code_saturne.model.Common import GuiParam
-from code_saturne.gui.base.QtPage import DoubleValidator, ComboModel, from_qvariant
+from code_saturne.gui.base.QtPage import ComboModel
 from code_saturne.gui.case.FluidCharacteristicsForm import Ui_FluidCharacteristicsForm
 from code_saturne.model.AtmosphericFlowsModel import AtmosphericFlowsModel
 from code_saturne.model.FluidCharacteristicsModel import FluidCharacteristicsModel
@@ -327,77 +328,56 @@ thermal_expansion = 1.0 / (temperature + 273.15);
             for scalar in scalar_list:
                 self.modelNameDiff.addItem(scalar)
 
-        # Validators
+        # Value fields: type, bounds and model accessors
 
-        validatorP0 = DoubleValidator(self.lineEditP0, min=0.0)
-        self.lineEditP0.setValidator(validatorP0)
+        self.lineEditP0.configure('real', min=0.0)
+        self.__bindFluid(self.lineEditP0, 'reference_pressure',
+                         self.mdl.getPressure, self.mdl.setPressure)
 
         min_t0 = 0.0
         if tsm == 'temperature_celsius':
             min_t0 = -273.15
-        validatorT0 = DoubleValidator(self.lineEditT0,  min=min_t0)
-        validatorT0.setExclusiveMin(True)
-        self.lineEditT0.setValidator(validatorT0)
+        self.lineEditT0.configure('real', min=min_t0, exclusive_min=True)
+        self.__bindFluid(self.lineEditT0, 'reference_temperature',
+                         self.mdl.getTemperature, self.mdl.setTemperature)
 
-        validatorOxydant = DoubleValidator(self.lineEditOxydant,  min=0.0)
-        validatorOxydant.setExclusiveMin(True)
-        self.lineEditOxydant.setValidator(validatorOxydant)
+        self.lineEditOxydant.configure('real', min=0.0, exclusive_min=True)
+        self.__bindFluid(self.lineEditOxydant, 'reference_oxydant_temperature',
+                         self.mdl.getTempOxydant, self.mdl.setTempOxydant)
 
-        validatorFuel = DoubleValidator(self.lineEditFuel,  min=0.0)
-        validatorFuel.setExclusiveMin(True)
-        self.lineEditFuel.setValidator(validatorFuel)
+        self.lineEditFuel.configure('real', min=0.0, exclusive_min=True)
+        self.__bindFluid(self.lineEditFuel, 'reference_fuel_temperature',
+                         self.mdl.getTempFuel, self.mdl.setTempFuel)
 
-        validatorMM = DoubleValidator(self.lineEditMassMolar, min=0.0)
-        validatorMM.setExclusiveMin(True)
-        self.lineEditMassMolar.setValidator(validatorMM)
+        self.lineEditMassMolar.configure('real', min=0.0, exclusive_min=True)
+        self.__bindFluid(self.lineEditMassMolar, 'reference_molar_mass',
+                         self.mdl.getMassemol, self.mdl.setMassemol)
 
-        validatorRho    = DoubleValidator(self.lineEditRho,    min = 0.0)
-        validatorRho1   = DoubleValidator(self.lineEditRho1,   min = 0.0)
-        validatorRho2   = DoubleValidator(self.lineEditRho2,   min = 0.0)
-        validatorMu     = DoubleValidator(self.lineEditMu,     min = 0.0)
-        validatorMu1    = DoubleValidator(self.lineEditMu1,    min = 0.0)
-        validatorMu2    = DoubleValidator(self.lineEditMu2,    min = 0.0)
-        validatorSigma  = DoubleValidator(self.lineEditSigma,  min = 0.0)
-        validatorCp     = DoubleValidator(self.lineEditCp,     min = 0.0)
-        validatorAl     = DoubleValidator(self.lineEditAl,     min = 0.0)
-        validatorBeta   = DoubleValidator(self.lineEditBeta,   min = 0.0)
-        validatorDiff   = DoubleValidator(self.lineEditDiff,   min = 0.0)
-        validatorViscv0 = DoubleValidator(self.lineEditViscv0, min = 0.0)
-        validatorDiftl0 = DoubleValidator(self.lineEditDiftl0, min = 0.0)
+        for tag, symbol in (('density', 'Rho'),
+                            ('molecular_viscosity', 'Mu'),
+                            ('specific_heat', 'Cp'),
+                            ('thermal_conductivity', 'Al'),
+                            ('thermal_expansion', 'Beta'),
+                            ('dynamic_diffusion', 'Diftl0')):
+            self.__bindProperty(symbol, tag, exclusive_min=True)
 
-        validatorRho.setExclusiveMin(True)
-        validatorRho1.setExclusiveMin(True)
-        validatorRho2.setExclusiveMin(True)
-        validatorMu.setExclusiveMin(True)
-        validatorMu1.setExclusiveMin(True)
-        validatorMu2.setExclusiveMin(True)
-        validatorCp.setExclusiveMin(True)
-        validatorAl.setExclusiveMin(True)
-        validatorBeta.setExclusiveMin(True)
-        validatorDiff.setExclusiveMin(True)
-        validatorDiftl0.setExclusiveMin(True)
+        for tag, symbol in (('surface_tension', 'Sigma'),
+                            ('volume_viscosity', 'Viscv0')):
+            self.__bindProperty(symbol, tag, exclusive_min=False)
 
-        self.lineEditRho.setValidator(validatorRho)
-        self.lineEditRho1.setValidator(validatorRho1)
-        self.lineEditRho2.setValidator(validatorRho2)
-        self.lineEditMu.setValidator(validatorMu)
-        self.lineEditMu1.setValidator(validatorMu1)
-        self.lineEditMu2.setValidator(validatorMu2)
-        self.lineEditSigma.setValidator(validatorSigma)
-        self.lineEditCp.setValidator(validatorCp)
-        self.lineEditAl.setValidator(validatorAl)
-        self.lineEditBeta.setValidator(validatorBeta)
-        self.lineEditDiff.setValidator(validatorDiff)
-        self.lineEditViscv0.setValidator(validatorViscv0)
-        self.lineEditDiftl0.setValidator(validatorDiftl0)
+        for tag, symbol in (('density', 'Rho'),
+                            ('molecular_viscosity', 'Mu')):
+            for f_id in (0, 1):
+                self.__bindVofProperty(symbol, tag, f_id)
+
+        self.lineEditDiff.configure('real', min=0.0, exclusive_min=True)
+        self.lineEditDiff.setNotebookModel(self.notebook)
+        self.lineEditDiff.bind(self.__getDiffValue,
+                               self.__setDiffValue,
+                               self.__getDiffReference,
+                               self.__setDiffReference)
 
         # Connections
-
-        self.lineEditP0.textChanged[str].connect(self.slotPressure)
-        self.lineEditT0.textChanged[str].connect(self.slotTemperature)
-        self.lineEditOxydant.textChanged[str].connect(self.slotTempOxydant)
-        self.lineEditFuel.textChanged[str].connect(self.slotTempFuel)
-        self.lineEditMassMolar.textChanged[str].connect(self.slotMassemol)
 
         self.comboBoxRho.currentIndexChanged[int].connect(self.slotStateRho)
         self.comboBoxMu.currentIndexChanged[int].connect(self.slotStateMu)
@@ -411,19 +391,6 @@ thermal_expansion = 1.0 / (temperature + 273.15);
         self.comboBoxMaterial.activated[int].connect(self.slotMaterial)
         self.comboBoxMethod.activated[int].connect(self.slotMethod)
         self.comboBoxReference.activated[int].connect(self.slotReference)
-        self.lineEditRho.textChanged[str].connect(self.slotRho)
-        self.lineEditRho1.textChanged[str].connect(self.slotRho1)
-        self.lineEditRho2.textChanged[str].connect(self.slotRho2)
-        self.lineEditMu.textChanged[str].connect(self.slotMu)
-        self.lineEditMu1.textChanged[str].connect(self.slotMu1)
-        self.lineEditMu2.textChanged[str].connect(self.slotMu2)
-        self.lineEditSigma.textChanged[str].connect(self.slotSigma)
-        self.lineEditCp.textChanged[str].connect(self.slotCp)
-        self.lineEditAl.textChanged[str].connect(self.slotAl)
-        self.lineEditBeta.textChanged[str].connect(self.slotBeta)
-        self.lineEditDiff.textChanged[str].connect(self.slotDiff)
-        self.lineEditDiftl0.textChanged[str].connect(self.slotDiftl0)
-        self.lineEditViscv0.textChanged[str].connect(self.slotViscv0)
         self.pushButtonRho.clicked.connect(self.slotFormulaRho)
         self.pushButtonMu.clicked.connect(self.slotFormulaMu)
         self.pushButtonCp.clicked.connect(self.slotFormulaCp)
@@ -470,16 +437,13 @@ thermal_expansion = 1.0 / (temperature + 273.15);
                 self.groupBoxTemperature.hide()
 
         elif mdl_comp != "off" or mdl_coal != "off":
-            m = self.mdl.getMassemol()
-            self.lineEditMassMolar.setText(str(m))
+            self.lineEditMassMolar.refresh()
             self.groupBoxMassMolar.setVisible(is_main_zone)
             if mdl_comp != "off":
-                t = self.mdl.getTemperature()
-                self.lineEditT0.setText(str(t))
+                self.lineEditT0.refresh()
 
         else: # allow access to T0 even withtout thermal model for physical properties.
-            t = self.mdl.getTemperature()
-            self.lineEditT0.setText(str(t))
+            self.lineEditT0.refresh()
             if mdl_thermal == "temperature_celsius":
                 self.labelUnitT0.setText("\xB0 C")
 
@@ -488,10 +452,8 @@ thermal_expansion = 1.0 / (temperature + 273.15);
 
         if mdl_gas == 'd3p':
             self.groupBoxTempd3p.setVisible(is_main_zone)
-            t_oxy  = self.mdl.getTempOxydant()
-            t_fuel = self.mdl.getTempFuel()
-            self.lineEditOxydant.setText(str(t_oxy))
-            self.lineEditFuel.setText(str(t_fuel))
+            self.lineEditOxydant.refresh()
+            self.lineEditFuel.refresh()
         else:
             self.groupBoxTempd3p.hide()
 
@@ -508,10 +470,7 @@ thermal_expansion = 1.0 / (temperature + 273.15);
                 self.groupBoxPressure.hide()
 
         else:
-            p = self.mdl.getPressure()
-            if p is None:
-                p = self.defaultFluidCharacteristicsValues()['reference_pressure']
-            self.lineEditP0.setText(str(p))
+            self.lineEditP0.refresh()
 
         if self.mdl.tables == 0 or mdl_joule != 'off' or mdl_comp != 'off':
             self.groupBoxTableChoice.hide()
@@ -567,7 +526,7 @@ thermal_expansion = 1.0 / (temperature + 273.15);
             self.groupBoxDiff.hide()
         else :
             self.groupBoxDiff.show()
-            self.lineEditDiff.setText(str(self.mdl.m_sca.getScalarDiffusivityInitialValue(self.scalar)))
+            self.lineEditDiff.refresh()
 
             diff_choice =  self.mdl.m_sca.getScalarDiffusivityChoice(self.scalar)
             self.modelDiff.setItem(str_model=diff_choice)
@@ -659,7 +618,7 @@ thermal_expansion = 1.0 / (temperature + 273.15);
             else:
                 __label.setText(self.tr("Reference value"))
 
-            __line.setText(str(self.mdl.getInitialValue(tag)))
+            __line.refresh()
 
 
         # If no thermal scalar, hide Cp and thermal conductivity.
@@ -773,13 +732,87 @@ thermal_expansion = 1.0 / (temperature + 273.15);
 
 
         if mdl_hgn != 'off':
-            self.lineEditRho1.setText(str(self.mdl.getVofValueDensity(0)))
-            self.lineEditRho2.setText(str(self.mdl.getVofValueDensity(1)))
+            self.lineEditRho1.refresh()
+            self.lineEditRho2.refresh()
 
-            self.lineEditMu1.setText(str(self.mdl.getVofValueViscosity(0)))
-            self.lineEditMu2.setText(str(self.mdl.getVofValueViscosity(1)))
+            self.lineEditMu1.refresh()
+            self.lineEditMu2.refresh()
 
-            self.lineEditSigma.setText(str(self.mdl.getInitialValueSurfaceTension()))
+            self.lineEditSigma.refresh()
+
+
+    def __bindFluid(self, field, tag, getter, setter):
+        """
+        Connect a value field to model accessors, the value being
+        stored under 'tag' in the fluid properties node.
+        """
+        field.setNotebookModel(self.notebook)
+        field.bind(getter, setter,
+                   partial(self.mdl.getNotebookReference, tag),
+                   partial(self.mdl.setNotebookReference, tag))
+
+
+    def __bindProperty(self, symbol, tag, exclusive_min):
+        """
+        Connect the value field of a property to its reference value.
+        """
+        field = getattr(self, "lineEdit" + symbol)
+        field.configure('real', min=0.0, exclusive_min=exclusive_min)
+        field.setNotebookModel(self.notebook)
+        field.bind(partial(self.mdl.getInitialValue, tag),
+                   partial(self.mdl.setInitialValue, tag),
+                   partial(self.mdl.getPropertyNotebookReference, tag),
+                   partial(self.mdl.setPropertyNotebookReference, tag))
+
+
+    def __bindVofProperty(self, symbol, tag, f_id):
+        """
+        Connect the value field of a property to its value for the
+        fluid of id f_id of the VoF model.
+        """
+        field = getattr(self, "lineEdit" + symbol + str(f_id + 1))
+        value_tag = 'value_' + str(f_id)
+        field.configure('real', min=0.0, exclusive_min=True)
+        field.setNotebookModel(self.notebook)
+        field.bind(partial(self.mdl.getValue, f_id, tag),
+                   partial(self.mdl.setValue, f_id, tag),
+                   partial(self.mdl.getPropertyNotebookReference,
+                           tag, value_tag),
+                   partial(self.mdl.setPropertyNotebookReference,
+                           tag, value_tag=value_tag))
+
+
+    def __getDiffValue(self):
+        """
+        Return the diffusivity of the selected scalar.
+        """
+        return self.mdl.m_sca.getScalarDiffusivityInitialValue(self.scalar)
+
+
+    def __setDiffValue(self, value):
+        """
+        Set the diffusivity of the selected scalar.
+        """
+        self.mdl.m_sca.setScalarDiffusivityInitialValue(self.scalar, value)
+
+
+    def __getDiffReference(self):
+        """
+        Return the notebook variable defining the diffusivity of the
+        selected scalar, or None.
+        """
+        m_sca = self.mdl.m_sca
+        return m_sca.getScalarDiffusivityNotebookReference(self.scalar)
+
+
+    def __setDiffReference(self, name):
+        """
+        Set the notebook variable defining the diffusivity of the
+        selected scalar.
+        """
+        m_sca = self.mdl.m_sca
+        m_sca.setScalarDiffusivityNotebookReference(self.scalar, name)
+
 
     def updateTypeChoice(self, old_choice):
         """
@@ -856,56 +889,6 @@ thermal_expansion = 1.0 / (temperature + 273.15);
                 reference = references[0]
             self.modelReference.setItem(str_model=reference)
             self.mdl.setReference(reference)
-
-
-    @Slot(str)
-    def slotPressure(self,  text):
-        """
-        Input PRESS.
-        """
-        if self.lineEditP0.validator().state == QValidator.State.Acceptable:
-            p = from_qvariant(text, float)
-            self.mdl.setPressure(float(p))
-
-
-    @Slot(str)
-    def slotTemperature(self,  text):
-        """
-        Input TEMPERATURE.
-        """
-        if self.lineEditT0.validator().state == QValidator.State.Acceptable:
-            t = from_qvariant(text, float)
-            self.mdl.setTemperature(float(t))
-
-
-    @Slot(str)
-    def slotTempOxydant(self,  text):
-        """
-        Input oxydant TEMPERATURE.
-        """
-        if self.lineEditOxydant.validator().state == QValidator.State.Acceptable:
-            t = from_qvariant(text, float)
-            self.mdl.setTempOxydant(float(t))
-
-
-    @Slot(str)
-    def slotTempFuel(self,  text):
-        """
-        Input fuel TEMPERATURE.
-        """
-        if self.lineEditFuel.validator().state == QValidator.State.Acceptable:
-            t = from_qvariant(text, float)
-            self.mdl.setTempFuel(float(t))
-
-
-    @Slot(str)
-    def slotMassemol(self,  text):
-        """
-        Input Mass molar.
-        """
-        if self.lineEditMassMolar.validator().state == QValidator.State.Acceptable:
-            m = from_qvariant(text, float)
-            self.mdl.setMassemol(float(m))
 
 
     @Slot(int)
@@ -1040,7 +1023,7 @@ thermal_expansion = 1.0 / (temperature + 273.15);
         choice = self.modelNameDiff.dicoV2M[str(self.comboBoxNameDiff.currentText())]
         log.debug("slotStateDiff -> %s" % (text))
         self.scalar = str(text)
-        self.lineEditDiff.setText(str(self.mdl.m_sca.getScalarDiffusivityInitialValue(self.scalar)))
+        self.lineEditDiff.refresh()
 
         mdl = self.mdl.m_sca.getScalarDiffusivityChoice(self.scalar)
 
@@ -1117,133 +1100,6 @@ thermal_expansion = 1.0 / (temperature + 273.15);
 
         if self.is_main_zone:
             self.mdl.setPropertyMode(tag, choice)
-
-
-    @Slot(str)
-    def slotRho(self, text):
-        """
-        Update the density
-        """
-        if self.lineEditRho.validator().state == QValidator.State.Acceptable:
-            rho = from_qvariant(text, float)
-            self.mdl.setInitialValueDensity(float(rho))
-
-    @Slot(str)
-    def slotRho1(self, text):
-        """
-        Update the density of fluid 1 for VoF module
-        """
-        if self.lineEditRho1.validator().state == QValidator.State.Acceptable:
-            rho = from_qvariant(text, float)
-            self.mdl.setVofValueDensity(0, rho)
-
-    @Slot(str)
-    def slotRho2(self, text):
-        """
-        Update the density of fluid 2 for VoF module
-        """
-        if self.lineEditRho2.validator().state == QValidator.State.Acceptable:
-            rho = from_qvariant(text, float)
-            self.mdl.setVofValueDensity(1, rho)
-
-    @Slot(str)
-    def slotMu(self, text):
-        """
-        Update the molecular viscosity
-        """
-        if self.lineEditMu.validator().state == QValidator.State.Acceptable:
-            mu = from_qvariant(text, float)
-            self.mdl.setInitialValueViscosity(float(mu))
-
-
-    @Slot(str)
-    def slotMu1(self, text):
-        """
-        Update the molecular viscosity
-        """
-        if self.lineEditMu1.validator().state == QValidator.State.Acceptable:
-            mu = from_qvariant(text, float)
-            self.mdl.setVofValueViscosity(0, mu)
-
-
-    @Slot(str)
-    def slotMu2(self, text):
-        """
-        Update the molecular viscosity
-        """
-        if self.lineEditMu2.validator().state == QValidator.State.Acceptable:
-            mu = from_qvariant(text, float)
-            self.mdl.setVofValueViscosity(1, mu)
-
-
-    @Slot(str)
-    def slotSigma(self, text):
-        """
-        Update the surface tension
-        """
-        if self.lineEditSigma.validator().state == QValidator.State.Acceptable:
-            sigma = from_qvariant(text, float)
-            self.mdl.setInitialValueSurfaceTension(float(sigma))
-
-
-    @Slot(str)
-    def slotCp(self, text):
-        """
-        Update the specific heat
-        """
-        if self.lineEditCp.validator().state == QValidator.State.Acceptable:
-            cp = from_qvariant(text, float)
-            self.mdl.setInitialValueHeat(float(cp))
-
-
-    @Slot(str)
-    def slotViscv0(self, text):
-        """
-        Update the volumic viscosity
-        """
-        if self.lineEditViscv0.validator().state == QValidator.State.Acceptable:
-            viscv0 = from_qvariant(text, float)
-            self.mdl.setInitialValueVolumeViscosity(float(viscv0))
-
-
-    @Slot(str)
-    def slotAl(self, text):
-        """
-        Update the thermal conductivity
-        """
-        if self.lineEditAl.validator().state == QValidator.State.Acceptable:
-            al = from_qvariant(text, float)
-            self.mdl.setInitialValueCond(float(al))
-
-
-    @Slot(str)
-    def slotBeta(self, text):
-        """
-        Update the thermal expansion coefficient
-        """
-        if self.lineEditBeta.validator().state == QValidator.State.Acceptable:
-            beta = from_qvariant(text, float)
-            self.mdl.setInitialValueBeta(float(beta))
-
-
-    @Slot(str)
-    def slotDiftl0(self, text):
-        """
-        Update the thermal conductivity
-        """
-        if self.lineEditDiftl0.validator().state == QValidator.State.Acceptable:
-            diftl0 = from_qvariant(text, float)
-            self.mdl.setInitialValueDyn(float(diftl0))
-
-
-    @Slot(str)
-    def slotDiff(self, text):
-        """
-        Update the thermal conductivity
-        """
-        if self.lineEditDiff.validator().state == QValidator.State.Acceptable:
-            diff = from_qvariant(text, float)
-            self.mdl.m_sca.setScalarDiffusivityInitialValue(self.scalar, float(diff))
 
 
     @Slot()

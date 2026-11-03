@@ -162,7 +162,7 @@
             </widget>
            </item>
            <item>
-            <widget class="QLineEdit" name="lineEditRho1"/>
+            <widget class="ValueLineEdit" name="lineEditRho1"/>
            </item>
            <item>
             <widget class="QLabel" name="label_6">
@@ -177,7 +177,7 @@
             </widget>
            </item>
            <item>
-            <widget class="QLineEdit" name="lineEditRho2"/>
+            <widget class="ValueLineEdit" name="lineEditRho2"/>
            </item>
            <item>
             <widget class="QLabel" name="label_7">
@@ -246,7 +246,7 @@
             </widget>
            </item>
            <item>
-            <widget class="QLineEdit" name="lineEditRho">
+            <widget class="ValueLineEdit" name="lineEditRho">
              <property name="toolTip">
               <string>&lt;html&gt;&lt;head/&gt;&lt;body&gt;&lt;p&gt;&lt;span style=&quot; font-size:9pt;&quot;&gt;Define the density reference value in kg/m&lt;/span&gt;&lt;span style=&quot; font-size:9pt; vertical-align:super;&quot;&gt;3&lt;/span&gt;&lt;span style=&quot; font-size:9pt;&quot;&gt;. If the density is variable, this value will be used for the initialization.&lt;/span&gt;&lt;/p&gt;&lt;p&gt;&lt;span style=&quot; font-size:9pt;&quot;&gt;(code_saturne key word: &lt;/span&gt;&lt;span style=&quot; font-size:9pt; font-weight:600;&quot;&gt;RO0&lt;/span&gt;&lt;span style=&quot; font-size:9pt;&quot;&gt;)&lt;/span&gt;&lt;/p&gt;&lt;/body&gt;&lt;/html&gt;</string>
              </property>
@@ -302,7 +302,7 @@
          </widget>
         </item>
         <item>
-         <widget class="QLineEdit" name="lineEditT0"/>
+         <widget class="ValueLineEdit" name="lineEditT0"/>
         </item>
         <item>
          <widget class="QLabel" name="labelUnitT0">
@@ -543,7 +543,7 @@
          </widget>
         </item>
         <item row="0" column="2">
-         <widget class="QLineEdit" name="lineEditOxydant">
+         <widget class="ValueLineEdit" name="lineEditOxydant">
           <property name="toolTip">
            <string>&lt;html&gt;&lt;head/&gt;&lt;body&gt;&lt;p&gt;&lt;span style=&quot; font-size:9pt;&quot;&gt;Define the reference temperatures of the oxydant and the fuel in Kelvin in case of Gas combustion.&lt;/span&gt;&lt;/p&gt;&lt;p&gt;&lt;span style=&quot; font-size:9pt;&quot;&gt;(code_saturne key words: &lt;/span&gt;&lt;span style=&quot; font-size:9pt; font-weight:600;&quot;&gt;TINOXY&lt;/span&gt;&lt;span style=&quot; font-size:9pt;&quot;&gt;)&lt;/span&gt;&lt;/p&gt;&lt;/body&gt;&lt;/html&gt;</string>
           </property>
@@ -583,7 +583,7 @@
          </spacer>
         </item>
         <item row="1" column="2">
-         <widget class="QLineEdit" name="lineEditFuel">
+         <widget class="ValueLineEdit" name="lineEditFuel">
           <property name="toolTip">
            <string>&lt;html&gt;&lt;head/&gt;&lt;body&gt;&lt;p&gt;&lt;span style=&quot; font-size:9pt;&quot;&gt;Define the reference temperature for the fuel in Kelvin in case of Gas combustion.&lt;/span&gt;&lt;/p&gt;&lt;p&gt;&lt;span style=&quot; font-size:9pt;&quot;&gt;(code_saturne key word: &lt;/span&gt;&lt;span style=&quot; font-size:9pt; font-weight:600;&quot;&gt;TINFUE&lt;/span&gt;&lt;span style=&quot; font-size:9pt;&quot;&gt;)&lt;/span&gt;&lt;/p&gt;&lt;/body&gt;&lt;/html&gt;</string>
           </property>
@@ -784,7 +784,7 @@
            </widget>
           </item>
           <item>
-           <widget class="QLineEdit" name="lineEditDiftl0">
+           <widget class="ValueLineEdit" name="lineEditDiftl0">
             <property name="toolTip">
              <string>&lt;html&gt;&lt;head/&gt;&lt;body&gt;&lt;p&gt;&lt;span style=&quot; font-size:9pt;&quot;&gt;Define the dynamic diffusion coefficient in kg/m/s. Useful only with combustion.&lt;/span&gt;&lt;/p&gt;&lt;p&gt;&lt;span style=&quot; font-size:9pt;&quot;&gt;(code_saturne key word: &lt;/span&gt;&lt;span style=&quot; font-size:9pt; font-weight:600;&quot;&gt;DIFTL0&lt;/span&gt;&lt;span style=&quot; font-size:9pt;&quot;&gt;)&lt;/span&gt;&lt;/p&gt;&lt;/body&gt;&lt;/html&gt;</string>
             </property>
@@ -842,7 +842,7 @@
          </widget>
         </item>
         <item>
-         <widget class="QLineEdit" name="lineEditMassMolar">
+         <widget class="ValueLineEdit" name="lineEditMassMolar">
           <property name="toolTip">
            <string>&lt;html&gt;&lt;head/&gt;&lt;body&gt;&lt;p&gt;&lt;span style=&quot; font-size:9pt;&quot;&gt;Define the reference molar mass in kg/mol for compressible flows.&lt;/span&gt;&lt;/p&gt;&lt;p&gt;&lt;span style=&quot; font-size:9pt;&quot;&gt;(code_saturne key word: &lt;/span&gt;&lt;span style=&quot; font-size:9pt; font-weight:600;&quot;&gt;XMASMR&lt;/span&gt;&lt;span style=&quot; font-size:9pt;&quot;&gt;)&lt;/span&gt;&lt;/p&gt;&lt;/body&gt;&lt;/html&gt;</string>
           </property>
@@ -1104,7 +1104,7 @@
            </widget>
           </item>
           <item>
-           <widget class="QLineEdit" name="lineEditAl">
+           <widget class="ValueLineEdit" name="lineEditAl">
             <property name="toolTip">
              <string>&lt;html&gt;&lt;head/&gt;&lt;body&gt;&lt;p&gt;&lt;span style=&quot; font-size:9pt;&quot;&gt;Define the thermal conductivity reference value in W/m/K. If the thermal conductivity is variable, this value will be used for the initialization.&lt;/span&gt;&lt;/p&gt;&lt;p&gt;&lt;span style=&quot; font-size:9pt;&quot;&gt;(code_saturne key word: &lt;/span&gt;&lt;span style=&quot; font-size:9pt; font-weight:600;&quot;&gt;VISCL0&lt;/span&gt;&lt;span style=&quot; font-size:9pt;&quot;&gt;)&lt;/span&gt;&lt;/p&gt;&lt;/body&gt;&lt;/html&gt;</string>
             </property>
@@ -1328,7 +1328,7 @@
            </widget>
           </item>
           <item>
-           <widget class="QLineEdit" name="lineEditBeta">
+           <widget class="ValueLineEdit" name="lineEditBeta">
             <property name="toolTip">
              <string>&lt;html&gt;&lt;head/&gt;&lt;body&gt;&lt;p&gt;&lt;span style=&quot; font-size:9pt;&quot;&gt;Define the thermal expansion coefficient reference value in 1/K.&lt;/span&gt;&lt;/p&gt;&lt;/body&gt;&lt;/html&gt;</string>
             </property>
@@ -1499,7 +1499,7 @@
            </widget>
           </item>
           <item>
-           <widget class="QLineEdit" name="lineEditDiff">
+           <widget class="ValueLineEdit" name="lineEditDiff">
             <property name="toolTip">
              <string>&lt;html&gt;&lt;head/&gt;&lt;body&gt;&lt;p&gt;&lt;span style=&quot; font-size:9pt;&quot;&gt;Define the diffusion coefficient reference value in m&lt;/span&gt;&lt;span style=&quot; font-size:9pt; vertical-align:super;&quot;&gt;2&lt;/span&gt;&lt;span style=&quot; font-size:9pt;&quot;&gt;/s. If the diffusion coefficient is variable, this value will be used for the initialization.&lt;/span&gt;&lt;/p&gt;&lt;/body&gt;&lt;/html&gt;</string>
             </property>
@@ -1613,7 +1613,7 @@
          </widget>
         </item>
         <item>
-         <widget class="QLineEdit" name="lineEditP0">
+         <widget class="ValueLineEdit" name="lineEditP0">
           <property name="toolTip">
            <string>&lt;html&gt;&lt;head/&gt;&lt;body&gt;&lt;p&gt;&lt;span style=&quot; font-size:9pt;&quot;&gt;Define the reference pressure in Pascals. &lt;/span&gt;&lt;span style=&quot; font-size:9pt; font-weight:600;&quot;&gt;p0&lt;/span&gt;&lt;span style=&quot; font-size:9pt;&quot;&gt; is the reference pressure for the total pressure. Except with the compressible module, the total pressure P is evaluated from the reduced pressure &lt;/span&gt;&lt;span style=&quot; font-size:9pt; font-weight:600;&quot;&gt;P*&lt;/span&gt;&lt;span style=&quot; font-size:9pt;&quot;&gt; so that &lt;/span&gt;&lt;span style=&quot; font-size:9pt; font-weight:600;&quot;&gt;P&lt;/span&gt;&lt;span style=&quot; font-size:9pt;&quot;&gt; is equal to &lt;/span&gt;&lt;span style=&quot; font-size:9pt; font-weight:600;&quot;&gt;p0&lt;/span&gt;&lt;span style=&quot; font-size:9pt;&quot;&gt; at the reference position &lt;/span&gt;&lt;span style=&quot; font-size:9pt; font-weight:600;&quot;&gt;x0&lt;/span&gt;&lt;span style=&quot; font-size:9pt;&quot;&gt; (given by &lt;/span&gt;&lt;span style=&quot; font-size:9pt; font-weight:600;&quot;&gt;xyzp0&lt;/span&gt;&lt;span style=&quot; font-size:9pt;&quot;&gt;).&lt;/span&gt;&lt;/p&gt;&lt;p&gt;&lt;span style=&quot; font-size:9pt;&quot;&gt;(code_saturne key word: &lt;/span&gt;&lt;span style=&quot; font-size:9pt; font-weight:600;&quot;&gt;P0&lt;/span&gt;&lt;span style=&quot; font-size:9pt;&quot;&gt;)&lt;/span&gt;&lt;/p&gt;&lt;/body&gt;&lt;/html&gt;</string>
           </property>
@@ -1795,7 +1795,7 @@
             </widget>
            </item>
            <item>
-            <widget class="QLineEdit" name="lineEditMu1"/>
+            <widget class="ValueLineEdit" name="lineEditMu1"/>
            </item>
            <item>
             <widget class="QLabel" name="label_8">
@@ -1810,7 +1810,7 @@
             </widget>
            </item>
            <item>
-            <widget class="QLineEdit" name="lineEditMu2"/>
+            <widget class="ValueLineEdit" name="lineEditMu2"/>
            </item>
            <item>
             <widget class="QLabel" name="label_10">
@@ -1879,7 +1879,7 @@
             </widget>
            </item>
            <item>
-            <widget class="QLineEdit" name="lineEditMu">
+            <widget class="ValueLineEdit" name="lineEditMu">
              <property name="toolTip">
               <string>&lt;html&gt;&lt;head/&gt;&lt;body&gt;&lt;p&gt;&lt;span style=&quot; font-size:9pt;&quot;&gt;Define the viscosity reference value in Pa.s. If the viscosity is variable, this value will be used for the initialization.&lt;/span&gt;&lt;/p&gt;&lt;p&gt;&lt;span style=&quot; font-size:9pt;&quot;&gt;(code_saturne key word: &lt;/span&gt;&lt;span style=&quot; font-size:9pt; font-weight:600;&quot;&gt;VISCL0&lt;/span&gt;&lt;span style=&quot; font-size:9pt;&quot;&gt;)&lt;/span&gt;&lt;/p&gt;&lt;/body&gt;&lt;/html&gt;</string>
              </property>
@@ -2007,7 +2007,7 @@
            </widget>
           </item>
           <item>
-           <widget class="QLineEdit" name="lineEditSigma"/>
+           <widget class="ValueLineEdit" name="lineEditSigma"/>
           </item>
           <item>
            <widget class="QLabel" name="labelUnitSigma">
@@ -2224,7 +2224,7 @@
            </widget>
           </item>
           <item>
-           <widget class="QLineEdit" name="lineEditViscv0">
+           <widget class="ValueLineEdit" name="lineEditViscv0">
             <property name="toolTip">
              <string>&lt;html&gt;&lt;head/&gt;&lt;body&gt;&lt;p&gt;&lt;span style=&quot; font-size:9pt;&quot;&gt;Define the volumic viscosity reference value in kg/(m/s). If the volumic viscosity is variable, this value will be used for the initialization.&lt;/span&gt;&lt;/p&gt;&lt;p&gt;&lt;span style=&quot; font-size:9pt;&quot;&gt;(code_saturne key word: &lt;/span&gt;&lt;span style=&quot; font-size:9pt; font-weight:600;&quot;&gt;VISCV0&lt;/span&gt;&lt;span style=&quot; font-size:9pt;&quot;&gt;)&lt;/span&gt;&lt;/p&gt;&lt;/body&gt;&lt;/html&gt;</string>
             </property>
@@ -2450,7 +2450,7 @@
            </widget>
           </item>
           <item>
-           <widget class="QLineEdit" name="lineEditCp">
+           <widget class="ValueLineEdit" name="lineEditCp">
             <property name="toolTip">
              <string>&lt;html&gt;&lt;head/&gt;&lt;body&gt;&lt;p&gt;&lt;span style=&quot; font-size:9pt;&quot;&gt;Define the specific heat reference value in J/kg/K. If the specific heat is variable, this  value will be used for the initialization.&lt;/span&gt;&lt;/p&gt;&lt;p&gt;&lt;span style=&quot; font-size:9pt;&quot;&gt;(code_saturne key word: &lt;/span&gt;&lt;span style=&quot; font-size:9pt; font-weight:600;&quot;&gt;CP0&lt;/span&gt;&lt;span style=&quot; font-size:9pt;&quot;&gt;)&lt;/span&gt;&lt;/p&gt;&lt;/body&gt;&lt;/html&gt;</string>
             </property>
@@ -2493,6 +2493,11 @@
    <class>FormulaButton</class>
    <extends>QPushButton</extends>
    <header>code_saturne.gui.base.FormulaButton</header>
+  </customwidget>
+  <customwidget>
+   <class>ValueLineEdit</class>
+   <extends>QLineEdit</extends>
+   <header>code_saturne.gui.base.ValueLineEdit</header>
   </customwidget>
  </customwidgets>
  <tabstops>
