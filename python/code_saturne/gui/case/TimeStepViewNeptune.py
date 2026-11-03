@@ -51,7 +51,8 @@ from code_saturne.gui.base.QtWidgets import *
 #-------------------------------------------------------------------------------
 
 from code_saturne.model.Common import GuiParam
-from code_saturne.gui.base.QtPage import ComboModel, DoubleValidator, IntValidator
+from code_saturne.model.NotebookModel import NotebookModel
+from code_saturne.gui.base.QtPage import ComboModel, DoubleValidator
 from code_saturne.gui.base.QtPage import from_qvariant
 from code_saturne.gui.case.TimeStep import Ui_TimeStep
 from code_saturne.model.TimeStepModelNeptune import TimeStepModel
@@ -220,6 +221,7 @@ class TimeStepView(QWidget, Ui_TimeStep):
         self.setupUi(self)
 
         self.case = case
+        self.notebook = NotebookModel(self.case)
         self.case.undoStopGlobal()
         self.mdl = TimeStepModel(self.case)
 
@@ -234,30 +236,41 @@ class TimeStepView(QWidget, Ui_TimeStep):
         self.modelTimeStop.addItem(self.tr("Number of time steps"), "iteration")
         self.modelTimeStop.addItem(self.tr("Time analysis (s)"), "time")
 
-        # Validators
-
-        validatorRefT   = DoubleValidator(self.lineEditReferenceTimeStep, min = 0.0)
-        validatorNumT   = IntValidator(self.lineEditNumberTimeStep, min = 0)
-        validatorAnaT   = DoubleValidator(self.lineEditTimeAnalysis)
-        validatorDtMin  = DoubleValidator(self.lineEditDtMin, min = 0.0)
-        validatorDtMax  = DoubleValidator(self.lineEditDtMax, min = 0.0)
-        validatorIncMax = DoubleValidator(self.lineEditDtIncreasingMax, min = 0.0)
-        validatorDecMax = DoubleValidator(self.lineEditDtDecreasingMax, min = 0.0)
-
-        validatorRefT.setExclusiveMin(True)
-        validatorNumT.setExclusiveMin(True)
-        validatorDtMin.setExclusiveMin(True)
-        validatorDtMax.setExclusiveMin(True)
-        validatorIncMax.setExclusiveMin(True)
-        validatorDecMax.setExclusiveMin(True)
-
-        self.lineEditReferenceTimeStep.setValidator(validatorRefT)
-        self.lineEditNumberTimeStep.setValidator(validatorNumT)
-        self.lineEditTimeAnalysis.setValidator(validatorAnaT)
-        self.lineEditDtMin.setValidator(validatorDtMin)
-        self.lineEditDtMax.setValidator(validatorDtMax)
-        self.lineEditDtIncreasingMax.setValidator(validatorIncMax)
-        self.lineEditDtDecreasingMax.setValidator(validatorDecMax)
+        self.lineEditReferenceTimeStep.configure('real',
+                                                 min=0.0, exclusive_min=True)
+        self.lineEditReferenceTimeStep.setNotebookModel(self.notebook)
+        self.lineEditReferenceTimeStep.bind(lambda: self.mdl.getTimeStep(),
+                                            lambda v: self.mdl.setTimeStep(v))
+        self.lineEditNumberTimeStep.configure('integer',
+                                              min=0, exclusive_min=True)
+        self.lineEditNumberTimeStep.setNotebookModel(self.notebook)
+        self.lineEditNumberTimeStep.bind(
+            lambda: self.mdl.getTimeStepsNumber(),
+            lambda v: self.mdl.setTimeStepsNumber(v))
+        self.lineEditTimeAnalysis.configure('real')
+        self.lineEditTimeAnalysis.setNotebookModel(self.notebook)
+        self.lineEditTimeAnalysis.bind(lambda: self.mdl.getMaximumTime(),
+                                       lambda v: self.mdl.setMaximumTime(v))
+        self.lineEditDtMin.configure('real', min=0.0, exclusive_min=True)
+        self.lineEditDtMin.setNotebookModel(self.notebook)
+        self.lineEditDtMin.bind(lambda: self.mdl.getMinDtDt0Variation(),
+                                lambda v: self.mdl.setMinDtDt0Variation(v))
+        self.lineEditDtMax.configure('real', min=0.0, exclusive_min=True)
+        self.lineEditDtMax.setNotebookModel(self.notebook)
+        self.lineEditDtMax.bind(lambda: self.mdl.getMaxDtDt0Variation(),
+                                lambda v: self.mdl.setMaxDtDt0Variation(v))
+        self.lineEditDtIncreasingMax.configure('real',
+                                               min=0.0, exclusive_min=True)
+        self.lineEditDtIncreasingMax.setNotebookModel(self.notebook)
+        self.lineEditDtIncreasingMax.bind(
+            lambda: self.mdl.getMaxDtVariationIncreasing(),
+            lambda v: self.mdl.setMaxDtVariationIncreasing(v))
+        self.lineEditDtDecreasingMax.configure('real',
+                                               min=0.0, exclusive_min=True)
+        self.lineEditDtDecreasingMax.setNotebookModel(self.notebook)
+        self.lineEditDtDecreasingMax.bind(
+            lambda: self.mdl.getMaxDtVariationDecreasing(),
+            lambda v: self.mdl.setMaxDtVariationDecreasing(v))
 
         # tableViewCourantFourier
 
@@ -280,13 +293,6 @@ class TimeStepView(QWidget, Ui_TimeStep):
         # Connect signals to slots
         self.comboBoxTimeStepOption.activated[int].connect(self.slotTimeStepOption)
         self.comboBoxTimeStopType.activated[int].connect(self.slotTimeStop)
-        self.lineEditReferenceTimeStep.textChanged[str].connect(self.slotReferenceTimeStep)
-        self.lineEditNumberTimeStep.textChanged[str].connect(self.slotNumberTimeStep)
-        self.lineEditTimeAnalysis.textChanged[str].connect(self.slotTimeAnalysis)
-        self.lineEditDtMin.textChanged[str].connect(self.slotDtMin)
-        self.lineEditDtMax.textChanged[str].connect(self.slotDtMax)
-        self.lineEditDtIncreasingMax.textChanged[str].connect(self.slotDtIncreasingMax)
-        self.lineEditDtDecreasingMax.textChanged[str].connect(self.slotDtDecreasingMax)
         self.tableModelCourantFourier.dataChanged.connect(self.dataChanged)
 
         # Initialize widget
@@ -325,83 +331,18 @@ class TimeStepView(QWidget, Ui_TimeStep):
         if model == "time" :
             self.lineEditNumberTimeStep.hide()
             self.lineEditTimeAnalysis.show()
-            value = self.mdl.getMaximumTime()
-            self.lineEditTimeAnalysis.setText(str(value))
+            self.lineEditTimeAnalysis.refresh()
         else :
             self.lineEditNumberTimeStep.show()
-            value = self.mdl.getTimeStepsNumber()
-            self.lineEditNumberTimeStep.setText(str(value))
+            self.lineEditNumberTimeStep.refresh()
             self.lineEditTimeAnalysis.hide()
-
-
-    @Slot(str)
-    def slotReferenceTimeStep(self, var):
-        """
-        """
-        if self.lineEditReferenceTimeStep.validator().state == QValidator.State.Acceptable:
-            value = from_qvariant(var, float)
-            self.mdl.setTimeStep(value)
-
-
-    @Slot(str)
-    def slotNumberTimeStep(self, var):
-        """
-        """
-        if self.lineEditNumberTimeStep.validator().state == QValidator.State.Acceptable:
-            self.mdl.setTimeStepsNumber(int(var))
-
-
-    @Slot(str)
-    def slotTimeAnalysis(self, var):
-        """
-        """
-        if self.lineEditTimeAnalysis.validator().state == QValidator.State.Acceptable:
-            value = from_qvariant(var, float)
-            self.mdl.setMaximumTime(value)
-
-
-    @Slot(str)
-    def slotDtMin(self, var):
-        """
-        """
-        if self.lineEditDtMin.validator().state == QValidator.State.Acceptable:
-            value = from_qvariant(var, float)
-            self.mdl.setMinDtDt0Variation(value)
-
-
-    @Slot(str)
-    def slotDtMax(self, var):
-        """
-        """
-        if self.lineEditDtMax.validator().state == QValidator.State.Acceptable:
-            value = from_qvariant(var, float)
-            self.mdl.setMaxDtDt0Variation(value)
-
-
-    @Slot(str)
-    def slotDtIncreasingMax(self, var):
-        """
-        """
-        if self.lineEditDtIncreasingMax.validator().state == QValidator.State.Acceptable:
-            value = from_qvariant(var, float)
-            self.mdl.setMaxDtVariationIncreasing(value)
-
-
-    @Slot(str)
-    def slotDtDecreasingMax(self, var):
-        """
-        """
-        if self.lineEditDtDecreasingMax.validator().state == QValidator.State.Acceptable:
-            value = from_qvariant(var, float)
-            self.mdl.setMaxDtVariationDecreasing(value)
 
 
     def initializeVariables(self):
         """
         Initialize when a timee step option is choosen
         """
-        value = self.mdl.getTimeStep()
-        self.lineEditReferenceTimeStep.setText(str(value))
+        self.lineEditReferenceTimeStep.refresh()
 
         model = self.mdl.getTimePassingChoice()
         self.modelTimeStepOption.setItem(str_model = model)
@@ -413,17 +354,13 @@ class TimeStepView(QWidget, Ui_TimeStep):
             self.groupBoxAdvancedParameters.show()
             self.groupBoxCourantFourierParameters.show()
 
-            value = self.mdl.getMinDtDt0Variation()
-            self.lineEditDtMin.setText(str(value))
+            self.lineEditDtMin.refresh()
 
-            value = self.mdl.getMaxDtDt0Variation()
-            self.lineEditDtMax.setText(str(value))
+            self.lineEditDtMax.refresh()
 
-            value = self.mdl.getMaxDtVariationIncreasing()
-            self.lineEditDtIncreasingMax.setText(str(value))
+            self.lineEditDtIncreasingMax.refresh()
 
-            value = self.mdl.getMaxDtVariationDecreasing()
-            self.lineEditDtDecreasingMax.setText(str(value))
+            self.lineEditDtDecreasingMax.refresh()
 
             if (self.tableModelCourantFourier.rowCount() <= 0) :
                 for fieldId in self.mdl.mainFieldsModel.getFieldIdList():
@@ -435,11 +372,9 @@ class TimeStepView(QWidget, Ui_TimeStep):
         if model == "time" :
             self.lineEditNumberTimeStep.hide()
             self.lineEditTimeAnalysis.show()
-            value = self.mdl.getMaximumTime()
-            self.lineEditTimeAnalysis.setText(str(value))
+            self.lineEditTimeAnalysis.refresh()
         else :
             self.lineEditNumberTimeStep.show()
-            value = self.mdl.getTimeStepsNumber()
-            self.lineEditNumberTimeStep.setText(str(value))
+            self.lineEditNumberTimeStep.refresh()
             self.lineEditTimeAnalysis.hide()
 

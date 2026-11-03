@@ -58,7 +58,7 @@
            </spacer>
           </item>
           <item>
-           <widget class="QLineEdit" name="lineEditMinDiameter"/>
+           <widget class="ValueLineEdit" name="lineEditMinDiameter"/>
           </item>
           <item>
            <widget class="QLabel" name="label_8">
@@ -92,7 +92,7 @@
            </spacer>
           </item>
           <item>
-           <widget class="QLineEdit" name="lineEditMaxDiameter"/>
+           <widget class="ValueLineEdit" name="lineEditMaxDiameter"/>
           </item>
           <item>
            <widget class="QLabel" name="label_9">
@@ -224,7 +224,7 @@
            </spacer>
           </item>
           <item>
-           <widget class="QLineEdit" name="lineEditDefaultDiameter"/>
+           <widget class="ValueLineEdit" name="lineEditDefaultDiameter"/>
           </item>
           <item>
            <widget class="QLabel" name="label_5">
@@ -324,6 +324,13 @@
    </item>
   </layout>
  </widget>
+ <customwidgets>
+  <customwidget>
+   <class>ValueLineEdit</class>
+   <extends>QLineEdit</extends>
+   <header>code_saturne.gui.base.ValueLineEdit</header>
+  </customwidget>
+ </customwidgets>
  <resources/>
  <connections/>
 </ui>

@@ -73,7 +73,7 @@
          </spacer>
         </item>
         <item>
-         <widget class="QLineEdit" name="lineEditDiameter" />
+         <widget class="ValueLineEdit" name="lineEditDiameter" />
         </item>
         <item>
          <widget class="QLabel" name="label_2" >
@@ -115,6 +115,13 @@
    </item>
   </layout>
  </widget>
+ <customwidgets>
+  <customwidget>
+   <class>ValueLineEdit</class>
+   <extends>QLineEdit</extends>
+   <header>code_saturne.gui.base.ValueLineEdit</header>
+  </customwidget>
+ </customwidgets>
  <resources/>
  <connections/>
 </ui>

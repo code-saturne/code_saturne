@@ -148,7 +148,7 @@
                </spacer>
               </item>
               <item>
-               <widget class="QLineEdit" name="lineEditMaxRestart"/>
+               <widget class="ValueLineEdit" name="lineEditMaxRestart"/>
               </item>
              </layout>
             </item>
@@ -175,7 +175,7 @@
                </spacer>
               </item>
               <item>
-               <widget class="QLineEdit" name="lineEditTimeSplitting"/>
+               <widget class="ValueLineEdit" name="lineEditTimeSplitting"/>
               </item>
              </layout>
             </item>
@@ -202,7 +202,7 @@
                </spacer>
               </item>
               <item>
-               <widget class="QLineEdit" name="lineEditPressureRelaxation"/>
+               <widget class="ValueLineEdit" name="lineEditPressureRelaxation"/>
               </item>
              </layout>
             </item>
@@ -406,7 +406,7 @@ after last restart</string>
               </spacer>
              </item>
              <item>
-              <widget class="QLineEdit" name="lineEditMinimumPressure"/>
+              <widget class="ValueLineEdit" name="lineEditMinimumPressure"/>
              </item>
             </layout>
            </item>
@@ -433,7 +433,7 @@ after last restart</string>
               </spacer>
              </item>
              <item>
-              <widget class="QLineEdit" name="lineEditMaximumPressure"/>
+              <widget class="ValueLineEdit" name="lineEditMaximumPressure"/>
              </item>
             </layout>
            </item>
@@ -660,6 +660,13 @@ after last restart</string>
    </item>
   </layout>
  </widget>
+ <customwidgets>
+  <customwidget>
+   <class>ValueLineEdit</class>
+   <extends>QLineEdit</extends>
+   <header>code_saturne.gui.base.ValueLineEdit</header>
+  </customwidget>
+ </customwidgets>
  <resources/>
  <connections/>
 </ui>

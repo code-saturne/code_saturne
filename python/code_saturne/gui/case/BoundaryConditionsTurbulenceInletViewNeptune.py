@@ -48,7 +48,8 @@ from code_saturne.gui.base.QtWidgets import *
 from code_saturne.gui.case.BoundaryConditionsTurbulenceInletForm import Ui_BoundaryConditionsTurbulenceInletForm
 
 from code_saturne.model.Common import GuiParam
-from code_saturne.gui.base.QtPage import DoubleValidator, ComboModel, from_qvariant
+from code_saturne.model.NotebookModel import NotebookModel
+from code_saturne.gui.base.QtPage import ComboModel
 from code_saturne.model.TurbulenceNeptuneModel import TurbulenceModel
 
 from code_saturne.gui.case.QMegEditorView import QMegEditorView
@@ -92,19 +93,20 @@ class BoundaryConditionsTurbulenceInletView(QWidget, Ui_BoundaryConditionsTurbul
         self.__modelTurbulence.addItem(self.tr("Calculation by turbulent intensity"), 'turbulent_intensity')
         self.__modelTurbulence.addItem(self.tr("Calculation by formula"), 'formula')
 
-        self.lineEditDiameter.textChanged[str].connect(self.__slotDiam)
-        self.lineEditIntensity.textChanged[str].connect(self.__slotIntensity)
-        self.lineEditDiameterIntens.textChanged[str].connect(self.__slotDiam)
         self.pushButtonTurb.clicked.connect(self.__slotTurbulenceFormula)
 
-        validatorDiam = DoubleValidator(self.lineEditDiameter, min=0.)
-        validatorDiam.setExclusiveMin(True)
-        validatorIntensity = DoubleValidator(self.lineEditIntensity, min=0.)
-        validatorIntensity.setExclusiveMin(True)
+        for field in (self.lineEditDiameter, self.lineEditDiameterIntens):
+            field.configure('real', min=0.0, exclusive_min=True)
+            field.bind(lambda: self.__boundary.getHydraulicDiameter(
+                           self.__currentField),
+                       lambda v: self.__boundary.setHydraulicDiameter(
+                           self.__currentField, v))
 
-        self.lineEditDiameter.setValidator(validatorDiam)
-        self.lineEditDiameterIntens.setValidator(validatorDiam)
-        self.lineEditIntensity.setValidator(validatorIntensity)
+        self.lineEditIntensity.configure('real', min=0.0, exclusive_min=True)
+        self.lineEditIntensity.bind(
+            lambda: self.__boundary.getTurbulentIntensity(self.__currentField),
+            lambda v: self.__boundary.setTurbulentIntensity(
+                self.__currentField, v))
 
 
     def setup(self, case, fieldId):
@@ -114,6 +116,11 @@ class BoundaryConditionsTurbulenceInletView(QWidget, Ui_BoundaryConditionsTurbul
         self.case = case
         self.__boundary = None
         self.__currentField = fieldId
+
+        notebook = NotebookModel(self.case)
+        for field in (self.lineEditDiameter, self.lineEditIntensity,
+                      self.lineEditDiameterIntens):
+            field.setNotebookModel(notebook)
 
 
     def showWidget(self, boundary):
@@ -134,16 +141,13 @@ class BoundaryConditionsTurbulenceInletView(QWidget, Ui_BoundaryConditionsTurbul
             if turb_choice == "hydraulic_diameter":
                 self.frameTurbDiameter.show()
                 self.frameTurbIntensity.hide()
-                d = boundary.getHydraulicDiameter(self.__currentField)
-                self.lineEditDiameter.setText(str(d))
+                self.lineEditDiameter.refresh()
                 self.pushButtonTurb.setEnabled(False)
             elif turb_choice == "turbulent_intensity":
                 self.frameTurbIntensity.show()
                 self.frameTurbDiameter.hide()
-                i = boundary.getTurbulentIntensity(self.__currentField)
-                d = boundary.getHydraulicDiameter(self.__currentField)
-                self.lineEditIntensity.setText(str(i))
-                self.lineEditDiameterIntens.setText(str(d))
+                self.lineEditIntensity.refresh()
+                self.lineEditDiameterIntens.refresh()
                 self.pushButtonTurb.setEnabled(False)
             elif turb_choice == "formula":
                 self.frameTurbDiameter.hide()
@@ -181,14 +185,11 @@ class BoundaryConditionsTurbulenceInletView(QWidget, Ui_BoundaryConditionsTurbul
 
         if turb_choice  == 'hydraulic_diameter':
             self.frameTurbDiameter.show()
-            d = self.__boundary.getHydraulicDiameter(self.__currentField)
-            self.lineEditDiameter.setText(str(d))
+            self.lineEditDiameter.refresh()
         elif turb_choice == 'turbulent_intensity':
             self.frameTurbIntensity.show()
-            i = self.__boundary.getTurbulentIntensity(self.__currentField)
-            self.lineEditIntensity.setText(str(i))
-            d = self.__boundary.getHydraulicDiameter(self.__currentField)
-            self.lineEditDiameterIntens.setText(str(d))
+            self.lineEditIntensity.refresh()
+            self.lineEditDiameterIntens.refresh()
         elif turb_choice == "formula":
             self.pushButtonTurb.setEnabled(True)
             exp = self.__boundary.getTurbFormula(self.__currentField)
@@ -196,26 +197,6 @@ class BoundaryConditionsTurbulenceInletView(QWidget, Ui_BoundaryConditionsTurbul
                 self.pushButtonTurb.setFormula(exp)
             else:
                 self.pushButtonTurb.setFormulaRequired()
-
-
-    @Slot(str)
-    def __slotDiam(self, text):
-        """
-        INPUT hydraulic diameter
-        """
-        if self.lineEditDiameter.validator().state == QValidator.State.Acceptable:
-            diam = from_qvariant(text, float)
-            self.__boundary.setHydraulicDiameter(self.__currentField, diam)
-
-
-    @Slot(str)
-    def __slotIntensity(self, text):
-        """
-        INPUT turbulent intensity
-        """
-        if self.lineEditIntensity.validator().state == QValidator.State.Acceptable:
-            intens = from_qvariant(text, float)
-            self.__boundary.setTurbulentIntensity(self.__currentField, intens)
 
 
     @Slot()

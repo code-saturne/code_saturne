@@ -87,7 +87,7 @@
             </spacer>
            </item>
            <item>
-            <widget class="QLineEdit" name="lineEditReferenceTimeStep"/>
+            <widget class="ValueLineEdit" name="lineEditReferenceTimeStep"/>
            </item>
           </layout>
          </item>
@@ -131,10 +131,10 @@
             <widget class="QComboBox" name="comboBoxTimeStopType"/>
            </item>
            <item>
-            <widget class="QLineEdit" name="lineEditNumberTimeStep"/>
+            <widget class="ValueLineEdit" name="lineEditNumberTimeStep"/>
            </item>
            <item>
-            <widget class="QLineEdit" name="lineEditTimeAnalysis"/>
+            <widget class="ValueLineEdit" name="lineEditTimeAnalysis"/>
            </item>
           </layout>
          </item>
@@ -198,7 +198,7 @@
               </spacer>
              </item>
              <item>
-              <widget class="QLineEdit" name="lineEditDtMin"/>
+              <widget class="ValueLineEdit" name="lineEditDtMin"/>
              </item>
             </layout>
            </item>
@@ -225,7 +225,7 @@
               </spacer>
              </item>
              <item>
-              <widget class="QLineEdit" name="lineEditDtMax"/>
+              <widget class="ValueLineEdit" name="lineEditDtMax"/>
              </item>
             </layout>
            </item>
@@ -252,7 +252,7 @@
               </spacer>
              </item>
              <item>
-              <widget class="QLineEdit" name="lineEditDtIncreasingMax"/>
+              <widget class="ValueLineEdit" name="lineEditDtIncreasingMax"/>
              </item>
             </layout>
            </item>
@@ -279,7 +279,7 @@
               </spacer>
              </item>
              <item>
-              <widget class="QLineEdit" name="lineEditDtDecreasingMax"/>
+              <widget class="ValueLineEdit" name="lineEditDtDecreasingMax"/>
              </item>
             </layout>
            </item>
@@ -331,6 +331,13 @@
    </item>
   </layout>
  </widget>
+ <customwidgets>
+  <customwidget>
+   <class>ValueLineEdit</class>
+   <extends>QLineEdit</extends>
+   <header>code_saturne.gui.base.ValueLineEdit</header>
+  </customwidget>
+ </customwidgets>
  <resources/>
  <connections/>
 </ui>

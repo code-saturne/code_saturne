@@ -93,7 +93,7 @@
              </widget>
             </item>
             <item row="3" column="3">
-             <widget class="QLineEdit" name="lineEditSchmidt"/>
+             <widget class="ValueLineEdit" name="lineEditSchmidt"/>
             </item>
             <item row="0" column="0">
              <widget class="QCheckBox" name="checkBoxTimeDepend">
@@ -103,7 +103,7 @@
              </widget>
             </item>
             <item row="5" column="3">
-             <widget class="QLineEdit" name="lineEditMaxValue"/>
+             <widget class="ValueLineEdit" name="lineEditMaxValue"/>
             </item>
             <item row="0" column="2">
              <spacer name="horizontalSpacer_8">
@@ -159,7 +159,7 @@
              </widget>
             </item>
             <item row="4" column="3">
-             <widget class="QLineEdit" name="lineEditMinValue"/>
+             <widget class="ValueLineEdit" name="lineEditMinValue"/>
             </item>
             <item row="3" column="1">
              <widget class="QLabel" name="label_7">
@@ -169,7 +169,7 @@
              </widget>
             </item>
             <item row="2" column="3">
-             <widget class="QLineEdit" name="lineEditDiffusionCoef"/>
+             <widget class="ValueLineEdit" name="lineEditDiffusionCoef"/>
             </item>
             <item row="5" column="1">
              <widget class="QLabel" name="label_10">
@@ -301,6 +301,13 @@
    </item>
   </layout>
  </widget>
+ <customwidgets>
+  <customwidget>
+   <class>ValueLineEdit</class>
+   <extends>QLineEdit</extends>
+   <header>code_saturne.gui.base.ValueLineEdit</header>
+  </customwidget>
+ </customwidgets>
  <resources/>
  <connections/>
 </ui>

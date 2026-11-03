@@ -48,7 +48,8 @@ from code_saturne.gui.base.QtWidgets import *
 from code_saturne.gui.case.BoundaryConditionsFraction import Ui_BoundaryConditionsFraction
 
 from code_saturne.model.Common import GuiParam
-from code_saturne.gui.base.QtPage import DoubleValidator, from_qvariant, ComboModel
+from code_saturne.model.NotebookModel import NotebookModel
+from code_saturne.gui.base.QtPage import ComboModel
 
 #-------------------------------------------------------------------------------
 # log config
@@ -80,14 +81,12 @@ class BoundaryConditionsFractionView(QWidget, Ui_BoundaryConditionsFraction) :
         self.__modelFraction.addItem(self.tr("Automatic value"), 'automatic')
 
         # Connections
-        self.lineEditFraction.textChanged[str].connect(self.__slotFraction)
         self.comboBoxFraction.activated[int].connect(self.__slotChoiceFraction)
 
-        validatorFraction = DoubleValidator(self.lineEditFraction, min = 0., max = 1.)
-        validatorFraction.setExclusiveMin(False)
-        validatorFraction.setExclusiveMax(False)
-
-        self.lineEditFraction.setValidator(validatorFraction)
+        self.lineEditFraction.configure('real', min=0.0, max=1.0)
+        self.lineEditFraction.bind(
+            lambda: self.__boundary.getFraction(self.__currentField),
+            lambda v: self.__boundary.setFraction(self.__currentField, v))
 
 
     def setup(self, case, fieldId):
@@ -95,6 +94,8 @@ class BoundaryConditionsFractionView(QWidget, Ui_BoundaryConditionsFraction) :
         Setup the widget
         """
         self.case = case
+        self.notebook = NotebookModel(self.case)
+        self.lineEditFraction.setNotebookModel(self.notebook)
         self.__boundary = None
         self.__currentField = fieldId
 
@@ -111,15 +112,13 @@ class BoundaryConditionsFractionView(QWidget, Ui_BoundaryConditionsFraction) :
             self.__modelFraction.setItem(str_model=mdl)
             if mdl == "dirichlet":
                 self.lineEditFraction.show()
-                val = boundary.getFraction(self.__currentField)
-                self.lineEditFraction.setText(str(val))
+                self.lineEditFraction.refresh()
             elif mdl == "automatic":
                 self.lineEditFraction.hide()
         else:
             self.comboBoxFraction.hide()
             self.lineEditFraction.show()
-            val = boundary.getFraction(self.__currentField)
-            self.lineEditFraction.setText(str(val))
+            self.lineEditFraction.refresh()
         self.show()
 
 
@@ -128,16 +127,6 @@ class BoundaryConditionsFractionView(QWidget, Ui_BoundaryConditionsFraction) :
         Hide the widget
         """
         self.hide()
-
-
-    @Slot(str)
-    def __slotFraction(self, text):
-        """
-        INPUT fraction value
-        """
-        if self.lineEditFraction.validator().state == QValidator.State.Acceptable:
-            value = from_qvariant(text, float)
-            self.__boundary.setFraction(self.__currentField, value)
 
 
     @Slot(int)
@@ -151,8 +140,7 @@ class BoundaryConditionsFractionView(QWidget, Ui_BoundaryConditionsFraction) :
 
         if fraction_choice == "dirichlet":
             self.lineEditFraction.show()
-            val = self.__boundary.getFraction(self.__currentField)
-            self.lineEditFraction.setText(str(val))
+            self.lineEditFraction.refresh()
         elif fraction_choice == "automatic":
             self.lineEditFraction.hide()
 

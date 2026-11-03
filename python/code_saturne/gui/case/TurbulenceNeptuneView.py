@@ -52,8 +52,8 @@ from code_saturne.gui.base.QtWidgets import *
 #-------------------------------------------------------------------------------
 
 from code_saturne.model.Common import GuiParam
-from code_saturne.gui.base.QtPage import ComboModel, DoubleValidator
-from code_saturne.gui.base.QtPage import from_qvariant
+from code_saturne.model.NotebookModel import NotebookModel
+from code_saturne.gui.base.QtPage import ComboModel
 from code_saturne.gui.case.TurbulenceNeptune import Ui_Turbulence
 from code_saturne.model.TurbulenceNeptuneModel import TurbulenceModel, TurbulenceModelsDescription
 
@@ -481,10 +481,10 @@ class TurbulenceView(QWidget, Ui_Turbulence):
                        "GGDH"                        : 'ggdh'}
 
 
-        # Validators
-        validatorMix = DoubleValidator(self.lineEditMixingLength, min = 0.0)
-        validatorMix.setExclusiveMin(False)
-        self.lineEditMixingLength.setValidator(validatorMix)
+        self.lineEditMixingLength.configure('real', min=0.0)
+        self.lineEditMixingLength.setNotebookModel(NotebookModel(self.case))
+        self.lineEditMixingLength.bind(self.__getMixingLength,
+                                       self.__setMixingLength)
 
         self.tableModelTurbulence = StandardItemModelTurbulence(self.mdl, self.case,
                                                                 self.dicoM2V, self.dicoV2M)
@@ -517,7 +517,6 @@ class TurbulenceView(QWidget, Ui_Turbulence):
 
         # Connect signals to slots
         self.tableModelTurbulence.dataChanged.connect(self.dataChanged)
-        self.lineEditMixingLength.textChanged[str].connect(self.slotMixingLength)
         self.tableViewTurbulence.clicked.connect(self.slotChangeSelection)
         self.comboBoxContinuousCoupling.activated[int].connect(self.slotContinuousCoupling)
 
@@ -561,7 +560,7 @@ class TurbulenceView(QWidget, Ui_Turbulence):
             turbModel = self.mdl.getTurbulenceModel(fieldId)
             if turbModel == "mixing_length" :
                 self.groupBoxMixingLength.show()
-                self.lineEditMixingLength.setText(str(self.mdl.getMixingLength(fieldId)))
+                self.lineEditMixingLength.refresh()
             else :
                 self.groupBoxMixingLength.hide()
                 # If the user chose GGDH for a RSM turbulence model, we set
@@ -571,16 +570,26 @@ class TurbulenceView(QWidget, Ui_Turbulence):
                     self.mdl.setThermalTurbulentFlux(fieldId, 'sgdh')
 
 
-    @Slot(str)
-    def slotMixingLength(self, text):
+    def __currentFieldId(self):
         """
-        Update the mixing length
+        Return the id of the field selected in the table.
         """
         table_id = self.tableViewTurbulence.currentIndex().row()
-        fieldId = self.mdl.mainFieldsModel.list_of_fields[table_id].f_id
-        if self.lineEditMixingLength.validator().state == QValidator.State.Acceptable:
-            mix = from_qvariant(text, float)
-            self.mdl.setMixingLength(fieldId, mix)
+        return self.mdl.mainFieldsModel.list_of_fields[table_id].f_id
+
+
+    def __getMixingLength(self):
+        """
+        Return the mixing length of the selected field.
+        """
+        return self.mdl.getMixingLength(self.__currentFieldId())
+
+
+    def __setMixingLength(self, value):
+        """
+        Set the mixing length of the selected field.
+        """
+        self.mdl.setMixingLength(self.__currentFieldId(), value)
 
 
     @Slot(int)

@@ -72,7 +72,7 @@
            </spacer>
           </item>
           <item>
-           <widget class="QLineEdit" name="lineEditYPlus"/>
+           <widget class="ValueLineEdit" name="lineEditYPlus"/>
           </item>
          </layout>
         </item>
@@ -122,6 +122,13 @@
    </item>
   </layout>
  </widget>
+ <customwidgets>
+  <customwidget>
+   <class>ValueLineEdit</class>
+   <extends>QLineEdit</extends>
+   <header>code_saturne.gui.base.ValueLineEdit</header>
+  </customwidget>
+ </customwidgets>
  <resources/>
  <connections/>
 </ui>

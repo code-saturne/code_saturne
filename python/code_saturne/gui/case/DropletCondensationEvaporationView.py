@@ -49,7 +49,8 @@ from code_saturne.gui.base.QtWidgets import *
 #-------------------------------------------------------------------------------
 
 from code_saturne.model.Common import GuiParam
-from code_saturne.gui.base.QtPage import ComboModel, DoubleValidator, from_qvariant
+from code_saturne.model.NotebookModel import NotebookModel
+from code_saturne.gui.base.QtPage import ComboModel
 from code_saturne.gui.case.DropletCondensationEvaporation import Ui_DropletCondensationEvaporation
 from code_saturne.model.DropletCondensationEvaporationModel import DropletCondensationEvaporationModel
 
@@ -81,6 +82,7 @@ class DropletCondensationEvaporationView(QWidget, Ui_DropletCondensationEvaporat
 
     def setup(self, case):
         self.case = case
+        self.notebook = NotebookModel(self.case)
         self.case.undoStopGlobal()
         self.mdl = DropletCondensationEvaporationModel(self.case)
 
@@ -89,24 +91,20 @@ class DropletCondensationEvaporationView(QWidget, Ui_DropletCondensationEvaporat
         self.modelYPlus.addItem(self.tr("Y+ = "), "Yplus_value")
         self.modelYPlus.addItem(self.tr("Droplets diameter"), "diameter")
 
-        # Validators
-
-        validatorYplus = DoubleValidator(self.lineEditYPlus, min=0.0)
-
-        validatorYplus.setExclusiveMin(True)
-
-        self.lineEditYPlus.setValidator(validatorYplus)
+        self.lineEditYPlus.configure('real', min=0.0, exclusive_min=True)
+        self.lineEditYPlus.setNotebookModel(self.notebook)
+        self.lineEditYPlus.bind(lambda: self.mdl.getYPlusValue(),
+                                lambda v: self.mdl.setYPlusValue(v))
 
         # Connect signals to slots
         self.comboBoxYPlus.activated[int].connect(self.slotYPlus)
-        self.lineEditYPlus.textChanged[str].connect(self.slotYPlusValue)
 
         isYPlus = self.mdl.getYPlusModel()
         self.modelYPlus.setItem(str_model=isYPlus)
 
         if isYPlus == "Yplus_value" :
            self.lineEditYPlus.show()
-           self.lineEditYPlus.setText(str(self.mdl.getYPlusValue()))
+           self.lineEditYPlus.refresh()
         else :
            self.lineEditYPlus.hide()
 
@@ -124,18 +122,6 @@ class DropletCondensationEvaporationView(QWidget, Ui_DropletCondensationEvaporat
 
         if value == "Yplus_value" :
            self.lineEditYPlus.show()
-           self.lineEditYPlus.setText(str(self.mdl.getYPlusValue()))
+           self.lineEditYPlus.refresh()
         else :
            self.lineEditYPlus.hide()
-
-
-    @Slot(str)
-    def slotYPlusValue(self, text):
-        """
-        Update the Yplus value
-        """
-        if self.lineEditYPlus.validator().state == QValidator.State.Acceptable:
-            value = from_qvariant(text, float)
-            self.mdl.setYPlusValue(value)
-
-

@@ -50,7 +50,8 @@ from code_saturne.gui.base.QtWidgets import *
 #-------------------------------------------------------------------------------
 
 from code_saturne.model.Common import GuiParam
-from code_saturne.gui.base.QtPage import ComboModel, IntValidator, DoubleValidator, from_qvariant
+from code_saturne.model.NotebookModel import NotebookModel
+from code_saturne.gui.base.QtPage import ComboModel, IntValidator, DoubleValidator
 from code_saturne.gui.case.GlobalNumericalParameters import Ui_GlobalNumericalParameters
 from code_saturne.gui.case.GlobalNumericalParametersAdvancedOptionsDialog import Ui_GlobalNumericalParametersAdvancedOptionsDialog
 from code_saturne.model.GlobalNumericalParametersModel import GlobalNumericalParametersModel
@@ -182,6 +183,7 @@ class GlobalNumericalParametersView(QWidget, Ui_GlobalNumericalParameters):
         self.case = case
         self.case.undoStopGlobal()
         self.mdl = GlobalNumericalParametersModel(self.case)
+        self.notebook = NotebookModel(self.case)
 
         # Combo model
         self.modelVelocityAlgorithm = ComboModel(self.comboBoxVelocityAlgorithm, 3, 1)
@@ -195,33 +197,36 @@ class GlobalNumericalParametersView(QWidget, Ui_GlobalNumericalParameters):
         else :
             self.modelVelocityAlgorithm.enableItem(2)
 
-        # Validator
-        validatorMaxRestart = IntValidator(self.lineEditMaxRestart, min = 0)
-        validatorSplitting  = DoubleValidator(self.lineEditTimeSplitting, min = 0.)
-        validatorPRelax     = DoubleValidator(self.lineEditPressureRelaxation, min = 0.)
-        validatorMinP       = DoubleValidator(self.lineEditMinimumPressure)
-        validatorMaxP       = DoubleValidator(self.lineEditMaximumPressure)
-
-        validatorMaxRestart.setExclusiveMin(False)
-        validatorSplitting.setExclusiveMin(True)
-        validatorPRelax.setExclusiveMin(True)
-
-        self.lineEditMaxRestart.setValidator(validatorMaxRestart)
-        self.lineEditTimeSplitting.setValidator(validatorSplitting)
-        self.lineEditPressureRelaxation.setValidator(validatorPRelax)
-        self.lineEditMinimumPressure.setValidator(validatorMinP)
-        self.lineEditMaximumPressure.setValidator(validatorMaxP)
+        self.lineEditMaxRestart.configure('integer', min=0)
+        self.lineEditMaxRestart.setNotebookModel(self.notebook)
+        self.lineEditMaxRestart.bind(
+            lambda: self.mdl.getMaxNumberOfRestart(),
+            lambda v: self.mdl.setMaxNumberOfRestart(v))
+        self.lineEditTimeSplitting.configure('real',
+                                             min=0.0, exclusive_min=True)
+        self.lineEditTimeSplitting.setNotebookModel(self.notebook)
+        self.lineEditTimeSplitting.bind(lambda: self.mdl.getTimeSplit(),
+                                        lambda v: self.mdl.setTimeSplit(v))
+        self.lineEditPressureRelaxation.configure('real',
+                                                  min=0.0, exclusive_min=True)
+        self.lineEditPressureRelaxation.setNotebookModel(self.notebook)
+        self.lineEditPressureRelaxation.bind(
+            lambda: self.mdl.getPressureRelaxation(),
+            lambda v: self.mdl.setPressureRelaxation(v))
+        self.lineEditMinimumPressure.configure('real')
+        self.lineEditMinimumPressure.setNotebookModel(self.notebook)
+        self.lineEditMinimumPressure.bind(lambda: self.mdl.getMinPressure(),
+                                          lambda v: self.mdl.setMinPressure(v))
+        self.lineEditMaximumPressure.configure('real')
+        self.lineEditMaximumPressure.setNotebookModel(self.notebook)
+        self.lineEditMaximumPressure.bind(lambda: self.mdl.getMaxPressure(),
+                                          lambda v: self.mdl.setMaxPressure(v))
 
         # Connections
         self.checkBoxRestart.clicked.connect(self.slotRestart)
         self.checkBoxPotentialState.clicked.connect(self.slotPotentialState)
         self.checkBoxMultigrid.clicked.connect(self.slotMultigrid)
-        self.lineEditMinimumPressure.textChanged[str].connect(self.slotMinimumPressure)
-        self.lineEditMaximumPressure.textChanged[str].connect(self.slotMaximumPressure)
         self.pushButtonAdvanced.clicked.connect(self.slotAdvancedOptions)
-        self.lineEditMaxRestart.textChanged.connect(self.slotMaxRestart)
-        self.lineEditTimeSplitting.textChanged.connect(self.slotTimeSplitting)
-        self.lineEditPressureRelaxation.textChanged.connect(self.slotPressureRelaxation)
         self.checkBoxUpwindAlphaEnergy.clicked.connect(self.slotUpwindAlphaEnergy)
         self.checkBoxStopRestart.clicked.connect(self.slotStopRestart)
         self.comboBoxVelocityAlgorithm.activated[int].connect(self.slotVelocityAlgorithm)
@@ -234,12 +239,9 @@ class GlobalNumericalParametersView(QWidget, Ui_GlobalNumericalParameters):
             self.checkBoxRestart.setChecked(1)
             self.groupBoxRestartOption.show()
 
-            value = self.mdl.getMaxNumberOfRestart()
-            self.lineEditMaxRestart.setText(str(value))
-            value = self.mdl.getTimeSplit()
-            self.lineEditTimeSplitting.setText(str(value))
-            value = self.mdl.getPressureRelaxation()
-            self.lineEditPressureRelaxation.setText(str(value))
+            self.lineEditMaxRestart.refresh()
+            self.lineEditTimeSplitting.refresh()
+            self.lineEditPressureRelaxation.refresh()
             status = self.mdl.getUpwindScheme()
             if status == 'on':
                 self.checkBoxUpwindAlphaEnergy.setChecked(True)
@@ -269,10 +271,8 @@ class GlobalNumericalParametersView(QWidget, Ui_GlobalNumericalParameters):
         else :
             self.checkBoxMultigrid.setChecked(0)
 
-        value = self.mdl.getMinPressure()
-        self.lineEditMinimumPressure.setText(str(value))
-        value = self.mdl.getMaxPressure()
-        self.lineEditMaximumPressure.setText(str(value))
+        self.lineEditMinimumPressure.refresh()
+        self.lineEditMaximumPressure.refresh()
 
         model = self.mdl.getVelocityPredictorAlgo()
         self.modelVelocityAlgorithm.setItem(str_model=model)
@@ -296,12 +296,9 @@ class GlobalNumericalParametersView(QWidget, Ui_GlobalNumericalParameters):
             self.mdl.setRestartTimeStep('on')
             self.groupBoxRestartOption.show()
 
-            value = self.mdl.getMaxNumberOfRestart()
-            self.lineEditMaxRestart.setText(str(value))
-            value = self.mdl.getTimeSplit()
-            self.lineEditTimeSplitting.setText(str(value))
-            value = self.mdl.getPressureRelaxation()
-            self.lineEditPressureRelaxation.setText(str(value))
+            self.lineEditMaxRestart.refresh()
+            self.lineEditTimeSplitting.refresh()
+            self.lineEditPressureRelaxation.refresh()
             status = self.mdl.getUpwindScheme()
             if status == 'on':
                 self.checkBoxUpwindAlphaEnergy.setChecked(True)
@@ -339,26 +336,6 @@ class GlobalNumericalParametersView(QWidget, Ui_GlobalNumericalParameters):
             self.mdl.setMultigridStatus('off')
 
 
-    @Slot(str)
-    def slotMinimumPressure(self, text):
-        """
-        Input value of minimum pressure
-        """
-        if self.lineEditMinimumPressure.validator().state == QValidator.State.Acceptable:
-            value = from_qvariant(text, float)
-            self.mdl.setMinPressure(value)
-
-
-    @Slot(str)
-    def slotMaximumPressure(self, text):
-        """
-        Input value of maximum pressure
-        """
-        if self.lineEditMaximumPressure.validator().state == QValidator.State.Acceptable:
-            value = from_qvariant(text, float)
-            self.mdl.setMaxPressure(value)
-
-
     @Slot()
     def slotAdvancedOptions(self):
         """
@@ -381,36 +358,6 @@ class GlobalNumericalParametersView(QWidget, Ui_GlobalNumericalParameters):
             self.mdl.setPressureGradient(result['pressure_gradient'])
             self.mdl.setSumAlpha(result['max_sum_alpha'])
             self.mdl.setAlphaPressureCycles(result['alpha_p_cycle'])
-
-
-    @Slot(str)
-    def slotMaxRestart(self, text):
-        """
-        Input value of Maximum number of restart
-        """
-        if self.lineEditMaxRestart.validator().state == QValidator.State.Acceptable:
-            value = int(text)
-            self.mdl.setMaxNumberOfRestart(value)
-
-
-    @Slot(str)
-    def slotTimeSplitting(self, text):
-        """
-        Input value of time-step splitting
-        """
-        if self.lineEditTimeSplitting.validator().state == QValidator.State.Acceptable:
-            value = from_qvariant(text, float)
-            self.mdl.setTimeSplit(value)
-
-
-    @Slot(str)
-    def slotPressureRelaxation(self, text):
-        """
-        Input value of pressure increment relaxation
-        """
-        if self.lineEditPressureRelaxation.validator().state == QValidator.State.Acceptable:
-            value = from_qvariant(text, float)
-            self.mdl.setPressureRelaxation(value)
 
 
     @Slot()

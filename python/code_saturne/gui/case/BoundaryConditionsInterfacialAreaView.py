@@ -48,7 +48,7 @@ from code_saturne.gui.base.QtWidgets import *
 from code_saturne.gui.case.BoundaryConditionsInterfacialArea import Ui_BoundaryConditionsInterfacialArea
 
 from code_saturne.model.Common import GuiParam
-from code_saturne.gui.base.QtPage import DoubleValidator, from_qvariant
+from code_saturne.model.NotebookModel import NotebookModel
 from code_saturne.model.InterfacialAreaModel import InterfacialAreaModel
 from code_saturne.model.MainFieldsModel import MainFieldsModel
 from code_saturne.model.InterfacialForcesModel import InterfacialForcesModel
@@ -79,13 +79,10 @@ class BoundaryConditionsInterfacialAreaView(QWidget, Ui_BoundaryConditionsInterf
         Ui_BoundaryConditionsInterfacialArea.__init__(self)
         self.setupUi(self)
 
-        # Connections
-        self.lineEditDiameter.textChanged[str].connect(self.__slotDiameter)
-
-        validatorDiam = DoubleValidator(self.lineEditDiameter, min = 0.)
-        validatorDiam.setExclusiveMin(True)
-
-        self.lineEditDiameter.setValidator(validatorDiam)
+        self.lineEditDiameter.configure('real', min=0.0, exclusive_min=True)
+        self.lineEditDiameter.bind(
+            lambda: self.__boundary.getDiameter(self.__currentField),
+            lambda v: self.__boundary.setDiameter(self.__currentField, v))
 
 
     def setup(self, case, fieldId):
@@ -93,6 +90,8 @@ class BoundaryConditionsInterfacialAreaView(QWidget, Ui_BoundaryConditionsInterf
         Setup the widget
         """
         self.case = case
+        self.notebook = NotebookModel(self.case)
+        self.lineEditDiameter.setNotebookModel(self.notebook)
         self.__boundary = None
         self.__currentField = fieldId
 
@@ -111,8 +110,7 @@ class BoundaryConditionsInterfacialAreaView(QWidget, Ui_BoundaryConditionsInterf
 
         if interfacial_area_model not in [None, "constant"]:
             self.lineEditDiameter.show()
-            val = boundary.getDiameter(self.__currentField)
-            self.lineEditDiameter.setText(str(val))
+            self.lineEditDiameter.refresh()
             self.show()
         else:
             self.hideWidget()
@@ -123,16 +121,6 @@ class BoundaryConditionsInterfacialAreaView(QWidget, Ui_BoundaryConditionsInterf
         Hide the widget
         """
         self.hide()
-
-
-    @Slot(str)
-    def __slotDiameter(self, text):
-        """
-        INPUT fraction value
-        """
-        if self.lineEditDiameter.validator().state == QValidator.State.Acceptable:
-            value = from_qvariant(text, float)
-            self.__boundary.setDiameter(self.__currentField, value)
 
 
 #-------------------------------------------------------------------------------

@@ -36,6 +36,7 @@ This module contains the following classes:
 #-------------------------------------------------------------------------------
 
 import os, sys, string, types
+from functools import partial
 import logging
 
 #-------------------------------------------------------------------------------
@@ -57,7 +58,7 @@ from code_saturne.gui.base.QtWidgets import *
 #-------------------------------------------------------------------------------
 
 from code_saturne.model.Common import GuiParam
-from code_saturne.gui.base.QtPage import DoubleValidator, ComboModel
+from code_saturne.gui.base.QtPage import ComboModel
 from code_saturne.gui.case.ThermodynamicsField import Ui_ThermodynamicsField
 from code_saturne.model.ThermodynamicsModel import *
 from code_saturne.model.MainFieldsModel import MainFieldsModel
@@ -578,29 +579,22 @@ temperature = enthalpy / 1000;
         self.modelThermalConductivity.addItem(self.tr('constant'), 'constant')
         self.modelThermalConductivity.addItem(self.tr('user law'), 'user_law')
 
-        # Validators
-
-        validatorRho = DoubleValidator(self.lineEditDensity, min = 0.0)
-        validatorMu = DoubleValidator(self.lineEditViscosity, min = 0.0)
-        validatorCp = DoubleValidator(self.lineEditSpecificHeat, min = 0.0)
-        validatorAl = DoubleValidator(self.lineEditThermalConductivity, min = 0.0)
-
-        validatorRho.setExclusiveMin(True)
-        validatorMu.setExclusiveMin(True)
-        validatorCp.setExclusiveMin(True)
-        validatorAl.setExclusiveMin(True)
-
-        self.lineEditDensity.setValidator(validatorRho)
-        self.lineEditViscosity.setValidator(validatorMu)
-        self.lineEditSpecificHeat.setValidator(validatorCp)
-        self.lineEditThermalConductivity.setValidator(validatorAl)
+        # Value fields
+        for symbol, tag, setter in \
+            (('Density', 'density', self.mdl.setInitialValueDensity),
+             ('Viscosity', 'molecular_viscosity',
+              self.mdl.setInitialValueViscosity),
+             ('SpecificHeat', 'specific_heat', self.mdl.setInitialValueHeat),
+             ('ThermalConductivity', 'thermal_conductivity',
+              self.mdl.setInitialValueCond)):
+            field = getattr(self, 'lineEdit' + symbol)
+            field.configure('real', min=0.0, exclusive_min=True)
+            field.setNotebookModel(self.notebook)
+            field.bind(partial(self.__getInitialValue, tag),
+                       partial(self.__setInitialValue, setter))
 
         # Connections
 
-        self.lineEditDensity.textChanged[str].connect(self.slotRho)
-        self.lineEditViscosity.textChanged[str].connect(self.slotMu)
-        self.lineEditSpecificHeat.textChanged[str].connect(self.slotCp)
-        self.lineEditThermalConductivity.textChanged[str].connect(self.slotAl)
         self.pushButtonDensity.clicked.connect(self.slotFormulaRho)
         self.pushButtonViscosity.clicked.connect(self.slotFormulaMu)
         self.pushButtonSpecificHeat.clicked.connect(self.slotFormulaCp)
@@ -668,12 +662,12 @@ temperature = enthalpy / 1000;
         if choice == 'constant':
             __button.setEnabled(False)
             __line.setEnabled(True)
-            __line.setText(str(self.mdl.getInitialValue(currentFluid, tag)))
+            __line.refresh()
             __button.clearFormula()
         elif choice == "user_law":
             __button.setEnabled(True)
             __line.setEnabled(True)
-            __line.setText(str(self.mdl.getInitialValue(currentFluid, tag)))
+            __line.refresh()
             exp = self.mdl.getFormula(currentFluid, tag, zone=self.zone_id)
             if exp:
                 __button.setFormula(exp)
@@ -794,12 +788,12 @@ temperature = enthalpy / 1000;
                 if method2 == "constant" :
                     __button.setEnabled(False)
                     __line.setEnabled(is_main_zone)
-                    __line.setText(str(self.mdl.getInitialValue(fieldId, tag)))
+                    __line.refresh()
                     __button.clearFormula()
                 elif method2 == "user_law" :
                     __button.setEnabled(True)
                     __line.setEnabled(False)
-                    __line.setText(str(self.mdl.getInitialValue(fieldId, tag)))
+                    __line.refresh()
                     exp = self.mdl.getFormula(fieldId, tag, zone=self.zone_id)
                     if exp:
                         __button.setFormula(exp)
@@ -828,48 +822,18 @@ temperature = enthalpy / 1000;
             self.groupBoxConstantProperties.hide()
 
 
-    @Slot(str)
-    def slotRho(self, text):
+    def __getInitialValue(self, tag):
         """
-        Update the density
+        Return the reference value of a property of the current field.
         """
-        fieldId = self.currentFluid
-        if self.lineEditDensity.validator().state == QValidator.State.Acceptable:
-            rho = float(text)
-            self.mdl.setInitialValueDensity(fieldId, rho)
+        return self.mdl.getInitialValue(self.currentFluid, tag)
 
 
-    @Slot(str)
-    def slotMu(self, text):
+    def __setInitialValue(self, setter, value):
         """
-        Update the molecular viscosity
+        Set the reference value of a property of the current field.
         """
-        fieldId = self.currentFluid
-        if self.lineEditViscosity.validator().state == QValidator.State.Acceptable:
-            mu = float(text)
-            self.mdl.setInitialValueViscosity(fieldId,mu)
-
-
-    @Slot(str)
-    def slotCp(self, text):
-        """
-        Update the specific heat
-        """
-        fieldId = self.currentFluid
-        if self.lineEditSpecificHeat.validator().state == QValidator.State.Acceptable:
-            cp = float(text)
-            self.mdl.setInitialValueHeat(fieldId,cp)
-
-
-    @Slot(str)
-    def slotAl(self, text):
-        """
-        Update the thermal conductivity
-        """
-        fieldId = self.currentFluid
-        if self.lineEditThermalConductivity.validator().state == QValidator.State.Acceptable:
-            al = float(text)
-            self.mdl.setInitialValueCond(fieldId,al)
+        setter(self.currentFluid, value)
 
 
     @Slot()

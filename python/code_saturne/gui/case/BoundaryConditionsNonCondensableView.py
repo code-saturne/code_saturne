@@ -48,7 +48,8 @@ from code_saturne.gui.base.QtWidgets import *
 from code_saturne.gui.case.BoundaryConditionsNonCondensable import Ui_BoundaryConditionsNonCondensable
 
 from code_saturne.model.Common import GuiParam
-from code_saturne.gui.base.QtPage import DoubleValidator, ComboModel, from_qvariant
+from code_saturne.model.NotebookModel import NotebookModel
+from code_saturne.gui.base.QtPage import ComboModel
 
 from code_saturne.model.NonCondensableModel import NonCondensableModel
 
@@ -82,12 +83,12 @@ class BoundaryConditionsNonCondensableView(QWidget, Ui_BoundaryConditionsNonCond
 
         self.__NonCondensablemodel = ComboModel(self.comboBoxNonCondensable, 1, 1)
 
-        self.lineEditNonCondensable.textChanged[str].connect(self.__slotNonCondensable)
-
-        validatorNonCond = DoubleValidator(self.lineEditNonCondensable, min = 0.)
-        validatorNonCond.setExclusiveMin(False)
-
-        self.lineEditNonCondensable.setValidator(validatorNonCond)
+        self.lineEditNonCondensable.configure('real', min=0.0)
+        self.lineEditNonCondensable.bind(
+            lambda: self.__boundary.getNonCondensableValue(
+                self.__currentField, self.__currentNonCondensable),
+            lambda v: self.__boundary.setNonCondensableValue(
+                self.__currentField, self.__currentNonCondensable, v))
 
 
     def setup(self, case, fieldId):
@@ -95,6 +96,8 @@ class BoundaryConditionsNonCondensableView(QWidget, Ui_BoundaryConditionsNonCond
         Setup the widget
         """
         self.case = case
+        self.notebook = NotebookModel(self.case)
+        self.lineEditNonCondensable.setNotebookModel(self.notebook)
         self.__boundary = None
         self.__currentField = fieldId
 
@@ -117,8 +120,7 @@ class BoundaryConditionsNonCondensableView(QWidget, Ui_BoundaryConditionsNonCond
 
             self.__currentNonCondensable = NonCondensableList[0]
             self.__NonCondensablemodel.setItem(str_model=self.__currentNonCondensable)
-            val = self.__boundary.getNonCondensableValue(self.__currentField, self.__currentNonCondensable)
-            self.lineEditNonCondensable.setText(str(val))
+            self.lineEditNonCondensable.refresh()
             self.show()
         else :
             self.hideWidget()
@@ -139,18 +141,7 @@ class BoundaryConditionsNonCondensableView(QWidget, Ui_BoundaryConditionsNonCond
         text = self.comboBoxNonCondensable.currentText()
         self.__currentNonCondensable = self.__NonCondensablemodel.dicoV2M[str(text)]
 
-        val = self.__boundary.getNonCondensableValue(self.__currentField, self.__currentNonCondensable)
-        self.lineEditNonCondensable.setText(str(val))
-
-
-    @Slot(str)
-    def __slotNonCondensable(self, text):
-        """
-        INPUT non condensable value
-        """
-        if self.lineEditNonCondensable.validator().state == QValidator.State.Acceptable:
-            value = from_qvariant(text, float)
-            self.__boundary.setNonCondensableValue(self.__currentField, self.__currentNonCondensable, value)
+        self.lineEditNonCondensable.refresh()
 
 
 #-------------------------------------------------------------------------------

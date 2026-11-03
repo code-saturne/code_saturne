@@ -51,10 +51,10 @@ from code_saturne.gui.base.QtWidgets import *
 # Application modules import
 #-------------------------------------------------------------------------------
 
-from code_saturne.gui.base.QtPage import ComboModel, IntValidator, DoubleValidator, RegExpValidator
-from code_saturne.gui.base.QtPage import from_qvariant
+from code_saturne.gui.base.QtPage import ComboModel, IntValidator, RegExpValidator
 from code_saturne.gui.case.Species import Ui_Species
 from code_saturne.model.SpeciesModel import SpeciesModel
+from code_saturne.model.NotebookModel import NotebookModel
 from code_saturne.model.Common import LABEL_LENGTH_MAX, GuiParam
 
 #-------------------------------------------------------------------------------
@@ -304,6 +304,7 @@ class SpeciesView(QWidget, Ui_Species):
         self.setupUi(self)
 
         self.case = case
+        self.notebook = NotebookModel(self.case)
         self.case.undoStopGlobal()
         self.mdl = SpeciesModel(self.case)
 
@@ -322,25 +323,31 @@ class SpeciesView(QWidget, Ui_Species):
         self.tableViewPassifScalar.setItemDelegateForColumn(0, delegateLabel)
         self.tableViewPassifScalar.setItemDelegateForColumn(1, delegateField)
 
-        # Validators
-        validatorDiffusionCoef   = DoubleValidator(self.lineEditDiffusionCoef, min = 0.0)
-        validatorSchmidt = DoubleValidator(self.lineEditSchmidt, min = 0.0)
-        validatorMin     = DoubleValidator(self.lineEditMinValue)
-        validatorMax     = DoubleValidator(self.lineEditMaxValue)
-
-        self.lineEditDiffusionCoef.setValidator(validatorDiffusionCoef)
-        self.lineEditSchmidt.setValidator(validatorSchmidt)
-        self.lineEditMinValue.setValidator(validatorMin)
-        self.lineEditMaxValue.setValidator(validatorMax)
+        self.lineEditDiffusionCoef.configure('real', min=0.0)
+        self.lineEditDiffusionCoef.setNotebookModel(self.notebook)
+        self.lineEditDiffusionCoef.bind(
+            lambda: self.mdl.getDiffusionCoef(self.currentid),
+            lambda v: self.mdl.setDiffusionCoef(self.currentid, v))
+        self.lineEditSchmidt.configure('real', min=0.0)
+        self.lineEditSchmidt.setNotebookModel(self.notebook)
+        self.lineEditSchmidt.bind(
+            lambda: self.mdl.getSchmidt(self.currentid),
+            lambda v: self.mdl.setSchmidt(self.currentid, v))
+        self.lineEditMinValue.configure('real')
+        self.lineEditMinValue.setNotebookModel(self.notebook)
+        self.lineEditMinValue.bind(
+            lambda: self.mdl.getMinValue(self.currentid),
+            lambda v: self.mdl.setMinValue(self.currentid, v))
+        self.lineEditMaxValue.configure('real')
+        self.lineEditMaxValue.setNotebookModel(self.notebook)
+        self.lineEditMaxValue.bind(
+            lambda: self.mdl.getMaxValue(self.currentid),
+            lambda v: self.mdl.setMaxValue(self.currentid, v))
 
         # Connections
         self.pushButtonAdd.clicked.connect(self.slotAddScalar)
         self.pushButtonDelete.clicked.connect(self.slotDeleteScalar)
         self.tableModelScalar.dataChanged.connect(self.dataChanged)
-        self.lineEditDiffusionCoef.textChanged[str].connect(self.slotDiffusionCoef)
-        self.lineEditSchmidt.textChanged[str].connect(self.slotSchmidt)
-        self.lineEditMinValue.textChanged[str].connect(self.slotMinValue)
-        self.lineEditMaxValue.textChanged[str].connect(self.slotMaxValue)
         self.checkBoxTimeDepend.clicked.connect(self.slotTimeDepend)
         self.checkBoxDiffusion.clicked.connect(self.slotDiffusion)
         self.tableViewPassifScalar.clicked.connect(self.slotChangeSelection)
@@ -381,10 +388,10 @@ class SpeciesView(QWidget, Ui_Species):
         """
         self.currentid = row + 1
         self.groupBoxScalarProperties.show()
-        self.lineEditDiffusionCoef.setText(str(self.mdl.getDiffusionCoef(self.currentid)))
-        self.lineEditSchmidt.setText(str(self.mdl.getSchmidt(self.currentid)))
-        self.lineEditMinValue.setText(str(self.mdl.getMinValue(self.currentid)))
-        self.lineEditMaxValue.setText(str(self.mdl.getMaxValue(self.currentid)))
+        self.lineEditDiffusionCoef.refresh()
+        self.lineEditSchmidt.refresh()
+        self.lineEditMinValue.refresh()
+        self.lineEditMaxValue.refresh()
         isTimeDep  = self.mdl.getTimeDependStatus(self.currentid) == "on"
         self.checkBoxTimeDepend.setChecked(isTimeDep)
         isDiffus  = self.mdl.getDiffusionStatus(self.currentid) == "on"
@@ -410,46 +417,6 @@ class SpeciesView(QWidget, Ui_Species):
             log.debug("slotDeleteScalar -> %s" % row)
             self.tableModelScalar.deleteItem(row)
         self.groupBoxScalarProperties.hide()
-
-
-    @Slot(str)
-    def slotDiffusionCoef(self, text):
-        """
-        Update the diffusion coefficient
-        """
-        if self.lineEditDiffusionCoef.validator().state == QValidator.State.Acceptable:
-            value = from_qvariant(text, float)
-            self.mdl.setDiffusionCoef(self.currentid, value)
-
-
-    @Slot(str)
-    def slotSchmidt(self, text):
-        """
-        Update the schmidt
-        """
-        if self.lineEditSchmidt.validator().state == QValidator.State.Acceptable:
-            value = from_qvariant(text, float)
-            self.mdl.setSchmidt(self.currentid, value)
-
-
-    @Slot(str)
-    def slotMinValue(self, text):
-        """
-        Update the minimum value
-        """
-        if self.lineEditMinValue.validator().state == QValidator.State.Acceptable:
-            value = from_qvariant(text, float)
-            self.mdl.setMinValue(self.currentid, value)
-
-
-    @Slot(str)
-    def slotMaxValue(self, text):
-        """
-        Update the maximum value
-        """
-        if self.lineEditMaxValue.validator().state == QValidator.State.Acceptable:
-            value = from_qvariant(text, float)
-            self.mdl.setMaxValue(self.currentid, value)
 
 
     @Slot(bool)

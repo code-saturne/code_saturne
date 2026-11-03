@@ -43,7 +43,7 @@
        <widget class="QComboBox" name="comboBoxSurfaceTensionValue"/>
       </item>
       <item row="0" column="2">
-       <widget class="QLineEdit" name="lineEditSurfaceTensionValue"/>
+       <widget class="ValueLineEdit" name="lineEditSurfaceTensionValue"/>
       </item>
       <item row="0" column="3">
        <widget class="QLabel" name="labelUnitSurfaceTensionValue">
@@ -107,6 +107,11 @@
    <class>FormulaButton</class>
    <extends>QPushButton</extends>
    <header>code_saturne.gui.base.FormulaButton</header>
+  </customwidget>
+  <customwidget>
+   <class>ValueLineEdit</class>
+   <extends>QLineEdit</extends>
+   <header>code_saturne.gui.base.ValueLineEdit</header>
   </customwidget>
  </customwidgets>
  <resources/>

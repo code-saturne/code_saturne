@@ -49,7 +49,8 @@ from code_saturne.gui.base.QtWidgets import *
 #-------------------------------------------------------------------------------
 
 from code_saturne.model.Common import GuiParam
-from code_saturne.gui.base.QtPage import ComboModel, DoubleValidator, from_qvariant
+from code_saturne.model.NotebookModel import NotebookModel
+from code_saturne.gui.base.QtPage import ComboModel
 from code_saturne.gui.case.Solid import Ui_Solid
 from code_saturne.model.SolidModel import SolidModel
 
@@ -80,6 +81,7 @@ class SolidView(QWidget, Ui_Solid):
         self.setupUi(self)
 
         self.case = case
+        self.notebook = NotebookModel(self.case)
         self.case.undoStopGlobal()
         self.mdl = SolidModel(self.case)
 
@@ -118,28 +120,29 @@ class SolidView(QWidget, Ui_Solid):
         self.modelKinetic.addItem(self.tr("uncorrelated collision"), "uncorrelate_collision")
         self.modelKinetic.addItem(self.tr("correlated collision"), "correlate_collision")
 
-        # Validators
+        self.lineEditCompaction.configure('real', min=0.0, exclusive_min=True)
+        self.lineEditCompaction.setNotebookModel(self.notebook)
+        self.lineEditCompaction.bind(lambda: self.mdl.getCompaction(),
+                                     lambda v: self.mdl.setCompaction(v))
 
-        validatorComp = DoubleValidator(self.lineEditCompaction, min = 0.0)
-        validatorComp.setExclusiveMin(True)
-        self.lineEditCompaction.setValidator(validatorComp)
+        self.lineEditFrictonalThres.configure('real',
+                                              min=0.0, exclusive_min=True)
+        self.lineEditFrictonalThres.setNotebookModel(self.notebook)
+        self.lineEditFrictonalThres.bind(
+            lambda: self.mdl.getMinFrictionalThreshold(),
+            lambda v: self.mdl.setMinFrictionalThreshold(v))
 
-        validatorFricThres = DoubleValidator(self.lineEditFrictonalThres, min = 0.0)
-        validatorFricThres.setExclusiveMin(True)
-        self.lineEditFrictonalThres.setValidator(validatorFricThres)
-
-        validatorElast = DoubleValidator(self.lineEditElastCoef, min = 0.0)
-        validatorElast.setExclusiveMin(False)
-        self.lineEditElastCoef.setValidator(validatorElast)
+        self.lineEditElastCoef.configure('real', min=0.0)
+        self.lineEditElastCoef.setNotebookModel(self.notebook)
+        self.lineEditElastCoef.bind(
+            lambda: self.mdl.getElastCoeff(self.currentid),
+            lambda v: self.mdl.setElastCoeff(self.currentid, v))
 
         # Connect signals to slots
         self.comboBoxField.activated[int].connect(self.slotField)
         self.comboBoxFriction.activated[int].connect(self.slotFriction)
         self.comboBoxGranular.activated[int].connect(self.slotGranular)
         self.comboBoxKinetic.activated[int].connect(self.slotKinetic)
-        self.lineEditCompaction.textChanged[str].connect(self.slotCompaction)
-        self.lineEditFrictonalThres.textChanged.connect(self.slotFrictionalThreshold)
-        self.lineEditElastCoef.textChanged.connect(self.slotSetElasticity)
         self.checkBoxCoupling.clicked.connect(self.slotCoupling)
 
         # Show / hide polydispersed parameter
@@ -201,48 +204,17 @@ class SolidView(QWidget, Ui_Solid):
         self.mdl.setKineticModel(self.currentid, model)
 
 
-    @Slot(str)
-    def slotCompaction(self, var):
-        """
-        """
-        if self.lineEditCompaction.validator().state == QValidator.State.Acceptable:
-            value = from_qvariant(var, float)
-            self.mdl.setCompaction(value)
-
-
-    @Slot(str)
-    def slotFrictionalThreshold(self, var):
-        """
-        Setter slot.
-        """
-        if self.lineEditFrictonalThres.validator().state == QValidator.State.Acceptable:
-            value = from_qvariant(var, float)
-            self.mdl.setMinFrictionalThreshold(value)
-
-
-    @Slot(str)
-    def slotSetElasticity(self, var):
-        """
-        Set elasiticity coefficient
-        """
-        if self.lineEditElastCoef.validator().state == QValidator.State.Acceptable:
-            value = from_qvariant(var, float)
-            self.mdl.setElastCoeff(self.currentid, value)
-
-
     def initializeVariables(self, fieldId):
         """
         Initialize variables when a new fieldId is choosen
         """
         self.labelNoParticles.hide()
 
-        value = self.mdl.getCompaction()
-        self.lineEditCompaction.setText(str(value))
+        self.lineEditCompaction.refresh()
 
-        value_min_fric = self.mdl.getMinFrictionalThreshold()
-        self.lineEditFrictonalThres.setText(str(value_min_fric))
+        self.lineEditFrictonalThres.refresh()
 
-        self.lineEditElastCoef.setText(str(self.mdl.getElastCoeff(fieldId)))
+        self.lineEditElastCoef.refresh()
 
         model = self.mdl.getFrictionModel(fieldId)
         self.modelFriction.setItem(str_model=model)

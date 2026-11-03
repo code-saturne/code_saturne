@@ -215,7 +215,7 @@
            </spacer>
           </item>
           <item>
-           <widget class="QLineEdit" name="lineEditRelaxationTimeFielda"/>
+           <widget class="ValueLineEdit" name="lineEditRelaxationTimeFielda"/>
           </item>
          </layout>
         </item>
@@ -305,7 +305,7 @@
            </spacer>
           </item>
           <item>
-           <widget class="QLineEdit" name="lineEditRelaxationTimeFieldb"/>
+           <widget class="ValueLineEdit" name="lineEditRelaxationTimeFieldb"/>
           </item>
          </layout>
         </item>
@@ -336,6 +336,13 @@
    </item>
   </layout>
  </widget>
+ <customwidgets>
+  <customwidget>
+   <class>ValueLineEdit</class>
+   <extends>QLineEdit</extends>
+   <header>code_saturne.gui.base.ValueLineEdit</header>
+  </customwidget>
+ </customwidgets>
  <resources/>
  <connections/>
 </ui>

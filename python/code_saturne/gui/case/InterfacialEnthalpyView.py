@@ -51,8 +51,8 @@ from code_saturne.gui.base.QtWidgets import *
 #-------------------------------------------------------------------------------
 
 from code_saturne.model.Common import GuiParam
-from code_saturne.gui.base.QtPage import ComboModel, DoubleValidator, BasicTableModel
-from code_saturne.gui.base.QtPage import from_qvariant
+from code_saturne.model.NotebookModel import NotebookModel
+from code_saturne.gui.base.QtPage import ComboModel, BasicTableModel
 from code_saturne.gui.case.InterfacialEnthalpy import Ui_InterfacialEnthalpy
 from code_saturne.model.InterfacialEnthalpyModel import InterfacialEnthalpyModel
 from code_saturne.model.NonCondensableModel import NonCondensableModel
@@ -86,6 +86,7 @@ class InterfacialEnthalpyView(QWidget, Ui_InterfacialEnthalpy):
         self.setupUi(self)
 
         self.case = case
+        self.notebook = NotebookModel(self.case)
         self.case.undoStopGlobal()
         self.mdl = InterfacialEnthalpyModel(self.case)
 
@@ -205,10 +206,20 @@ class InterfacialEnthalpyView(QWidget, Ui_InterfacialEnthalpy):
         self.comboBoxFieldbModel.setEnabled(False)
 
     def setValidators(self):
-        validatorRelaxa = DoubleValidator(self.lineEditRelaxationTimeFielda, min=0.0)
-        validatorRelaxb = DoubleValidator(self.lineEditRelaxationTimeFieldb, min=0.0)
-        self.lineEditRelaxationTimeFielda.setValidator(validatorRelaxa)
-        self.lineEditRelaxationTimeFieldb.setValidator(validatorRelaxb)
+        self.lineEditRelaxationTimeFielda.configure('real', min=0.0)
+        self.lineEditRelaxationTimeFielda.setNotebookModel(self.notebook)
+        self.lineEditRelaxationTimeFielda.bind(
+            lambda: self.mdl.getRelaxationTime(
+                self.field_a, self.field_b, self.field_a),
+            lambda v: self.mdl.setRelaxationTime(
+                self.field_a, self.field_b, self.field_a, v))
+        self.lineEditRelaxationTimeFieldb.configure('real', min=0.0)
+        self.lineEditRelaxationTimeFieldb.setNotebookModel(self.notebook)
+        self.lineEditRelaxationTimeFieldb.bind(
+            lambda: self.mdl.getRelaxationTime(
+                self.field_a, self.field_b, self.field_b),
+            lambda v: self.mdl.setRelaxationTime(
+                self.field_a, self.field_b, self.field_b, v))
 
     def setConnections(self):
         self.comboBoxLiquidVaporFields.currentTextChanged[str].connect(self.slotSelectInteraction)
@@ -217,8 +228,6 @@ class InterfacialEnthalpyView(QWidget, Ui_InterfacialEnthalpy):
         self.comboBoxPonderationCoefFielda.activated[int].connect(self.slotPonderationCoefFielda)
         self.comboBoxFieldbModel.currentTextChanged[str].connect(self.slotFieldbModel)
         self.comboBoxPonderationCoefFieldb.activated[int].connect(self.slotPonderationCoefFieldb)
-        self.lineEditRelaxationTimeFielda.textChanged[str].connect(self.slotRelaxationTimeFielda)
-        self.lineEditRelaxationTimeFieldb.textChanged[str].connect(self.slotRelaxationTimeFieldb)
         self.checkBoxActivatePool.stateChanged.connect(self.slotPoolBoilingModel)
 
     @Slot(str)
@@ -263,8 +272,7 @@ class InterfacialEnthalpyView(QWidget, Ui_InterfacialEnthalpy):
         if model == 'relaxation_time':
             model = self.mdl.getPonderationCoef(self.field_a, self.field_b, self.field_a)
             self.modelPonderationCoefFielda.setItem(str_model=model)
-            value = self.mdl.getRelaxationTime(self.field_a, self.field_b, self.field_a)
-            self.lineEditRelaxationTimeFielda.setText(str(value))
+            self.lineEditRelaxationTimeFielda.refresh()
 
             self.comboBoxPonderationCoefFielda.show()
             self.labelPonderationCoefFielda.show()
@@ -282,8 +290,7 @@ class InterfacialEnthalpyView(QWidget, Ui_InterfacialEnthalpy):
         if model == 'relaxation_time' :
             model = self.mdl.getPonderationCoef(self.field_a, self.field_b, self.field_b)
             self.modelPonderationCoefFieldb.setItem(str_model = model)
-            value = self.mdl.getRelaxationTime(self.field_a, self.field_b, self.field_b)
-            self.lineEditRelaxationTimeFieldb.setText(str(value))
+            self.lineEditRelaxationTimeFieldb.refresh()
 
             self.comboBoxPonderationCoefFieldb.show()
             self.labelPonderationCoefFieldb.show()
@@ -375,27 +382,6 @@ class InterfacialEnthalpyView(QWidget, Ui_InterfacialEnthalpy):
         choice = self.modelPonderationCoefFieldb.dicoV2M[text]
         self.mdl.setPonderationCoef(self.field_a, self.field_b, self.field_b, choice)
 
-
-    @Slot(str)
-    def slotRelaxationTimeFielda(self, text):
-        """
-        Update the relaxation time for field a
-        """
-        selection = self.modelLiquidVaporFields.dicoV2M[self.comboBoxLiquidVaporFields.currentText()]
-        if self.lineEditRelaxationTimeFielda.validator().state == QValidator.State.Acceptable:
-            value = from_qvariant(text, float)
-            self.mdl.setRelaxationTime(self.field_a, self.field_b, self.field_a, value)
-
-
-    @Slot(str)
-    def slotRelaxationTimeFieldb(self, text):
-        """
-        Update the relaxation time for field b
-        """
-        selection = self.modelLiquidVaporFields.dicoV2M[self.comboBoxLiquidVaporFields.currentText()]
-        if self.lineEditRelaxationTimeFieldb.validator().state == QValidator.State.Acceptable:
-            value = from_qvariant(text, float)
-            self.mdl.setRelaxationTime(self.field_a, self.field_b, self.field_b, value)
 
     @Slot()
     def slotPoolBoilingModel(self):

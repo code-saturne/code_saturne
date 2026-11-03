@@ -66,7 +66,7 @@
            </spacer>
           </item>
           <item>
-           <widget class="QLineEdit" name="lineEditYPlus"/>
+           <widget class="ValueLineEdit" name="lineEditYPlus"/>
           </item>
          </layout>
         </item>
@@ -162,7 +162,7 @@
               </spacer>
              </item>
              <item>
-              <widget class="QLineEdit" name="lineEditThermalConductivity"/>
+              <widget class="ValueLineEdit" name="lineEditThermalConductivity"/>
              </item>
              <item>
               <widget class="QLabel" name="label_14">
@@ -202,7 +202,7 @@
               </spacer>
              </item>
              <item>
-              <widget class="QLineEdit" name="lineEditDensity"/>
+              <widget class="ValueLineEdit" name="lineEditDensity"/>
              </item>
              <item>
               <widget class="QLabel" name="label_13">
@@ -242,7 +242,7 @@
               </spacer>
              </item>
              <item>
-              <widget class="QLineEdit" name="lineEditSpecificHeat"/>
+              <widget class="ValueLineEdit" name="lineEditSpecificHeat"/>
              </item>
              <item>
               <widget class="QLabel" name="label_12">
@@ -312,7 +312,7 @@
               </spacer>
              </item>
              <item>
-              <widget class="QLineEdit" name="lineEditThickness"/>
+              <widget class="ValueLineEdit" name="lineEditThickness"/>
              </item>
              <item>
               <widget class="QLabel" name="labelThickness2">
@@ -416,7 +416,7 @@
               </spacer>
              </item>
              <item>
-              <widget class="QLineEdit" name="lineEditMaxRadius"/>
+              <widget class="ValueLineEdit" name="lineEditMaxRadius"/>
              </item>
              <item>
               <widget class="QLabel" name="labelMaxRadiusUnit">
@@ -456,7 +456,7 @@
               </spacer>
              </item>
              <item>
-              <widget class="QLineEdit" name="lineEditMaxDiam"/>
+              <widget class="ValueLineEdit" name="lineEditMaxDiam"/>
              </item>
              <item>
               <widget class="QLabel" name="labelMaxDiamUnit">
@@ -496,7 +496,7 @@
               </spacer>
              </item>
              <item>
-              <widget class="QLineEdit" name="lineEditMaxOverSaturation"/>
+              <widget class="ValueLineEdit" name="lineEditMaxOverSaturation"/>
              </item>
              <item>
               <widget class="QLabel" name="labelMaxOverSaturationUnit">
@@ -717,6 +717,13 @@
    </item>
   </layout>
  </widget>
+ <customwidgets>
+  <customwidget>
+   <class>ValueLineEdit</class>
+   <extends>QLineEdit</extends>
+   <header>code_saturne.gui.base.ValueLineEdit</header>
+  </customwidget>
+ </customwidgets>
  <resources/>
  <connections/>
 </ui>

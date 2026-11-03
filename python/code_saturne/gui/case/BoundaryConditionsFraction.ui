@@ -46,7 +46,7 @@
          <widget class="QComboBox" name="comboBoxFraction"/>
         </item>
         <item>
-         <widget class="QLineEdit" name="lineEditFraction"/>
+         <widget class="ValueLineEdit" name="lineEditFraction"/>
         </item>
        </layout>
       </item>
@@ -81,6 +81,13 @@
    </item>
   </layout>
  </widget>
+ <customwidgets>
+  <customwidget>
+   <class>ValueLineEdit</class>
+   <extends>QLineEdit</extends>
+   <header>code_saturne.gui.base.ValueLineEdit</header>
+  </customwidget>
+ </customwidgets>
  <resources/>
  <connections/>
 </ui>

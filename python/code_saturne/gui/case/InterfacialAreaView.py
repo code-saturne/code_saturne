@@ -49,7 +49,8 @@ from code_saturne.gui.base.QtWidgets import *
 #-------------------------------------------------------------------------------
 
 from code_saturne.model.Common import GuiParam
-from code_saturne.gui.base.QtPage import ComboModel, DoubleValidator, from_qvariant
+from code_saturne.model.NotebookModel import NotebookModel
+from code_saturne.gui.base.QtPage import ComboModel
 from code_saturne.gui.case.InterfacialArea import Ui_InterfacialArea
 from code_saturne.model.InterfacialAreaModel import InterfacialAreaModel
 from code_saturne.model.MainFieldsModel import MainFieldsModel
@@ -81,6 +82,7 @@ class InterfacialAreaView(QWidget, Ui_InterfacialArea):
         self.setupUi(self)
 
         self.case = case
+        self.notebook = NotebookModel(self.case)
         self.case.undoStopGlobal()
         self.mdl = InterfacialAreaModel(self.case)
 
@@ -125,26 +127,27 @@ class InterfacialAreaView(QWidget, Ui_InterfacialArea):
         self.modelSourceTerm.addItem(self.tr("Ruyer & Seiler"), "ruyer_seiler")
         self.modelSourceTerm.disableItem(2)  # Why ?
 
-        # Validators
-        validatorDefDiam = DoubleValidator(self.lineEditDefaultDiameter, min = 0.0)
-        validatorMinDiam = DoubleValidator(self.lineEditMinDiameter, min = 0.0)
-        validatorMaxDiam = DoubleValidator(self.lineEditMaxDiameter, min = 0.0)
-
-        validatorDefDiam.setExclusiveMin(True)
-        validatorMinDiam.setExclusiveMin(True)
-        validatorMaxDiam.setExclusiveMin(True)
-
-        self.lineEditDefaultDiameter.setValidator(validatorDefDiam)
-        self.lineEditMinDiameter.setValidator(validatorMinDiam)
-        self.lineEditMaxDiameter.setValidator(validatorMaxDiam)
+        self.lineEditDefaultDiameter.configure('real',
+                                               min=0.0, exclusive_min=True)
+        self.lineEditDefaultDiameter.setNotebookModel(self.notebook)
+        self.lineEditDefaultDiameter.bind(
+            lambda: self.mdl.getInitialDiameter(self.currentid),
+            lambda v: self.mdl.setInitialDiameter(self.currentid, v))
+        self.lineEditMinDiameter.configure('real', min=0.0, exclusive_min=True)
+        self.lineEditMinDiameter.setNotebookModel(self.notebook)
+        self.lineEditMinDiameter.bind(
+            lambda: self.mdl.getMinDiameter(self.currentid),
+            lambda v: self.mdl.setMinDiameter(self.currentid, v))
+        self.lineEditMaxDiameter.configure('real', min=0.0, exclusive_min=True)
+        self.lineEditMaxDiameter.setNotebookModel(self.notebook)
+        self.lineEditMaxDiameter.bind(
+            lambda: self.mdl.getMaxDiameter(self.currentid),
+            lambda v: self.mdl.setMaxDiameter(self.currentid, v))
 
         # Connect signals to slots
         self.comboBoxField.activated[int].connect(self.slotField)
         self.comboBoxModel.activated[int].connect(self.slotModel)
         self.comboBoxSourceTerm.activated[int].connect(self.slotSourceTerm)
-        self.lineEditDefaultDiameter.textChanged[str].connect(self.slotDefaultDiameter)
-        self.lineEditMinDiameter.textChanged[str].connect(self.slotMinDiameter)
-        self.lineEditMaxDiameter.textChanged[str].connect(self.slotMaxDiameter)
 
         # Initialize widget
         self.initializeVariables(self.currentid)
@@ -189,33 +192,6 @@ class InterfacialAreaView(QWidget, Ui_InterfacialArea):
         self.mdl.setSourceTerm(self.currentid, model)
 
 
-    @Slot(str)
-    def slotDefaultDiameter(self, var):
-        """
-        """
-        if self.lineEditDefaultDiameter.validator().state == QValidator.State.Acceptable:
-            value = from_qvariant(var, float)
-            self.mdl.setInitialDiameter(self.currentid, value)
-
-
-    @Slot(str)
-    def slotMinDiameter(self, var):
-        """
-        """
-        if self.lineEditMinDiameter.validator().state == QValidator.State.Acceptable:
-            value = from_qvariant(var, float)
-            self.mdl.setMinDiameter(self.currentid, value)
-
-
-    @Slot(str)
-    def slotMaxDiameter(self, var):
-        """
-        """
-        if self.lineEditMaxDiameter.validator().state == QValidator.State.Acceptable:
-            value = from_qvariant(var, float)
-            self.mdl.setMaxDiameter(self.currentid, value)
-
-
     def initializeVariables(self, fieldId):
         """
         Initialize variables when a new fieldId is choosen
@@ -225,8 +201,7 @@ class InterfacialAreaView(QWidget, Ui_InterfacialArea):
         model = self.mdl.getAreaModel(fieldId)
         self.modelModel.setItem(str_model = model)
 
-        value = self.mdl.getInitialDiameter(self.currentid)
-        self.lineEditDefaultDiameter.setText(str(value))
+        self.lineEditDefaultDiameter.refresh()
 
         if self.mdl.getAreaModel(fieldId) == "constant" :
             self.groupBoxAreaTransport.hide()
@@ -238,11 +213,9 @@ class InterfacialAreaView(QWidget, Ui_InterfacialArea):
 
             self.groupBoxMinMaxDiameter.show()
 
-            value = self.mdl.getMinDiameter(self.currentid)
-            self.lineEditMinDiameter.setText(str(value))
+            self.lineEditMinDiameter.refresh()
 
-            value = self.mdl.getMaxDiameter(self.currentid)
-            self.lineEditMaxDiameter.setText(str(value))
+            self.lineEditMaxDiameter.refresh()
 
             if field.phase != 'gas' :
                 self.modelSourceTerm.disableItem(1)

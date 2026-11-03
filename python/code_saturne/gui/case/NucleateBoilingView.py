@@ -49,7 +49,8 @@ from code_saturne.gui.base.QtWidgets import *
 #-------------------------------------------------------------------------------
 
 from code_saturne.model.Common import GuiParam
-from code_saturne.gui.base.QtPage import ComboModel, DoubleValidator, from_qvariant
+from code_saturne.model.NotebookModel import NotebookModel
+from code_saturne.gui.base.QtPage import ComboModel
 from code_saturne.gui.case.NucleateBoiling import Ui_NucleateBoiling
 from code_saturne.model.NucleateBoilingModel import NucleateBoilingModel
 from code_saturne.model.InterfacialEnthalpyModel import InterfacialEnthalpyModel
@@ -84,6 +85,7 @@ class NucleateBoilingView(QWidget, Ui_NucleateBoiling):
     def setup(self, case):
 
         self.case = case
+        self.notebook = NotebookModel(self.case)
         self.case.undoStopGlobal()
         self.mdl = NucleateBoilingModel(self.case)
 
@@ -104,49 +106,49 @@ class NucleateBoilingView(QWidget, Ui_NucleateBoiling):
         self.modelYPlus.addItem(self.tr("Y+ = "), "Yplus_value")
         self.modelYPlus.addItem(self.tr("Nucleate bubble diameter"), "diameter")
 
-        # Validators
-
-        validatorYplus = DoubleValidator(self.lineEditYPlus, min = 0.0)
-        validatorRad   = DoubleValidator(self.lineEditMaxRadius, min = 0.0)
-        validatorDiam  = DoubleValidator(self.lineEditMaxDiam, min = 0.0)
-        validatorSat   = DoubleValidator(self.lineEditMaxOverSaturation, min = 0.0)
-        validatorLam   = DoubleValidator(self.lineEditThermalConductivity, min = 0.0)
-        validatorRho   = DoubleValidator(self.lineEditDensity, min = 0.0)
-        validatorCp    = DoubleValidator(self.lineEditSpecificHeat, min = 0.0)
-        validatorTh    = DoubleValidator(self.lineEditThickness, min = 0.0)
-
-        validatorYplus.setExclusiveMin(True)
-        validatorRad.setExclusiveMin(True)
-        validatorDiam.setExclusiveMin(True)
-        validatorSat.setExclusiveMin(True)
-        validatorLam.setExclusiveMin(True)
-        validatorRho.setExclusiveMin(True)
-        validatorCp.setExclusiveMin(True)
-        validatorTh.setExclusiveMin(True)
-
-        self.lineEditYPlus.setValidator(validatorYplus)
-        self.lineEditMaxRadius.setValidator(validatorRad)
-        self.lineEditMaxDiam.setValidator(validatorDiam)
-        self.lineEditMaxOverSaturation.setValidator(validatorSat)
-        self.lineEditThermalConductivity.setValidator(validatorLam)
-        self.lineEditDensity.setValidator(validatorRho)
-        self.lineEditSpecificHeat.setValidator(validatorCp)
-        self.lineEditThickness.setValidator(validatorTh)
-
+        self.lineEditYPlus.configure('real', min=0.0, exclusive_min=True)
+        self.lineEditYPlus.setNotebookModel(self.notebook)
+        self.lineEditYPlus.bind(lambda: self.mdl.getYPlusValue(),
+                                lambda v: self.mdl.setYPlusValue(v))
+        self.lineEditMaxRadius.configure('real', min=0.0, exclusive_min=True)
+        self.lineEditMaxRadius.setNotebookModel(self.notebook)
+        self.lineEditMaxRadius.bind(lambda: self.mdl.getMaxRadius(),
+                                    lambda v: self.mdl.setMaxRadius(v))
+        self.lineEditMaxDiam.configure('real', min=0.0, exclusive_min=True)
+        self.lineEditMaxDiam.setNotebookModel(self.notebook)
+        self.lineEditMaxDiam.bind(lambda: self.mdl.getMaxDiameter(),
+                                  lambda v: self.mdl.setMaxDiameter(v))
+        self.lineEditMaxOverSaturation.configure('real',
+                                                 min=0.0, exclusive_min=True)
+        self.lineEditMaxOverSaturation.setNotebookModel(self.notebook)
+        self.lineEditMaxOverSaturation.bind(
+            lambda: self.mdl.getMaxOverSaturation(),
+            lambda v: self.mdl.setMaxOverSaturation(v))
+        self.lineEditThermalConductivity.configure('real',
+                                                   min=0.0, exclusive_min=True)
+        self.lineEditThermalConductivity.setNotebookModel(self.notebook)
+        self.lineEditThermalConductivity.bind(
+            lambda: self.mdl.getThermalConductivity(),
+            lambda v: self.mdl.setThermalConductivity(v))
+        self.lineEditDensity.configure('real', min=0.0, exclusive_min=True)
+        self.lineEditDensity.setNotebookModel(self.notebook)
+        self.lineEditDensity.bind(lambda: self.mdl.getDensity(),
+                                  lambda v: self.mdl.setDensity(v))
+        self.lineEditSpecificHeat.configure('real',
+                                            min=0.0, exclusive_min=True)
+        self.lineEditSpecificHeat.setNotebookModel(self.notebook)
+        self.lineEditSpecificHeat.bind(lambda: self.mdl.getSpecificHeat(),
+                                       lambda v: self.mdl.setSpecificHeat(v))
+        self.lineEditThickness.configure('real', min=0.0, exclusive_min=True)
+        self.lineEditThickness.setNotebookModel(self.notebook)
+        self.lineEditThickness.bind(lambda: self.mdl.getThicknessValue(),
+                                    lambda v: self.mdl.setThicknessValue(v))
 
         # Connect signals to slots
         self.comboBoxHeatTransferModel.activated[int].connect(self.slotHeatTransferModel)
         self.comboBoxWallFunctionModel.activated[int].connect(self.slotWallFunctionModel)
         self.comboBoxYPlus.activated[int].connect(self.slotYPlus)
         self.checkBoxThickness.clicked.connect(self.slotThickness)
-        self.lineEditYPlus.textChanged[str].connect(self.slotYPlusValue)
-        self.lineEditMaxRadius.textChanged[str].connect(self.slotMaxRadius)
-        self.lineEditMaxDiam.textChanged[str].connect(self.slotMaxDiam)
-        self.lineEditMaxOverSaturation.textChanged[str].connect(self.slotMaxOverSaturation)
-        self.lineEditThermalConductivity.textChanged[str].connect(self.slotThermalConductivity)
-        self.lineEditDensity.textChanged[str].connect(self.slotDensity)
-        self.lineEditSpecificHeat.textChanged[str].connect(self.slotSpecificHeat)
-        self.lineEditThickness.textChanged[str].connect(self.slotThicknessValue)
 
         # load values
         isYPlus = self.mdl.getYPlusModel()
@@ -154,16 +156,16 @@ class NucleateBoilingView(QWidget, Ui_NucleateBoiling):
 
         if isYPlus == "Yplus_value" :
            self.lineEditYPlus.show()
-           self.lineEditYPlus.setText(str(self.mdl.getYPlusValue()))
+           self.lineEditYPlus.refresh()
         else :
            self.lineEditYPlus.hide()
 
-        self.lineEditMaxRadius.setText(str(self.mdl.getMaxRadius()))
-        self.lineEditMaxDiam.setText(str(self.mdl.getMaxDiameter()))
-        self.lineEditMaxOverSaturation.setText(str(self.mdl.getMaxOverSaturation()))
-        self.lineEditThermalConductivity.setText(str(self.mdl.getThermalConductivity()))
-        self.lineEditDensity.setText(str(self.mdl.getDensity()))
-        self.lineEditSpecificHeat.setText(str(self.mdl.getSpecificHeat()))
+        self.lineEditMaxRadius.refresh()
+        self.lineEditMaxDiam.refresh()
+        self.lineEditMaxOverSaturation.refresh()
+        self.lineEditThermalConductivity.refresh()
+        self.lineEditDensity.refresh()
+        self.lineEditSpecificHeat.refresh()
 
         model = self.mdl.getHeatTransferModel()
         self.modelHeatTransferModel.setItem(str_model=model)
@@ -189,7 +191,7 @@ class NucleateBoilingView(QWidget, Ui_NucleateBoiling):
             self.lineEditThickness.show()
             self.labelThickness1.show()
             self.labelThickness2.show()
-            self.lineEditThickness.setText(str(self.mdl.getThicknessValue()))
+            self.lineEditThickness.refresh()
         else :
             self.lineEditThickness.hide()
             self.labelThickness1.hide()
@@ -223,8 +225,8 @@ class NucleateBoilingView(QWidget, Ui_NucleateBoiling):
             self.labelMaxDiam.setEnabled(1)
             self.lineEditMaxDiam.setEnabled(1)
             self.labelMaxDiamUnit.setEnabled(1)
-            self.lineEditMaxRadius.setText(str(self.mdl.getMaxRadius()))
-            self.lineEditMaxDiam.setText(str(self.mdl.getMaxDiameter()))
+            self.lineEditMaxRadius.refresh()
+            self.lineEditMaxDiam.refresh()
 
 
     @Slot(int)
@@ -250,79 +252,9 @@ class NucleateBoilingView(QWidget, Ui_NucleateBoiling):
 
         if value == "Yplus_value" :
            self.lineEditYPlus.show()
-           self.lineEditYPlus.setText(str(self.mdl.getYPlusValue()))
+           self.lineEditYPlus.refresh()
         else :
            self.lineEditYPlus.hide()
-
-
-    @Slot(str)
-    def slotYPlusValue(self, text):
-        """
-        Update the Yplus value
-        """
-        if self.lineEditYPlus.validator().state == QValidator.State.Acceptable:
-            value = from_qvariant(text, float)
-            self.mdl.setYPlusValue(value)
-
-
-    @Slot(str)
-    def slotMaxRadius(self, text):
-        """
-        Update the max radius
-        """
-        if self.lineEditMaxRadius.validator().state == QValidator.State.Acceptable:
-            value = from_qvariant(text, float)
-            self.mdl.setMaxRadius(value)
-
-
-    @Slot(str)
-    def slotMaxDiam(self, text):
-        """
-        Update the max diameter
-        """
-        if self.lineEditMaxDiam.validator().state == QValidator.State.Acceptable:
-            value = from_qvariant(text, float)
-            self.mdl.setMaxDiameter(value)
-
-
-    @Slot(str)
-    def slotMaxOverSaturation(self, text):
-        """
-        Update the maximum oversaturation temperature
-        """
-        if self.lineEditMaxOverSaturation.validator().state == QValidator.State.Acceptable:
-            value = from_qvariant(text, float)
-            self.mdl.setMaxOverSaturation(value)
-
-
-    @Slot(str)
-    def slotThermalConductivity(self, text):
-        """
-        Update the thermal conductivity
-        """
-        if self.lineEditThermalConductivity.validator().state == QValidator.State.Acceptable:
-            value = from_qvariant(text, float)
-            self.mdl.setThermalConductivity(value)
-
-
-    @Slot(str)
-    def slotDensity(self, text):
-        """
-        Update the density
-        """
-        if self.lineEditDensity.validator().state == QValidator.State.Acceptable:
-            value = from_qvariant(text, float)
-            self.mdl.setDensity(value)
-
-
-    @Slot(str)
-    def slotSpecificHeat(self, text):
-        """
-        Update the specific heat
-        """
-        if self.lineEditSpecificHeat.validator().state == QValidator.State.Acceptable:
-            value = from_qvariant(text, float)
-            self.mdl.setSpecificHeat(value)
 
 
     @Slot(bool)
@@ -339,20 +271,8 @@ class NucleateBoilingView(QWidget, Ui_NucleateBoiling):
             self.lineEditThickness.show()
             self.labelThickness1.show()
             self.labelThickness2.show()
-            self.lineEditThickness.setText(str(self.mdl.getThicknessValue()))
+            self.lineEditThickness.refresh()
         else :
             self.lineEditThickness.hide()
             self.labelThickness1.hide()
             self.labelThickness2.hide()
-
-
-    @Slot(str)
-    def slotThicknessValue(self, text):
-        """
-        Update the thickness value
-        """
-        if self.lineEditThickness.validator().state == QValidator.State.Acceptable:
-            value = from_qvariant(text, float)
-            self.mdl.setThicknessValue(value)
-
-

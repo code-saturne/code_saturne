@@ -48,7 +48,7 @@ from code_saturne.gui.base.QtWidgets import *
 from code_saturne.gui.case.BoundaryConditionsVelocityInletForm import Ui_BoundaryConditionsVelocityInletForm
 
 from code_saturne.model.Common import GuiParam
-from code_saturne.gui.base.QtPage import DoubleValidator, ComboModel, from_qvariant
+from code_saturne.gui.base.QtPage import ComboModel
 from code_saturne.model.LocalizationModelNeptune import LocalizationModel, Zone
 from code_saturne.model.BoundaryNeptune import Boundary
 from code_saturne.model.NotebookModel import NotebookModel
@@ -86,7 +86,6 @@ class BoundaryConditionsVelocityInletView(QWidget, Ui_BoundaryConditionsVelocity
 
         # Connections
         self.comboBoxVelocity.activated[int].connect(self.__slotChoiceVelocity)
-        self.lineEditVelocity.textChanged[str].connect(self.__slotVelocityValue)
 
         self.comboBoxDirection.activated[int].connect(self.__slotChoiceDirection)
 
@@ -101,11 +100,10 @@ class BoundaryConditionsVelocityInletView(QWidget, Ui_BoundaryConditionsVelocity
         self.modelDirection.addItem(self.tr("Normal direction to the inlet"), 'normal')
         self.modelDirection.addItem(self.tr("User profile"), 'formula')
 
-        # Validators
-        validatorVelocity = DoubleValidator(self.lineEditVelocity)
-
-        # Apply validators
-        self.lineEditVelocity.setValidator(validatorVelocity)
+        self.lineEditVelocity.configure('real')
+        self.lineEditVelocity.bind(
+            lambda: self.__boundary.getVelocity(self.__currentField),
+            lambda v: self.__boundary.setVelocity(self.__currentField, v))
 
         self.pushButtonVelocityFormula.clicked.connect(self.__slotVelocityFormula)
         self.pushButtonDirectionFormula.clicked.connect(self.__slotDirectionFormula)
@@ -121,6 +119,7 @@ class BoundaryConditionsVelocityInletView(QWidget, Ui_BoundaryConditionsVelocity
         self.groupBoxCompressible.hide()
         self.groupBoxGasCombustion.hide()
         self.notebook = NotebookModel(self.case)
+        self.lineEditVelocity.setNotebookModel(self.notebook)
 
 
     def showWidget(self, boundary):
@@ -147,8 +146,7 @@ class BoundaryConditionsVelocityInletView(QWidget, Ui_BoundaryConditionsVelocity
             self.pushButtonVelocityFormula.setEnabled(False)
             self.pushButtonVelocityFormula.clearFormula()
             self.lineEditVelocity.setEnabled(True)
-            v = self.__boundary.getVelocity(self.__currentField)
-            self.lineEditVelocity.setText(str(v))
+            self.lineEditVelocity.refresh()
 
         # Initialize direction
         choice = self.__boundary.getDirectionChoice(self.__currentField)
@@ -206,8 +204,7 @@ class BoundaryConditionsVelocityInletView(QWidget, Ui_BoundaryConditionsVelocity
             self.pushButtonVelocityFormula.setEnabled(False)
             self.pushButtonVelocityFormula.clearFormula()
             self.lineEditVelocity.setEnabled(True)
-            v = self.__boundary.getVelocity(self.__currentField)
-            self.lineEditVelocity.setText(str(v))
+            self.lineEditVelocity.refresh()
 
         self.__updateLabel()
 
@@ -221,21 +218,6 @@ class BoundaryConditionsVelocityInletView(QWidget, Ui_BoundaryConditionsVelocity
             self.labelUnitVelocity.setText(str('m/s'))
         elif c in ('flow1', 'flow1_formula'):
             self.labelUnitVelocity.setText(str('kg/s'))
-
-
-    @Slot(str)
-    def __slotVelocityValue(self, text):
-        """
-        Private slot.
-
-        New value associated to the velocity boundary type.
-
-        @type text: C{QString}
-        @param text: value
-        """
-        if self.lineEditVelocity.validator().state == QValidator.State.Acceptable:
-            v = from_qvariant(text, float)
-            self.__boundary.setVelocity(self.__currentField, v)
 
 
     @Slot()

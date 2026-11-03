@@ -31,12 +31,13 @@ import logging
 from code_saturne.gui.base.QtCore import *
 from code_saturne.gui.base.QtGui import *
 from code_saturne.gui.base.QtWidgets import *
-from code_saturne.gui.base.QtPage import ComboModel, BasicTableModel, DoubleValidator
+from code_saturne.gui.base.QtPage import ComboModel, BasicTableModel
 
 # -------------------------------------------------------------------------------
 # Application modules import
 # -------------------------------------------------------------------------------
 from code_saturne.model.Common import GuiParam
+from code_saturne.model.NotebookModel import NotebookModel
 from code_saturne.model.ThermodynamicsModel import ThermodynamicsInteractionModel
 from code_saturne.model.LocalizationModel import LocalizationModel
 from code_saturne.model.InterfacialForcesModel import InterfacialForcesModel
@@ -94,16 +95,20 @@ class ThermodynamicsInteractionView(QWidget, Ui_ThermodynamicsInteraction):
         self.modelSurfaceTensionValue.addItem(self.tr('user law'), 'user_law')
         self.modelSurfaceTensionValue.addItem(self.tr('eos'), 'eos')
         self.modelSurfaceTensionValue.disableItem(str_model="user_law")
-        validatorSurfaceTension = DoubleValidator(self.lineEditSurfaceTensionValue, min=0.0)
-        self.lineEditSurfaceTensionValue.setValidator(validatorSurfaceTension)
 
         self.tableModelInteractions.dataChanged.connect(self.dataChanged)
         self.tableViewInteractions.clicked[QModelIndex].connect(self.slotSelectInteraction)
         self.comboBoxSurfaceTensionValue.currentTextChanged[str].connect(self.slotSurfaceTensionType)
-        validator = DoubleValidator(self.lineEditSurfaceTensionValue, min=0.0)
-        validator.setExclusiveMin(True)
-        self.lineEditSurfaceTensionValue.setValidator(validator)
-        self.lineEditSurfaceTensionValue.textChanged[str].connect(self.slotSurfaceTensionValue)
+        self.lineEditSurfaceTensionValue.configure('real', min=0.0,
+                                                   exclusive_min=True)
+        self.lineEditSurfaceTensionValue.setNotebookModel(
+            NotebookModel(self.case))
+        self.lineEditSurfaceTensionValue.bind(
+            lambda: self.model.getInitialValue(self.field_id_a,
+                                               self.field_id_b,
+                                               "surface_tension"),
+            lambda v: self.model.setInitialValueTens(self.field_id_a,
+                                                     self.field_id_b, v))
         self.pushButtonSurfaceTension.clicked.connect(self.slotFormulaSt)
 
     def refresh(self):
@@ -160,8 +165,7 @@ class ThermodynamicsInteractionView(QWidget, Ui_ThermodynamicsInteraction):
             self.pushButtonSurfaceTension.clearFormula()
             self.pushButtonSurfaceTension.setEnabled(False)
         elif text == "constant":
-            surface_tension_value = self.model.getInitialValue(self.field_id_a, self.field_id_b, tag)
-            self.lineEditSurfaceTensionValue.setText(str(surface_tension_value))
+            self.lineEditSurfaceTensionValue.refresh()
             self.lineEditSurfaceTensionValue.setEnabled(True)
             self.pushButtonSurfaceTension.clearFormula()
             self.pushButtonSurfaceTension.setEnabled(False)
@@ -175,15 +179,6 @@ class ThermodynamicsInteractionView(QWidget, Ui_ThermodynamicsInteraction):
                 self.pushButtonSurfaceTension.setFormulaRequired()
             self.pushButtonSurfaceTension.setEnabled(True)
         return
-
-    @Slot(str)
-    def slotSurfaceTensionValue(self, value):
-        """
-        Update the surface tension
-        """
-        if self.lineEditSurfaceTensionValue.validator().state == QValidator.State.Acceptable:
-            log.debug("slotSurfaceTensionValue -> %s" % float(value))
-            self.model.setInitialValueTens(self.field_id_a, self.field_id_b, float(value))
 
     @Slot()
     def slotFormulaSt(self):

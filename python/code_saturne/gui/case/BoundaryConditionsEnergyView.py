@@ -48,7 +48,7 @@ from code_saturne.gui.base.QtWidgets import *
 from code_saturne.gui.case.BoundaryConditionsEnergy import Ui_BoundaryConditionsEnergy
 
 from code_saturne.model.Common import GuiParam
-from code_saturne.gui.base.QtPage import DoubleValidator, ComboModel, from_qvariant
+from code_saturne.gui.base.QtPage import ComboModel
 from code_saturne.model.MainFieldsModel import MainFieldsModel
 from code_saturne.model.ThermodynamicsModel import ThermodynamicsModel
 from code_saturne.model.ConjugateHeatTransferModel import ConjugateHeatTransferModel
@@ -101,11 +101,10 @@ class BoundaryConditionsEnergyView(QWidget, Ui_BoundaryConditionsEnergy) :
 
         self.__modelEnergy = ComboModel(self.comboBoxEnergy, 1, 1)
 
-        self.lineEditEnergy.textChanged[str].connect(self.__slotEnergy)
-
-        validatorEner = DoubleValidator(self.lineEditEnergy)
-
-        self.lineEditEnergy.setValidator(validatorEner)
+        self.lineEditEnergy.configure('real')
+        self.lineEditEnergy.bind(
+            lambda: self.__boundary.getEnthalpy(self.__currentField),
+            lambda v: self.__boundary.setEnthalpy(self.__currentField, v))
 
         self.lineEditSyrthes.editingFinished.connect(self.__slotEnergySyrthes)
 
@@ -122,6 +121,7 @@ class BoundaryConditionsEnergyView(QWidget, Ui_BoundaryConditionsEnergy) :
         self.__currentField = fieldId
         self.cht_model = ConjugateHeatTransferModel(self.case)
         self.notebook  = NotebookModel(self.case)
+        self.lineEditEnergy.setNotebookModel(self.notebook)
 
 
     def showWidget(self, boundary):
@@ -163,8 +163,7 @@ class BoundaryConditionsEnergyView(QWidget, Ui_BoundaryConditionsEnergy) :
                 self.__setSubWidgetsStatus(energychoice)
                 self.__updateFormula(energychoice, self.__currentField)
                 if energychoice in ['dirichlet', 'flux', 'timp_K']:
-                    val = self.__boundary.getEnthalpy(self.__currentField)
-                    self.lineEditEnergy.setText(str(val))
+                    self.lineEditEnergy.refresh()
                 else:
                     self.pushButtonEnergy.setEnabled(True)
 
@@ -199,7 +198,7 @@ class BoundaryConditionsEnergyView(QWidget, Ui_BoundaryConditionsEnergy) :
 
                 else:
                     if 'formula' != energychoice[-7:]:
-                        self.lineEditEnergy.setText(str(val))
+                        self.lineEditEnergy.refresh()
 
                 self.show()
             else :
@@ -283,7 +282,7 @@ class BoundaryConditionsEnergyView(QWidget, Ui_BoundaryConditionsEnergy) :
                 self.lineEditSyrthes.setText(str(val))
             else:
                 if energy_choice[-7:] != "formula":
-                    self.lineEditEnergy.setText(str(val))
+                    self.lineEditEnergy.refresh()
                 else:
                     self.lineEditEnergy.setText(str(''))
                     if val not in ['', None]:
@@ -293,16 +292,6 @@ class BoundaryConditionsEnergyView(QWidget, Ui_BoundaryConditionsEnergy) :
                 self.labelEnergy.setText(bc_energy_units.get(energy_choice, ''))
 
         self.__setSubWidgetsStatus(energy_choice)
-
-
-    @Slot(str)
-    def __slotEnergy(self, text):
-        """
-        INPUT energy value
-        """
-        if self.lineEditEnergy.validator().state == QValidator.State.Acceptable:
-            value = from_qvariant(text, float)
-            self.__boundary.setEnthalpy(self.__currentField, value)
 
 
     @Slot()

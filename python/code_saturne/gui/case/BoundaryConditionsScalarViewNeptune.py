@@ -48,7 +48,7 @@ from code_saturne.gui.base.QtWidgets import *
 from code_saturne.gui.case.BoundaryConditionsScalar import Ui_BoundaryConditionsScalar
 
 from code_saturne.model.Common import GuiParam
-from code_saturne.gui.base.QtPage import DoubleValidator, ComboModel, from_qvariant
+from code_saturne.gui.base.QtPage import ComboModel
 
 from code_saturne.model.SpeciesModel import SpeciesModel
 from code_saturne.model.NotebookModel import NotebookModel
@@ -94,11 +94,11 @@ class BoundaryConditionsScalarView(QWidget, Ui_BoundaryConditionsScalar) :
         self.scalarChoiceModel.addItem(self.tr("Flux"), 'flux')
         self.scalarChoiceModel.addItem(self.tr("Flux (user law)"), 'flux_formula')
 
-        self.lineEditScalar.textChanged[str].connect(self.__slotScalar)
-
-        validatorScalar = DoubleValidator(self.lineEditScalar)
-
-        self.lineEditScalar.setValidator(validatorScalar)
+        self.lineEditScalar.configure('real')
+        self.lineEditScalar.bind(
+            lambda: self.__boundary.getScalarValue(*self.__currentScalar),
+            lambda v: self.__boundary.setScalarValue(*self.__currentScalar,
+                                                     v))
 
         # MEG formula
         self.pushButtonScalar.clicked.connect(self.slotScalarFormula)
@@ -113,6 +113,7 @@ class BoundaryConditionsScalarView(QWidget, Ui_BoundaryConditionsScalar) :
         self.__currentField = fieldId
         self.spm = SpeciesModel(self.case)
         self.notebook = NotebookModel(self.case)
+        self.lineEditScalar.setNotebookModel(self.notebook)
 
 
     def showWidget(self, boundary):
@@ -172,7 +173,7 @@ class BoundaryConditionsScalarView(QWidget, Ui_BoundaryConditionsScalar) :
             else:
                 self.pushButtonScalar.setFormulaRequired()
         else:
-            self.lineEditScalar.setText(str(val))
+            self.lineEditScalar.refresh()
             self.pushButtonScalar.clearFormula()
 
     def hideWidget(self):
@@ -216,17 +217,6 @@ class BoundaryConditionsScalarView(QWidget, Ui_BoundaryConditionsScalar) :
         self.__boundary.setScalarChoice(_f_id, _sname, choice)
 
         self.updateWidget()
-
-    @Slot(str)
-    def __slotScalar(self, text):
-        """
-        INPUT non condensable value
-        """
-        if self.lineEditScalar.validator().state == QValidator.State.Acceptable:
-            value = from_qvariant(text, float)
-
-            _f_id, _sname = self.__currentScalar
-            self.__boundary.setScalarValue(_f_id, _sname, value)
 
 
     @Slot()
