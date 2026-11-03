@@ -302,6 +302,9 @@ cs_tree_node_set_value_bool(cs_tree_node_t  *node,
  * converted and the type flag set to CS_TREE_NODE_INT. If it was previously
  * accessed (and converted) using  a different type, an error is returned.
  *
+ * A value may also be defined by the name of a notebook parameter,
+ * whose value must then be an integer.
+ *
  * \param[in]  node  pointer to a cs_tree_node_t to access, or null
  *
  * \return  pointer to associated array, or null
@@ -351,6 +354,8 @@ cs_tree_node_set_value_int(cs_tree_node_t  *node,
  * If the value type was not defined, or defined as a string, values are
  * converted and the type flag set to CS_TREE_NODE_REAL. If it was previously
  * accessed (and converted) using  a different type, an error is returned.
+ *
+ * A value may also be defined by the name of a notebook parameter.
  *
  * \param[in]  node  pointer to a cs_tree_node_t to access, or null
  *

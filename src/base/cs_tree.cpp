@@ -33,6 +33,8 @@
 #include <assert.h>
 #include <ctype.h>
 #include <errno.h>
+#include <limits.h>
+#include <math.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -42,6 +44,7 @@
  *----------------------------------------------------------------------------*/
 
 #include "base/cs_mem.h"
+#include "base/cs_notebook.h"
 
 /*----------------------------------------------------------------------------
  * Header for the current file
@@ -85,23 +88,27 @@ static const int _no_char_type
 
 /*----------------------------------------------------------------------------*/
 /*!
- * \brief  Normalize a string, converting it to lowercase and
- *         transforming all line control/tab characters to single whitespace.
+ * \brief  Normalize a string, transforming all line control/tab characters
+ *         to single whitespace, and optionally converting it to lowercase.
  *
- * \param[in, out]  s  string to normalize
+ * \param[in, out]  s      string to normalize
+ * \param[in]       lower  if true, convert string to lowercase
  *
  * \return  normalized string length
  */
 /*----------------------------------------------------------------------------*/
 
 static size_t
-_normalize_string(char *s)
+_normalize_string(char  *s,
+                  bool   lower)
 {
   size_t l = strlen(s);
   size_t j = 0;
 
-  for (size_t i = 0; i < l; i++)
-    s[i] = tolower(s[i]);
+  if (lower) {
+    for (size_t i = 0; i < l; i++)
+      s[i] = tolower(s[i]);
+  }
 
   for (size_t i = 0; i < l; i++) {
     if (s[i] == '\t' || s[i] == '\n' || s[i] == '\r') {
@@ -122,6 +129,101 @@ _normalize_string(char *s)
   s[j] = '\0';
 
   return j;
+}
+
+/*----------------------------------------------------------------------------*/
+/*!
+ * \brief  Convert a string to a real value.
+ *
+ * The string may define a real number, or the name of a notebook
+ * parameter, in which case the parameter's value is returned.
+ *
+ * A string starting as a number is converted as a number, as names of
+ * notebook parameters may not start with a digit.
+ *
+ * \param[in]  node_name  name of the associated node (for error messages)
+ * \param[in]  s          string to convert
+ *
+ * \return  converted value
+ */
+/*----------------------------------------------------------------------------*/
+
+static cs_real_t
+_string_to_real(const char  *node_name,
+                const char  *s)
+{
+  char *end = nullptr;
+
+  errno = 0;
+  cs_real_t v = strtod(s, &end);
+
+  if (end != s) {
+    if (errno != 0)
+      bft_error(__FILE__, __LINE__, 0,
+                _("Error parsing \"%s\" as real for node %s:\n\n"
+                  "  %s"), s, node_name, strerror(errno));
+    return v;
+  }
+
+  if (cs_notebook_parameter_is_present(s, nullptr) == 0)
+    bft_error(__FILE__, __LINE__, 0,
+              _("Error parsing \"%s\" for node %s:\n\n"
+                "  this is neither a real number nor the name of\n"
+                "  a notebook parameter."), s, node_name);
+
+  return cs_notebook_parameter_value_by_name(s);
+}
+
+/*----------------------------------------------------------------------------*/
+/*!
+ * \brief  Convert a string to an integer value.
+ *
+ * The string may define an integer, or the name of a notebook parameter
+ * whose value is an integer, in which case the parameter's value is
+ * returned.
+ *
+ * A string starting as a number is converted as a number, as names of
+ * notebook parameters may not start with a digit.
+ *
+ * \param[in]  node_name  name of the associated node (for error messages)
+ * \param[in]  s          string to convert
+ *
+ * \return  converted value
+ */
+/*----------------------------------------------------------------------------*/
+
+static int
+_string_to_int(const char  *node_name,
+               const char  *s)
+{
+  char *end = nullptr;
+
+  errno = 0;
+  long v = strtol(s, &end, 10);
+
+  if (end != s) {
+    if (errno != 0)
+      bft_error(__FILE__, __LINE__, 0,
+                _("Error parsing \"%s\" as integer for node %s:\n\n"
+                  "  %s"), s, node_name, strerror(errno));
+    return v;
+  }
+
+  if (cs_notebook_parameter_is_present(s, nullptr) == 0)
+    bft_error(__FILE__, __LINE__, 0,
+              _("Error parsing \"%s\" for node %s:\n\n"
+                "  this is neither an integer nor the name of\n"
+                "  a notebook parameter."), s, node_name);
+
+  cs_real_t x = cs_notebook_parameter_value_by_name(s);
+
+  if (x != floor(x) || x < INT_MIN || x > INT_MAX)
+    bft_error(__FILE__, __LINE__, 0,
+              _("Error parsing \"%s\" for node %s:\n\n"
+                "  the value of notebook parameter %s (%g)\n"
+                "  is not an integer."), s, node_name, s, x);
+
+  return (int)x;
 }
 
 /*----------------------------------------------------------------------------*/
@@ -709,7 +811,7 @@ cs_tree_node_get_values_bool(cs_tree_node_t  *node)
 
     else {
       char *s = static_cast<char *>(node->value);
-      size_t l = _normalize_string(s);
+      size_t l = _normalize_string(s, true);
       bool *v = nullptr;
       if (l > 0) {
         node->size = 1;
@@ -788,6 +890,9 @@ cs_tree_node_set_values_bool(cs_tree_node_t  *node,
  * converted and the type flag set to CS_TREE_NODE_INT. If it was previously
  * accessed (and converted) using  a different type, an error is returned.
  *
+ * A value may also be defined by the name of a notebook parameter,
+ * whose value must then be an integer.
+ *
  * \param[in]  node  pointer to a cs_tree_node_t to access, or nullptr
  *
  * \return  pointer to associated array, or nullptr
@@ -812,7 +917,7 @@ cs_tree_node_get_values_int(cs_tree_node_t  *node)
 
     else {
       char *s = static_cast<char *>(node->value);
-      size_t l = _normalize_string(s);
+      size_t l = _normalize_string(s, false);
       int *v = nullptr;
       if (l > 0) {
         node->size = 1;
@@ -831,12 +936,7 @@ cs_tree_node_get_values_int(cs_tree_node_t  *node)
               break;
             }
           }
-          errno = 0;
-          v[n] = strtol(s+i, nullptr, 10);
-          if (errno != 0)
-            bft_error(__FILE__, __LINE__, 0,
-                      _("Error parsing \"%s\" as integer:\n\n"
-                        "  %s"), s+i, strerror(errno));
+          v[n] = _string_to_int(node->name, s+i);
           n++;
           i = j + 1;
         }
@@ -891,6 +991,8 @@ cs_tree_node_set_values_int(cs_tree_node_t  *node,
  * converted and the type flag set to CS_TREE_NODE_REAL. If it was previously
  * accessed (and converted) using  a different type, an error is returned.
  *
+ * A value may also be defined by the name of a notebook parameter.
+ *
  * \param[in]  node  pointer to a cs_tree_node_t to access, or nullptr
  *
  * \return  pointer to associated array, or nullptr
@@ -915,7 +1017,7 @@ cs_tree_node_get_values_real(cs_tree_node_t  *node)
 
     else {
       char *s = static_cast<char *>(node->value);
-      size_t l = _normalize_string(s);
+      size_t l = _normalize_string(s, false);
       cs_real_t *v = nullptr;
       if (l > 0) {
         node->size = 1;
@@ -934,12 +1036,7 @@ cs_tree_node_get_values_real(cs_tree_node_t  *node)
               break;
             }
           }
-          errno = 0;
-          v[n] = strtod(s+i, nullptr);
-          if (errno != 0)
-            bft_error(__FILE__, __LINE__, 0,
-                      _("Error parsing \"%s\" as real:\n\n"
-                        "  %s"), s+i, strerror(errno));
+          v[n] = _string_to_real(node->name, s+i);
           n++;
           i = j + 1;
         }
