@@ -144,7 +144,7 @@
              </spacer>
             </item>
             <item>
-             <widget class="QLineEdit" name="lineEditValuePotElec"/>
+             <widget class="ValueLineEdit" name="lineEditValuePotElec"/>
             </item>
            </layout>
           </item>
@@ -292,7 +292,7 @@
              </spacer>
             </item>
             <item>
-             <widget class="QLineEdit" name="lineEditValuePotElecIm"/>
+             <widget class="ValueLineEdit" name="lineEditValuePotElecIm"/>
             </item>
            </layout>
           </item>
@@ -490,7 +490,7 @@
          </widget>
         </item>
         <item>
-         <widget class="QLineEdit" name="lineEditValueSpecies"/>
+         <widget class="ValueLineEdit" name="lineEditValueSpecies"/>
         </item>
         <item>
          <spacer name="horizontalSpacer_7">
@@ -530,6 +530,11 @@
    <class>FormulaButton</class>
    <extends>QPushButton</extends>
    <header>code_saturne.gui.base.FormulaButton</header>
+  </customwidget>
+  <customwidget>
+   <class>ValueLineEdit</class>
+   <extends>QLineEdit</extends>
+   <header>code_saturne.gui.base.ValueLineEdit</header>
   </customwidget>
  </customwidgets>
  <resources>

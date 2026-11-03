@@ -131,7 +131,7 @@
             </spacer>
            </item>
            <item>
-            <widget class="QLineEdit" name="lineEditPressure">
+            <widget class="ValueLineEdit" name="lineEditPressure">
              <property name="toolTip">
               <string>&lt;html&gt;&lt;head/&gt;&lt;body&gt;&lt;p&gt;&lt;span style=&quot; font-size:9pt;&quot;&gt;In case of a subsonic inlet, one characteristic exits through the outlet. Thus, one information must be given, the pressure in Pa.&lt;/span&gt;&lt;/p&gt;&lt;/body&gt;&lt;/html&gt;</string>
              </property>
@@ -241,6 +241,13 @@
    </item>
   </layout>
  </widget>
+ <customwidgets>
+  <customwidget>
+   <class>ValueLineEdit</class>
+   <extends>QLineEdit</extends>
+   <header>code_saturne.gui.base.ValueLineEdit</header>
+  </customwidget>
+ </customwidgets>
  <resources>
   <include location="resources_pages.qrc"/>
  </resources>

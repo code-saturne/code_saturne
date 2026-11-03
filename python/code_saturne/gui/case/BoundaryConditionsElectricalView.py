@@ -46,7 +46,7 @@ from code_saturne.gui.base.QtWidgets import *
 #-------------------------------------------------------------------------------
 
 from code_saturne.model.Common import GuiParam
-from code_saturne.gui.base.QtPage import DoubleValidator, ComboModel, from_qvariant
+from code_saturne.gui.base.QtPage import ComboModel
 
 from code_saturne.gui.case.BoundaryConditionsElectricalForm import Ui_BoundaryConditionsElectricalForm
 from code_saturne.model.ElectricalModel import ElectricalModel
@@ -96,10 +96,6 @@ class BoundaryConditionsElectricalView(QWidget, Ui_BoundaryConditionsElectricalF
         self.species_list = []
         self.notebook = NotebookModel(self.case)
 
-        self.lineEditValuePotElec.textChanged[str].connect(self.slotPotElec)
-        self.lineEditValuePotElecIm.textChanged[str].connect(self.slotPotElecIm)
-        self.lineEditValueSpecies.textChanged[str].connect(self.slotSpecies)
-
         self.pushButtonPotVectorFormula.clicked.connect(self.slotPotVectorFormula)
         self.pushButtonPotElecFormula.clicked.connect(self.slotPotElecFormula)
         self.pushButtonPotElecImFormula.clicked.connect(self.slotPotElecImFormula)
@@ -110,14 +106,30 @@ class BoundaryConditionsElectricalView(QWidget, Ui_BoundaryConditionsElectricalF
         self.comboBoxSpecies.activated[int].connect(self.slotSpeciesChoice)
         self.comboBoxPotVector.activated[int].connect(self.slotPotVectorComponentChoice)
 
-        ## Validators
-        validatorPotElec      = DoubleValidator(self.lineEditValuePotElec)
-        validatorPotElecIm    = DoubleValidator(self.lineEditValuePotElecIm)
-        validatorSpecies      = DoubleValidator(self.lineEditValueSpecies, min=0.)
+        self.lineEditValuePotElec.configure('real')
+        self.lineEditValuePotElec.setNotebookModel(self.notebook)
+        self.lineEditValuePotElec.bind(
+            lambda: self.__b.getElecScalarValue(self.potElec,
+                                                self.potElec_type),
+            lambda v: self.__b.setElecScalarValue(self.potElec,
+                                                  self.potElec_type, v))
 
-        self.lineEditValuePotElec.setValidator(validatorPotElec)
-        self.lineEditValuePotElecIm.setValidator(validatorPotElecIm)
-        self.lineEditValueSpecies.setValidator(validatorSpecies)
+        self.lineEditValuePotElecIm.configure('real')
+        self.lineEditValuePotElecIm.setNotebookModel(self.notebook)
+        self.lineEditValuePotElecIm.bind(
+            lambda: self.__b.getElecScalarValue(self.potElecIm,
+                                                self.potElecIm_type),
+            lambda v: self.__b.setElecScalarValue(self.potElecIm,
+                                                  self.potElecIm_type, v))
+
+        self.lineEditValueSpecies.configure('real', min=0.0)
+        self.lineEditValueSpecies.setNotebookModel(self.notebook)
+        self.lineEditValueSpecies.bind(
+            lambda: self.__b.getElecScalarValue(self.species, 'dirichlet'),
+            lambda v: self.__b.setElecScalarValue(self.species,
+                                                  'dirichlet', v))
+
+        ## Validators
 
 
     def __setBoundary(self, boundary):
@@ -214,8 +226,7 @@ class BoundaryConditionsElectricalView(QWidget, Ui_BoundaryConditionsElectricalF
         if self.potElec_type == 'dirichlet' or self.potElec_type == 'neumann':
             self.lineEditValuePotElec.show()
             self.labelValuePotElec.show()
-            v = self.__b.getElecScalarValue(self.potElec, self.potElec_type)
-            self.lineEditValuePotElec.setText(str(v))
+            self.lineEditValuePotElec.refresh()
         elif '_formula' in self.potElec_type:
             self.labelValuePotElec.show()
             self.pushButtonPotElecFormula.setEnabled(True)
@@ -235,8 +246,7 @@ class BoundaryConditionsElectricalView(QWidget, Ui_BoundaryConditionsElectricalF
                 if self.potElecIm_type == 'dirichlet' or self.potElecIm_type == 'neumann':
                     self.lineEditValuePotElecIm.show()
                     self.labelValuePotElecIm.show()
-                    v = self.__b.getElecScalarValue(self.potElecIm, self.potElecIm_type)
-                    self.lineEditValuePotElecIm.setText(str(v))
+                    self.lineEditValuePotElecIm.refresh()
                 elif '_formula' in self.potElecIm_type:
                     self.labelValuePotElec.show()
                     self.pushButtonPotElecFormula.setEnabled(True)
@@ -261,8 +271,7 @@ class BoundaryConditionsElectricalView(QWidget, Ui_BoundaryConditionsElectricalF
 
             # Initialize species
             if self.species :
-                v = self.__b.getElecScalarValue(self.species, 'dirichlet')
-                self.lineEditValueSpecies.setText(str(v))
+                self.lineEditValueSpecies.refresh()
 
 
     @Slot(int)
@@ -316,33 +325,6 @@ class BoundaryConditionsElectricalView(QWidget, Ui_BoundaryConditionsElectricalF
         text = self.comboBoxPotVector.currentText()
         self.potVect = self.modelPotVectLabel.dicoV2M[str(text)]
         self.initializeVariables()
-
-
-    @Slot()
-    def slotPotElec(self, var):
-        """
-        """
-        if self.sender().validator().state == QValidator.State.Acceptable:
-            value = from_qvariant(var, float)
-            self.__b.setElecScalarValue(self.potElec, self.potElec_type, value)
-
-
-    @Slot()
-    def slotPotElecIm(self, var):
-        """
-        """
-        if self.sender().validator().state == QValidator.State.Acceptable:
-            value = from_qvariant(var, float)
-            self.__b.setElecScalarValue(self.potElecIm, self.potElecIm_type, value)
-
-
-    @Slot(str)
-    def slotSpecies(self, var):
-        """
-        """
-        if self.sender().validator().state == QValidator.State.Acceptable:
-            value = from_qvariant(var, float)
-            self.__b.setElecScalarValue(self.species, 'dirichlet', value)
 
 
     def getScalarFormula(self, variable_name, exp_type, exp):

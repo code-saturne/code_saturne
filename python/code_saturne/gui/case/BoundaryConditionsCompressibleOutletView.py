@@ -46,12 +46,13 @@ from code_saturne.gui.base.QtWidgets import *
 #-------------------------------------------------------------------------------
 
 from code_saturne.model.Common import GuiParam
-from code_saturne.gui.base.QtPage import DoubleValidator, ComboModel, from_qvariant
+from code_saturne.gui.base.QtPage import ComboModel
 
 from code_saturne.gui.case.BoundaryConditionsCompressibleOutletForm import \
      Ui_BoundaryConditionsCompressibleOutletForm
 from code_saturne.model.LocalizationModel import LocalizationModel, Zone
 from code_saturne.model.Boundary import Boundary
+from code_saturne.model.NotebookModel import NotebookModel
 from code_saturne.model.CompressibleModel import CompressibleModel
 
 #-------------------------------------------------------------------------------
@@ -90,18 +91,17 @@ class BoundaryConditionsCompressibleOutletView(QWidget, Ui_BoundaryConditionsCom
 
         # Connections
         self.comboBoxTypeOutlet.activated[int].connect(self.slotOutletType)
-        self.lineEditPressure.textChanged[str].connect(self.slotPressureValue)
 
         # Combo models
         self.modelTypeOutlet = ComboModel(self.comboBoxTypeOutlet, 2, 1)
         self.modelTypeOutlet.addItem(self.tr("supersonic outlet"), 'supersonic_outlet')
         self.modelTypeOutlet.addItem(self.tr("subsonic outlet"), 'subsonic_outlet')
 
-        # Validators
-        validatorP = DoubleValidator(self.lineEditPressure, min = 0.0)
-
-        # Apply validators
-        self.lineEditPressure.setValidator(validatorP)
+        self.lineEditPressure.configure('real', min=0.0)
+        self.lineEditPressure.setNotebookModel(NotebookModel(self.case))
+        self.lineEditPressure.bind(
+            lambda: self.__boundary.getPressureValue(),
+            lambda v: self.__boundary.setPressureValue(v))
 
         self.case.undoStartGlobal()
 
@@ -126,8 +126,7 @@ class BoundaryConditionsCompressibleOutletView(QWidget, Ui_BoundaryConditionsCom
             self.frameDensity.hide()
         else:
             self.frameDensity.show()
-            pressure = self.__boundary.getPressureValue()
-            self.lineEditPressure.setText(str(pressure))
+            self.lineEditPressure.refresh()
 
         self.show()
 
@@ -150,16 +149,6 @@ class BoundaryConditionsCompressibleOutletView(QWidget, Ui_BoundaryConditionsCom
 
         self.__boundary.setOutletType(value)
         self.initialize()
-
-
-    @Slot(str)
-    def slotPressureValue(self, text):
-        """
-        INPUT outlet pressure
-        """
-        if self.sender().validator().state == QValidator.State.Acceptable:
-            t = from_qvariant(text, float)
-            self.__boundary.setPressureValue(t)
 
 
     def getCompressibleModel(self):

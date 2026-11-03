@@ -50,7 +50,6 @@ from code_saturne.gui.base.QtWidgets import *
 
 from code_saturne.model.Common import GuiParam
 from code_saturne.gui.base.QtPage import ComboModel
-from code_saturne.gui.base.QtPage import DoubleValidator
 
 from code_saturne.gui.case.BoundaryConditionsMobileMeshForm import Ui_BoundaryConditionsMobileMeshForm
 from code_saturne.model.MobileMeshModel import MobileMeshModel
@@ -158,32 +157,23 @@ class LineEditCoupling(Coupling):
     LineEdit that depends on a boundary
     """
 
-    def __init__(self, lineEdit, getter, setter):
+    def __init__(self, lineEdit, getter, setter, notebook):
         """
         Constructor
         """
         Coupling.__init__(self, lineEdit, getter, setter)
 
-        # Add validator.
-        validator = DoubleValidator(lineEdit)
-        lineEdit.setValidator(validator)
-        lineEdit.textChanged[str].connect(lambda text: self._slotTextChanged(text))
+        lineEdit.configure('real')
+        lineEdit.setNotebookModel(notebook)
+        lineEdit.bind(self.getBoundaryDefinedValue,
+                      self.setBoundaryDefinedValue)
 
 
     def onBoundarySet(self):
         """
         Called when boundary is set. Update lineEdit text
         """
-        value  = self.getBoundaryDefinedValue()
-        self.getWidget().setText(str(value))
-
-
-
-    def _slotTextChanged(self, text):
-        """
-        Update the model
-        """
-        self.setBoundaryDefinedValue(text)
+        self.getWidget().refresh()
 
 # -------------------------------------------------------------------------------
 # Coupling Formula class
@@ -281,37 +271,47 @@ class CouplingManager:
         """
         Initialize the creation of LineEditCoupling
         """
+        notebook = NotebookModel(self.case)
         couplings = []
         couplings.append(LineEditCoupling(mainView.lineEditInitialDisplacementX,
                                           "getInitialDisplacementX",
-                                          "setInitialDisplacementX"))
+                                          "setInitialDisplacementX",
+                                          notebook))
         couplings.append(LineEditCoupling(mainView.lineEditInitialDisplacementY,
                                           "getInitialDisplacementY",
-                                          "setInitialDisplacementY"))
+                                          "setInitialDisplacementY",
+                                          notebook))
         couplings.append(LineEditCoupling(mainView.lineEditInitialDisplacementZ,
                                           "getInitialDisplacementZ",
-                                          "setInitialDisplacementZ"))
+                                          "setInitialDisplacementZ",
+                                          notebook))
 
         couplings.append(LineEditCoupling(mainView.lineEditEquilibriumDisplacementX,
                                           "getEquilibriumDisplacementX",
-                                          "setEquilibriumDisplacementX"))
+                                          "setEquilibriumDisplacementX",
+                                          notebook))
 
         couplings.append(LineEditCoupling(mainView.lineEditEquilibriumDisplacementY,
                                           "getEquilibriumDisplacementY",
-                                          "setEquilibriumDisplacementY"))
+                                          "setEquilibriumDisplacementY",
+                                          notebook))
         couplings.append(LineEditCoupling(mainView.lineEditEquilibriumDisplacementZ,
                                           "getEquilibriumDisplacementZ",
-                                          "setEquilibriumDisplacementZ"))
+                                          "setEquilibriumDisplacementZ",
+                                          notebook))
 
         couplings.append(LineEditCoupling(mainView.lineEditInitialVelocityX,
                                           "getInitialVelocityX",
-                                          "setInitialVelocityX"))
+                                          "setInitialVelocityX",
+                                          notebook))
         couplings.append(LineEditCoupling(mainView.lineEditInitialVelocityY,
                                           "getInitialVelocityY",
-                                          "setInitialVelocityY"))
+                                          "setInitialVelocityY",
+                                          notebook))
         couplings.append(LineEditCoupling(mainView.lineEditInitialVelocityZ,
                                           "getInitialVelocityZ",
-                                          "setInitialVelocityZ"))
+                                          "setInitialVelocityZ",
+                                          notebook))
         self.__internalCouplings.extend(couplings)
 
     def __initFormulaCouplings(self, mainView):

@@ -2925,6 +2925,19 @@ class WallBoundary(Boundary) :
         node.xmlSetData('dirichlet', v, name='velocity', component="1")
         node.xmlSetData('dirichlet', w, name='velocity', component="2")
 
+    @Variables.noUndo
+    def getVelocityComponent(self, component):
+        """
+        Get the value of component of the velocity - Method for the view
+        """
+        Model().isInList(component, ('0', '1', '2'))
+        node = self.boundNode.xmlInitNode('velocity_pressure')
+        value = node.xmlGetChildDouble('dirichlet', name='velocity',
+                                       component=component)
+        if value is None:
+            value = self.__defaultValues()['velocityValue']
+        return value
+
     @Variables.undoLocal
     def setVelocityComponent(self, val, component):
         """

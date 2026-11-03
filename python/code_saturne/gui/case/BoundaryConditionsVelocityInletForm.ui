@@ -44,7 +44,7 @@
        </widget>
       </item>
       <item row="0" column="2">
-       <widget class="QLineEdit" name="lineEditVelocity">
+       <widget class="ValueLineEdit" name="lineEditVelocity">
         <property name="toolTip">
          <string>&lt;html&gt;&lt;head/&gt;&lt;body&gt;&lt;p&gt;&lt;span style=&quot; font-size:9pt;&quot;&gt;Choose how to impose the velocity. Different choices are available:&lt;br/&gt;- Norm (m/s): impose a constant norm for the velocity,&lt;br/&gt;- Mass flow rate (kg/s): impose the velocity through a constant mass flow rate,&lt;br/&gt;- Volumic flow rate (m&lt;/span&gt;&lt;span style=&quot; font-size:9pt; vertical-align:super;&quot;&gt;3&lt;/span&gt;&lt;span style=&quot; font-size:9pt;&quot;&gt;/s): impose the velocity through a constant volumic flow rate,&lt;br/&gt;- Norm (user_law) (m/s): impose a norm for the velocity using the formula editor,&lt;br/&gt;- Mass flow rate (user_law) (kg/s): impose the velocity through a mass flow rate using the formula editor,&lt;br/&gt;- Volumic flow rate (user_law) (m&lt;/span&gt;&lt;span style=&quot; font-size:9pt; vertical-align:super;&quot;&gt;3&lt;/span&gt;&lt;span style=&quot; font-size:9pt;&quot;&gt;/s): impose the velocity through a volumic flow rate using the formula editor.&lt;/span&gt;&lt;/p&gt;&lt;/body&gt;&lt;/html&gt;</string>
         </property>
@@ -182,7 +182,7 @@
           </widget>
          </item>
          <item>
-          <widget class="QLineEdit" name="lineEditDirectionX">
+          <widget class="ValueLineEdit" name="lineEditDirectionX">
            <property name="maximumSize">
             <size>
              <width>80</width>
@@ -218,7 +218,7 @@
           </widget>
          </item>
          <item>
-          <widget class="QLineEdit" name="lineEditDirectionY">
+          <widget class="ValueLineEdit" name="lineEditDirectionY">
            <property name="maximumSize">
             <size>
              <width>80</width>
@@ -254,7 +254,7 @@
           </widget>
          </item>
          <item>
-          <widget class="QLineEdit" name="lineEditDirectionZ">
+          <widget class="ValueLineEdit" name="lineEditDirectionZ">
            <property name="maximumSize">
             <size>
              <width>80</width>
@@ -397,7 +397,7 @@
             </widget>
            </item>
            <item row="0" column="3">
-            <widget class="QLineEdit" name="lineEditPressure">
+            <widget class="ValueLineEdit" name="lineEditPressure">
              <property name="toolTip">
               <string>&lt;html&gt;&lt;head/&gt;&lt;body&gt;&lt;p&gt;&lt;span style=&quot; font-size:9pt;&quot;&gt;Specify the pressure in Pa. Tick the check box and fill the box to choose the pressure as one of the two variables to set.&lt;/span&gt;&lt;/p&gt;&lt;/body&gt;&lt;/html&gt;</string>
              </property>
@@ -437,7 +437,7 @@
             </widget>
            </item>
            <item row="1" column="3">
-            <widget class="QLineEdit" name="lineEditDensity">
+            <widget class="ValueLineEdit" name="lineEditDensity">
              <property name="toolTip">
               <string>&lt;html&gt;&lt;head/&gt;&lt;body&gt;&lt;p&gt;&lt;span style=&quot; font-size:9pt;&quot;&gt;Specify the density in kg/m&lt;/span&gt;&lt;span style=&quot; font-size:9pt; vertical-align:super;&quot;&gt;3&lt;/span&gt;&lt;span style=&quot; font-size:9pt;&quot;&gt;. Tick the check box and fill the box to choose the density as one of the two variables to set.&lt;/span&gt;&lt;/p&gt;&lt;/body&gt;&lt;/html&gt;</string>
              </property>
@@ -477,7 +477,7 @@
             </widget>
            </item>
            <item row="2" column="3">
-            <widget class="QLineEdit" name="lineEditTemperature">
+            <widget class="ValueLineEdit" name="lineEditTemperature">
              <property name="toolTip">
               <string>&lt;html&gt;&lt;head/&gt;&lt;body&gt;&lt;p&gt;&lt;span style=&quot; font-size:9pt;&quot;&gt;Specify the temperature in K. Tick the check box and fill the box to choose the temperature as one of the two variables to set. The total energy cannot be selected together with the temperature.&lt;/span&gt;&lt;/p&gt;&lt;/body&gt;&lt;/html&gt;</string>
              </property>
@@ -517,7 +517,7 @@
             </widget>
            </item>
            <item row="3" column="3">
-            <widget class="QLineEdit" name="lineEditEnergy">
+            <widget class="ValueLineEdit" name="lineEditEnergy">
              <property name="toolTip">
               <string>&lt;html&gt;&lt;head/&gt;&lt;body&gt;&lt;p&gt;&lt;span style=&quot; font-size:9pt;&quot;&gt;Specify the total energy in J/kg. Tick the check box and fill the box to choose the total energy as one of the two variables to set. The total energy cannot be selected together with the temperature.&lt;/span&gt;&lt;/p&gt;&lt;/body&gt;&lt;/html&gt;</string>
              </property>
@@ -602,7 +602,7 @@
             </spacer>
            </item>
            <item row="0" column="2">
-            <widget class="QLineEdit" name="lineEditTotalPressure">
+            <widget class="ValueLineEdit" name="lineEditTotalPressure">
              <property name="toolTip">
               <string>&lt;html&gt;&lt;head/&gt;&lt;body&gt;&lt;p&gt;&lt;span style=&quot; font-size:9pt;&quot;&gt;Specify the total pressure in Pa.&lt;/span&gt;&lt;/p&gt;&lt;/body&gt;&lt;/html&gt;</string>
              </property>
@@ -632,7 +632,7 @@
             </spacer>
            </item>
            <item row="1" column="2">
-            <widget class="QLineEdit" name="lineEditTotalEnthalpy">
+            <widget class="ValueLineEdit" name="lineEditTotalEnthalpy">
              <property name="toolTip">
               <string>&lt;html&gt;&lt;head/&gt;&lt;body&gt;&lt;p&gt;&lt;span style=&quot; font-size:9pt;&quot;&gt;Specify the total enthalpy in J/Kg.&lt;/span&gt;&lt;/p&gt;&lt;/body&gt;&lt;/html&gt;</string>
              </property>
@@ -767,7 +767,7 @@
            </spacer>
           </item>
           <item row="0" column="2">
-           <widget class="QLineEdit" name="lineEditTemperatureGasComb">
+           <widget class="ValueLineEdit" name="lineEditTemperatureGasComb">
             <property name="maximumSize">
              <size>
               <width>80</width>
@@ -813,7 +813,7 @@
            </widget>
           </item>
           <item row="1" column="2">
-           <widget class="QLineEdit" name="lineEditFraction">
+           <widget class="ValueLineEdit" name="lineEditFraction">
             <property name="maximumSize">
              <size>
               <width>80</width>
@@ -852,6 +852,11 @@
    <class>FormulaButton</class>
    <extends>QPushButton</extends>
    <header>code_saturne.gui.base.FormulaButton</header>
+  </customwidget>
+  <customwidget>
+   <class>ValueLineEdit</class>
+   <extends>QLineEdit</extends>
+   <header>code_saturne.gui.base.ValueLineEdit</header>
   </customwidget>
  </customwidgets>
  <resources>

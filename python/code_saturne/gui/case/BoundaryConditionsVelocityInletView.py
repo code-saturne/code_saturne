@@ -48,7 +48,7 @@ from code_saturne.gui.base.QtWidgets import *
 from code_saturne.gui.case.BoundaryConditionsVelocityInletForm import Ui_BoundaryConditionsVelocityInletForm
 
 from code_saturne.model.Common import GuiParam
-from code_saturne.gui.base.QtPage import DoubleValidator, ComboModel, from_qvariant
+from code_saturne.gui.base.QtPage import ComboModel
 from code_saturne.model.LocalizationModel import LocalizationModel, Zone
 from code_saturne.model.Boundary import Boundary
 from code_saturne.model.CompressibleModel import CompressibleModel
@@ -107,28 +107,16 @@ class BoundaryConditionsVelocityInletView(QWidget, Ui_BoundaryConditionsVelocity
 
         # Connections
         self.comboBoxVelocity.activated[int].connect(self.__slotChoiceVelocity)
-        self.lineEditVelocity.textChanged[str].connect(self.__slotVelocityValue)
 
         self.comboBoxDirection.activated[int].connect(self.__slotChoiceDirection)
-        self.lineEditDirectionX.textChanged[str].connect(self.__slotDirX)
-        self.lineEditDirectionY.textChanged[str].connect(self.__slotDirY)
-        self.lineEditDirectionZ.textChanged[str].connect(self.__slotDirZ)
 
         self.comboBoxTypeInlet.activated[int].connect(self.__slotInletType)
         self.checkBoxPressure.clicked.connect(self.__slotPressure)
         self.checkBoxDensity.clicked.connect(self.__slotDensity)
         self.checkBoxTemperature.clicked.connect(self.__slotTemperature)
         self.checkBoxEnergy.clicked.connect(self.__slotEnergy)
-        self.lineEditPressure.textChanged[str].connect(self.__slotPressureValue)
-        self.lineEditDensity.textChanged[str].connect(self.__slotDensityValue)
-        self.lineEditTotalPressure.textChanged[str].connect(self.__slotTotalPressure)
-        self.lineEditTotalEnthalpy.textChanged[str].connect(self.__slotTotalEnthalpy)
-        self.lineEditTemperature.textChanged[str].connect(self.__slotTemperatureValue)
-        self.lineEditEnergy.textChanged[str].connect(self.__slotEnergyValue)
 
         self.comboBoxTypeInletGasComb.activated[int].connect(self.__slotInletTypeGasComb)
-        self.lineEditTemperatureGasComb.textChanged[str].connect(self.__slotTemperatureGasComb)
-        self.lineEditFraction.textChanged[str].connect(self.__slotMeanMixtureFraction)
 
         # Combo models
         self.modelVelocity = ComboModel(self.comboBoxVelocity, 6, 1)
@@ -158,38 +146,52 @@ class BoundaryConditionsVelocityInletView(QWidget, Ui_BoundaryConditionsVelocity
             self.modelTypeInletGasComb.addItem(self.tr("Oxydant"), 'oxydant')
             self.modelTypeInletGasComb.addItem(self.tr("Fuel"), 'fuel')
 
-        # Validators
-        validatorVelocity = DoubleValidator(self.lineEditVelocity)
-        validatorX = DoubleValidator(self.lineEditDirectionX)
-        validatorY = DoubleValidator(self.lineEditDirectionY)
-        validatorZ = DoubleValidator(self.lineEditDirectionZ)
-        validatorP = DoubleValidator(self.lineEditPressure, min = 0.0)
-        validatorD = DoubleValidator(self.lineEditDensity, min = 0.0)
-        validatorT = DoubleValidator(self.lineEditTemperature, min = 0.0)
-        validatorE = DoubleValidator(self.lineEditEnergy, min = 0.0)
-        validatorP2 = DoubleValidator(self.lineEditTotalPressure, min = 0.0)
-        validatorH2 = DoubleValidator(self.lineEditTotalEnthalpy, min = 0.0)
-        validatorTemp = DoubleValidator(self.lineEditTemperatureGasComb, min=0.)
-        validatorFrac = DoubleValidator(self.lineEditFraction, min=0., max=1.)
+        # Value fields
+        self.lineEditVelocity.configure('real')
+        self.__bindBoundary(self.lineEditVelocity,
+                            'getVelocity', 'setVelocity')
 
-        # Apply validators
-        self.lineEditVelocity.setValidator(validatorVelocity)
-        self.lineEditDirectionX.setValidator(validatorX)
-        self.lineEditDirectionY.setValidator(validatorY)
-        self.lineEditDirectionZ.setValidator(validatorZ)
-        self.lineEditPressure.setValidator(validatorP)
-        self.lineEditDensity.setValidator(validatorD)
-        self.lineEditTemperature.setValidator(validatorT)
-        self.lineEditEnergy.setValidator(validatorE)
-        self.lineEditTotalPressure.setValidator(validatorP2)
-        self.lineEditTotalEnthalpy.setValidator(validatorH2)
-        self.lineEditTemperatureGasComb.setValidator(validatorTemp)
-        self.lineEditFraction.setValidator(validatorFrac)
+        for field, component in ((self.lineEditDirectionX, 'direction_x'),
+                                 (self.lineEditDirectionY, 'direction_y'),
+                                 (self.lineEditDirectionZ, 'direction_z')):
+            field.configure('real')
+            self.__bindBoundary(field, 'getDirection', 'setDirection',
+                                component)
+
+        for field, var in ((self.lineEditPressure, 'pressure'),
+                           (self.lineEditDensity, 'density'),
+                           (self.lineEditTemperature, 'temperature'),
+                           (self.lineEditEnergy, 'energy'),
+                           (self.lineEditTotalPressure, 'total_pressure'),
+                           (self.lineEditTotalEnthalpy, 'enthalpy')):
+            field.configure('real', min=0.0)
+            self.__bindBoundary(field, 'getThermoValue', 'setThermoValue',
+                                var)
+
+        self.lineEditTemperatureGasComb.configure('real', min=0.0)
+        self.__bindBoundary(self.lineEditTemperatureGasComb,
+                            'getGasCombustionTemperature',
+                            'setGasCombustionTemperature')
+
+        self.lineEditFraction.configure('real', min=0.0, max=1.0)
+        self.__bindBoundary(self.lineEditFraction,
+                            'getMeanMixtureFraction',
+                            'setMeanMixtureFraction')
 
         self.pushButtonVelocityFormula.clicked.connect(self.__slotVelocityFormula)
         self.pushButtonDirectionFormula.clicked.connect(self.__slotDirectionFormula)
 
         self.case.undoStartGlobal()
+
+
+    def __bindBoundary(self, field, getter, setter, *args):
+        """
+        Connect a value field to accessors of the current boundary,
+        given by their names, with optional leading arguments.
+        """
+        field.setNotebookModel(self.notebook)
+        field.bind(lambda: getattr(self.__boundary, getter)(*args),
+                   lambda v: getattr(self.__boundary, setter)(*args, v))
 
 
     def showWidget(self, boundary):
@@ -216,8 +218,7 @@ class BoundaryConditionsVelocityInletView(QWidget, Ui_BoundaryConditionsVelocity
             self.pushButtonVelocityFormula.setEnabled(False)
             self.pushButtonVelocityFormula.clearFormula()
             self.lineEditVelocity.setEnabled(True)
-            v = self.__boundary.getVelocity()
-            self.lineEditVelocity.setText(str(v))
+            self.lineEditVelocity.refresh()
 
         # Initialize direction
         choice = self.__boundary.getDirectionChoice()
@@ -235,12 +236,9 @@ class BoundaryConditionsVelocityInletView(QWidget, Ui_BoundaryConditionsVelocity
             self.pushButtonDirectionFormula.setEnabled(False)
             self.pushButtonDirectionFormula.clearFormula()
             self.frameDirectionCoordinates.show()
-            v = self.__boundary.getDirection('direction_x')
-            self.lineEditDirectionX.setText(str(v))
-            v = self.__boundary.getDirection('direction_y')
-            self.lineEditDirectionY.setText(str(v))
-            v = self.__boundary.getDirection('direction_z')
-            self.lineEditDirectionZ.setText(str(v))
+            self.lineEditDirectionX.refresh()
+            self.lineEditDirectionY.refresh()
+            self.lineEditDirectionZ.refresh()
         elif choice == "normal":
             self.pushButtonDirectionFormula.setEnabled(False)
             self.pushButtonDirectionFormula.clearFormula()
@@ -299,22 +297,16 @@ class BoundaryConditionsVelocityInletView(QWidget, Ui_BoundaryConditionsVelocity
                     __checkBox.setChecked(True)
                     __lineEdit = getattr(self, "lineEdit" + box)
                     __lineEdit.setEnabled(True)
-                    v1 = self.__boundary.getListValue()[0]
-                    __lineEdit.setText(str(v1))
+                    __lineEdit.refresh()
 
                 elif len(box_list) == 2:
-                    v1,v2 = self.__boundary.getListValue()
                     for name in box_list:
                         __checkBox = getattr(self, "checkBox" + name)
                         __lineEdit = getattr(self, "lineEdit" + name)
                         __checkBox.setEnabled(True)
                         __checkBox.setChecked(True)
                         __lineEdit.setEnabled(True)
-                        if v1 >= 0.:
-                            __lineEdit.setText(str(v1))
-                        else:
-                            __lineEdit.setText(str(v2))
-                        v1 = -1.
+                        __lineEdit.refresh()
 
             elif inlet_type == 'subsonic_inlet_PH':
                 self.comboBoxVelocity.hide()
@@ -323,10 +315,8 @@ class BoundaryConditionsVelocityInletView(QWidget, Ui_BoundaryConditionsVelocity
                 self.pushButtonVelocityFormula.hide()
                 self.groupBoxThermodynamic.hide()
                 self.frameDensity.show()
-                pressure = self.__boundary.getThermoValue('total_pressure')
-                self.lineEditTotalPressure.setText(str(pressure))
-                enthalpy = self.__boundary.getThermoValue('enthalpy')
-                self.lineEditTotalEnthalpy.setText(str(enthalpy))
+                self.lineEditTotalPressure.refresh()
+                self.lineEditTotalEnthalpy.refresh()
         else:
             self.groupBoxCompressible.hide()
 
@@ -349,11 +339,9 @@ class BoundaryConditionsVelocityInletView(QWidget, Ui_BoundaryConditionsVelocity
                 self.lineEditTemperatureGasComb.show()
                 self.labelTemperature_2.show()
                 self.labelUnitTemp.show()
-                t = self.__boundary.getGasCombustionTemperature()
-                self.lineEditTemperatureGasComb.setText(str(t))
+                self.lineEditTemperatureGasComb.refresh()
                 self.lineEditFraction.setEnabled(True)
-                f = self.__boundary.getMeanMixtureFraction()
-                self.lineEditFraction.setText(str(f))
+                self.lineEditFraction.refresh()
         else:
             self.groupBoxGasCombustion.hide()
 
@@ -395,8 +383,7 @@ class BoundaryConditionsVelocityInletView(QWidget, Ui_BoundaryConditionsVelocity
             self.pushButtonVelocityFormula.setEnabled(False)
             self.pushButtonVelocityFormula.clearFormula()
             self.lineEditVelocity.setEnabled(True)
-            v = self.__boundary.getVelocity()
-            self.lineEditVelocity.setText(str(v))
+            self.lineEditVelocity.refresh()
 
         self.__updateLabel()
 
@@ -412,21 +399,6 @@ class BoundaryConditionsVelocityInletView(QWidget, Ui_BoundaryConditionsVelocity
             self.labelUnitVelocity.setText(str('kg/s'))
         elif c in ('flow2', 'flow2_formula'):
             self.labelUnitVelocity.setText(str('m<sup>3</sup>/s'))
-
-
-    @Slot(str)
-    def __slotVelocityValue(self, text):
-        """
-        Private slot.
-
-        New value associated to the velocity boundary type.
-
-        @type text: C{QString}
-        @param text: value
-        """
-        if self.lineEditVelocity.validator().state == QValidator.State.Acceptable:
-            v = from_qvariant(text, float)
-            self.__boundary.setVelocity(v)
 
 
     @Slot()
@@ -499,46 +471,13 @@ class BoundaryConditionsVelocityInletView(QWidget, Ui_BoundaryConditionsVelocity
             self.pushButtonDirectionFormula.setEnabled(False)
             self.pushButtonDirectionFormula.clearFormula()
             self.frameDirectionCoordinates.show()
-            v = self.__boundary.getDirection('direction_x')
-            self.lineEditDirectionX.setText(str(v))
-            v = self.__boundary.getDirection('direction_y')
-            self.lineEditDirectionY.setText(str(v))
-            v = self.__boundary.getDirection('direction_z')
-            self.lineEditDirectionZ.setText(str(v))
+            self.lineEditDirectionX.refresh()
+            self.lineEditDirectionY.refresh()
+            self.lineEditDirectionZ.refresh()
         elif c == "normal":
             self.pushButtonDirectionFormula.setEnabled(False)
             self.pushButtonDirectionFormula.clearFormula()
             self.frameDirectionCoordinates.hide()
-
-
-    @Slot(str)
-    def __slotDirX(self, text):
-        """
-        INPUT value into direction of inlet flow
-        """
-        if self.sender().validator().state == QValidator.State.Acceptable:
-            value = from_qvariant(text, float)
-            self.__boundary.setDirection('direction_x', value)
-
-
-    @Slot(str)
-    def __slotDirY(self, text):
-        """
-        INPUT value into direction of inlet flow
-        """
-        if self.sender().validator().state == QValidator.State.Acceptable:
-            value = from_qvariant(text, float)
-            self.__boundary.setDirection('direction_y', value)
-
-
-    @Slot(str)
-    def __slotDirZ(self, text):
-        """
-        INPUT value into direction of inlet flow
-        """
-        if self.sender().validator().state == QValidator.State.Acceptable:
-            value = from_qvariant(text, float)
-            self.__boundary.setDirection('direction_z', value)
 
 
     @Slot()
@@ -643,86 +582,6 @@ class BoundaryConditionsVelocityInletView(QWidget, Ui_BoundaryConditionsVelocity
         else:
             self.__boundary.setThermoStatus('energy', "off")
         self.initialize()
-
-
-    @Slot(str)
-    def __slotPressureValue(self, text):
-        """
-        INPUT inlet Pressure
-        """
-        if self.sender().validator().state == QValidator.State.Acceptable:
-            t = from_qvariant(text, float)
-            self.__boundary.setThermoValue('pressure', t)
-
-
-    @Slot(str)
-    def __slotDensityValue(self, text):
-        """
-        INPUT inlet Density
-        """
-        if self.sender().validator().state == QValidator.State.Acceptable:
-            t = from_qvariant(text, float)
-            self.__boundary.setThermoValue('density', t)
-
-
-    @Slot(str)
-    def __slotTemperatureValue(self, text):
-        """
-        INPUT inlet Temperature
-        """
-        if self.sender().validator().state == QValidator.State.Acceptable:
-            t = from_qvariant(text, float)
-            self.__boundary.setThermoValue('temperature', t)
-
-
-    @Slot(str)
-    def __slotEnergyValue(self, text):
-        """
-        INPUT inlet Energy
-        """
-        if self.sender().validator().state == QValidator.State.Acceptable:
-            t = from_qvariant(text, float)
-            self.__boundary.setThermoValue('energy', t)
-
-
-    @Slot(str)
-    def __slotTotalPressure(self, text):
-        """
-        INPUT inlet total pressure
-        """
-        if self.sender().validator().state == QValidator.State.Acceptable:
-            t = from_qvariant(text, float)
-            self.__boundary.setThermoValue('total_pressure', t)
-
-
-    @Slot(str)
-    def __slotTotalEnthalpy(self, text):
-        """
-        INPUT inlet total enthalpy
-        """
-        if self.sender().validator().state == QValidator.State.Acceptable:
-            t = from_qvariant(text, float)
-            self.__boundary.setThermoValue('enthalpy', t)
-
-
-    @Slot(str)
-    def __slotTemperatureGasComb(self, text):
-        """
-        INPUT inlet temperature
-        """
-        if self.sender().validator().state == QValidator.State.Acceptable:
-            t = from_qvariant(text, float)
-            self.__boundary.setGasCombustionTemperature(t)
-
-
-    @Slot(str)
-    def __slotMeanMixtureFraction(self, text):
-        """
-        INPUT inlet mean mixutre fraction
-        """
-        if self.sender().validator().state == QValidator.State.Acceptable:
-            f = from_qvariant(text, float)
-            self.__boundary.setMeanMixtureFraction(f)
 
 
     @Slot(int)

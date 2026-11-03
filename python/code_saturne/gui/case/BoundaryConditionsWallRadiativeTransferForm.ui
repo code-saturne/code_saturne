@@ -36,7 +36,7 @@
       <item>
        <layout class="QGridLayout" name="gridLayout_3">
         <item row="2" column="1">
-         <widget class="QLineEdit" name="lineEditConductivity"/>
+         <widget class="ValueLineEdit" name="lineEditConductivity"/>
         </item>
         <item row="4" column="2">
          <widget class="QLabel" name="labelExtTemperatureUnit">
@@ -53,7 +53,7 @@
          </widget>
         </item>
         <item row="5" column="1">
-         <widget class="QLineEdit" name="lineEditConductionFlux"/>
+         <widget class="ValueLineEdit" name="lineEditConductionFlux"/>
         </item>
         <item row="5" column="2">
          <widget class="QLabel" name="labelConductionFluxUnit">
@@ -76,7 +76,7 @@
          </widget>
         </item>
         <item row="4" column="1">
-         <widget class="QLineEdit" name="lineEditExtTemperature"/>
+         <widget class="ValueLineEdit" name="lineEditExtTemperature"/>
         </item>
         <item row="4" column="0">
          <widget class="QLabel" name="labelExtTemperature">
@@ -114,10 +114,10 @@
          </widget>
         </item>
         <item row="3" column="1">
-         <widget class="QLineEdit" name="lineEditThickness"/>
+         <widget class="ValueLineEdit" name="lineEditThickness"/>
         </item>
         <item row="1" column="1">
-         <widget class="QLineEdit" name="lineEditEmissivity"/>
+         <widget class="ValueLineEdit" name="lineEditEmissivity"/>
         </item>
         <item row="3" column="2">
          <widget class="QLabel" name="labelThicknessUnit">
@@ -153,6 +153,13 @@
    </item>
   </layout>
  </widget>
+ <customwidgets>
+  <customwidget>
+   <class>ValueLineEdit</class>
+   <extends>QLineEdit</extends>
+   <header>code_saturne.gui.base.ValueLineEdit</header>
+  </customwidget>
+ </customwidgets>
  <resources/>
  <connections/>
 </ui>

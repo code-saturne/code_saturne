@@ -46,7 +46,7 @@ from code_saturne.gui.base.QtWidgets import *
 #-------------------------------------------------------------------------------
 
 from code_saturne.model.Common import GuiParam
-from code_saturne.gui.base.QtPage import DoubleValidator, ComboModel, from_qvariant
+from code_saturne.gui.base.QtPage import ComboModel
 
 from code_saturne.gui.case.BoundaryConditionsHydraulicHeadForm import \
      Ui_BoundaryConditionsHydraulicHeadForm
@@ -92,13 +92,17 @@ class BoundaryConditionsHydraulicHeadView(QWidget, Ui_BoundaryConditionsHydrauli
 
         self.case.undoStopGlobal()
 
-        # Validators
-        validatorHh   = DoubleValidator(self.lineEditValueHydraulicHead)
-        validatorExHh = DoubleValidator(self.lineEditExHydraulicHead)
+        self.lineEditValueHydraulicHead.configure('real')
+        self.lineEditValueHydraulicHead.setNotebookModel(self.notebook)
+        self.lineEditValueHydraulicHead.bind(
+            lambda: self.__boundary.getHydraulicHeadValue(),
+            lambda v: self.__boundary.setHydraulicHeadValue(v))
 
-        # Apply validators
-        self.lineEditValueHydraulicHead.setValidator(validatorHh)
-        self.lineEditExHydraulicHead.setValidator(validatorHh)
+        self.lineEditExHydraulicHead.configure('real')
+        self.lineEditExHydraulicHead.setNotebookModel(self.notebook)
+        self.lineEditExHydraulicHead.bind(
+            lambda: self.__boundary.getHydraulicHeadFlux(),
+            lambda v: self.__boundary.setHydraulicHeadFlux(v))
 
         self.modelTypeHydraulic = ComboModel(self.comboBoxTypeHydraulicHead, 1, 1)
         self.modelTypeHydraulic.addItem(self.tr("Prescribed value"), 'dirichlet')
@@ -106,8 +110,6 @@ class BoundaryConditionsHydraulicHeadView(QWidget, Ui_BoundaryConditionsHydrauli
         self.modelTypeHydraulic.addItem(self.tr("Prescribed flux"), 'neumann')
 
         # Connections
-        self.lineEditValueHydraulicHead.textChanged[str].connect(self.slotHydraulicHeadValue)
-        self.lineEditExHydraulicHead.textChanged[str].connect(self.slotHydraulicHeadFlux)
         self.pushButtonHydraulicHead.clicked.connect(self.slotHydraulicHeadFormula)
         self.comboBoxTypeHydraulicHead.activated[int].connect(self.slotHydraulicHeadChoice)
 
@@ -137,13 +139,11 @@ class BoundaryConditionsHydraulicHeadView(QWidget, Ui_BoundaryConditionsHydrauli
         if HydraulicChoice == 'dirichlet':
             self.labelValueHydraulicHead.show()
             self.lineEditValueHydraulicHead.show()
-            h_head = self.__boundary.getHydraulicHeadValue()
-            self.lineEditValueHydraulicHead.setText(str(h_head))
+            self.lineEditValueHydraulicHead.refresh()
         elif HydraulicChoice == 'neumann':
             self.labelExHydraulicHead.show()
             self.lineEditExHydraulicHead.show()
-            h_head = self.__boundary.getHydraulicHeadFlux()
-            self.lineEditExHydraulicHead.setText(str(h_head))
+            self.lineEditExHydraulicHead.refresh()
         elif HydraulicChoice == 'dirichlet_formula':
             self.pushButtonHydraulicHead.setEnabled(True)
 
@@ -161,26 +161,6 @@ class BoundaryConditionsHydraulicHeadView(QWidget, Ui_BoundaryConditionsHydrauli
         Hide all
         """
         self.hide()
-
-
-    @Slot(str)
-    def slotHydraulicHeadValue(self, text):
-        """
-        INPUT hydraulic head value
-        """
-        if self.lineEditValueHydraulicHead.validator().state == QValidator.State.Acceptable:
-            t = from_qvariant(text, float)
-            self.__boundary.setHydraulicHeadValue(t)
-
-
-    @Slot(str)
-    def slotHydraulicHeadFlux(self, text):
-        """
-        INPUT hydraulic head flux
-        """
-        if self.lineEditExHydraulicHead.validator().state == QValidator.State.Acceptable:
-            t = from_qvariant(text, float)
-            self.__boundary.setHydraulicHeadFlux(t)
 
 
     @Slot()

@@ -32,6 +32,7 @@ This module contains the following classes:
 #-------------------------------------------------------------------------------
 
 import logging
+from functools import partial
 
 #-------------------------------------------------------------------------------
 # Third-party modules
@@ -48,7 +49,8 @@ from code_saturne.gui.base.QtWidgets import *
 from code_saturne.gui.case.BoundaryConditionsMappedInletForm import Ui_BoundaryConditionsMappedInletForm
 
 from code_saturne.model.Common import GuiParam
-from code_saturne.gui.base.QtPage import DoubleValidator, ComboModel, from_qvariant
+from code_saturne.model.NotebookModel import NotebookModel
+from code_saturne.gui.base.QtPage import ComboModel
 from code_saturne.model.LocalizationModel import LocalizationModel, Zone
 from code_saturne.model.Boundary import Boundary
 from code_saturne.model.CompressibleModel import CompressibleModel
@@ -91,19 +93,14 @@ class BoundaryConditionsMappedInletView(QWidget, Ui_BoundaryConditionsMappedInle
         # Connections
         self.groupBoxMappedInlet.clicked[bool].connect(self.__slotMappedInlet)
 
-        self.lineEditTranslationX.textChanged[str].connect(self.__slotTrX)
-        self.lineEditTranslationY.textChanged[str].connect(self.__slotTrY)
-        self.lineEditTranslationZ.textChanged[str].connect(self.__slotTrZ)
-
-        # Validators
-        validatorX = DoubleValidator(self.lineEditTranslationX)
-        validatorY = DoubleValidator(self.lineEditTranslationY)
-        validatorZ = DoubleValidator(self.lineEditTranslationZ)
-
-        # Apply validators
-        self.lineEditTranslationX.setValidator(validatorX)
-        self.lineEditTranslationY.setValidator(validatorY)
-        self.lineEditTranslationZ.setValidator(validatorZ)
+        notebook = NotebookModel(self.case)
+        for field, tag in ((self.lineEditTranslationX, 'translation_x'),
+                           (self.lineEditTranslationY, 'translation_y'),
+                           (self.lineEditTranslationZ, 'translation_z')):
+            field.configure('real')
+            field.setNotebookModel(notebook)
+            field.bind(partial(self.__getTranslation, tag),
+                       partial(self.__setTranslation, tag))
 
         self.case.undoStartGlobal()
 
@@ -159,46 +156,27 @@ class BoundaryConditionsMappedInletView(QWidget, Ui_BoundaryConditionsMappedInle
             self.__boundary.setMappedInletStatus("on")
             self.labelDirection.show()
             self.frameDirectionCoordinates.show()
-            x = self.__boundary.getMappedInletTranslation('translation_x')
-            y = self.__boundary.getMappedInletTranslation('translation_y')
-            z = self.__boundary.getMappedInletTranslation('translation_z')
-            self.lineEditTranslationX.setText(str(x))
-            self.lineEditTranslationY.setText(str(y))
-            self.lineEditTranslationZ.setText(str(z))
+            self.lineEditTranslationX.refresh()
+            self.lineEditTranslationY.refresh()
+            self.lineEditTranslationZ.refresh()
         else:
             self.__boundary.setMappedInletStatus("off")
             self.labelDirection.hide()
             self.frameDirectionCoordinates.hide()
 
 
-    @Slot(str)
-    def __slotTrX(self, text):
+    def __getTranslation(self, tag):
         """
-        INPUT value into direction of mapping translation
+        Return a component of the mapping translation.
         """
-        if self.lineEditTranslationX.validator().state == QValidator.State.Acceptable:
-            value = from_qvariant(text, float)
-            self.__boundary.setMappedInletTranslation('translation_x', value)
+        return self.__boundary.getMappedInletTranslation(tag)
 
 
-    @Slot(str)
-    def __slotTrY(self, text):
+    def __setTranslation(self, tag, value):
         """
-        INPUT value into direction of mapping translation
+        Set a component of the mapping translation.
         """
-        if self.lineEditTranslationY.validator().state == QValidator.State.Acceptable:
-            value = from_qvariant(text, float)
-            self.__boundary.setMappedInletTranslation('translation_y', value)
-
-
-    @Slot(str)
-    def __slotTrZ(self, text):
-        """
-        INPUT value into direction of mapping translation
-        """
-        if self.lineEditTranslationZ.validator().state == QValidator.State.Acceptable:
-            value = from_qvariant(text, float)
-            self.__boundary.setMappedInletTranslation('translation_z', value)
+        self.__boundary.setMappedInletTranslation(tag, value)
 
 
 #-------------------------------------------------------------------------------

@@ -46,7 +46,8 @@ from code_saturne.gui.base.QtWidgets import *
 #-------------------------------------------------------------------------------
 
 from code_saturne.model.Common import GuiParam
-from code_saturne.gui.base.QtPage import DoubleValidator, ComboModel, from_qvariant
+from code_saturne.model.NotebookModel import NotebookModel
+from code_saturne.gui.base.QtPage import ComboModel
 
 from code_saturne.gui.case.BoundaryConditionsRoughWallForm import Ui_BoundaryConditionsRoughWallForm
 
@@ -90,10 +91,12 @@ class BoundaryConditionsRoughWallView(QWidget, Ui_BoundaryConditionsRoughWallFor
         self.radioButtonSmooth.clicked.connect(self.__slotRoughness)
         self.radioButtonRough.clicked.connect(self.__slotRoughness)
 
-        self.lineEditRoughCoef.textChanged[str].connect(self.__slotRoughnessHeight)
-
-        validatorRoughCoef = DoubleValidator(self.lineEditRoughCoef)
-        self.lineEditRoughCoef.setValidator(validatorRoughCoef)
+        # The model accepts only positive or zero values
+        self.lineEditRoughCoef.configure('real', min=0.0)
+        self.lineEditRoughCoef.setNotebookModel(NotebookModel(self.case))
+        self.lineEditRoughCoef.bind(
+            lambda: self.__boundary.getRoughness(),
+            lambda v: self.__boundary.setRoughness(v))
 
         turb_mdl = TurbulenceModel(self.case)
         if turb_mdl.getWallFunction() in [0, 1, 7]:
@@ -140,23 +143,7 @@ class BoundaryConditionsRoughWallView(QWidget, Ui_BoundaryConditionsRoughWallFor
         elif self.radioButtonRough.isChecked():
             self.frameRoughness.show()
             self.__boundary.setRoughnessChoice('on')
-            r = self.__boundary.getRoughness()
-            self.lineEditRoughCoef.setText(str(r))
-
-
-    @Slot(str)
-    def __slotRoughnessHeight(self, text):
-        """
-        Private slot.
-
-        Input the roughness height for the selected wall.
-
-        @type text: C{QString}
-        @param text: roughness height.
-        """
-        if self.sender().validator().state == QValidator.State.Acceptable:
-            r = from_qvariant(text, float)
-            self.__boundary.setRoughness(r)
+            self.lineEditRoughCoef.refresh()
 
 
 #-------------------------------------------------------------------------------

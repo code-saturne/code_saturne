@@ -46,7 +46,7 @@ from code_saturne.gui.base.QtWidgets import *
 #-------------------------------------------------------------------------------
 
 from code_saturne.model.Common import GuiParam
-from code_saturne.gui.base.QtPage import DoubleValidator, IntValidator, ComboModel, from_qvariant
+from code_saturne.gui.base.QtPage import ComboModel
 
 from code_saturne.gui.case.BoundaryConditionsScalarsForm import Ui_BoundaryConditionsScalarsForm
 from code_saturne.model.LocalizationModel             import LocalizationModel, Zone
@@ -115,15 +115,6 @@ class BoundaryConditionsScalarsView(QWidget, Ui_BoundaryConditionsScalarsForm):
 
         self.cht_model = ConjugateHeatTransferModel(self.case)
 
-        self.lineEditValueThermal.textChanged[str].connect(self.slotValueThermal)
-        self.lineEditValueSpecies.textChanged[str].connect(self.slotValueSpecies)
-        self.lineEditValueVoidFraction.textChanged[str].connect(self.slotValueVoidFraction)
-        self.lineEditValueMeteo.textChanged[str].connect(self.slotValueMeteo)
-        self.lineEditExThermal.textChanged[str].connect(self.slotExThermal)
-        self.lineEditExSpecies.textChanged[str].connect(self.slotExSpecies)
-        self.lineEditExVoidFraction.textChanged[str].connect(self.slotExVoidFraction)
-        self.lineEditExMeteo.textChanged[str].connect(self.slotExMeteo)
-
         self.pushButtonThermal.clicked.connect(self.slotThermalFormula)
         self.pushButtonSpecies.clicked.connect(self.slotSpeciesFormula)
         self.pushButtonVoidFraction.clicked.connect(self.slotVoidFractionFormula)
@@ -140,26 +131,62 @@ class BoundaryConditionsScalarsView(QWidget, Ui_BoundaryConditionsScalarsForm):
         # Syrthes coupling
         self.lineEditSyrthesInstance.editingFinished.connect(self.slotChooseSyrthesInstance)
 
-        ## Validators
-        validatorValueThermal = DoubleValidator(self.lineEditValueThermal)
-        validatorValueSpecies = DoubleValidator(self.lineEditValueSpecies)
-        validatorValueVoidFraction = DoubleValidator(self.lineEditValueVoidFraction)
-        validatorValueMeteo = DoubleValidator(self.lineEditValueMeteo)
-        validatorExThermal = DoubleValidator(self.lineEditExThermal)
-        validatorExSpecies = DoubleValidator(self.lineEditExSpecies)
-        validatorExVoidFraction = DoubleValidator(self.lineEditExVoidFraction)
-        validatorExMeteo = DoubleValidator(self.lineEditExMeteo)
+        # Value fields
+        self.__bindScalar(self.lineEditValueThermal, self.lineEditExThermal,
+                          lambda: self.thermal, lambda: self.thermal_type)
+        self.__bindScalar(self.lineEditValueSpecies, self.lineEditExSpecies,
+                          lambda: self.species, lambda: self.species_type)
+        self.__bindScalar(self.lineEditValueVoidFraction,
+                          self.lineEditExVoidFraction,
+                          lambda: self.hgn.getHgnName(),
+                          lambda: self.hgn_type)
+        self.__bindScalar(self.lineEditValueMeteo, self.lineEditExMeteo,
+                          lambda: self.meteo, lambda: self.meteo_type)
 
-        self.lineEditValueThermal.setValidator(validatorValueThermal)
-        self.lineEditValueSpecies.setValidator(validatorValueSpecies)
-        self.lineEditValueVoidFraction.setValidator(validatorValueVoidFraction)
-        self.lineEditValueMeteo.setValidator(validatorValueMeteo)
-        self.lineEditExThermal.setValidator(validatorExThermal)
-        self.lineEditExSpecies.setValidator(validatorExSpecies)
-        self.lineEditExVoidFraction.setValidator(validatorExVoidFraction)
-        self.lineEditExMeteo.setValidator(validatorExMeteo)
+        ## Validators
 
         self.case.undoStartGlobal()
+
+
+    def __bindScalar(self, value_field, ex_field, name, scalar_type):
+        """
+        Connect the value and exchange coefficient fields of a scalar,
+        whose name and condition type are given by functions.
+        """
+        value_field.configure('real')
+        value_field.setNotebookModel(self.notebook)
+        value_field.bind(
+            lambda: self.__boundary.getScalarValue(
+                name(), self.__valueTag(scalar_type())),
+            lambda v: self.__setScalarValue(name(), scalar_type(), v))
+
+        ex_field.configure('real')
+        ex_field.setNotebookModel(self.notebook)
+        ex_field.bind(
+            lambda: self.__boundary.getScalarValue(
+                name(), 'exchange_coefficient'),
+            lambda v: self.__boundary.setScalarValue(
+                name(), 'exchange_coefficient', v))
+
+
+    def __valueTag(self, scalar_type):
+        """
+        Return the tag of the value for a scalar condition type, which
+        is 'dirichlet' for an exchange coefficient condition.
+        """
+        t = scalar_type.split(':')[0]
+        if t == 'exchange_coefficient':
+            t = 'dirichlet'
+        return t
+
+
+    def __setScalarValue(self, name, scalar_type, value):
+        """
+        Set the value of a scalar for a given condition type.
+        """
+        t = scalar_type.split(':')[0]
+        if t in ('dirichlet', 'neumann', 'exchange_coefficient'):
+            self.__boundary.setScalarValue(name, self.__valueTag(t), value)
 
 
     def __setBoundary(self, boundary):
@@ -366,13 +393,10 @@ class BoundaryConditionsScalarsView(QWidget, Ui_BoundaryConditionsScalarsForm):
                 if thermal_type == 'exchange_coefficient':
                     self.lineEditExThermal.show()
                     self.labelExThermal.show()
-                    v = self.__boundary.getScalarValue(self.thermal, 'dirichlet')
-                    w = self.__boundary.getScalarValue(self.thermal, 'exchange_coefficient')
-                    self.lineEditValueThermal.setText(str(v))
-                    self.lineEditExThermal.setText(str(w))
+                    self.lineEditValueThermal.refresh()
+                    self.lineEditExThermal.refresh()
                 else:
-                    v = self.__boundary.getScalarValue(self.thermal, thermal_type)
-                    self.lineEditValueThermal.setText(str(v))
+                    self.lineEditValueThermal.refresh()
 
                 if thermal_type == 'neumann':
                     self.labelValueThermal.setText('Flux')
@@ -413,16 +437,13 @@ class BoundaryConditionsScalarsView(QWidget, Ui_BoundaryConditionsScalarsForm):
                 if self.species_type == 'exchange_coefficient':
                     self.lineEditExSpecies.show()
                     self.labelExSpecies.show()
-                    v = self.__boundary.getScalarValue(self.species, 'dirichlet')
-                    w = self.__boundary.getScalarValue(self.species, 'exchange_coefficient')
                     if self.nature == 'groundwater':
                         self.labelValueSpecies.setText('Velocity')
                         self.labelExSpecies.setText('Concentration')
-                    self.lineEditValueSpecies.setText(str(v))
-                    self.lineEditExSpecies.setText(str(w))
+                    self.lineEditValueSpecies.refresh()
+                    self.lineEditExSpecies.refresh()
                 else:
-                    v = self.__boundary.getScalarValue(self.species, self.species_type)
-                    self.lineEditValueSpecies.setText(str(v))
+                    self.lineEditValueSpecies.refresh()
 
                 if self.species_type == 'neumann':
                     self.labelValueSpecies.setText('Flux')
@@ -460,13 +481,10 @@ class BoundaryConditionsScalarsView(QWidget, Ui_BoundaryConditionsScalarsForm):
                 if self.hgn_type == 'exchange_coefficient':
                     self.lineEditExVoidFraction.show()
                     self.labelExVoidFraction.show()
-                    v = self.__boundary.getScalarValue(_hgn_name, 'dirichlet')
-                    w = self.__boundary.getScalarValue(_hgn_name, 'exchange_coefficient')
-                    self.lineEditValueVoidFraction.setText(str(v))
-                    self.lineEditExVoidFraction.setText(str(w))
+                    self.lineEditValueVoidFraction.refresh()
+                    self.lineEditExVoidFraction.refresh()
                 else:
-                    v = self.__boundary.getScalarValue(_hgn_name, self.hgn_type)
-                    self.lineEditValueVoidFraction.setText(str(v))
+                    self.lineEditValueVoidFraction.refresh()
 
                 if self.hgn_type == 'neumann':
                     self.labelValueVoidFraction.setText('Flux')
@@ -509,13 +527,10 @@ class BoundaryConditionsScalarsView(QWidget, Ui_BoundaryConditionsScalarsForm):
                     if self.meteo_type == 'exchange_coefficient':
                         self.lineEditExMeteo.show()
                         self.labelExMeteo.show()
-                        v = self.__boundary.getScalarValue(self.meteo, 'dirichlet')
-                        w = self.__boundary.getScalarValue(self.meteo, 'exchange_coefficient')
-                        self.lineEditValueMeteo.setText(str(v))
-                        self.lineEditExMeteo.setText(str(w))
+                        self.lineEditValueMeteo.refresh()
+                        self.lineEditExMeteo.refresh()
                     else:
-                        v = self.__boundary.getScalarValue(self.meteo, self.meteo_type)
-                        self.lineEditValueMeteo.setText(str(v))
+                        self.lineEditValueMeteo.refresh()
 
                 if self.meteo_type == 'neumann':
                     self.labelValueMeteo.setText('Flux')
@@ -833,94 +848,6 @@ class BoundaryConditionsScalarsView(QWidget, Ui_BoundaryConditionsScalarsForm):
             self.__boundary.setScalarFormula(self.meteo, self.meteo_type, str(result))
             self.pushButtonMeteo.setFormula(result)
 
-
-    @Slot(str)
-    def slotValueThermal(self, var):
-        """
-        """
-        if self.lineEditValueThermal.validator().state == QValidator.State.Acceptable:
-            value = from_qvariant(var, float)
-            thermal_type = self.thermal_type.split(':')[0]
-            if thermal_type in ('dirichlet', 'neumann'):
-                self.__boundary.setScalarValue(self.thermal, thermal_type, value)
-            elif thermal_type == 'exchange_coefficient':
-                self.__boundary.setScalarValue(self.thermal, 'dirichlet', value)
-
-
-    @Slot(str)
-    def slotValueSpecies(self, var):
-        """
-        """
-        if self.lineEditValueSpecies.validator().state == QValidator.State.Acceptable:
-            value = from_qvariant(var, float)
-            if self.species_type in ('dirichlet', 'neumann'):
-                self.__boundary.setScalarValue(self.species, self.species_type, value)
-            elif self.species_type == 'exchange_coefficient' :
-                self.__boundary.setScalarValue(self.species, 'dirichlet', value)
-
-
-    @Slot(str)
-    def slotValueVoidFraction(self, var):
-        """
-        """
-        if self.lineEditValueVoidFraction.validator().state == QValidator.State.Acceptable:
-            value = from_qvariant(var, float)
-            hgn_type = self.hgn_type.split(':')[0]
-            _hgn_name = self.hgn.getHgnName()
-            if hgn_type in ('dirichlet', 'neumann'):
-                self.__boundary.setScalarValue(_hgn_name, hgn_type, value)
-            elif hgn_type == 'exchange_coefficient':
-                self.__boundary.setScalarValue(_hgn_name, 'dirichlet', value)
-
-
-    @Slot(str)
-    def slotValueMeteo(self, var):
-        """
-        """
-        if self.lineEditValueMeteo.validator().state == QValidator.State.Acceptable:
-            value = from_qvariant(var, float)
-            if self.meteo_type in ('dirichlet', 'neumann'):
-                self.__boundary.setScalarValue(self.meteo, self.meteo_type, value)
-            elif self.meteo_type == 'exchange_coefficient':
-                self.__boundary.setScalarValue(self.meteo, 'dirichlet', value)
-
-
-    @Slot(str)
-    def slotExThermal(self, var):
-        """
-        """
-        if self.lineEditExThermal.validator().state == QValidator.State.Acceptable:
-            value = from_qvariant(var, float)
-            self.__boundary.setScalarValue(self.thermal, 'exchange_coefficient', value)
-
-
-    @Slot(str)
-    def slotExSpecies(self, var):
-        """
-        """
-        if self.lineEditExSpecies.validator().state == QValidator.State.Acceptable:
-            value = from_qvariant(var, float)
-            self.__boundary.setScalarValue(self.species, 'exchange_coefficient', value)
-
-
-    @Slot(str)
-    def slotExVoidFraction(self, var):
-        """
-        """
-        if self.lineEditExVoidFraction.validator().state == QValidator.State.Acceptable:
-            value = from_qvariant(var, float)
-            self.__boundary.setScalarValue(self.hgn.getHgnName(),
-                                           'exchange_coefficient',
-                                           value)
-
-
-    @Slot(str)
-    def slotExMeteo(self, var):
-        """
-        """
-        if self.lineEditExMeteo.validator().state == QValidator.State.Acceptable:
-            value = from_qvariant(var, float)
-            self.__boundary.setScalarValue(self.meteo, 'exchange_coefficient', value)
 
     @Slot()
     def slotChooseSyrthesInstance(self):

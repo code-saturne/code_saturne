@@ -34,6 +34,7 @@ This module contains the following classes:
 #-------------------------------------------------------------------------------
 
 import logging
+from functools import partial
 
 #-------------------------------------------------------------------------------
 # Third-party modules
@@ -48,7 +49,7 @@ from code_saturne.gui.base.QtWidgets import *
 #-------------------------------------------------------------------------------
 
 from code_saturne.model.Common import GuiParam
-from code_saturne.gui.base.QtPage import DoubleValidator, ComboModel
+from code_saturne.gui.base.QtPage import ComboModel
 from code_saturne.gui.base.QtPage import from_qvariant
 from code_saturne.gui.base.QtPage import FloatDelegate
 
@@ -266,14 +267,9 @@ class BoundaryConditionsCoalInletView(QWidget, Ui_BoundaryConditionsCoalInletFor
         # Connections
         self.comboBoxTypeInlet.activated[int].connect(self.__slotInletType)
         self.comboBoxVelocity.activated[int].connect(self.__slotChoiceVelocity)
-        self.lineEditVelocity.textChanged[str].connect(self.__slotVelocityValue)
-        self.lineEditTemperature.textChanged[str].connect(self.__slotTemperature)
         self.spinBoxOxydantNumber.valueChanged[int].connect(self.__slotOxydantNumber)
 
         self.comboBoxDirection.activated[int].connect(self.__slotChoiceDirection)
-        self.lineEditDirectionX.textChanged[str].connect(self.__slotDirX)
-        self.lineEditDirectionY.textChanged[str].connect(self.__slotDirY)
-        self.lineEditDirectionZ.textChanged[str].connect(self.__slotDirZ)
 
         # Combo models
         self.modelTypeInlet = ComboModel(self.comboBoxTypeInlet, 2, 1)
@@ -290,20 +286,6 @@ class BoundaryConditionsCoalInletView(QWidget, Ui_BoundaryConditionsCoalInletFor
         self.modelDirection.addItem(self.tr("normal to the inlet"), 'normal')
         self.modelDirection.addItem(self.tr("specified coordinates"), 'coordinates')
         self.modelDirection.addItem(self.tr("user profile"), 'formula')
-
-        # Validators
-        validatorVelocity = DoubleValidator(self.lineEditVelocity)
-        validatorX = DoubleValidator(self.lineEditDirectionX)
-        validatorY = DoubleValidator(self.lineEditDirectionY)
-        validatorZ = DoubleValidator(self.lineEditDirectionZ)
-        validatorTemp = DoubleValidator(self.lineEditTemperature, min=0.)
-
-        # Apply validators
-        self.lineEditVelocity.setValidator(validatorVelocity)
-        self.lineEditDirectionX.setValidator(validatorX)
-        self.lineEditDirectionY.setValidator(validatorY)
-        self.lineEditDirectionZ.setValidator(validatorZ)
-        self.lineEditTemperature.setValidator(validatorTemp)
 
         self.pushButtonVelocityFormula.clicked.connect(self.__slotVelocityFormula)
         self.pushButtonDirectionFormula.clicked.connect(self.__slotDirectionFormula)
@@ -330,6 +312,28 @@ class BoundaryConditionsCoalInletView(QWidget, Ui_BoundaryConditionsCoalInletFor
 
         self.__modelCoal = StandardItemModelCoal(self.case)
         self.tableViewCoal.setModel(self.__modelCoal)
+        notebook = NotebookModel(self.case)
+
+        self.lineEditVelocity.configure('real')
+        self.lineEditVelocity.setNotebookModel(notebook)
+        self.lineEditVelocity.bind(
+            lambda: self.__boundary.getVelocity(),
+            lambda v: self.__boundary.setVelocity(v))
+
+        self.lineEditTemperature.configure('real', min=0.0)
+        self.lineEditTemperature.setNotebookModel(notebook)
+        self.lineEditTemperature.bind(
+            lambda: self.__boundary.getOxydantTemperature(),
+            lambda v: self.__boundary.setOxydantTemperature(v))
+
+        for field, component in ((self.lineEditDirectionX, 'direction_x'),
+                                 (self.lineEditDirectionY, 'direction_y'),
+                                 (self.lineEditDirectionZ, 'direction_z')):
+            field.configure('real')
+            field.setNotebookModel(notebook)
+            field.bind(partial(self.__getDirection, component),
+                       partial(self.__setDirection, component))
+
         delegateValue = FloatDelegate(self.tableViewCoal, minVal=0.)
         self.tableViewCoal.setItemDelegateForColumn(1, delegateValue)
         self.tableViewCoal.setItemDelegateForColumn(2, delegateValue)
@@ -373,15 +377,13 @@ class BoundaryConditionsCoalInletView(QWidget, Ui_BoundaryConditionsCoalInletFor
             self.pushButtonVelocityFormula.setEnabled(False)
             self.pushButtonVelocityFormula.clearFormula()
             self.lineEditVelocity.setEnabled(True)
-            v = self.__boundary.getVelocity()
-            self.lineEditVelocity.setText(str(v))
+            self.lineEditVelocity.refresh()
 
         # Initialize oxydant and temperature
         self.spinBoxOxydantNumber.setMaximum(self.__maxOxydantNumber)
         o = self.__boundary.getOxydantNumber()
         self.spinBoxOxydantNumber.setValue(o)
-        t = self.__boundary.getOxydantTemperature()
-        self.lineEditTemperature.setText(str(t))
+        self.lineEditTemperature.refresh()
 
         # Initialize direction
         choice = self.__boundary.getDirectionChoice()
@@ -399,12 +401,9 @@ class BoundaryConditionsCoalInletView(QWidget, Ui_BoundaryConditionsCoalInletFor
             self.pushButtonDirectionFormula.setEnabled(False)
             self.pushButtonDirectionFormula.clearFormula()
             self.frameDirectionCoordinates.show()
-            v = self.__boundary.getDirection('direction_x')
-            self.lineEditDirectionX.setText(str(v))
-            v = self.__boundary.getDirection('direction_y')
-            self.lineEditDirectionY.setText(str(v))
-            v = self.__boundary.getDirection('direction_z')
-            self.lineEditDirectionZ.setText(str(v))
+            self.lineEditDirectionX.refresh()
+            self.lineEditDirectionY.refresh()
+            self.lineEditDirectionZ.refresh()
         elif choice == "normal":
             self.pushButtonDirectionFormula.setEnabled(False)
             self.pushButtonDirectionFormula.clearFormula()
@@ -424,6 +423,20 @@ class BoundaryConditionsCoalInletView(QWidget, Ui_BoundaryConditionsCoalInletFor
             self.groupBoxCoalMass.hide()
 
         self.show()
+
+
+    def __getDirection(self, component):
+        """
+        Return a component of the inlet direction.
+        """
+        return self.__boundary.getDirection(component)
+
+
+    def __setDirection(self, component, value):
+        """
+        Set a component of the inlet direction.
+        """
+        self.__boundary.setDirection(component, value)
 
 
     def hideWidget(self):
@@ -495,8 +508,7 @@ class BoundaryConditionsCoalInletView(QWidget, Ui_BoundaryConditionsCoalInletFor
             self.pushButtonVelocityFormula.setEnabled(False)
             self.pushButtonVelocityFormula.clearFormula()
             self.lineEditVelocity.setEnabled(True)
-            v = self.__boundary.getVelocity()
-            self.lineEditVelocity.setText(str(v))
+            self.lineEditVelocity.refresh()
 
         self.__updateLabel()
 
@@ -512,21 +524,6 @@ class BoundaryConditionsCoalInletView(QWidget, Ui_BoundaryConditionsCoalInletFor
             self.labelUnitVelocity.setText(str('kg/s'))
         elif c in ('flow2', 'flow2_formula'):
             self.labelUnitVelocity.setText(str('m<sup>3</sup>/s'))
-
-
-    @Slot(str)
-    def __slotVelocityValue(self, text):
-        """
-        Private slot.
-
-        New value associated to the velocity boundary type.
-
-        @type text: C{QString}
-        @param text: value
-        """
-        if self.sender().validator().state == QValidator.State.Acceptable:
-            v = from_qvariant(text, float)
-            self.__boundary.setVelocity(v)
 
 
     @Slot()
@@ -598,46 +595,13 @@ class BoundaryConditionsCoalInletView(QWidget, Ui_BoundaryConditionsCoalInletFor
             self.pushButtonDirectionFormula.setEnabled(False)
             self.pushButtonDirectionFormula.clearFormula()
             self.frameDirectionCoordinates.show()
-            v = self.__boundary.getDirection('direction_x')
-            self.lineEditDirectionX.setText(str(v))
-            v = self.__boundary.getDirection('direction_y')
-            self.lineEditDirectionY.setText(str(v))
-            v = self.__boundary.getDirection('direction_z')
-            self.lineEditDirectionZ.setText(str(v))
+            self.lineEditDirectionX.refresh()
+            self.lineEditDirectionY.refresh()
+            self.lineEditDirectionZ.refresh()
         elif c == "normal":
             self.pushButtonDirectionFormula.setEnabled(False)
             self.pushButtonDirectionFormula.clearFormula()
             self.frameDirectionCoordinates.hide()
-
-
-    @Slot(str)
-    def __slotDirX(self, text):
-        """
-        INPUT value into direction of inlet flow
-        """
-        if self.sender().validator().state == QValidator.State.Acceptable:
-            value = from_qvariant(text, float)
-            self.__boundary.setDirection('direction_x', value)
-
-
-    @Slot(str)
-    def __slotDirY(self, text):
-        """
-        INPUT value into direction of inlet flow
-        """
-        if self.sender().validator().state == QValidator.State.Acceptable:
-            value = from_qvariant(text, float)
-            self.__boundary.setDirection('direction_y', value)
-
-
-    @Slot(str)
-    def __slotDirZ(self, text):
-        """
-        INPUT value into direction of inlet flow
-        """
-        if self.sender().validator().state == QValidator.State.Acceptable:
-            value = from_qvariant(text, float)
-            self.__boundary.setDirection('direction_z', value)
 
 
     @Slot()
@@ -699,13 +663,6 @@ class BoundaryConditionsCoalInletView(QWidget, Ui_BoundaryConditionsCoalInletFor
             self.groupBoxCoal.show()
             self.groupBoxCoalMass.show()
             self.__updateTables()
-
-
-    @Slot(str)
-    def __slotTemperature(self, text):
-        if self.sender().validator().state == QValidator.State.Acceptable:
-            t = from_qvariant(text, float)
-            self.__boundary.setOxydantTemperature(t)
 
 
     @Slot(int)

@@ -101,7 +101,7 @@
                 </spacer>
                </item>
                <item>
-                <widget class="QLineEdit" name="lineEditVelocity" />
+                <widget class="ValueLineEdit" name="lineEditVelocity" />
                </item>
                <item>
                 <widget class="QLabel" name="labelUnitVelocity" >
@@ -182,7 +182,7 @@
                 </widget>
                </item>
                <item>
-                <widget class="QLineEdit" name="lineEditTemperature" >
+                <widget class="ValueLineEdit" name="lineEditTemperature" >
                  <property name="maximumSize" >
                   <size>
                    <width>80</width>
@@ -338,7 +338,7 @@
                </widget>
               </item>
               <item>
-               <widget class="QLineEdit" name="lineEditDirectionX" >
+               <widget class="ValueLineEdit" name="lineEditDirectionX" >
                 <property name="maximumSize" >
                  <size>
                   <width>80</width>
@@ -368,7 +368,7 @@
                </widget>
               </item>
               <item>
-               <widget class="QLineEdit" name="lineEditDirectionY" >
+               <widget class="ValueLineEdit" name="lineEditDirectionY" >
                 <property name="maximumSize" >
                  <size>
                   <width>80</width>
@@ -398,7 +398,7 @@
                </widget>
               </item>
               <item>
-               <widget class="QLineEdit" name="lineEditDirectionZ" >
+               <widget class="ValueLineEdit" name="lineEditDirectionZ" >
                 <property name="maximumSize" >
                  <size>
                   <width>80</width>
@@ -552,6 +552,11 @@
    <class>FormulaButton</class>
    <extends>QPushButton</extends>
    <header>code_saturne.gui.base.FormulaButton</header>
+  </customwidget>
+  <customwidget>
+   <class>ValueLineEdit</class>
+   <extends>QLineEdit</extends>
+   <header>code_saturne.gui.base.ValueLineEdit</header>
   </customwidget>
  </customwidgets>
  <resources>

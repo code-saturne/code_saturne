@@ -272,7 +272,7 @@
              </spacer>
             </item>
             <item>
-             <widget class="QLineEdit" name="lineEditValueMeteo">
+             <widget class="ValueLineEdit" name="lineEditValueMeteo">
               <property name="toolTip">
                <string>&lt;html&gt;&lt;head/&gt;&lt;body&gt;&lt;p&gt;&lt;span style=&quot; font-size:9pt;&quot;&gt;Choose
                 the way to impose the meteo scalar value on the boundary region:&lt;br/&gt;- Prescribed value: define a
@@ -343,7 +343,7 @@
              </spacer>
             </item>
             <item>
-             <widget class="QLineEdit" name="lineEditExMeteo">
+             <widget class="ValueLineEdit" name="lineEditExMeteo">
               <property name="toolTip">
                <string>&lt;html&gt;&lt;head/&gt;&lt;body&gt;&lt;p&gt;&lt;span style=&quot; font-size:9pt;&quot;&gt;Choose
                 the way to impose the meteo scalar value on the boundary region:&lt;br/&gt;- Prescribed value: define a
@@ -593,7 +593,7 @@
              </spacer>
             </item>
             <item>
-             <widget class="QLineEdit" name="lineEditValueThermal">
+             <widget class="ValueLineEdit" name="lineEditValueThermal">
               <property name="toolTip">
                <string>&lt;html&gt;&lt;head/&gt;&lt;body&gt;&lt;p&gt;&lt;span style=&quot; font-size:9pt;&quot;&gt;Choose the way to impose the thermal scalar value on the boundary region:&lt;br/&gt;- Prescribed value: define a constant dirichlet boundary condition on the thermal scalar,&lt;br/&gt;- Prescribed value (user law): define a dirichlet boundary condition on the thermal scalar, which can be variable and depend on different criteria such as geometrical criteria,&lt;br/&gt;- Prescribed flux: define a constant Neumann boundary condition on the thermal scalar by imposing the flux on the boundary region (For wall and outlet boundary conditions only), &lt;br/&gt;- Prescribed flux (user law): define a Neumann boundary condition on the thermal scalar which can be variable (For Wall boundary conditions only),&lt;br/&gt;- Exchange coefficient: define the thermal scalar value and the exchange coefficient value (For wall boundary conditions only),&lt;br/&gt;- Exchange coefficient (user law): define the thermal scalar value and the exchange coefficient value which can be both variable (For wall boundary conditions only).&lt;/span&gt;&lt;/p&gt;&lt;/body&gt;&lt;/html&gt;</string>
               </property>
@@ -653,7 +653,7 @@
              </spacer>
             </item>
             <item>
-             <widget class="QLineEdit" name="lineEditExThermal">
+             <widget class="ValueLineEdit" name="lineEditExThermal">
               <property name="toolTip">
                <string>&lt;html&gt;&lt;head/&gt;&lt;body&gt;&lt;p&gt;&lt;span style=&quot; font-size:9pt;&quot;&gt;Choose
                 the way to impose the thermal scalar value on the boundary region:&lt;br/&gt;- Prescribed value: define
@@ -921,7 +921,7 @@
              </spacer>
             </item>
             <item>
-             <widget class="QLineEdit" name="lineEditValueVoidFraction">
+             <widget class="ValueLineEdit" name="lineEditValueVoidFraction">
               <property name="toolTip">
                <string>&lt;html&gt;&lt;head/&gt;&lt;body&gt;&lt;p&gt;&lt;span style=&quot; font-size:9pt;&quot;&gt;Choose
                 the way to impose the scalar value on the boundary region:&lt;br/&gt;- Prescribed value: define a
@@ -992,7 +992,7 @@
              </spacer>
             </item>
             <item>
-             <widget class="QLineEdit" name="lineEditExVoidFraction">
+             <widget class="ValueLineEdit" name="lineEditExVoidFraction">
               <property name="toolTip">
                <string>&lt;html&gt;&lt;head/&gt;&lt;body&gt;&lt;p&gt;&lt;span style=&quot; font-size:9pt;&quot;&gt;Choose
                 the way to impose the scalar value on the boundary region:&lt;br/&gt;- Prescribed value: define a
@@ -1268,7 +1268,7 @@
              </spacer>
             </item>
             <item>
-             <widget class="QLineEdit" name="lineEditValueSpecies">
+             <widget class="ValueLineEdit" name="lineEditValueSpecies">
               <property name="toolTip">
                <string>&lt;html&gt;&lt;head/&gt;&lt;body&gt;&lt;p&gt;&lt;span style=&quot; font-size:9pt;&quot;&gt;Choose
                 the way to impose the scalar value on the boundary region:&lt;br/&gt;- Prescribed value: define a
@@ -1339,7 +1339,7 @@
              </spacer>
             </item>
             <item>
-             <widget class="QLineEdit" name="lineEditExSpecies">
+             <widget class="ValueLineEdit" name="lineEditExSpecies">
               <property name="toolTip">
                <string>&lt;html&gt;&lt;head/&gt;&lt;body&gt;&lt;p&gt;&lt;span style=&quot; font-size:9pt;&quot;&gt;Choose
                 the way to impose the scalar value on the boundary region:&lt;br/&gt;- Prescribed value: define a
@@ -1385,6 +1385,11 @@
    <class>FormulaButton</class>
    <extends>QPushButton</extends>
    <header>code_saturne.gui.base.FormulaButton</header>
+  </customwidget>
+  <customwidget>
+   <class>ValueLineEdit</class>
+   <extends>QLineEdit</extends>
+   <header>code_saturne.gui.base.ValueLineEdit</header>
   </customwidget>
  </customwidgets>
  <resources>

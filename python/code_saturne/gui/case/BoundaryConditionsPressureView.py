@@ -46,12 +46,13 @@ from code_saturne.gui.base.QtWidgets import *
 #-------------------------------------------------------------------------------
 
 from code_saturne.model.Common import GuiParam
-from code_saturne.gui.base.QtPage import DoubleValidator, ComboModel, from_qvariant
+from code_saturne.gui.base.QtPage import ComboModel
 
 from code_saturne.gui.case.BoundaryConditionsPressureForm import \
      Ui_BoundaryConditionsPressureForm
 from code_saturne.model.LocalizationModel import LocalizationModel, Zone
 from code_saturne.model.Boundary import Boundary
+from code_saturne.model.NotebookModel import NotebookModel
 
 #-------------------------------------------------------------------------------
 # log config
@@ -85,14 +86,11 @@ class BoundaryConditionsPressureView(QWidget, Ui_BoundaryConditionsPressureForm)
 
         self.case.undoStopGlobal()
 
-        # Connections
-        self.lineEditPressure.textChanged[str].connect(self.slotPressureValue)
-
-        # Validators
-        validatorP = DoubleValidator(self.lineEditPressure, min = 0.0)
-
-        # Apply validators
-        self.lineEditPressure.setValidator(validatorP)
+        self.lineEditPressure.configure('real', min=0.0)
+        self.lineEditPressure.setNotebookModel(NotebookModel(self.case))
+        self.lineEditPressure.bind(
+            lambda: self.__boundary.getPressureValue(),
+            lambda v: self.__boundary.setPressureValue(v))
 
         self.case.undoStartGlobal()
 
@@ -110,8 +108,7 @@ class BoundaryConditionsPressureView(QWidget, Ui_BoundaryConditionsPressureForm)
     def initialize(self):
 
         # Initialize thermodynamic value
-        pressure = self.__boundary.getPressureValue()
-        self.lineEditPressure.setText(str(pressure))
+        self.lineEditPressure.refresh()
 
         self.show()
 
@@ -121,16 +118,6 @@ class BoundaryConditionsPressureView(QWidget, Ui_BoundaryConditionsPressureForm)
         Hide all
         """
         self.hide()
-
-
-    @Slot(str)
-    def slotPressureValue(self, text):
-        """
-        INPUT outlet pressure
-        """
-        if self.sender().validator().state == QValidator.State.Acceptable:
-            t = from_qvariant(text, float)
-            self.__boundary.setPressureValue(t)
 
 
 #-------------------------------------------------------------------------------

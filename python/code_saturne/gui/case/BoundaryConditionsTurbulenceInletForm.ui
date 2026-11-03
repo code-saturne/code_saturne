@@ -204,7 +204,7 @@
                 </widget>
                </item>
                <item row="0" column="1">
-                <widget class="QLineEdit" name="lineEditDiameter">
+                <widget class="ValueLineEdit" name="lineEditDiameter">
                  <property name="minimumSize">
                   <size>
                    <width>100</width>
@@ -295,7 +295,7 @@
                 </widget>
                </item>
                <item row="0" column="1">
-                <widget class="QLineEdit" name="lineEditIntensity">
+                <widget class="ValueLineEdit" name="lineEditIntensity">
                  <property name="minimumSize">
                   <size>
                    <width>100</width>
@@ -334,7 +334,7 @@
                 </widget>
                </item>
                <item row="1" column="1">
-                <widget class="QLineEdit" name="lineEditDiameterIntens">
+                <widget class="ValueLineEdit" name="lineEditDiameterIntens">
                  <property name="minimumSize">
                   <size>
                    <width>100</width>
@@ -394,6 +394,11 @@
    <class>FormulaButton</class>
    <extends>QPushButton</extends>
    <header>code_saturne.gui.base.FormulaButton</header>
+  </customwidget>
+  <customwidget>
+   <class>ValueLineEdit</class>
+   <extends>QLineEdit</extends>
+   <header>code_saturne.gui.base.ValueLineEdit</header>
   </customwidget>
  </customwidgets>
  <resources>

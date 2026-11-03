@@ -92,7 +92,7 @@
             </widget>
            </item>
            <item>
-            <widget class="QLineEdit" name="lineEditTranslationX">
+            <widget class="ValueLineEdit" name="lineEditTranslationX">
              <property name="maximumSize">
               <size>
                <width>80</width>
@@ -122,7 +122,7 @@
             </widget>
            </item>
            <item>
-            <widget class="QLineEdit" name="lineEditTranslationY">
+            <widget class="ValueLineEdit" name="lineEditTranslationY">
              <property name="maximumSize">
               <size>
                <width>80</width>
@@ -152,7 +152,7 @@
             </widget>
            </item>
            <item>
-            <widget class="QLineEdit" name="lineEditTranslationZ">
+            <widget class="ValueLineEdit" name="lineEditTranslationZ">
              <property name="maximumSize">
               <size>
                <width>80</width>
@@ -184,6 +184,13 @@
    </item>
   </layout>
  </widget>
+ <customwidgets>
+  <customwidget>
+   <class>ValueLineEdit</class>
+   <extends>QLineEdit</extends>
+   <header>code_saturne.gui.base.ValueLineEdit</header>
+  </customwidget>
+ </customwidgets>
  <resources>
   <include location="resources_pages.qrc"/>
  </resources>

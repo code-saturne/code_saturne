@@ -32,6 +32,7 @@ This module contains the following classes:
 #-------------------------------------------------------------------------------
 
 import logging
+from functools import partial
 
 #-------------------------------------------------------------------------------
 # Third-party modules
@@ -49,7 +50,8 @@ from code_saturne.gui.case.BoundaryConditionsSlidingWallForm import Ui_BoundaryC
 from code_saturne.model.MobileMeshModel import MobileMeshModel
 
 from code_saturne.model.Common import GuiParam
-from code_saturne.gui.base.QtPage import DoubleValidator, ComboModel, from_qvariant
+from code_saturne.model.NotebookModel import NotebookModel
+from code_saturne.gui.base.QtPage import ComboModel
 from code_saturne.model.LocalizationModel import LocalizationModel, Zone
 from code_saturne.model.Boundary import Boundary
 
@@ -90,17 +92,14 @@ class BoundaryConditionsSlidingWallView(QWidget, Ui_BoundaryConditionsSlidingWal
 
         self.groupBoxSliding.clicked[bool].connect(self.__slotSlidingWall)
 
-        self.lineEditSlideU.textChanged[str].connect(self.__slotVelocityU)
-        self.lineEditSlideV.textChanged[str].connect(self.__slotVelocityV)
-        self.lineEditSlideW.textChanged[str].connect(self.__slotVelocityW)
-
-        validatorSlideU = DoubleValidator(self.lineEditSlideU)
-        validatorSlideV = DoubleValidator(self.lineEditSlideV)
-        validatorSlideW = DoubleValidator(self.lineEditSlideW)
-
-        self.lineEditSlideU.setValidator(validatorSlideU)
-        self.lineEditSlideV.setValidator(validatorSlideV)
-        self.lineEditSlideW.setValidator(validatorSlideW)
+        notebook = NotebookModel(self.case)
+        for field, component in ((self.lineEditSlideU, '0'),
+                                 (self.lineEditSlideV, '1'),
+                                 (self.lineEditSlideW, '2')):
+            field.configure('real')
+            field.setNotebookModel(notebook)
+            field.bind(partial(self.__getVelocity, component),
+                       partial(self.__setVelocity, component))
 
         self.case.undoStartGlobal()
 
@@ -145,59 +144,30 @@ class BoundaryConditionsSlidingWallView(QWidget, Ui_BoundaryConditionsSlidingWal
         if checked:
             self.__boundary.setVelocityChoice("on")
             self.frameSlideVelocity.show()
-            u, v, w = self.__boundary.getVelocities()
+            self.__boundary.getVelocities()
+            self.lineEditSlideU.refresh()
+            self.lineEditSlideV.refresh()
+            self.lineEditSlideW.refresh()
         else:
             self.__boundary.setVelocityChoice("off")
             self.frameSlideVelocity.hide()
-            u, v, w = 0.0, 0.0, 0.0
-        self.lineEditSlideU.setText(str(u))
-        self.lineEditSlideV.setText(str(v))
-        self.lineEditSlideW.setText(str(w))
+            self.lineEditSlideU.setText(str(0.0))
+            self.lineEditSlideV.setText(str(0.0))
+            self.lineEditSlideW.setText(str(0.0))
 
 
-    @Slot(str)
-    def __slotVelocityU(self, text):
+    def __getVelocity(self, component):
         """
-        Private slot.
-
-        If sliding wall activated, input U velocity component.
-
-        @type text: C{QString}
-        @param text: sliding wall U velocity component.
+        Return a component of the sliding wall velocity.
         """
-        if self.lineEditSlideU.validator().state == QValidator.State.Acceptable:
-            value = from_qvariant(text, float)
-            self.__boundary.setVelocityComponent(value, '0')
+        return self.__boundary.getVelocityComponent(component)
 
 
-    @Slot(str)
-    def __slotVelocityV(self, text):
+    def __setVelocity(self, component, value):
         """
-        Private slot.
-
-        If sliding wall activated, input V velocity component.
-
-        @type text: C{QString}
-        @param text: sliding wall V velocity component.
+        Set a component of the sliding wall velocity.
         """
-        if self.lineEditSlideV.validator().state == QValidator.State.Acceptable:
-            value = from_qvariant(text, float)
-            self.__boundary.setVelocityComponent(value, '1')
-
-
-    @Slot(str)
-    def __slotVelocityW(self, text):
-        """
-        Private slot.
-
-        If sliding wall activated, input W velocity component.
-
-        @type text: C{QString}
-        @param text: sliding wall W velocity component.
-        """
-        if self.lineEditSlideW.validator().state == QValidator.State.Acceptable:
-            value = from_qvariant(text, float)
-            self.__boundary.setVelocityComponent(value, '2')
+        self.__boundary.setVelocityComponent(value, component)
 
 
 #-------------------------------------------------------------------------------

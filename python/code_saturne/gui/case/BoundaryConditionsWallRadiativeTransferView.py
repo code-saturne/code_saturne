@@ -33,6 +33,7 @@ This module contains the following classes:
 #-------------------------------------------------------------------------------
 
 import logging
+from functools import partial
 
 #-------------------------------------------------------------------------------
 # Third-party modules
@@ -51,10 +52,11 @@ from code_saturne.gui.case.BoundaryConditionsWallRadiativeTransferForm import \
 from code_saturne.model.ThermalRadiationModel import ThermalRadiationModel
 
 from code_saturne.model.Common import GuiParam
-from code_saturne.gui.base.QtPage import IntValidator, DoubleValidator, ComboModel
+from code_saturne.gui.base.QtPage import IntValidator, ComboModel
 from code_saturne.gui.base.QtPage import from_qvariant
 from code_saturne.model.LocalizationModel import LocalizationModel, Zone
 from code_saturne.model.Boundary import Boundary
+from code_saturne.model.NotebookModel import NotebookModel
 
 #-------------------------------------------------------------------------------
 # log config
@@ -141,48 +143,33 @@ class BoundaryConditionsWallRadiativeTransferView(QWidget,
         Ui_BoundaryConditionsWallRadiativeTransferForm.__init__(self)
         self.setupUi(self)
 
-        validatorEmissivity = DoubleValidator(self.lineEditEmissivity, min=0.0)
-        self.lineEditEmissivity.setValidator(validatorEmissivity)
-
-        validatorConductivity = DoubleValidator(self.lineEditConductivity, min=0.0)
-        self.lineEditConductivity.setValidator(validatorConductivity)
-
-        validatorThickness = DoubleValidator(self.lineEditThickness, min=0.0)
-        self.lineEditThickness.setValidator(validatorThickness)
-
-        validatorExtTemperature = DoubleValidator(self.lineEditExtTemperature, min=0.0)
-        self.lineEditExtTemperature.setValidator(validatorExtTemperature)
-
-        validatorConductionFlux = DoubleValidator(self.lineEditConductionFlux, min=0.0)
-        self.lineEditConductionFlux.setValidator(validatorConductionFlux)
-
 
     def __updateView__(self):
         cond = self.__boundary.getRadiativeChoice()
 
         #self.labelEmissivity.show()
         #self.lineEditEmissivity.show()
-        self.lineEditEmissivity.setText(str(self.__boundary.getEmissivity()))
+        self.lineEditEmissivity.refresh()
 
         self.labelConductivity.hide()
         self.lineEditConductivity.hide()
         self.labelConductivityUnit.hide()
-        self.lineEditConductivity.setText(str(self.__boundary.getThermalConductivity()))
+        self.lineEditConductivity.refresh()
 
         self.labelThickness.hide()
         self.lineEditThickness.hide()
         self.labelThicknessUnit.hide()
-        self.lineEditThickness.setText(str(self.__boundary.getThickness()))
+        self.lineEditThickness.refresh()
 
         self.labelExtTemperature.hide()
         self.lineEditExtTemperature.hide()
         self.labelExtTemperatureUnit.hide()
-        self.lineEditExtTemperature.setText(str(self.__boundary.getExternalTemperatureProfile()))
+        self.lineEditExtTemperature.refresh()
 
         self.labelConductionFlux.hide()
         self.lineEditConductionFlux.hide()
         self.labelConductionFluxUnit.hide()
-        self.lineEditConductionFlux.setText(str(self.__boundary.getFlux()))
+        self.lineEditConductionFlux.refresh()
 
         if cond == 'ipgrno':
 
@@ -223,11 +210,23 @@ class BoundaryConditionsWallRadiativeTransferView(QWidget,
         # Connections
         self.comboBoxRadiative.activated[int].connect(self.slotRadiativeChoice)
 
-        self.lineEditEmissivity.textChanged[str].connect(self.slotEmissivity)
-        self.lineEditConductivity.textChanged[str].connect(self.slotConductivity)
-        self.lineEditThickness.textChanged[str].connect(self.slotThickness)
-        self.lineEditExtTemperature.textChanged[str].connect(self.slotExtTemperature)
-        self.lineEditConductionFlux.textChanged[str].connect(self.slotConductionFlux)
+        notebook = NotebookModel(self.case)
+        for field, getter, setter in \
+            ((self.lineEditEmissivity,
+              'getEmissivity', 'setEmissivity'),
+             (self.lineEditConductivity,
+              'getThermalConductivity', 'setThermalConductivity'),
+             (self.lineEditThickness,
+              'getThickness', 'setThickness'),
+             (self.lineEditExtTemperature,
+              'getExternalTemperatureProfile',
+              'setExternalTemperatureProfile'),
+             (self.lineEditConductionFlux,
+              'getFlux', 'setFlux')):
+            field.configure('real', min=0.0)
+            field.setNotebookModel(notebook)
+            field.bind(partial(self.__callBoundary, getter),
+                       partial(self.__callBoundary, setter))
 
         self.case.undoStartGlobal()
 
@@ -247,6 +246,13 @@ class BoundaryConditionsWallRadiativeTransferView(QWidget,
             self.hideWidget()
 
 
+    def __callBoundary(self, method, *args):
+        """
+        Call a method of the current boundary, given by its name.
+        """
+        return getattr(self.__boundary, method)(*args)
+
+
     def hideWidget(self):
         """
         Hide all the widget
@@ -261,51 +267,6 @@ class BoundaryConditionsWallRadiativeTransferView(QWidget,
         log.debug("slotRadiativeChoice cond = %s "%cond)
         self.__boundary.setRadiativeChoice(cond)
         self.__updateView__()
-
-
-    @Slot(str)
-    def slotEmissivity(self, text):
-        """
-        """
-        if self.lineEditEmissivity.validator().state == QValidator.State.Acceptable:
-            c  = from_qvariant(text, float)
-            self.__boundary.setEmissivity(c)
-
-
-    @Slot(str)
-    def slotConductivity(self, text):
-        """
-        """
-        if self.lineEditConductivity.validator().state == QValidator.State.Acceptable:
-            c  = from_qvariant(text, float)
-            self.__boundary.setThermalConductivity(c)
-
-
-    @Slot(str)
-    def slotThickness(self, text):
-        """
-        """
-        if self.lineEditThickness.validator().state == QValidator.State.Acceptable:
-            c  = from_qvariant(text, float)
-            self.__boundary.setThickness(c)
-
-
-    @Slot(str)
-    def slotExtTemperature(self, text):
-        """
-        """
-        if self.lineEditExtTemperature.validator().state == QValidator.State.Acceptable:
-            c  = from_qvariant(text, float)
-            self.__boundary.setExternalTemperatureProfile(c)
-
-
-    @Slot(str)
-    def slotConductionFlux(self, text):
-        """
-        """
-        if self.lineEditConductionFlux.validator().state == QValidator.State.Acceptable:
-            c  = from_qvariant(text, float)
-            self.__boundary.setFlux(c)
 
 
 #-------------------------------------------------------------------------------
