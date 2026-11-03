@@ -81,6 +81,11 @@ _compatible_types = {'real':    ('real', 'integer'),
                      'integer': ('integer',),
                      'string':  ('string',)}
 
+# Item data role holding the variable name in the completion model
+# (the displayed text also shows the variable value).
+
+_name_role = Qt.ItemDataRole.UserRole
+
 #-------------------------------------------------------------------------------
 # Validator
 #-------------------------------------------------------------------------------
@@ -174,6 +179,22 @@ class ValueValidator(QValidator):
                 if vtype in accepted:
                     names.append(name)
         return sorted(names)
+
+
+    def acceptedVariables(self):
+        """
+        Return the sorted list of (name, value) of notebook variables
+        which may be used as value: compatible type, and value within
+        bounds. Values are given as strings.
+        """
+        accepted = []
+        if self._notebook:
+            variables = self._notebook.getTypedVariables()
+            for name in self.notebookNames():
+                if self.__checkReference(name)[0] \
+                   == QValidator.State.Acceptable:
+                    accepted.append((name, variables[name][1]))
+        return accepted
 
 
     def rangeMessage(self):
@@ -398,8 +419,9 @@ class ValueLineEdit(QLineEdit):
         self._label.setAttribute(transparent)
         self._label.hide()
 
-        self._completer_model = QStringListModel(self)
+        self._completer_model = QStandardItemModel(self)
         completer = QCompleter(self._completer_model, self)
+        completer.setCompletionRole(_name_role)
         completer.setCaseSensitivity(Qt.CaseSensitivity.CaseSensitive)
         self.setCompleter(completer)
 
@@ -603,12 +625,42 @@ class ValueLineEdit(QLineEdit):
         self.__placeLabel()
 
 
+    def __updateCompletion(self):
+        """
+        Update completion with the notebook variables which may be
+        used, showing their values.
+        """
+        self._completer_model.clear()
+        for name, value in self._validator.acceptedVariables():
+            item = QStandardItem("%s   = %s" % (name, value))
+            item.setData(name, _name_role)
+            item.setEditable(False)
+            self._completer_model.appendRow(item)
+
+
     def focusInEvent(self, event):
         """
         Update completion with the current notebook variables.
         """
-        self._completer_model.setStringList(self._validator.notebookNames())
+        self.__updateCompletion()
         QLineEdit.focusInEvent(self, event)
+
+
+    def mousePressEvent(self, event):
+        """
+        Propose the notebook variables which may be used when the
+        field is clicked.
+        """
+        QLineEdit.mousePressEvent(self, event)
+
+        if event.button() != Qt.MouseButton.LeftButton:
+            return
+
+        self.__updateCompletion()
+        if self._completer_model.rowCount() > 0:
+            completer = self.completer()
+            completer.setCompletionPrefix("")
+            completer.complete()
 
 #-------------------------------------------------------------------------------
 # End
