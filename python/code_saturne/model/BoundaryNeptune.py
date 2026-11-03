@@ -1137,6 +1137,31 @@ class OutletBoundary(Boundary) :
 
 
     @Variables.noUndo
+    def getReferencePressureNotebook(self):
+        """
+        Get the name of the notebook variable defining the reference
+        pressure, or None.
+        """
+        node = self.boundNode.xmlGetChildNode('variable', 'choice',
+                                              name='pressure')
+        if not node:
+            return None
+        return NotebookModel(self.case).getDataReference(node, 'value')
+
+
+    @Variables.undoLocal
+    def setReferencePressureNotebook(self, name):
+        """
+        Set (or remove if name is None) the notebook variable defining
+        the reference pressure. The value must be set beforehand.
+        """
+        node = self.boundNode.xmlGetChildNode('variable', 'choice',
+                                              name='pressure')
+        if node:
+            NotebookModel(self.case).setDataReference(node, 'value', name)
+
+
+    @Variables.noUndo
     def getEnthalpyChoice(self, fieldId):
         """
         Get the enthalpy choice for field

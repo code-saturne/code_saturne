@@ -91,7 +91,7 @@
          <widget class="QComboBox" name="comboBoxPressureMode"/>
         </item>
         <item>
-         <widget class="QLineEdit" name="lineEditPressure"/>
+         <widget class="ValueLineEdit" name="lineEditPressure"/>
         </item>
         <item>
          <widget class="QLabel" name="label">
@@ -133,6 +133,13 @@
    </item>
   </layout>
  </widget>
+ <customwidgets>
+  <customwidget>
+   <class>ValueLineEdit</class>
+   <extends>QLineEdit</extends>
+   <header>code_saturne.gui.base.ValueLineEdit</header>
+  </customwidget>
+ </customwidgets>
  <resources/>
  <connections/>
 </ui>

@@ -48,7 +48,8 @@ from code_saturne.gui.base.QtWidgets import *
 from code_saturne.gui.case.BoundaryConditionsPressure import Ui_BoundaryConditionsPressure
 
 from code_saturne.model.Common import GuiParam
-from code_saturne.gui.base.QtPage import DoubleValidator, from_qvariant, ComboModel
+from code_saturne.gui.base.QtPage import ComboModel
+from code_saturne.model.NotebookModel import NotebookModel
 
 #-------------------------------------------------------------------------------
 # log config
@@ -75,12 +76,8 @@ class BoundaryConditionsPressureView(QWidget, Ui_BoundaryConditionsPressure) :
         Ui_BoundaryConditionsPressure.__init__(self)
         self.setupUi(self)
 
-        # Connections
-        self.lineEditPressure.textChanged[str].connect(self.__slotPressure)
-
-        validatorPressure = DoubleValidator(self.lineEditPressure)
-
-        self.lineEditPressure.setValidator(validatorPressure)
+        # The reference pressure may be given as a notebook variable
+        self.lineEditPressure.configure('real')
 
         self.comboBoxPressureMode.activated[int].connect(self._slotChoicePressure)
         self._modelPressure = ComboModel(self.comboBoxPressureMode, 3, 1);
@@ -92,6 +89,7 @@ class BoundaryConditionsPressureView(QWidget, Ui_BoundaryConditionsPressure) :
         """
         self.case = case
         self.__boundary = None
+        self.lineEditPressure.setNotebookModel(NotebookModel(self.case))
 
 
     def showWidget(self, boundary):
@@ -101,8 +99,11 @@ class BoundaryConditionsPressureView(QWidget, Ui_BoundaryConditionsPressure) :
         self.__boundary = boundary
 
         self.lineEditPressure.show()
-        val = boundary.getReferencePressure()
-        self.lineEditPressure.setText(str(val))
+        self.lineEditPressure.bind(boundary.getReferencePressure,
+                                   boundary.setReferencePressure,
+                                   boundary.getReferencePressureNotebook,
+                                   boundary.setReferencePressureNotebook)
+        self.lineEditPressure.refresh()
 
         self._modelPressure.addItem(self.tr("Mean outlet pressure"), "dpdndtau")
         self._modelPressure.addItem(self.tr("Homogeneous outlet pressure"), "dirichlet")
@@ -119,15 +120,6 @@ class BoundaryConditionsPressureView(QWidget, Ui_BoundaryConditionsPressure) :
         """
         self.hide()
 
-
-    @Slot(str)
-    def __slotPressure(self, text):
-        """
-        INPUT fraction value
-        """
-        if self.lineEditPressure.validator().state == QValidator.State.Acceptable:
-            value = from_qvariant(text, float)
-            self.__boundary.setReferencePressure(value)
 
     @Slot(int)
     def _slotChoicePressure(self, idx):
