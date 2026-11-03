@@ -737,7 +737,7 @@ cs_tree_node_get_values_bool(cs_tree_node_t  *node)
           else
             v[n] = false;
           n++;
-          i = j;
+          i = j + 1;
         }
         assert(node->size == n);
       }
@@ -838,7 +838,7 @@ cs_tree_node_get_values_int(cs_tree_node_t  *node)
                       _("Error parsing \"%s\" as integer:\n\n"
                         "  %s"), s+i, strerror(errno));
           n++;
-          i = j;
+          i = j + 1;
         }
         assert(node->size == n);
       }
@@ -941,7 +941,7 @@ cs_tree_node_get_values_real(cs_tree_node_t  *node)
                       _("Error parsing \"%s\" as real:\n\n"
                         "  %s"), s+i, strerror(errno));
           n++;
-          i = j;
+          i = j + 1;
         }
         assert(node->size == n);
       }
