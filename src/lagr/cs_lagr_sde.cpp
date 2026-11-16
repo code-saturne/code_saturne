@@ -79,8 +79,24 @@
  * Static global variables
  *============================================================================*/
 
-static constexpr cs_real_t f_corr   = 1.7009;
-static constexpr cs_real_t g_corr = 0.73999;
+/* Hydrodynamic forces on a sphere in contact with a plane wall in a linear
+   shear flow S (Stokes flow), O'Neill (1968), Chem. Eng. Sci. 23, 1293:
+     force  F = 6 pi mu R (S R) f      (Eq. 4.5,  f = 1.7009)
+     couple T = 8 pi mu R^2 (S R) g_O  (Eq. 4.10, g_O = 0.943993). */
+
+static constexpr cs_real_t _oneill_f = 1.7009;
+static constexpr cs_real_t _oneill_g = 0.943993;
+
+/* Wall-normal correction of the Stokes drag, Maude (1961):
+     1 + c R/y + (c R/y)^2, c = 9/8 (Henry & Minier 2014, Eq. 22),
+   evaluated at contact (y = R) */
+static constexpr cs_real_t _maude_c = 9. / 8.;
+
+static constexpr cs_real_t f_corr = _oneill_f;                   /* 1.7009 */
+static constexpr cs_real_t g_corr
+  = 4. * _oneill_g / (6. * _oneill_f);                           /* 0.3699 */
+static constexpr cs_real_t n_corr
+  = 1. + _maude_c + _maude_c * _maude_c;                         /* 3.390625 */
 /*! (DOXYGEN_SHOULD_SKIP_THIS) \endcond */
 
 /*============================================================================
@@ -1983,20 +1999,18 @@ _sde_vels_pos_near_wall_submodel(cs_lagr_particle_set_t         &p_set,
 
         /* Monolayer resuspension */
 
-        /* Calculation of the hydrodynamic drag and torque
+        /* Calculation of the hydrodynamic forces
          * applied on the deposited particle   */
 
         drag_force[0] =  3.0 * cs_math_pi * p_diam
-          * (vvue[0] - vpart[0]) * visccf * romf * 3.39;
+          * (vvue[0] - vpart[0]) * visccf * romf * n_corr;
         drag_torque[0] = 0.0;
 
-        for (cs_lnum_t id = 1; id < 3; id++) {
-
+        /* Tangential drag (its associated torque is computed below,
+           once the lever arm is known) */
+        for (cs_lnum_t id = 1; id < 3; id++)
           drag_force[id]   =  3.0 * cs_math_pi * p_diam
             * (vvue[id] - vpart[id]) * visccf * romf * f_corr;
-          drag_torque[id] = g_corr * drag_force[id] * p_diam * 0.5;
-
-        }
 
         /* Calculation of lift force (torque computed below) */
         lift_force[0] = - 20.0 * cs_math_pow2(visccf) * romf *
@@ -2038,6 +2052,9 @@ _sde_vels_pos_near_wall_submodel(cs_lagr_particle_set_t         &p_set,
            components keep their sign (a wall-parallel force opposed to the
            flow opposes rolling). */
 
+        /* Calculation of the hydrodynamic torques
+         * applied on the deposited particle   */
+
         cs_real_t norm_arm = 0.0;
         if (adhes_force > 0.0)
           norm_arm =   p_set.attr_real(p_id, CS_LAGR_ADHESION_TORQUE)
@@ -2056,6 +2073,12 @@ _sde_vels_pos_near_wall_submodel(cs_lagr_particle_set_t         &p_set,
 
         _wall_centre_force_torque(pg_force, norm_arm, tang_arm,
                                   vvue, pg_torque);
+
+        const cs_real_t drag_arm = tang_arm + g_corr * p_diam * 0.5;
+
+        for (cs_lnum_t id = 1; id < 3; id++)
+          drag_torque[id] = drag_arm * drag_force[id];
+
 
         /* Is there direct wall-normal lift-off of the particle ? */
         if (   (adhes_force + pg_force[0] + lift_force[0] + drag_force[0]) < 0
@@ -2148,8 +2171,7 @@ _sde_vels_pos_near_wall_submodel(cs_lagr_particle_set_t         &p_set,
           cs_real_t iner_tor = (7.0 / 5.0) * p_mass * cs_math_pow2((p_diam * 0.5));
           cs_real_t cst_1, cst_4;
           cst_4 =   6 * cs_math_pi * visccf
-            * romf * f_corr * g_corr
-            * cs_math_pow2(p_diam * 0.5);
+            * romf * f_corr * (p_diam * 0.5) * drag_arm;
           cst_1 = cst_4 * (p_diam * 0.5) / iner_tor;
 
           for (cs_lnum_t id = 1; id < 3; id++) {
@@ -2292,15 +2314,15 @@ _sde_vels_pos_near_wall_submodel(cs_lagr_particle_set_t         &p_set,
 
           /* Calculation of drag force and torque*/
           drag_force[0] =   3.0 * cs_math_pi * (p_height - mean_depo_height)
-            * (vvue[0] - vpart[0]) * visccf * romf * 3.39;
+            * (vvue[0] - vpart[0]) * visccf * romf * n_corr;
           drag_torque[0] = 0.0;
 
           for (cs_lnum_t id = 1; id < 3; id++) {
 
             drag_force[id]  =   3.0 * cs_math_pi * (p_height - mean_depo_height)
               * (vvue[id] - vpart[id]) * visccf * romf * f_corr;
-            drag_torque[id] = g_corr * drag_force[id] * p_diam * 0.5;
-
+            /*Drag force at the centre (lever arm R) + couple g_corr R F_D */
+            drag_torque[id] = (1. + g_corr) * drag_force[id] * p_diam * 0.5;
           }
 
           /* Calculation of lift force and torque */
@@ -2357,14 +2379,15 @@ _sde_vels_pos_near_wall_submodel(cs_lagr_particle_set_t         &p_set,
 
           /* Calculation of drag force and torque*/
           drag_force[0] =  3.0 * cs_math_pi * p_diam
-            * (vvue[0] - vpart[0]) * visccf * romf * 3.39;
+            * (vvue[0] - vpart[0]) * visccf * romf * n_corr;
           drag_torque[0] = 0.0;
 
           for (cs_lnum_t id = 1; id < 3; id++) {
 
             drag_force[id]   =  3.0 * cs_math_pi * p_diam
               * (vvue[id] - vpart[id]) * visccf * romf * f_corr;
-            drag_torque[id] = g_corr * drag_force[id] * p_diam * 0.5;
+            /*Drag force at the centre (lever arm R) + couple g_corr R F_D */
+            drag_torque[id] = (1. + g_corr) * drag_force[id] * p_diam * 0.5;
 
           }
 
@@ -2553,7 +2576,7 @@ _sde_vels_pos_near_wall_submodel(cs_lagr_particle_set_t         &p_set,
                                * cs_math_pow2((p_diam * 0.5));
             cs_real_t cst_1, cst_4;
             cst_4 =   6 * cs_math_pi * visccf
-              * romf * f_corr * g_corr
+              * romf * f_corr * (1. + g_corr)
               * cs_math_pow2(p_diam * 0.5);
             cst_1 = cst_4 * (p_diam * 0.5) / iner_tor;
 
@@ -2709,8 +2732,14 @@ _sde_vels_pos_near_wall_submodel(cs_lagr_particle_set_t         &p_set,
                 /* Treatment of cluster motion */
                 cs_real_t iner_tor = (7.0 / 5.0) * p_mass * cs_math_pow2((p_diam * 0.5));
                 cs_real_t cst_1, cst_4;
+                cs_real_t norm_arm =   p_set.attr_real(p_id, CS_LAGR_ADHESION_TORQUE)
+                  / adhes_force;
+
+                cs_real_t tang_arm =
+                  sqrt(cs::max(cs_math_pow2(p_diam * 0.5) - cs_math_pow2(norm_arm),
+                        0.0));
                 cst_4 =   6 * cs_math_pi * visccf
-                  * romf * f_corr * g_corr
+                  * romf * f_corr * (1. + g_corr)
                   * cs_math_pow2(p_diam * 0.5);
                 cst_1 = cst_4 * (p_diam * 0.5) / iner_tor;
 
