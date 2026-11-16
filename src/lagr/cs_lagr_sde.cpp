@@ -1984,6 +1984,12 @@ _sde_vels_pos_near_wall_submodel(cs_lagr_particle_set_t         &p_set,
       cs_lnum_t n_f_id
         = p_set.attr_lnum(p_id, CS_LAGR_NEIGHBOR_FACE_ID);
 
+      /* Inverse of the norm of the wall-parallel velocity of the fluid seen
+         (direction of the pivot point; 0 if this velocity is null) */
+      const cs_real_t vvue_t
+        = sqrt(cs_math_pow2(vvue[1]) + cs_math_pow2(vvue[2]));
+      const cs_real_t inv_vvue_t = (vvue_t > 0.) ? 1. / vvue_t : 0.;
+
       cs_lnum_t nfabor = cs_glob_mesh->n_b_faces;
 
       /* Resuspension model
@@ -2063,7 +2069,7 @@ _sde_vels_pos_near_wall_submodel(cs_lagr_particle_set_t         &p_set,
         for (cs_lnum_t id = 1; id < 3; id++) {
 
           lift_torque[id] = -lift_force[0] * norm_arm
-            * vvue[id] / sqrt(cs_math_pow2(vvue[1]) + cs_math_pow2(vvue[2]) );
+            * vvue[id] * inv_vvue_t;
 
         }
 
@@ -2165,7 +2171,7 @@ _sde_vels_pos_near_wall_submodel(cs_lagr_particle_set_t         &p_set,
           for (cs_lnum_t id = 1; id < 3; id++) {
 
             adhes_torque[id]  = - p_set.attr_real(p_id, CS_LAGR_ADHESION_TORQUE)
-              * vvue[id] / sqrt(cs_math_pow2(vvue[1]) + cs_math_pow2(vvue[2]));
+              * vvue[id] * inv_vvue_t;
           }
 
           cs_real_t iner_tor = (7.0 / 5.0) * p_mass * cs_math_pow2((p_diam * 0.5));
@@ -2332,7 +2338,7 @@ _sde_vels_pos_near_wall_submodel(cs_lagr_particle_set_t         &p_set,
           for (cs_lnum_t id = 1; id < 3; id++) {
 
             lift_torque[id] = -lift_force[0] * p_diam * 0.5
-              * vvue[id] / sqrt(cs_math_pow2(vvue[1]) + cs_math_pow2(vvue[2]) );
+              * vvue[id] * inv_vvue_t;
 
           }
 
@@ -2398,7 +2404,7 @@ _sde_vels_pos_near_wall_submodel(cs_lagr_particle_set_t         &p_set,
           for (cs_lnum_t id = 1; id < 3; id++) {
 
             lift_torque[id] = -lift_force[0] * p_diam * 0.5
-              * vvue[id] / sqrt(cs_math_pow2(vvue[1]) + cs_math_pow2(vvue[2]) );
+              * vvue[id] * inv_vvue_t;
 
           }
 
@@ -2477,7 +2483,7 @@ _sde_vels_pos_near_wall_submodel(cs_lagr_particle_set_t         &p_set,
         for (cs_lnum_t id = 1; id < 3; id++) {
           adhes_torque[id] =
             - p_set.attr_real(p_id, CS_LAGR_ADHESION_TORQUE)
-            * vvue[id] / sqrt(cs_math_pow2(vvue[1]) + cs_math_pow2(vvue[2]) );
+            * vvue[id] * inv_vvue_t;
         }
 
 
