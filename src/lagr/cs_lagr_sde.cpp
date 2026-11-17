@@ -2648,15 +2648,17 @@ _sde_vels_pos_near_wall_submodel(cs_lagr_particle_set_t         &p_set,
           else if (   p_set.flag(p_id, CS_LAGR_PART_DEPOSITED)
                    && iresusp == 0 ) {
             /* Cluster being broken:
-             * we first check if there is resuspension */
-            cs_real_t cond_resusp[2];
-            for (cs_lnum_t id = 0; id < 2; id++) {
-              cond_resusp[id] = (  adhes_torque[id+1] + pg_torque[id+1]
-                                 + lift_torque[id+1] + drag_torque[id+1])
-                                * vvue[id+1];
+             * we first check if there is resuspension,
+             * i.e the projection of the total torque on
+             * vvue is positive */
+            cs_real_t cond_resusp = 0.;
+            for (cs_lnum_t id = 1; id < 3; id++) {
+              cond_resusp += (  adhes_torque[id] + pg_torque[id]
+                                 + lift_torque[id] + drag_torque[id])
+                                * vvue[id];
             }
 
-            if (cond_resusp[0] > 0.0 || cond_resusp[1] > 0.0) {
+            if (cond_resusp > 0.0) {
               iresusp = 1;
               cs_real_t clust_consol_height;
               cs_real_t height_reent;
