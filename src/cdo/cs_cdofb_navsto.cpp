@@ -3404,15 +3404,16 @@ cs_cdofb_navsto_balance(const cs_navsto_param_t   *nsp,
 
 /*----------------------------------------------------------------------------*/
 /*!
- * \brief Check the convergence of the pseudo-steady algorithm
+ * \brief Check the convergence of the pseudo-steady algorithm.
  *        when the unsteady Navier-Stokes system with a CDO face-based scheme
  *        is used.
  *
- * \param[in] nsp     set of parameters to handle the Navier-Stokes system
- * \param[in] cdoq    pointer to a \ref cs_cdo_quantities_t struct.
- * \param[in] sc      pointer to a \ref cs::cdo_navsto_ctx_t structure
- * \param[in] tbs     pointer to a \ref cs_turbulence_t struct.
- * \param[in] ps_cvg  pointer to a \ref cs_cdo_navsto_psteady_cvg_t struct.
+ * \param[in]      nsp     set of parameters to handle the Navier-Stokes system
+ * \param[in]      cdoq    pointer to a cs_cdo_quantities_t structure
+ * \param[in]      ts      pointer to a cs_time_step_t structure
+ * \param[in]      sc      pointer to a cs::cdo_navsto_ctx_t structure
+ * \param[in]      tbs     pointer to a cs_turbulence_t structure
+ * \param[in, out] ps_cvg  reference to a cs_cdo_navsto_psteady_cvg_t structure
  */
 /*----------------------------------------------------------------------------*/
 

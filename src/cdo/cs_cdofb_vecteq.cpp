@@ -275,6 +275,7 @@ _vfb_apply_remaining_bc(const cs_equation_param_t     *eqp,
  * \param[in]      mesh            pointer to a cs_mesh_t structure
  * \param[in]      eqp             pointer to a cs_equation_param_t structure
  * \param[in, out] eqb             pointer to a cs_equation_builder_t structure
+ * \param[in]      eqc             pointer to a cs_cdofb_vecteq_t structure
  */
 /*----------------------------------------------------------------------------*/
 

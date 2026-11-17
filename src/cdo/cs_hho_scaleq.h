@@ -124,12 +124,8 @@ cs_hho_scaleq_init_context(cs_equation_param_t    *eqp,
                            cs_equation_builder_t  *eqb);
 
 /*----------------------------------------------------------------------------*/
-/*!
- * \brief  Destroy a cs_hho_scaleq_t structure
- *
- * \param[in, out]  data    pointer to a cs_hho_scaleq_t structure
- *
- * \return a null pointer
+/*
+ * Destroy a cs_hho_scaleq_t structure.
  */
 /*----------------------------------------------------------------------------*/
 
@@ -137,17 +133,10 @@ void *
 cs_hho_scaleq_free_context(void   *data);
 
 /*----------------------------------------------------------------------------*/
-/*!
- * \brief  Set the initial values of the variable field taking into account
- *         the boundary conditions.
- *         Case of scalar-valued HHO schemes.
- *
- * \param[in]      t_eval     time at which one evaluates BCs
- * \param[in]      field_id   id related to the variable field of this equation
- * \param[in]      mesh       pointer to a cs_mesh_t structure
- * \param[in]      eqp        pointer to a cs_equation_param_t structure
- * \param[in, out] eqb        pointer to a cs_equation_builder_t structure
- * \param[in, out] context    pointer to the scheme context (cast on-the-fly)
+/*
+ * Set the initial values of the variable field taking into account
+ * the boundary conditions.
+ * Case of scalar-valued HHO schemes.
  */
 /*----------------------------------------------------------------------------*/
 
@@ -160,16 +149,10 @@ cs_hho_scaleq_init_values(cs_real_t                     t_eval,
                           void                         *context);
 
 /*----------------------------------------------------------------------------*/
-/*!
- * \brief  Create the matrix of the current algebraic system.
- *         Allocate and initialize the right-hand side associated to the given
- *         data structure
- *
- * \param[in]      eqp            pointer to a cs_equation_param_t structure
- * \param[in, out] eqb            pointer to a cs_equation_builder_t structure
- * \param[in, out] data           pointer to generic data structure
- * \param[in, out] system_matrix  pointer of pointer to a cs_matrix_t struct.
- * \param[in, out] system_rhs     pointer of pointer to an array of cs_real_t
+/*
+ * Create the matrix of the current algebraic system.
+ * Allocate and initialize the right-hand side associated to the given
+ * data structure.
  */
 /*----------------------------------------------------------------------------*/
 
@@ -181,16 +164,10 @@ cs_hho_scaleq_initialize_system(const cs_equation_param_t  *eqp,
                                 cs_real_t                 **system_rhs);
 
 /*----------------------------------------------------------------------------*/
-/*!
- * \brief  Build the linear system arising from a scalar convection/diffusion
- *         equation with a HHO scheme.
- *         One works cellwise and then process to the assembly
- *
- * \param[in]      mesh       pointer to a cs_mesh_t structure
- * \param[in]      field_val  pointer to the current value of the field
- * \param[in]      eqp        pointer to a cs_equation_param_t structure
- * \param[in, out] eqb        pointer to a cs_equation_builder_t structure
- * \param[in, out] context    pointer to cs_hho_scaleq_t structure
+/*
+ * Build the linear system arising from a scalar convection/diffusion
+ * equation with a HHO scheme.
+ * One works cellwise and then process to the assembly.
  */
 /*----------------------------------------------------------------------------*/
 
@@ -202,16 +179,9 @@ cs_hho_scaleq_build_system(const cs_mesh_t            *mesh,
                            void                       *context);
 
 /*----------------------------------------------------------------------------*/
-/*!
- * \brief  Store solution(s) of the linear system into a field structure
- *         Update extra-field values required for hybrid discretization
- *
- * \param[in]      solu       solution array
- * \param[in]      rhs        rhs associated to this solution array
- * \param[in]      eqp        pointer to a cs_equation_param_t structure
- * \param[in, out] eqb        pointer to a cs_equation_builder_t structure
- * \param[in, out] data       pointer to cs_hho_scaleq_t structure
- * \param[in, out] field_val  pointer to the current value of the field
+/*
+ * Store solution(s) of the linear system into a field structure.
+ * Update extra-field values required for hybrid discretization.
  */
 /*----------------------------------------------------------------------------*/
 

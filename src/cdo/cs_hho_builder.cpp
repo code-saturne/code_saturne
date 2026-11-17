@@ -359,8 +359,6 @@ _add_tetra_reduction_v(cs_real_t                           t_eval,
  * \param[in, out] gpts       coordinates of the Gauss points
  * \param[in, out] rc         right-hand side matrix to compute (cell part)
  * \param[in, out] rf         right-hand side matrix to compute (face part)
- * \param[in, out] gpts       coordinates of the Gauss points
- * \param[in, out] kappa_nfc  coordinates of the Gauss points
  * \param[in, out] cb         pointer to a cs_cell_builder_structure_t
  * \param[in, out] hhob       pointer to a cs_hho_builder_t structure
  */

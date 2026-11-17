@@ -66,8 +66,6 @@ static const char _msg_small_p[]
  * \param[in] flag        metadata related to a cs_sdm_t structure
  * \param[in] n_max_rows  max number of rows
  * \param[in] n_max_cols  max number of columns
- * \param[in] n_max_rows  max number of rows
- * \param[in] n_max_cols  max number of columns
  *
  * \return a new allocated cs_sdm_t structure
  */

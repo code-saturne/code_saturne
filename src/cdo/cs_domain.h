@@ -208,10 +208,8 @@ cs_domain_increment_time_step(cs_domain_t  *domain)
  *============================================================================*/
 
 /*----------------------------------------------------------------------------*/
-/*!
- * \brief Create and initialize by default a cs_domain_t structure
- *
- * \return a pointer to a cs_domain_t structure
+/*
+ * Create and initialize by default a cs_domain_t structure
  */
 /*----------------------------------------------------------------------------*/
 
@@ -219,137 +217,101 @@ cs_domain_t *
 cs_domain_create(void);
 
 /*----------------------------------------------------------------------------*/
-/*!
- * \brief Free a cs_domain_t structure
- *
- * \param[in, out] p_domain    pointer of pointer to a cs_domain_t structure
+/*
+ * Free a cs_domain_t structure.
  */
 /*----------------------------------------------------------------------------*/
 
 void
-cs_domain_free(cs_domain_t   **p_domain);
+cs_domain_free(cs_domain_t **p_domain);
 
 /*----------------------------------------------------------------------------*/
-/*!
- * \brief Set the global variable storing the mode of activation to apply to
- *        CDO/HHO schemes. Deprecated way to set the CDO mode.
- *
- * \param[in, out] domain    pointer to a cs_domain_t structure
- * \param[in]      mode      type of activation for the CDO/HHO module
+/*
+ * Set the global variable storing the mode of activation to apply to
+ * CDO/HHO schemes. Deprecated way to set the CDO mode.
  */
 /*----------------------------------------------------------------------------*/
 
 [[deprecated]] void
-cs_domain_set_cdo_mode(cs_domain_t *domain, cs_param_cdo_mode_t mode);
+cs_domain_set_cdo_mode(cs_domain_t        *domain,
+                       cs_param_cdo_mode_t mode);
 
 /*----------------------------------------------------------------------------*/
-/*!
- * \brief Get the mode of activation for the CDO/HHO schemes. Deprecated way
- *        to retrieve the CDO mode.
- *
- * \param[in] domain       pointer to a cs_domain_t structure
- *
- * \return the mode of activation for the CDO/HHO module
+/*
+ * Get the mode of activation for the CDO/HHO schemes. Deprecated way
+ * to retrieve the CDO mode.
  */
 /*----------------------------------------------------------------------------*/
 
 int
-cs_domain_get_cdo_mode(const cs_domain_t   *domain);
+cs_domain_get_cdo_mode(const cs_domain_t *domain);
 
 /*----------------------------------------------------------------------------*/
-/*!
- * \brief Set parameters related to the way output/logging is done
- *
- * \param[in, out] domain      pointer to a cs_domain_t structure
- * \param[in]      restart_nt  frequency for the restart process
- * \param[in]      log_nt      output frequency into the log (> 0: constant with
- *                             the given frequency, < 0: automatic with log_nt
- *                             first iterations detailed)
- * \param[in]      verbosity   level of information displayed
+/*
+ * Set parameters related to the way output/logging is done.
  */
 /*----------------------------------------------------------------------------*/
 
 void
-cs_domain_set_output_param(cs_domain_t  *domain,
-                           int           restart_nt,
-                           int           log_nt,
-                           int           verbosity);
+cs_domain_set_output_param(cs_domain_t *domain,
+                           int          restart_nt,
+                           int          log_nt,
+                           int          verbosity);
 
 /*----------------------------------------------------------------------------*/
-/*!
- * \brief Set the computation stage in the domain structure
- *
- * \param[in, out] domain    pointer to a cs_domain_t structure
- * \param[in]      stage     stage in the computation run
+/*
+ * Set the computation stage in the domain structure.
  */
 /*----------------------------------------------------------------------------*/
 
 void
-cs_domain_set_stage(cs_domain_t         *domain,
-                    cs_domain_stage_t    stage);
+cs_domain_set_stage(cs_domain_t      *domain,
+                    cs_domain_stage_t stage);
 
 /*----------------------------------------------------------------------------*/
-/*!
- * \brief Retrieve the computation stage from the domain structure
- *
- * \param[in] domain    pointer to a cs_domain_t structure
- *
- * \return the current stage in the computation run
+/*
+ * Retrieve the computation stage from the domain structure.
  */
 /*----------------------------------------------------------------------------*/
 
 cs_domain_stage_t
-cs_domain_get_stage(const cs_domain_t    *domain);
+cs_domain_get_stage(const cs_domain_t *domain);
 
 /*----------------------------------------------------------------------------*/
-/*!
- * \brief Check if one needs to continue iterations in time
- *
- * \param[in, out] domain     pointer to a cs_domain_t structure
- *
- * \return  true or false
+/*
+ * Check if one needs to continue iterations in time.
  */
 /*----------------------------------------------------------------------------*/
 
 bool
-cs_domain_needs_iteration(cs_domain_t  *domain);
+cs_domain_needs_iteration(cs_domain_t *domain);
 
 /*----------------------------------------------------------------------------*/
-/*!
- * \brief Check if an output is requested according to the domain setting
- *
- * \param[in] domain  pointer to a cs_domain_t structure
- *
- * \return true or false
+/*
+ * Check if an output is requested according to the domain setting.
  */
 /*----------------------------------------------------------------------------*/
 
 bool
-cs_domain_needs_log(const cs_domain_t  *domain);
+cs_domain_needs_log(const cs_domain_t *domain);
 
 /*----------------------------------------------------------------------------*/
-/*!
- * \brief Check if one has to perform extra-operations
- *
- * \param[in, out] domain  pointer to a cs_domain_t structure
- *
- * \return true or false
+/*
+ * Check if one has to perform extra-operations.
  */
 /*----------------------------------------------------------------------------*/
 
 bool
-cs_domain_needs_extra_op(cs_domain_t  *domain);
+cs_domain_needs_extra_op(cs_domain_t *domain);
 
 /*----------------------------------------------------------------------------*/
-/*!
- * \brief Update time step after one temporal iteration
- *
- * \param[in, out] domain     pointer to a cs_domain_t structure
+/*
+ * Update time step after one temporal iteration.
  */
 /*----------------------------------------------------------------------------*/
 
 void
-cs_domain_increment_time(cs_domain_t  *domain);
+cs_domain_increment_time(cs_domain_t *domain);
 
 /*----------------------------------------------------------------------------*/
 

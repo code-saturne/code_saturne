@@ -950,6 +950,7 @@ _define_face_interface(const cs_mesh_t *mesh)
  * \param[in]      vb_scheme_flag    metadata for Vertex-based schemes
  * \param[in]      vcb_scheme_flag   metadata for Vertex+Cell-based schemes
  * \param[in]      hho_scheme_flag   metadata for HHO schemes
+ * \param[in]      mac_scheme_flag   metadata for MAC schemes
  *
  * \return a pointer to a cs_cdo_connect_t structure
  */

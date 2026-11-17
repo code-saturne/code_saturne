@@ -169,7 +169,7 @@ struct cs_cdo_system_block_info_t {
 
 struct cs_cdo_system_dblock_t {
 
-  /*
+  /*!
    * \var matrix
    *      matrix of the system to solve
    *
@@ -213,7 +213,7 @@ struct cs_cdo_system_dblock_t {
 
 struct cs_cdo_system_nblock_t {
 
-  /*
+  /*!
    * \var n_matrices
    *      number of matrices to consider
    *
@@ -261,34 +261,35 @@ struct cs_cdo_system_nblock_t {
 
 struct cs_cdo_system_ublock_t {
 
-  /*! \var values
-   *       Shared. values of the operator. According to the stride value in the
-   *       block metadata, one can apply a stride to access to the array of
-   *       values.
+  /*!
+   * \var values
+   *      Shared. values of the operator. According to the stride value in the
+   *      block metadata, one can apply a stride to access to the array of
+   *      values.
    *
    * \var _values
    *      Private. The structure has the ownership of the operator
    *      values. According to the stride value in the block metadata, one can
    *      apply a stride to access to the array of values.
    *
-   *  \var adjacency
-   *       Always shared. The associated adjacency to acces to the values. It
-   *       corresponds to the connectivity x2y. n_x is equal to
-   *       adjacency->n_elts and n_y is equal to info.n_elts
+   * \var adjacency
+   *      Always shared. The associated adjacency to acces to the values. It
+   *      corresponds to the connectivity x2y. n_x is equal to
+   *      adjacency->n_elts and n_y is equal to info.n_elts
    */
 
-  cs_real_t               *values;
-  cs_real_t               *_values;
+  cs_real_t            *values;
+  cs_real_t            *_values;
 
-  const cs_adjacency_t    *adjacency;
+  const cs_adjacency_t *adjacency;
 
   /* The following structures can be shared if the same block configuration is
      requested. In this case, shared_structures is set to true. By default,
      there is no sharing. */
 
-  bool                     shared_structures;
-  cs_range_set_t          *range_set;
-  cs_interface_set_t      *interface_set;
+  bool                shared_structures;
+  cs_range_set_t     *range_set;
+  cs_interface_set_t *interface_set;
 
 };
 
@@ -302,7 +303,7 @@ struct cs_cdo_system_ublock_t {
 
 struct cs_cdo_system_xblock_t {
 
-  /*
+  /*!
    * \var matrix
    *      matrix of the system to solve
    *
@@ -330,14 +331,16 @@ struct cs_cdo_system_xblock_t {
 
 struct cs_cdo_system_block_t {
 
-  /* \var info
-   *      Set of metadata to describe the block
+  /*!
+   *  \var info
+   *       Set of metadata to describe the block
    */
 
   cs_cdo_system_block_info_t   info;
 
-  /*! \var type
-   *  Type of block
+  /*!
+   * \var type
+   *      Type of block
    *
    * \var owner
    *      If true, the lifecycle is managed by this structure
@@ -424,7 +427,7 @@ struct cs_cdo_system_helper_t {
 };
 
 /*============================================================================
- * Inline public function prototypes
+ * Inline public function definitions
  *============================================================================*/
 
 /*----------------------------------------------------------------------------*/
@@ -438,7 +441,7 @@ struct cs_cdo_system_helper_t {
 /*----------------------------------------------------------------------------*/
 
 static inline cs_cdo_system_matrix_class_t
-cs_cdo_system_which_matrix_class(cs_param_solver_class_t  solver_class)
+cs_cdo_system_which_matrix_class(cs_param_solver_class_t solver_class)
 {
   switch (solver_class) {
 
@@ -484,8 +487,8 @@ cs_cdo_system_which_matrix_class(cs_param_solver_class_t  solver_class)
 /*----------------------------------------------------------------------------*/
 
 static inline cs_cdo_system_matrix_class_t
-cs_cdo_system_get_matrix_class(const cs_cdo_system_helper_t  *sh,
-                               int                            block_id)
+cs_cdo_system_get_matrix_class(const cs_cdo_system_helper_t *sh,
+                               int                           block_id)
 {
   if (sh == NULL)
     return   CS_CDO_SYSTEM_MATRIX_NONE;
@@ -503,128 +506,82 @@ cs_cdo_system_get_matrix_class(const cs_cdo_system_helper_t  *sh,
  *============================================================================*/
 
 /*----------------------------------------------------------------------------*/
-/*!
- * \brief  Allocate and initialize matrix-related structures according to
- *         the type of discretization used for this simulation
- *
- * \param[in]  mesh       pointer to a cs_mesh_t structure
- * \param[in]  connect    pointer to a cs_cdo_connect_t structure
+/*
+ * Allocate and initialize matrix-related structures according to the type of
+ * discretization used for this simulation.
  */
 /*----------------------------------------------------------------------------*/
 
 void
-cs_cdo_system_init_sharing(cs_mesh_t           *mesh,
-                           cs_cdo_connect_t    *connect);
+cs_cdo_system_init_sharing(cs_mesh_t        *mesh,
+                           cs_cdo_connect_t *connect);
 
 /*----------------------------------------------------------------------------*/
-/*!
- * \brief Create a system_helper structure from its set of metadata.
- *        n_col_blocks and n_blocks may differ according to the settings. For
- *        instance, for a saddle-point system, n_col_blocks >= n_blocks
- *
- * \param[in] type             type of system to handle
- * \param[in] n_col_blocks     number of blocks in a row
- * \param[in] col_block_sizes  number of DoFs in each block of the row
- * \param[in] n_blocks         number of blocks associated to this system
- *
- * \return the pointer to the new allocated structure
+/*
+ * Create a system_helper structure from its set of metadata. n_col_blocks and
+ * n_blocks may differ according to the settings. For instance, for a
+ * saddle-point system, n_col_blocks >= n_blocks.
  */
 /*----------------------------------------------------------------------------*/
 
 cs_cdo_system_helper_t *
-cs_cdo_system_helper_create(cs_cdo_system_type_t    type,
-                            int                     n_col_blocks,
-                            const cs_lnum_t        *col_block_sizes,
-                            int                     n_blocks);
+cs_cdo_system_helper_create(cs_cdo_system_type_t type,
+                            int                  n_col_blocks,
+                            const cs_lnum_t     *col_block_sizes,
+                            int                  n_blocks);
 
 /*----------------------------------------------------------------------------*/
-/*!
- * \brief Add a default block definition at position "block_id" in the helper
- *        structure Only metadata are set at this stage.
- *
- * \param[in, out] sh          pointer to the system helper to update
- * \param[in]      block_id    id in blocks array in a system helper
- * \param[in]      matclass    class of the matrix to handle
- * \param[in]      location    where DoFs are defined
- * \param[in]      n_elements  number of elements (support entities for DoFs)
- * \param[in]      stride      number of DoFs by element
- * \param[in]      interlaced  useful if stride > 1; way to store components
- * \param[in]      unrolled    useful if stride > 1; true=as scalar-valued
- *
- * \return a pointer to the newly allocated structure
+/*
+ * Add a default block definition at position "block_id" in the helper
+ * structure Only metadata are set at this stage.
  */
 /*----------------------------------------------------------------------------*/
 
 cs_cdo_system_block_t *
-cs_cdo_system_add_dblock(cs_cdo_system_helper_t       *sh,
-                         int                           block_id,
-                         cs_cdo_system_matrix_class_t  matclass,
-                         cs_flag_t                     location,
-                         cs_lnum_t                     n_elements,
-                         int                           stride,
-                         bool                          interlaced,
-                         bool                          unrolled);
+cs_cdo_system_add_dblock(cs_cdo_system_helper_t      *sh,
+                         int                          block_id,
+                         cs_cdo_system_matrix_class_t matclass,
+                         cs_flag_t                    location,
+                         cs_lnum_t                    n_elements,
+                         int                          stride,
+                         bool                         interlaced,
+                         bool                         unrolled);
 
 /*----------------------------------------------------------------------------*/
-/*!
- * \brief Add a nested block definition at position "block_id" in the helper
- *        structure. Only metadata are set at this stage.
- *
- * \param[in, out] sh          pointer to the system helper to update
- * \param[in]      block_id    id in blocks array in a system helper
- * \param[in]      matclass    class of the matrix to handle
- * \param[in]      location    where DoFs are defined
- * \param[in]      n_elements  number of elements (support entities for DoFs)
- * \param[in]      stride      number of DoFs by element
- *
- * \return a pointer to the newly allocated structure
+/*
+ * Add a nested block definition at position "block_id" in the helper
+ * structure. Only metadata are set at this stage.
  */
 /*----------------------------------------------------------------------------*/
 
 cs_cdo_system_block_t *
-cs_cdo_system_add_nblock(cs_cdo_system_helper_t       *sh,
-                         int                           block_id,
-                         cs_cdo_system_matrix_class_t  matclass,
-                         cs_flag_t                     location,
-                         cs_lnum_t                     n_elements,
-                         int                           stride);
+cs_cdo_system_add_nblock(cs_cdo_system_helper_t      *sh,
+                         int                          block_id,
+                         cs_cdo_system_matrix_class_t matclass,
+                         cs_flag_t                    location,
+                         cs_lnum_t                    n_elements,
+                         int                          stride);
 
 /*----------------------------------------------------------------------------*/
-/*!
- * \brief Add an unassembled block definition at position "block_id" in the
- *        helper structure Only metadata are set at this stage.
- *
- * \param[in, out] sh          pointer to the system helper to update
- * \param[in]      block_id    id in blocks array in a system helper
- * \param[in]      adjacency   shared adjacency structure
- * \param[in]      location    where DoFs are defined
- * \param[in]      n_elements  number of elements (support entities for DoFs)
- * \param[in]      stride      number of DoFs by element
- * \param[in]      interlaced  useful if stride > 1; way to store components
- *
- * \return a pointer to the newly allocated structure
+/*
+ * Add an unassembled block definition at position "block_id" in the
+ * helper structure. Only metadata are set at this stage.
  */
 /*----------------------------------------------------------------------------*/
 
 cs_cdo_system_block_t *
-cs_cdo_system_add_ublock(cs_cdo_system_helper_t   *sh,
-                         int                       block_id,
-                         const cs_adjacency_t     *adjacency,
-                         cs_flag_t                 location,
-                         cs_lnum_t                 n_elements,
-                         int                       stride,
-                         bool                      interlaced);
+cs_cdo_system_add_ublock(cs_cdo_system_helper_t *sh,
+                         int                     block_id,
+                         const cs_adjacency_t   *adjacency,
+                         cs_flag_t               location,
+                         cs_lnum_t               n_elements,
+                         int                     stride,
+                         bool                    interlaced);
 
 /*----------------------------------------------------------------------------*/
-/*!
- * \brief Add an external block definition at position "block_id" in the helper
- *        structure. Only metadata are set at this stage.
- *
- * \param[in, out] sh          pointer to the system helper to update
- * \param[in]      block_id    id in blocks array in a system helper
- * \param[in]      n_dofs      number of degrees of freedom
- *
- * \return a pointer to the newly allocated structure
+/*
+ * Add an external block definition at position "block_id" in the helper
+ * structure. Only metadata are set at this stage.
  */
 /*----------------------------------------------------------------------------*/
 
@@ -634,126 +591,94 @@ cs_cdo_system_add_xblock(cs_cdo_system_helper_t   *sh,
                          cs_lnum_t                 n_dofs);
 
 /*----------------------------------------------------------------------------*/
-/*!
- * \brief Retrieve the range set structure associated to the given block_id
- *
- * \param[in]  sh         pointer to the system_helper structure to update
- * \param[in]  block_id   id of the block to consider
- *
- * \return a pointer to a range set structure or null
+/*
+ * Retrieve the range set structure associated to the given block_id.
  */
 /*----------------------------------------------------------------------------*/
 
 cs_range_set_t *
-cs_cdo_system_get_range_set(const cs_cdo_system_helper_t  *sh,
-                            int                            block_id);
+cs_cdo_system_get_range_set(const cs_cdo_system_helper_t *sh,
+                            int                           block_id);
 
 /*----------------------------------------------------------------------------*/
-/*!
- * \brief Retrieve the matrix associated to the given block_id. If the type of
- *        block is either CS_CDO_SYSTEM_BLOCK_DEFAULT or
- *        CS_CDO_SYSTEM_BLOCK_EXTERN. In other cases, a null pointer is
- *        returned. The unassembled block has no matrix and to get a matrix of
- *        a split block, one should use cs_cdo_system_get_sub_matrix(sh,
- *        block_id, sub_id)
- *
- * \param[in]  sh         pointer to the system_helper structure to update
- * \param[in]  block_id   id of the block to consider
- *
- * \return a pointer to a cs_matrix_t structure or null
+/*
+ * Retrieve the matrix associated to the given block_id. If the type of block
+ * is either CS_CDO_SYSTEM_BLOCK_DEFAULT or CS_CDO_SYSTEM_BLOCK_EXTERN. In
+ * other cases, a null pointer is returned. The unassembled block has no matrix
+ * and to get a matrix of a split block, one should use
+ * cs_cdo_system_get_sub_matrix(sh, block_id, sub_id).
  */
 /*----------------------------------------------------------------------------*/
 
 cs_matrix_t *
-cs_cdo_system_get_matrix(const cs_cdo_system_helper_t  *sh,
-                         int                            block_id);
+cs_cdo_system_get_matrix(const cs_cdo_system_helper_t *sh,
+                         int                           block_id);
 
 /*----------------------------------------------------------------------------*/
-/*!
- * \brief Retrieve the (sub-)matrix associated to a split block with id equal
- *        to block_id. sub_id is the id in the list of matrices of size equal
- *        to stride*stride.
- *        If the type of the block is not CS_CDO_SYSTEM_BLOCK_NESTED, then a
- *        null pointer is returned.
- *
- * \param[in, out]  sh         pointer to the system_helper structure to update
- * \param[in]       block_id   id of the block to consider
- * \param[in]       sub_id     id in the slip block
- *
- * \return a pointer to a cs_matrix_t structure or null
+/*
+ * Retrieve the (sub-)matrix associated to a split block with id equal to
+ * block_id. sub_id is the id in the list of matrices of size equal to
+ * stride*stride. If the type of the block is not CS_CDO_SYSTEM_BLOCK_NESTED,
+ * then a null pointer is returned.
  */
 /*----------------------------------------------------------------------------*/
 
 cs_matrix_t *
-cs_cdo_system_get_sub_matrix(cs_cdo_system_helper_t  *sh,
-                             int                      block_id,
-                             int                      sub_id);
+cs_cdo_system_get_sub_matrix(cs_cdo_system_helper_t *sh,
+                             int                     block_id,
+                             int                     sub_id);
 
 /*----------------------------------------------------------------------------*/
-/*!
- * \brief Build the associated structures for the given system_helper structure
- *        If a member is already allocated, one keeps the member as it is.
- *
- * \param[in, out]  sh         pointer to the system_helper structure to update
- * \param[in]       block_id   specific block to handle or -1 for all blocks
+/*
+ * Build the associated structures for the given system_helper structure. If a
+ * member is already allocated, one keeps the member as it is.
  */
 /*----------------------------------------------------------------------------*/
 
 void
-cs_cdo_system_build_block(cs_cdo_system_helper_t  *sh,
-                          int                      block_id);
+cs_cdo_system_build_block(cs_cdo_system_helper_t *sh,
+                          int                     block_id);
 
 /*----------------------------------------------------------------------------*/
-/*!
- * \brief Allocate and initialize the matrix, rhs and the matrix assembler
- *        values
- *
- * \param[in, out] sh       pointer to a system helper structure
- * \param[in, out] p_rhs    double pointer to the RHS array to initialize
+/*
+ * Allocate and initialize the matrix, rhs and the matrix assembler values.
  */
 /*----------------------------------------------------------------------------*/
 
 void
-cs_cdo_system_helper_init_system(cs_cdo_system_helper_t    *sh,
-                                 cs_real_t                **p_rhs);
+cs_cdo_system_helper_init_system(cs_cdo_system_helper_t *sh,
+                                 cs_real_t             **p_rhs);
 
 /*----------------------------------------------------------------------------*/
-/*!
- * \brief Finalize the assembly after the cellwise building and assembly
- *
- * \param[in, out]      sh       pointer to a system helper structure
+/*
+ * Finalize the assembly after the cellwise building and assembly.
  */
 /*----------------------------------------------------------------------------*/
 
 void
-cs_cdo_system_helper_finalize_assembly(cs_cdo_system_helper_t    *sh);
+cs_cdo_system_helper_finalize_assembly(cs_cdo_system_helper_t *sh);
 
 /*----------------------------------------------------------------------------*/
-/*!
- * \brief Free matrix and rhs after the solve step
- *
- * \param[in, out]      sh       pointer to a system helper structure
+/*
+ * Free matrix and rhs after the solve step.
  */
 /*----------------------------------------------------------------------------*/
 
 void
-cs_cdo_system_helper_reset(cs_cdo_system_helper_t    *sh);
+cs_cdo_system_helper_reset(cs_cdo_system_helper_t *sh);
 
 /*----------------------------------------------------------------------------*/
-/*!
- * \brief Free a cs_cdo_system_helper_t structure
- *
- * \param[in, out] p_helper    double pointer to the structure to free
+/*
+ * Free a cs_cdo_system_helper_t structure.
  */
 /*----------------------------------------------------------------------------*/
 
 void
-cs_cdo_system_helper_free(cs_cdo_system_helper_t   **p_helper);
+cs_cdo_system_helper_free(cs_cdo_system_helper_t **p_helper);
 
 /*----------------------------------------------------------------------------*/
-/*!
- * \brief Initialize shared assembly structures from the existing helper
- *        structures
+/*
+ * Initialize shared assembly structures from the existing helper structures.
  */
 /*----------------------------------------------------------------------------*/
 
@@ -761,12 +686,14 @@ void
 cs_cdo_system_allocate_assembly(void);
 
 /*----------------------------------------------------------------------------*/
-/*!
- * \brief Free all members associated to system helpers
+/*
+ * Free all members associated to system helpers.
  */
 /*----------------------------------------------------------------------------*/
 
 void
 cs_cdo_system_destroy_all(void);
+
+/*----------------------------------------------------------------------------*/
 
 #endif /* CS_CDO_SYSTEM_H */

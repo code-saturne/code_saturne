@@ -32,7 +32,6 @@
  *----------------------------------------------------------------------------*/
 
 #include "base/cs_defs.h"
-
 #include "base/cs_param_types.h"
 #include "cdo/cs_domain.h"
 
@@ -53,43 +52,30 @@
  *============================================================================*/
 
 /*----------------------------------------------------------------------------*/
-/*!
- * \brief  Set parameters for unsteady computations: the max number of time
- *         steps or the final physical time of the simulation
- *
- * \param[in, out]  domain    pointer to a cs_domain_t structure
- * \param[in]       nt_max    max. number of time step iterations
- * \param[in]       t_max     final physical time of the simulation
+/*
+ * Set parameters for unsteady computations: the max number of time
+ * steps or the final physical time of the simulation.
  */
 /*----------------------------------------------------------------------------*/
 
 void
-cs_domain_set_time_param(cs_domain_t       *domain,
-                         int                nt_max,
-                         double             t_max);
+cs_domain_set_time_param(cs_domain_t *domain,
+                         int          nt_max,
+                         double       t_max);
 
 /*----------------------------------------------------------------------------*/
-/*!
- * \brief  Set time step parameters for unsteady computations when this is not
- *         already done. This situation should occur when the GUI is used to
- *         set a constant time step.
- *
- * \param[in, out]  domain    pointer to a \ref cs_domain_t structure
+/*
+ * Set time step parameters for unsteady computations when this is not
+ * already done.
  */
 /*----------------------------------------------------------------------------*/
 
 void
-cs_domain_automatic_time_step_settings(cs_domain_t       *domain);
+cs_domain_automatic_time_step_settings(cs_domain_t *domain);
 
 /*----------------------------------------------------------------------------*/
-/*!
- * \brief Define the value of the time step thanks to a predefined function
- *
- * \param[in, out] domain      pointer to a cs_domain_t structure
- * \param[in]      func        pointer to a cs_time_func_t function
- * \param[in]      func_input  pointer to a structure cast on-the-fly
- *
- * \return a pointer to the created definition (\ref cs_xdef_t structure)
+/*
+ * Define the value of the time step thanks to a predefined function.
  */
 /*----------------------------------------------------------------------------*/
 
@@ -99,11 +85,8 @@ cs_domain_def_time_step_by_function(cs_domain_t    *domain,
                                     void           *func_input);
 
 /*----------------------------------------------------------------------------*/
-/*!
- * \brief Define the value of the time step.
- *
- * \param[in, out] domain  pointer to a cs_domain_t structure
- * \param[in]      dt      value of the constant time step
+/*
+ * Define the value of the time step.
  */
 /*----------------------------------------------------------------------------*/
 
@@ -112,11 +95,9 @@ cs_domain_def_time_step_by_value(cs_domain_t *domain,
                                  double       dt);
 
 /*----------------------------------------------------------------------------*/
-/*!
- * \brief After having read the mesh and the first setup stage build the
- *        connectivities and mesh quantities related to CDO/HHO schemes
- *
- * \param[in, out] domain  pointer to a cs_domain_t struct.
+/*
+ * After having read the mesh and the first setup stage build the
+ * connectivities and mesh quantities related to CDO/HHO schemes.
  */
 /*----------------------------------------------------------------------------*/
 
@@ -124,14 +105,12 @@ void
 cs_domain_setup_init_cdo_structures(cs_domain_t *domain);
 
 /*----------------------------------------------------------------------------*/
-/*!
- * \brief First setup stage of the cs_domain_t structure
- *        Define extra domain boundaries
- *        Setup predefined equations
- *        Create fields (already done in the FV part)
- *        Define cs_sles_t structures for variable fields
- *
- * \param[in, out] domain  pointer to a cs_domain_t struct.
+/*
+ * First setup stage of the cs_domain_t structure.
+ * - Define extra domain boundaries,
+ * - Setup predefined equations,
+ * - Create fields (already done in the FV part),
+ * - Define cs_sles_t structures for variable fields.
  */
 /*----------------------------------------------------------------------------*/
 
@@ -139,21 +118,17 @@ void
 cs_domain_setup_initialize(cs_domain_t *domain);
 
 /*----------------------------------------------------------------------------*/
-/*!
- * \brief Last GUI and then user setup stage of the cs_domain_t structure
- *
- * \param[in, out] domain  pointer to a cs_domain_t struct.
+/*
+ * Last GUI and then user setup stage of the cs_domain_t structure.
  */
 /*----------------------------------------------------------------------------*/
 
 void
-cs_domain_setup_finalize(cs_domain_t  *domain);
+cs_domain_setup_finalize(cs_domain_t *domain);
 
 /*----------------------------------------------------------------------------*/
-/*!
- * \brief Last user setup stage of the cs_domain_t structure
- *
- * \param[in, out] domain  pointer to a cs_domain_t struct.
+/*
+ * Last user setup stage of the cs_domain_t structure.
  */
 /*----------------------------------------------------------------------------*/
 
@@ -161,11 +136,9 @@ void
 cs_domain_setup_finalize_module(cs_domain_t *domain);
 
 /*----------------------------------------------------------------------------*/
-/*!
- * \brief Initialize systems of equations and their related field/properties
- *        values according to the user settings
- *
- * \param[in, out] domain  pointer to a cs_domain_t structure
+/*
+ * Initialize systems of equations and their related field/properties
+ * values according to the user settings.
  */
 /*----------------------------------------------------------------------------*/
 
@@ -173,14 +146,14 @@ void
 cs_domain_setup_init_state(cs_domain_t *domain);
 
 /*----------------------------------------------------------------------------*/
-/*!
- * \brief  Summary of the main domain settings
- *
- * \param[in]   domain    pointer to the cs_domain_t structure to summarize
+/*
+ * Summary of the main domain settings.
  */
 /*----------------------------------------------------------------------------*/
 
 void
-cs_domain_setup_log(const cs_domain_t   *domain);
+cs_domain_setup_log(const cs_domain_t *domain);
+
+/*----------------------------------------------------------------------------*/
 
 #endif /* CS_DOMAIN_SETUP_H */

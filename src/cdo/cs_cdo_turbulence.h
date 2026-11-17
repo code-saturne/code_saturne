@@ -346,10 +346,8 @@ struct _cs_turbulence_t {
 
 /*----------------------------------------------------------------------------*/
 /*
- * \brief  Allocate the structure storing the set of parameters for the
- *         turbulence modelling
- *
- * \return a pointer to a new allocated cs_turbulence_param_t structure
+ * Allocate the structure storing the set of parameters for the turbulence
+ * modeling.
  */
 /*----------------------------------------------------------------------------*/
 
@@ -358,51 +356,36 @@ cs_turbulence_param_create(void);
 
 /*----------------------------------------------------------------------------*/
 /*
- * \brief  Allocate the structure managing the turbulence modelling
- *
- * \param[in] tbp       pointer to a \ref cs_turbulence_param_t structure
- *
- * \return a pointer to a new allocated cs_turbulence_t structure
+ * Allocate the structure managing the turbulence modeling
  */
 /*----------------------------------------------------------------------------*/
 
 cs_turbulence_t *
-cs_turbulence_create(cs_turbulence_param_t    *tbp);
+cs_turbulence_create(cs_turbulence_param_t *tbp);
 
 /*----------------------------------------------------------------------------*/
 /*
- * \brief  Free the structure managing the turbulence modelling
- *
- * \param[in, out]  p_turb_struct   pointer to the structure to free
+ * Free the structure managing the turbulence modeling
  */
 /*----------------------------------------------------------------------------*/
 
 void
-cs_turbulence_free(cs_turbulence_t   **p_turb_struct);
+cs_turbulence_free(cs_turbulence_t **p_turb_struct);
 
 /*----------------------------------------------------------------------------*/
 /*
- * \brief  Initialize the structure managing the turbulence modelling
- *
- * \param[in, out]  tbs     pointer to the structure to initialize
- * \param[in]       mom_eq  pointer to the structure mom_eq
+ * Initialize the structure managing the turbulence modeling
  */
 /*----------------------------------------------------------------------------*/
 
 void
-cs_turbulence_init_setup(cs_turbulence_t     *tbs,
-                         cs_equation_t       *mom_eq);
+cs_turbulence_init_setup(cs_turbulence_t *tbs,
+                         cs_equation_t   *mom_eq);
 
 /*----------------------------------------------------------------------------*/
 /*
- * \brief  Finalize the setup of the turbulence modelling and especially the
- *         equations/properties and other related quantities
- *
- * \param[in]      mesh       pointer to a \ref cs_mesh_t structure
- * \param[in]      connect    pointer to a cs_cdo_connect_t structure
- * \param[in]      quant      pointer to a cs_cdo_quantities_t structure
- * \param[in]      time_step  pointer to a cs_time_step_t structure
- * \param[in, out] tbs        pointer to the turbulence main structure
+ * Finalize the setup of the turbulence modeling and especially the
+ * equations/properties and other related quantities.
  */
 /*----------------------------------------------------------------------------*/
 
@@ -415,9 +398,7 @@ cs_turbulence_finalize_setup(const cs_mesh_t            *mesh,
 
 /*----------------------------------------------------------------------------*/
 /*
- * \brief  Indicate whether use Legacy solved turbulent viscosity
- * \param[in, out] tbs        pointer to the turbulence main structure
- * \param[in]      is_shared  boolean parameter to set
+ * Indicate whether use Legacy solved turbulent viscosity.
  */
 /*----------------------------------------------------------------------------*/
 
@@ -426,13 +407,7 @@ cs_turbulence_set_shared_from_fv(cs_turbulence_t *tbs, bool is_shared);
 
 /*----------------------------------------------------------------------------*/
 /*
- * \brief  Initialize the values of quantities related to a turbulence model.
- *
- * \param[in]      mesh       pointer to a \ref cs_mesh_t structure
- * \param[in]      connect    pointer to a cs_cdo_connect_t structure
- * \param[in]      quant      pointer to a cs_cdo_quantities_t structure
- * \param[in]      time_step  pointer to a cs_time_step_t structure
- * \param[in, out] tbs        pointer to the turbulence main structure
+ * Initialize the values of quantities related to a turbulence model.
  */
 /*----------------------------------------------------------------------------*/
 
@@ -445,12 +420,8 @@ cs_turbulence_init_values(const cs_mesh_t             *mesh,
 
 /*----------------------------------------------------------------------------*/
 /*
- * \brief  Allocate and initialize the context structure related to the
- *         k-epsilon turbulence model
- *
- * \param[in]  tbm         structure which defines the turbulence model
- *
- * \return a pointer to a new allocated context structure
+ * Allocate and initialize the context structure related to the k-epsilon
+ * turbulence model.
  */
 /*----------------------------------------------------------------------------*/
 
@@ -459,11 +430,7 @@ cs_turb_init_k_eps_context(const cs_turb_model_t      *tbm);
 
 /*----------------------------------------------------------------------------*/
 /*
- * \brief  Free the context structure related to the k-epsilon turbulence model
- *
- * \param[in, out]  tbc   pointer to a structure context cast on-the-fly
- *
- * \return a null pointer
+ * Free the context structure related to the k-epsilon turbulence model.
  */
 /*----------------------------------------------------------------------------*/
 
@@ -472,15 +439,8 @@ cs_turb_free_k_eps_context(void     *tbc);
 
 /*----------------------------------------------------------------------------*/
 /*
- * \brief  Compute for the current time step the new state for the turbulence
- *         model. This means that all related equations are built and then
- *         solved.
- *
- * \param[in]      mesh       pointer to a \ref cs_mesh_t structure
- * \param[in]      connect    pointer to a cs_cdo_connect_t structure
- * \param[in]      quant      pointer to a cs_cdo_quantities_t structure
- * \param[in]      time_step  structure managing the time stepping
- * \param[in, out] tbs        pointer to turbulence structure
+ * Compute for the current time step the new state for the turbulence
+ * model. This means that all related equations are built and then solved.
  */
 /*----------------------------------------------------------------------------*/
 
@@ -494,14 +454,8 @@ cs_turb_compute_k_eps(const cs_mesh_t            *mesh,
 
 /*----------------------------------------------------------------------------*/
 /*
- * \brief  Update for the current time step the new state for the turbulence
- *         model. This is used to update the turbulent viscosity.
- *
- * \param[in]      mesh       pointer to a \ref cs_mesh_t structure
- * \param[in]      connect    pointer to a cs_cdo_connect_t structure
- * \param[in]      quant      pointer to a cs_cdo_quantities_t structure
- * \param[in]      time_step  structure managing the time stepping
- * \param[in]      tbs        pointer to a \ref cs_turbulence_t structure
+ * Update for the current time step the new state for the turbulence model.
+ * This is used to update the turbulent viscosity.
  */
 /*----------------------------------------------------------------------------*/
 
@@ -514,14 +468,8 @@ cs_turb_update_k_eps(const cs_mesh_t              *mesh,
 
 /*----------------------------------------------------------------------------*/
 /*
- * \brief  Update for the current time step the new state for the turbulence
- *         model. directly update the turbulent viscosity from Legacy.
- *
- * \param[in]      mesh       pointer to a \ref cs_mesh_t structure
- * \param[in]      connect    pointer to a cs_cdo_connect_t structure
- * \param[in]      quant      pointer to a cs_cdo_quantities_t structure
- * \param[in]      time_step  structure managing the time stepping
- * \param[in]      tbs        pointer to a \ref cs_turbulence_t structure
+ * Update for the current time step the new state for the turbulence model.
+ * Directly update the turbulent viscosity from the legacy part.
  */
 /*----------------------------------------------------------------------------*/
 
@@ -533,19 +481,9 @@ cs_turb_update_shared_legacy(const cs_mesh_t           *mesh,
                              const cs_turbulence_t     *tbs);
 
 /*----------------------------------------------------------------------------*/
-/*!
- * \brief Function used to define the exchange coefficients for tangential and
- *        normal components.
- *
- * \param[in]      eqp  pointer to a cs_equation_param_t
- * \param[in]      nu   laminar kinematic viscosity
- * \param[in]      rho  density at the boundary face
- * \param[in]      k    turbulent kinetic energy
- * \param[in]      hfc  distance from cell center to the wall
- * \param[in]      uct  norm of tangential components of cell velocity
- * \param[in]      uft  norm of tangential components of face velocity
- * \param[in, out] ht   value of the resulting exchange coefficients
- * \param[in, out] f_w  value of the resulting friction flux
+/*
+ * Function used to define the exchange coefficients for tangential and normal
+ * components.
  */
 /*----------------------------------------------------------------------------*/
 
@@ -562,11 +500,7 @@ cs_turb_compute_wall_bc_coeffs(const cs_equation_param_t  *eqp,
 
 /*----------------------------------------------------------------------------*/
 /*
- * \brief Return true if a wall function is used for turbulence.
- *
- * \param[in] turbulence  pointer to a cs_turbulence_param_t
- *
- *\return true or false
+ * Return true if a wall function is used for turbulence.
  */
 /*----------------------------------------------------------------------------*/
 

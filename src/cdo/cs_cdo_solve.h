@@ -70,19 +70,11 @@ cs_cdo_solve_sync_rhs_norm(cs_param_resnorm_type_t    type,
                            double                    *normalization);
 
 /*----------------------------------------------------------------------------*/
-/*!
- * \brief Prepare a linear system and synchronize buffers in case of parallel
- *        or periodic computations. Transfer a mesh-based description of
- *        arrays x0 and rhs into an algebraic description for the linear system
- *        in x and b (scatter/gather views).
- *
- * \param[in]      stride     stride to apply to the range set operations
- * \param[in]      interlace  is data interlaced or not
- * \param[in]      x_size     size of the vector unknowns (scatter view)
- * \param[in]      rset       pointer to a range set structure
- * \param[in]      rhs_redux  do or not a parallel sum reduction on the RHS
- * \param[in, out] x          array of unknowns (in: initial guess)
- * \param[in, out] b          right-hand side
+/*
+ * Prepare a linear system and synchronize buffers in case of parallel
+ * or periodic computations. Transfer a mesh-based description of
+ * arrays x0 and rhs into an algebraic description for the linear system
+ * in x and b (scatter/gather views).
  */
 /*----------------------------------------------------------------------------*/
 
@@ -96,19 +88,9 @@ cs_cdo_solve_prepare_system(int                     stride,
                             cs_real_t              *b);
 
 /*----------------------------------------------------------------------------*/
-/*!
- * \brief  Solve a linear system arising with scalar-valued cell-based DoFs
- *         No rotation is taken into account when synchronizing halo.
- *
- * \param[in]  n_dofs         local number of DoFs
- * \param[in]  slesp          pointer to a cs_param_sles_t structure
- * \param[in]  matrix         pointer to a cs_matrix_t structure
- * \param[in]  normalization  value used for the residual normalization
- * \param[in, out] sles       pointer to a cs_sles_t structure
- * \param[in, out] x          solution of the linear system (in: initial guess)
- * \param[in, out] b          right-hand side (scatter/gather if needed)
- *
- * \return the number of iterations of the linear solver
+/*
+ * Solve a linear system arising with scalar-valued cell-based DoFs.
+ * No rotation is taken into account when synchronizing halo.
  */
 /*----------------------------------------------------------------------------*/
 
@@ -122,21 +104,9 @@ cs_cdo_solve_scalar_cell_system(cs_lnum_t                n_dofs,
                                 cs_real_t               *b);
 
 /*----------------------------------------------------------------------------*/
-/*!
- * \brief Solve a linear system arising from CDO schemes with scalar-valued
- *        degrees of freedom
- *
- * \param[in] n_scatter_dofs local number of DoFs (may be != n_gather_elts)
- * \param[in] slesp          pointer to a cs_param_sles_t structure
- * \param[in] matrix         pointer to a cs_matrix_t structure
- * \param[in] rset           pointer to a cs_range_set_t structure
- * \param[in] normalization  value used for the residual normalization
- * \param[in] rhs_redux      do or not a parallel sum reduction on the RHS
- * \param[in, out] sles      pointer to a cs_sles_t structure
- * \param[in, out] x         solution of the linear system (in: initial guess)
- * \param[in, out] b         right-hand side (scatter/gather if needed)
- *
- * \return the number of iterations of the linear solver
+/*
+ * Solve a linear system arising from CDO schemes with scalar-valued
+ * degrees of freedom.
  */
 /*----------------------------------------------------------------------------*/
 
@@ -152,23 +122,10 @@ cs_cdo_solve_scalar_system(cs_lnum_t               n_scatter_dofs,
                            cs_real_t              *b);
 
 /*----------------------------------------------------------------------------*/
-/*!
- * \brief Solve a linear system arising from CDO schemes with vector-valued
- *        degrees of freedom (DoFs).
- *        Number of DoFs is equal to 3*n_scatter_elts
- *
- * \param[in] n_scatter_elts local number of elements (may be != n_gather_elts)
- * \param[in] interlace      way to arrange data (true/false)
- * \param[in] slesp          pointer to a cs_param_sles_t structure
- * \param[in] matrix         pointer to a cs_matrix_t structure
- * \param[in] rset           pointer to a cs_range_set_t structure
- * \param[in] normalization  value used for the residual normalization
- * \param[in] rhs_redux      do or not a parallel sum reduction on the RHS
- * \param[in, out] sles      pointer to a cs_sles_t structure
- * \param[in, out] x         solution of the linear system (in: initial guess)
- * \param[in, out] b         right-hand side (scatter/gather if needed)
- *
- * \return the number of iterations of the linear solver
+/*
+ * Solve a linear system arising from CDO schemes with vector-valued
+ * degrees of freedom (DoFs).
+ * Number of DoFs is equal to 3*n_scatter_elts.
  */
 /*----------------------------------------------------------------------------*/
 

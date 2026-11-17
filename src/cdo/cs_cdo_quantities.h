@@ -361,12 +361,8 @@ struct cs_cdo_quantities_t { /* Specific mesh quantities */
   }
 
   /*--------------------------------------------------------------------------*/
-  /*!
-   * \brief Get a cs_quant_t structure for a primal face (interior or border)
-   *
-   * \param[in] f_id  id related to the face (f_id > n_i_face -> border face)
-   *
-   * \return a initialize structure
+  /*
+   * Get a cs_quant_t structure for a primal face (interior or border).
    */
   /*--------------------------------------------------------------------------*/
 
@@ -374,13 +370,9 @@ struct cs_cdo_quantities_t { /* Specific mesh quantities */
   get_face(cs_lnum_t f_id) const;
 
   /*--------------------------------------------------------------------------*/
-  /*!
-   * \brief Get the face surface and its unit normal vector for a primal
-   *        face (interior or border)
-   *
-   * \param[in] f_id  id related to the face (f_id > n_i_face -> border
-   *
-   * \return a pointer to the face normalized vector
+  /*
+   * Get the face surface and its unit normal vector for a primal
+   * face (interior or border).
    */
   /*--------------------------------------------------------------------------*/
 
@@ -388,13 +380,8 @@ struct cs_cdo_quantities_t { /* Specific mesh quantities */
   get_face_nvec(cs_lnum_t f_id) const;
 
   /*--------------------------------------------------------------------------*/
-  /*!
-   * \brief Retrieve the edge center for a primal edge (interior or border)
-   *
-   * \param[in] e_id  id related to the edfe
-   * \param[in] topo  pointer to a cs_cdo_connect_t structure
-   *
-   * \return a pointer to the edge center coordinates
+  /*
+   * Retrieve the edge center for a primal edge (interior or border).
    */
   /*--------------------------------------------------------------------------*/
 
@@ -402,12 +389,8 @@ struct cs_cdo_quantities_t { /* Specific mesh quantities */
   get_edge_center(cs_lnum_t e_id, const cs_cdo_connect_t *topo) const;
 
   /*--------------------------------------------------------------------------*/
-  /*!
-   * \brief Get the normalized vector associated to a primal edge
-   *
-   * \param[in] e_id  id related to an edge
-   *
-   * \return a pointer to the edge normalized vector
+  /*
+   * Get the normalized vector associated to a primal edge.
    */
   /*--------------------------------------------------------------------------*/
 
@@ -415,12 +398,8 @@ struct cs_cdo_quantities_t { /* Specific mesh quantities */
   get_edge_nvec(cs_lnum_t e_id) const;
 
   /*--------------------------------------------------------------------------*/
-  /*!
-   * \brief Get the two normalized vector associated to a dual edge
-   *
-   * \param[in] shift  position in c2f_idx
-   *
-   * \return a pointer to the dual edge normalized vector
+  /*
+   * Get the two normalized vector associated to a dual edge.
    */
   /*--------------------------------------------------------------------------*/
 

@@ -390,7 +390,7 @@ struct cs_xdef_time_func_context_t {
 };
 
 /*============================================================================
- * Public function prototypes
+ * Public inline function definitions
  *============================================================================*/
 
 /*----------------------------------------------------------------------------*/
@@ -492,156 +492,103 @@ cs_xdef_field_get(const cs_xdef_t *def)
  *============================================================================*/
 
 /*----------------------------------------------------------------------------*/
-/*!
- * \brief Allocate and initialize a new cs_xdef_t structure based on volumic
- *        elements
- *
- * \param[in] type        type of definition
- * \param[in] dim         dimension of the values to define
- * \param[in] z_id        volume zone id
- * \param[in] state       flag to know if this uniform, cellwise, steady...
- * \param[in] meta        metadata associated to this description
- * \param[in] context     pointer to a structure
- *
- * \return a pointer to the new cs_xdef_t structure
+/*
+ * Allocate and initialize a new cs_xdef_t structure based on volumetric
+ * elements.
  */
 /*----------------------------------------------------------------------------*/
 
 cs_xdef_t *
-cs_xdef_volume_create(cs_xdef_type_t           type,
-                      int                      dim,
-                      int                      z_id,
-                      cs_flag_t                state,
-                      cs_flag_t                meta,
-                      void                    *context);
+cs_xdef_volume_create(cs_xdef_type_t type,
+                      int            dim,
+                      int            z_id,
+                      cs_flag_t      state,
+                      cs_flag_t      meta,
+                      void          *context);
 
 /*----------------------------------------------------------------------------*/
-/*!
- * \brief Allocate and initialize a new cs_xdef_t structure based on boundary
- *        elements
- *
- * \param[in] type       type of definition
- * \param[in] dim        dimension of the values to define
- * \param[in] z_id       volume zone id
- * \param[in] state      flag to know if this uniform, cellwise, steady...
- * \param[in] meta       metadata associated to this description
- * \param[in] context    pointer to a structure
- *
- * \return a pointer to the new cs_xdef_t structure
+/*
+ * Allocate and initialize a new cs_xdef_t structure based on boundary elements
  */
 /*----------------------------------------------------------------------------*/
 
 cs_xdef_t *
-cs_xdef_boundary_create(cs_xdef_type_t    type,
-                        int               dim,
-                        int               z_id,
-                        cs_flag_t         state,
-                        cs_flag_t         meta,
-                        void             *context);
+cs_xdef_boundary_create(cs_xdef_type_t type,
+                        int            dim,
+                        int            z_id,
+                        cs_flag_t      state,
+                        cs_flag_t      meta,
+                        void          *context);
 
 /*----------------------------------------------------------------------------*/
-/*!
- * \brief Allocate and initialize a new cs_xdef_t structure for setting the
- *        time step
- *
- * \param[in] type       type of definition
- * \param[in] state      flag to know if this uniform, cellwise, steady...
- * \param[in] meta       metadata associated to this description
- * \param[in] context    pointer to a structure storing the parameters (cast
- *                       on-the-fly according to the type of definition)
- *
- * \return a pointer to the new cs_xdef_t structure
+/*
+ * Allocate and initialize a new cs_xdef_t structure for setting the time step.
  */
 /*----------------------------------------------------------------------------*/
 
 cs_xdef_t *
-cs_xdef_timestep_create(cs_xdef_type_t       type,
-                        cs_flag_t            state,
-                        cs_flag_t            meta,
-                        void                *context);
+cs_xdef_timestep_create(cs_xdef_type_t type,
+                        cs_flag_t      state,
+                        cs_flag_t      meta,
+                        void          *context);
 
 /*----------------------------------------------------------------------------*/
-/*!
- * \brief  Free a cs_xdef_t structure
- *
- * \param[in, out] d    pointer to a cs_xdef_t structure
- *
- * \return null pointer
+/*
+ * Free a cs_xdef_t structure.
  */
 /*----------------------------------------------------------------------------*/
 
 cs_xdef_t *
-cs_xdef_free(cs_xdef_t     *d);
+cs_xdef_free(cs_xdef_t *d);
 
 /*----------------------------------------------------------------------------*/
-/*!
- * \brief  copy a cs_xdef_t structure
- *
- * \param[in]  src    pointer to a cs_xdef_t structure to copy
- *
- * \return a pointer to a new allocated cs_xdef_t structure
+/*
+ * Copy a cs_xdef_t structure.
  */
 /*----------------------------------------------------------------------------*/
 
 cs_xdef_t *
-cs_xdef_copy(cs_xdef_t     *src);
+cs_xdef_copy(cs_xdef_t *src);
 
 /*----------------------------------------------------------------------------*/
-/*!
- * \brief In the case of a definition by an analytic function, a time function
- *        or a function relying on degrees of freedom (DoFs), this function
- *        allows one to set a more or less complex input data structure. This
- *        call should be done before the first evaluation of the associated
- *        cs_xdef_t structure.
- *
- * \param[in, out]  d         pointer to a cs_xdef_t structure
- * \param[in]       input     pointer to an input structure
+/*
+ * In the case of a definition by an analytic function, a time function or a
+ * function relying on degrees of freedom (DoFs), this function allows one to
+ * set a more or less complex input data structure. This call should be done
+ * before the first evaluation of the associated cs_xdef_t structure.
  */
 /*----------------------------------------------------------------------------*/
 
 void
-cs_xdef_set_input_context(cs_xdef_t       *d,
-                          void            *input);
+cs_xdef_set_input_context(cs_xdef_t *d,
+                          void      *input);
 
 /*----------------------------------------------------------------------------*/
-/*!
- * \brief In case of a definition by an analytic function, a time function or a
- *        function relying on degrees of freedom (DoFs). One can set a function
- *        to free a complex input data structure (please refer to \ref
- *        cs_xdef_free_input_t) for more details.
- *
- * \param[in, out]  d             pointer to a cs_xdef_t structure
- * \param[in]       free_input    pointer to a function which free the input
- *                                structure
+/*
+ * In case of a definition by an analytic function, a time function or a
+ * function relying on degrees of freedom (DoFs). One can set a function to
+ * free a complex input data structure (please refer to cs_xdef_free_input_t)
+ * for more details.
  */
 /*----------------------------------------------------------------------------*/
 
 void
-cs_xdef_set_free_input_function(cs_xdef_t               *d,
-                                cs_xdef_free_input_t    *free_input);
+cs_xdef_set_free_input_function(cs_xdef_t            *d,
+                                cs_xdef_free_input_t *free_input);
 
 /*----------------------------------------------------------------------------*/
-/*!
- * \brief  Set the type of quadrature to use for evaluating the given
- *         description
- *
- * \param[in, out]  d       pointer to a cs_xdef_t structure
- * \param[in]       qtype   type of quadrature
+/*
+ * Set the type of quadrature to use for evaluating the given description.
  */
 /*----------------------------------------------------------------------------*/
 
 void
-cs_xdef_set_quadrature(cs_xdef_t              *d,
-                       cs_quadrature_type_t    qtype);
+cs_xdef_set_quadrature(cs_xdef_t           *d,
+                       cs_quadrature_type_t qtype);
 
 /*----------------------------------------------------------------------------*/
-/*!
- * \brief  Get the type of quadrature to use for evaluating the given
- *         description
- *
- * \param[in]  d       pointer to a cs_xdef_t structure
- *
- * \return the type of quadrature
+/*
+ * Get the type of quadrature to use for evaluating the given description.
  */
 /*----------------------------------------------------------------------------*/
 
@@ -649,161 +596,120 @@ cs_quadrature_type_t
 cs_xdef_get_quadrature(const cs_xdef_t *d);
 
 /*----------------------------------------------------------------------------*/
-/*!
- * \brief  Retrieve the flag dedicated to the state
- *
- * \param[in] d    pointer to a cs_xdef_t structure
- *
- * \return the value of the flag
+/*
+ * Retrieve the flag dedicated to the state.
  */
 /*----------------------------------------------------------------------------*/
 
 cs_xdef_type_t
-cs_xdef_get_type(const cs_xdef_t     *d);
+cs_xdef_get_type(const cs_xdef_t *d);
 
 /*----------------------------------------------------------------------------*/
-/*!
- * \brief  Retrieve the flag dedicated to the state
- *
- * \param[in] d    pointer to a cs_xdef_t structure
- *
- * \return the value of the flag
+/*
+ * Retrieve the flag dedicated to the state.
  */
 /*----------------------------------------------------------------------------*/
 
 cs_flag_t
-cs_xdef_get_state_flag(const cs_xdef_t     *d);
+cs_xdef_get_state_flag(const cs_xdef_t *d);
 
 /*----------------------------------------------------------------------------*/
-/*!
- * \brief  Output the settings related to a cs_xdef_t structure in the setup
- *         logging file
- *
- * \param[in] prefix    optional string
- * \param[in] d         pointer to a cs_xdef_t structure
+/*
+ * Output the settings related to a cs_xdef_t structure in the setup logging
+ * file.
  */
 /*----------------------------------------------------------------------------*/
 
 void
-cs_xdef_log_setup(const char          *prefix,
-                  const cs_xdef_t     *d);
+cs_xdef_log_setup(const char      *prefix,
+                  const cs_xdef_t *d);
 
 /*----------------------------------------------------------------------------*/
-/*!
- * \brief  Output the settings related to a cs_xdef_t structure
- *
- * \param[in] log_type  related log file to consider
- * \param[in] prefix    optional string
- * \param[in] d         pointer to a cs_xdef_t structure
+/*
+ * Output the settings related to a cs_xdef_t structure.
  */
 /*----------------------------------------------------------------------------*/
 
 void
-cs_xdef_log(cs_log_t             log_type,
-            const char          *prefix,
-            const cs_xdef_t     *d);
+cs_xdef_log(cs_log_t         log_type,
+            const char      *prefix,
+            const cs_xdef_t *d);
 
 /*----------------------------------------------------------------------------*/
-/*!
- * \brief  Retrieve a pointer to the cs_xdef_type's name string
- *
- * \param[in] xdef_type  type to query
- *
- * \return a pointer to mathing name string
+/*
+ * Retrieve a pointer to the cs_xdef_type's name string.
  */
 /*----------------------------------------------------------------------------*/
 
 const char *
-cs_xdef_type_get_name(cs_xdef_type_t  xdef_type);
+cs_xdef_type_get_name(cs_xdef_type_t xdef_type);
 
 /*----------------------------------------------------------------------------*/
-/*!
- * \brief  In case of definition by array, set the array values after having
- *         added this definition
- *
- * \param[in, out]  d          pointer to a cs_xdef_t structure
- * \param[in]       is_owner   manage or not the lifecycle of the array values
- * \param[in]       values     array of values
+/*
+ * In case of definition by array, set the array values after having added this
+ * definition.
  */
 /*----------------------------------------------------------------------------*/
 
 void
-cs_xdef_array_set_values(cs_xdef_t     *d,
-                         bool           is_owner,
-                         cs_real_t     *values);
+cs_xdef_array_set_values(cs_xdef_t *d,
+                         bool       is_owner,
+                         cs_real_t *values);
 
 /*----------------------------------------------------------------------------*/
-/*!
- * \brief  In case of definition by array, set the zone id related to the size
- *         of the array. By default, the zone id is the same as the zone id
- *         related to the definition so that there is no need to call this
- *         function.
- *
- * \param[in, out]  d       pointer to a cs_xdef_t structure
- * \param[in]       z_id    zone id associated to the array size
+/*
+ * In case of definition by array, set the zone id related to the size of the
+ * array. By default, the zone id is the same as the zone id related to the
+ * definition so that there is no need to call this function.
  */
 /*----------------------------------------------------------------------------*/
 
 void
-cs_xdef_array_set_zone_id(cs_xdef_t     *d,
-                          int            z_id);
+cs_xdef_array_set_zone_id(cs_xdef_t *d,
+                          int        z_id);
 
 /*----------------------------------------------------------------------------*/
-/*!
- * \brief  In case of definition by array, build the full2subset array.
- *         The direct members of the cs_xdef_t structure are not modified but
- *         the context dedicated to definition by array is updated.
- *         d is declared as const to avoid a compiler warning
- *
- * \param[in, out]  d      pointer to a cs_xdef_t structure
+/*
+ * In case of definition by array, build the full2subset array. The direct
+ * members of the cs_xdef_t structure are not modified but the context
+ * dedicated to definition by array is updated. d is declared as const to
+ * avoid a compiler warning.
  */
 /*----------------------------------------------------------------------------*/
 
 void
-cs_xdef_array_build_full2subset(const cs_xdef_t         *d);
+cs_xdef_array_build_full2subset(const cs_xdef_t *d);
 
 /*----------------------------------------------------------------------------*/
-/*!
- * \brief  In case of definition by array, set the optional adjacency structure
- *
- * \param[in, out]  d      pointer to a cs_xdef_t structure
- * \param[in]       adj    pointer to the adjacency structure
+/*
+ * In case of definition by array, set the optional adjacency structure.
  */
 /*----------------------------------------------------------------------------*/
 
 void
-cs_xdef_array_set_adjacency(cs_xdef_t             *d,
-                            const cs_adjacency_t  *adj);
+cs_xdef_array_set_adjacency(cs_xdef_t            *d,
+                            const cs_adjacency_t *adj);
 
 /*----------------------------------------------------------------------------*/
-/*!
- * \brief  In case of definition by array, set the optional sub-list of
- *         elements used to link elements in the partial view and in the
- *         full-length view
- *
- * \param[in, out]  d        pointer to a cs_xdef_t structure
- * \param[in]       n_elts   number of elements in the sub-list
- * \param[in]       elt_ids  list of element ids constituting the sub-list
+/*
+ * In case of definition by array, set the optional sub-list of elements used
+ * to link elements in the partial view and in the full-length view.
  */
 /*----------------------------------------------------------------------------*/
 
 void
-cs_xdef_array_set_sublist(cs_xdef_t         *d,
-                          cs_lnum_t          n_elts,
-                          const cs_lnum_t    elt_ids[]);
+cs_xdef_array_set_sublist(cs_xdef_t      *d,
+                          cs_lnum_t       n_elts,
+                          const cs_lnum_t elt_ids[]);
 
 /*----------------------------------------------------------------------------*/
-/*!
- * \brief Get the current field values in case of definition by field
- *
- * \param[in]  def    pointer to a cs_xdef_t structure
- *
- * \return the pointer to the current field values
+/*
+ * Get the current field values in case of definition by field.
  */
 /*----------------------------------------------------------------------------*/
 
 cs_real_t *
-cs_xdef_field_get_values(cs_xdef_t     *def);
+cs_xdef_field_get_values(cs_xdef_t *def);
 
 /*----------------------------------------------------------------------------*/
 

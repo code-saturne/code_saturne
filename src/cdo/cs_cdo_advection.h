@@ -193,16 +193,10 @@ typedef void
 
 /*----------------------------------------------------------------------------*/
 /*
- * \brief  Perform preprocessing such as the computation of the advection flux
- *         at the expected location in order to be able to build the advection
- *         matrix. Follow the prototype given by cs_cdofb_adv_open_hook_t
- *         Default case.
- *
- * \param[in]      eqp      pointer to a cs_equation_param_t structure
- * \param[in]      cm       pointer to a cs_cell_mesh_t structure
- * \param[in]      csys     pointer to a cs_cell_sys_t structure
- * \param[in, out] input    null or pointer to a structure cast on-the-fly
- * \param[in, out] cb       pointer to a cs_cell_builder_t structure
+ * Perform preprocessing such as the computation of the advection flux at the
+ * expected location in order to be able to build the advection matrix. Follow
+ * the prototype given by cs_cdofb_adv_open_hook_t
+ * Default case.
  */
 /*----------------------------------------------------------------------------*/
 
@@ -215,16 +209,9 @@ cs_cdofb_advection_open_default(const cs_equation_param_t   *eqp,
 
 /*----------------------------------------------------------------------------*/
 /*
- * \brief  Operation done after the matrix related to the advection term has
- *         been defined.
- *         Follow the prototype given by cs_cdofb_adv_close_hook_t
- *         Default scalar-valued case.
- *
- * \param[in]      eqp     pointer to a cs_equation_param_t structure
- * \param[in]      cm      pointer to a cs_cell_mesh_t structure
- * \param[in, out] csys    pointer to a cs_cell_sys_t structure
- * \param[in, out] cb      pointer to a cs_cell_builder_t structure
- * \param[in, out] adv     pointer to the local advection matrix
+ * Operation done after the matrix related to the advection term has been
+ * defined. Follow the prototype given by cs_cdofb_adv_close_hook_t
+ * Default scalar-valued case.
  */
 /*----------------------------------------------------------------------------*/
 
@@ -237,16 +224,9 @@ cs_cdofb_advection_close_default_scal(const cs_equation_param_t   *eqp,
 
 /*----------------------------------------------------------------------------*/
 /*
- * \brief  Operation done after the matrix related to the advection term has
- *         been defined.
- *         Follow the prototype given by cs_cdofb_adv_close_hook_t
- *         Default vector-valued case.
- *
- * \param[in]      eqp     pointer to a cs_equation_param_t structure
- * \param[in]      cm      pointer to a cs_cell_mesh_t structure
- * \param[in, out] csys    pointer to a cs_cell_sys_t structure
- * \param[in, out] cb      pointer to a cs_cell_builder_t structure
- * \param[in, out] adv     pointer to the local advection matrix
+ * Operation done after the matrix related to the advection term has been
+ * defined. Follow the prototype given by cs_cdofb_adv_close_hook_t
+ * Default vector-valued case.
  */
 /*----------------------------------------------------------------------------*/
 
@@ -259,16 +239,9 @@ cs_cdofb_advection_close_default_vect(const cs_equation_param_t   *eqp,
 
 /*----------------------------------------------------------------------------*/
 /*
- * \brief  Operation done after the matrix related to the advection term has
- *         been defined.
- *         Follow the prototype given by cs_cdofb_adv_close_hook_t
- *         Explicit treatment without extrapolation for scalar-valued DoFs.
- *
- * \param[in]      eqp     pointer to a cs_equation_param_t structure
- * \param[in]      cm      pointer to a cs_cell_mesh_t structure
- * \param[in, out] csys    pointer to a cs_cell_sys_t structure
- * \param[in, out] cb      pointer to a cs_cell_builder_t structure
- * \param[in, out] adv     pointer to the local advection matrix
+ * Operation done after the matrix related to the advection term has been
+ * defined. Follow the prototype given by cs_cdofb_adv_close_hook_t. Explicit
+ * treatment without extrapolation for scalar-valued DoFs.
  */
 /*----------------------------------------------------------------------------*/
 
@@ -281,16 +254,9 @@ cs_cdofb_advection_close_exp_none_scal(const cs_equation_param_t   *eqp,
 
 /*----------------------------------------------------------------------------*/
 /*
- * \brief  Operation done after the matrix related to the advection term has
- *         been defined.
- *         Follow the prototype given by cs_cdofb_adv_close_hook_t
- *         Explicit treatment without extrapolation for vector-valued DoFs.
- *
- * \param[in]      eqp     pointer to a cs_equation_param_t structure
- * \param[in]      cm      pointer to a cs_cell_mesh_t structure
- * \param[in, out] csys    pointer to a cs_cell_sys_t structure
- * \param[in, out] cb      pointer to a cs_cell_builder_t structure
- * \param[in, out] adv     pointer to the local advection matrix
+ * Operation done after the matrix related to the advection term has been
+ * defined. Follow the prototype given by cs_cdofb_adv_close_hook_t. Explicit
+ * treatment without extrapolation for vector-valued DoFs.
  */
 /*----------------------------------------------------------------------------*/
 
@@ -303,21 +269,12 @@ cs_cdofb_advection_close_exp_none_vect(const cs_equation_param_t   *eqp,
 
 /*----------------------------------------------------------------------------*/
 /*
- * \brief  Main function to build the cellwise advection operator for CDO-Fb
- *         schemes The local matrix related to this operator is stored in
- *         cb->loc
+ * Main function to build the cellwise advection operator for CDO-Fb schemes
+ * The local matrix related to this operator is stored in cb->loc.
  *
- *         Case of an advection term without a diffusion operator. In this
- *         situation, a numerical issue may arise if an internal or a border
- *         face is such that there is no advective flux. A special treatment
- *         is performed to tackle this issue.
- *
- * \param[in]      eqp          pointer to a cs_equation_param_t structure
- * \param[in]      cm           pointer to a cs_cell_mesh_t structure
- * \param[in]      csys         pointer to a cs_cell_sys_t structure
- * \param[in]      diff_pty     pointer to a \ref cs_property_data_t structure
- * \param[in]      scheme_func  pointer to the function building the system
- * \param[in, out] cb           pointer to a cs_cell_builder_t structure
+ * Case of an advection term without a diffusion operator. In this situation, a
+ * numerical issue may arise if an internal or a border face is such that there
+ * is no advective flux. A special treatment is performed to tackle this issue.
  */
 /*----------------------------------------------------------------------------*/
 
@@ -331,20 +288,11 @@ cs_cdofb_advection_no_diffusion(const cs_equation_param_t *eqp,
 
 /*----------------------------------------------------------------------------*/
 /*
- * \brief   Main function to build the cellwise advection operator for CDO
- *          face-based schemes.
- *          The local matrix related to this operator is stored in cb->loc
+ * Main function to build the cellwise advection operator for CDO face-based
+ * schemes.  The local matrix related to this operator is stored in cb->loc.
  *
- *          One assumes that a diffusion term is present so that there is no
- *          need to perform additional checkings on the well-posedness of the
- *          operator.
- *
- * \param[in]      eqp          pointer to a cs_equation_param_t structure
- * \param[in]      cm           pointer to a cs_cell_mesh_t structure
- * \param[in]      csys         pointer to a cs_cell_sys_t structure
- * \param[in]      diff_pty     pointer to a \ref cs_property_data_t structure
- * \param[in]      scheme_func  pointer to the function building the system
- * \param[in, out] cb           pointer to a cs_cell_builder_t structure
+ * One assumes that a diffusion term is present so that there is no need to
+ * perform additional checkings on the well-posedness of the operator.
  */
 /*----------------------------------------------------------------------------*/
 
@@ -358,22 +306,15 @@ cs_cdofb_advection(const cs_equation_param_t *eqp,
 
 /*----------------------------------------------------------------------------*/
 /*
- * \brief  Compute the convection operator attached to a cell with a CDO
- *         face-based scheme
- *         - non-conservative formulation \f$ \vec{beta} \cdot \nabla \f$
- *         - upwind scheme
- *         Rely on the work performed during R. Milani's PhD
+ * Compute the convection operator attached to a cell with a CDO face-based
+ * scheme:
+ * - non-conservative formulation \f$ \vec{beta} \cdot \nabla \f$
+ * - upwind scheme
+ * Rely on the work performed during R. Milani's PhD.
  *
- *         A scalar-valued version is built. Only the enforcement of the
- *         boundary condition depends on the variable dimension.
- *         Remark: Usually the local matrix called hereafter adv is stored
- *         in cb->loc
- *
- * \param[in]      dim     dimension of the variable (1 or 3)
- * \param[in]      cm      pointer to a cs_cell_mesh_t structure
- * \param[in]      csys    pointer to a cs_cell_sys_t structure
- * \param[in]      cb      pointer to a cs_cell_builder_t structure
- * \param[in, out] adv     pointer to a local matrix to build
+ * A scalar-valued version is built. Only the enforcement of the boundary
+ * condition depends on the variable dimension.
+ * Remark: Usually the local matrix called hereafter adv is stored in cb->loc
  */
 /*----------------------------------------------------------------------------*/
 
@@ -386,50 +327,36 @@ cs_cdofb_advection_upwnoc(int                   dim,
 
 /*----------------------------------------------------------------------------*/
 /*
- * \brief  Compute the convection operator attached to a cell with a CDO
- *         face-based scheme
- *         - conservative formulation \f$ \nabla\cdot(\beta ) \f$
- *         - upwind scheme
- *         Rely on the work performed during R. Milani's PhD
+ * Compute the convection operator attached to a cell with a CDO face-based
+ * scheme:
+ * - conservative formulation \f$ \nabla\cdot(\beta ) \f$
+ * - upwind scheme
+ * Rely on the work performed during R. Milani's PhD.
  *
- *         A scalar-valued version is built. Only the enforcement of the
- *         boundary condition depends on the variable dimension.
- *         Remark: Usually the local matrix called hereafter adv is stored
- *         in cb->loc
- *
- * \param[in]      dim     dimension of the variable (1 or 3)
- * \param[in]      cm      pointer to a cs_cell_mesh_t structure
- * \param[in]      csys    pointer to a cs_cell_sys_t structure
- * \param[in]      cb      pointer to a cs_cell_builder_t structure
- * \param[in, out] adv     pointer to a local matrix to build
+ * A scalar-valued version is built. Only the enforcement of the boundary
+ * condition depends on the variable dimension.
+ * Remark: Usually the local matrix called hereafter adv is stored in cb->loc.
  */
 /*----------------------------------------------------------------------------*/
 
 void
-cs_cdofb_advection_upwcsv(int                        dim,
-                          const cs_cell_mesh_t      *cm,
-                          const cs_cell_sys_t       *csys,
-                          cs_cell_builder_t         *cb,
-                          cs_sdm_t                  *adv);
+cs_cdofb_advection_upwcsv(int                   dim,
+                          const cs_cell_mesh_t *cm,
+                          const cs_cell_sys_t  *csys,
+                          cs_cell_builder_t    *cb,
+                          cs_sdm_t             *adv);
 
 /*----------------------------------------------------------------------------*/
 /*
- * \brief  Compute the convection operator attached to a cell with a CDO
- *         face-based scheme
- *         - non-conservative formulation \f$ \vec{beta} \cdot \nabla \f$
- *         - upwind scheme
- *         Rely on the work performed during R. Milani's PhD
+ * Compute the convection operator attached to a cell with a CDO face-based
+ * scheme:
+ * - non-conservative formulation \f$ \vec{beta} \cdot \nabla \f$
+ * - upwind scheme
+ * Rely on the work performed during R. Milani's PhD.
  *
- *         A scalar-valued version is built. Only the enforcement of the
- *         boundary condition depends on the variable dimension.
- *         Remark: Usually the local matrix called hereafter adv is stored
- *         in cb->loc
- *
- * \param[in]      dim     dimension of the variable (1 or 3)
- * \param[in]      cm      pointer to a cs_cell_mesh_t structure
- * \param[in]      csys    pointer to a cs_cell_sys_t structure
- * \param[in]      cb      pointer to a cs_cell_builder_t structure
- * \param[in, out] adv     pointer to a local matrix to build
+ * A scalar-valued version is built. Only the enforcement of the boundary
+ * condition depends on the variable dimension.
+ * Remark: Usually the local matrix called hereafter adv is stored in cb->loc.
  */
 /*----------------------------------------------------------------------------*/
 
@@ -442,22 +369,15 @@ cs_cdofb_advection_upwnoc_v8(int                   dim,
 
 /*----------------------------------------------------------------------------*/
 /*
- * \brief  Compute the convection operator attached to a cell with a CDO
- *         face-based scheme
- *         - conservative formulation \f$ \nabla\cdot(\beta ) \f$
- *         - upwind scheme
- *         Rely on the work performed during R. Milani's PhD
+ * Compute the convection operator attached to a cell with a CDO face-based
+ * scheme:
+ * - conservative formulation \f$ \nabla\cdot(\beta ) \f$,
+ * - upwind scheme.
+ * Rely on the work performed during R. Milani's PhD.
  *
- *         A scalar-valued version is built. Only the enforcement of the
- *         boundary condition depends on the variable dimension.
- *         Remark: Usually the local matrix called hereafter adv is stored
- *         in cb->loc
- *
- * \param[in]      dim     dimension of the variable (1 or 3)
- * \param[in]      cm      pointer to a cs_cell_mesh_t structure
- * \param[in]      csys    pointer to a cs_cell_sys_t structure
- * \param[in]      cb      pointer to a cs_cell_builder_t structure
- * \param[in, out] adv     pointer to a local matrix to build
+ * A scalar-valued version is built. Only the enforcement of the boundary
+ * condition depends on the variable dimension.
+ * Remark: Usually the local matrix called hereafter adv is stored in cb->loc
  */
 /*----------------------------------------------------------------------------*/
 
@@ -470,22 +390,15 @@ cs_cdofb_advection_upwcsv_v8(int                   dim,
 
 /*----------------------------------------------------------------------------*/
 /*
- * \brief  Compute the convection operator attached to a cell with a CDO
- *         face-based scheme
- *         - non-conservative formulation beta.grad
- *         - centered scheme
- *         Rely on the work performed during R. Milani's PhD
+ * Compute the convection operator attached to a cell with a CDO face-based
+ * scheme:
+ * - non-conservative formulation beta.grad,
+ * - centered scheme.
+ * Rely on the work performed during R. Milani's PhD.
  *
- *         A scalar-valued version is built. Only the enforcement of the
- *         boundary condition depends on the variable dimension.
- *         Remark: Usually the local matrix called hereafter adv is stored
- *         in cb->loc
- *
- * \param[in]      dim     dimension of the variable (1 or 3)
- * \param[in]      cm      pointer to a cs_cell_mesh_t structure
- * \param[in]      csys    pointer to a cs_cell_sys_t structure
- * \param[in]      cb      pointer to a cs_cell_builder_t structure
- * \param[in, out] adv     pointer to a local matrix to build
+ * A scalar-valued version is built. Only the enforcement of the boundary
+ * condition depends on the variable dimension.
+ * Remark: Usually the local matrix called hereafter adv is stored in cb->loc.
  */
 /*----------------------------------------------------------------------------*/
 
@@ -498,22 +411,15 @@ cs_cdofb_advection_cennoc_v8(int                   dim,
 
 /*----------------------------------------------------------------------------*/
 /*
- * \brief  Compute the convection operator attached to a cell with a CDO
- *         face-based scheme
- *         - conservative formulation div(beta )
- *         - centered scheme
- *         Rely on the work performed during R. Milani's PhD
+ * Compute the convection operator attached to a cell with a CDO face-based
+ * scheme:
+ * - conservative formulation div(beta),
+ * - centered scheme.
+ * Rely on the work performed during R. Milani's PhD.
  *
- *         A scalar-valued version is built. Only the enforcement of the
- *         boundary condition depends on the variable dimension.
- *         Remark: Usually the local matrix called hereafter adv is stored
- *         in cb->loc
- *
- * \param[in]      dim     dimension of the variable (1 or 3)
- * \param[in]      cm      pointer to a cs_cell_mesh_t structure
- * \param[in]      csys    pointer to a cs_cell_sys_t structure
- * \param[in]      cb      pointer to a cs_cell_builder_t structure
- * \param[in, out] adv     pointer to a local matrix to build
+ * A scalar-valued version is built. Only the enforcement of the boundary
+ * condition depends on the variable dimension.
+ * Remark: Usually the local matrix called hereafter adv is stored in cb->loc.
  */
 /*----------------------------------------------------------------------------*/
 
@@ -526,22 +432,15 @@ cs_cdofb_advection_cencsv_v8(int                   dim,
 
 /*----------------------------------------------------------------------------*/
 /*
- * \brief  Compute the convection operator attached to a cell with a CDO
- *         face-based scheme
- *         - non-conservative formulation beta.grad
- *         - L0 scheme
- *         Rely on the work performed during R. Milani's PhD
+ * Compute the convection operator attached to a cell with a CDO face-based
+ * scheme:
+ * - non-conservative formulation beta.grad,
+ * - L0 scheme.
+ * Rely on the work performed during R. Milani's PhD.
  *
- *         A scalar-valued version is built. Only the enforcement of the
- *         boundary condition depends on the variable dimension.
- *         Remark: Usually the local matrix called hereafter adv is stored
- *         in cb->loc
- *
- * \param[in]      dim     dimension of the variable (1 or 3)
- * \param[in]      cm      pointer to a cs_cell_mesh_t structure
- * \param[in]      csys    pointer to a cs_cell_sys_t structure
- * \param[in]      cb      pointer to a cs_cell_builder_t structure
- * \param[in, out] adv     pointer to a local matrix to build
+ * A scalar-valued version is built. Only the enforcement of the boundary
+ * condition depends on the variable dimension.
+ * Remark: Usually the local matrix called hereafter adv is stored in cb->loc.
  */
 /*----------------------------------------------------------------------------*/
 
@@ -554,22 +453,15 @@ cs_cdofb_advection_L0noc(int                   dim,
 
 /*----------------------------------------------------------------------------*/
 /*
- * \brief  Compute the convection operator attached to a cell with a CDO
- *         face-based scheme
- *         - conservative formulation div(beta )
- *         - L0 scheme
- *         Rely on the work performed during R. Milani's PhD
+ * Compute the convection operator attached to a cell with a CDO face-based
+ * scheme:
+ * - conservative formulation div(beta),
+ * - L0 scheme.
+ * Rely on the work performed during R. Milani's PhD.
  *
- *         A scalar-valued version is built. Only the enforcement of the
- *         boundary condition depends on the variable dimension.
- *         Remark: Usually the local matrix called hereafter adv is stored
- *         in cb->loc
- *
- * \param[in]      dim     dimension of the variable (1 or 3)
- * \param[in]      cm      pointer to a cs_cell_mesh_t structure
- * \param[in]      csys    pointer to a cs_cell_sys_t structure
- * \param[in]      cb      pointer to a cs_cell_builder_t structure
- * \param[in, out] adv     pointer to a local matrix to build
+ * A scalar-valued version is built. Only the enforcement of the boundary
+ * condition depends on the variable dimension.
+ * Remark: Usually the local matrix called hereafter adv is stored in cb->loc.
  */
 /*----------------------------------------------------------------------------*/
 
@@ -582,21 +474,14 @@ cs_cdofb_advection_L0csv(int                   dim,
 
 /*----------------------------------------------------------------------------*/
 /*
- * \brief  Compute the convection operator attached to a cell with a CDO
- *         face-based scheme
- *         - non-conservative formulation beta.grad
- *         - centered scheme (new)
+ * Compute the convection operator attached to a cell with a CDO face-based
+ * scheme:
+ * - non-conservative formulation beta.grad,
+ * - centered scheme (new).
  *
- *         A scalar-valued version is built. Only the enforcement of the
- *         boundary condition depends on the variable dimension.
- *         Remark: Usually the local matrix called hereafter adv is stored
- *         in cb->loc
- *
- * \param[in]      dim     dimension of the variable (1 or 3)
- * \param[in]      cm      pointer to a cs_cell_mesh_t structure
- * \param[in]      csys    pointer to a cs_cell_sys_t structure
- * \param[in]      cb      pointer to a cs_cell_builder_t structure
- * \param[in, out] adv     pointer to a local matrix to build
+ * A scalar-valued version is built. Only the enforcement of the boundary
+ * condition depends on the variable dimension.
+ * Remark: Usually the local matrix called hereafter adv is stored in cb->loc.
  */
 /*----------------------------------------------------------------------------*/
 
@@ -609,22 +494,15 @@ cs_cdofb_advection_cennoc(int                   dim,
 
 /*----------------------------------------------------------------------------*/
 /*
- * \brief Compute the convection operator attached to a cell with a CDO
- *        face-based scheme
- *        - conservative formulation div(beta )
- *        - centered scheme
- *        Rely on the work performed during R. Milani's PhD
+ * Compute the convection operator attached to a cell with a CDO face-based
+ * scheme:
+ * - conservative formulation div(beta),
+ * - centered scheme.
+ * Rely on the work performed during R. Milani's PhD.
  *
- *        A scalar-valued version is built. Only the enforcement of the
- *        boundary condition depends on the variable dimension.
- *        Remark: Usually the local matrix called hereafter adv is stored
- *        in cb->loc
- *
- * \param[in]      dim   dimension of the variable (1 or 3)
- * \param[in]      cm    pointer to a cs_cell_mesh_t structure
- * \param[in]      csys  pointer to a cs_cell_sys_t structure
- * \param[in]      cb    pointer to a cs_cell_builder_t structure
- * \param[in, out] adv   pointer to a local matrix to build
+ * A scalar-valued version is built. Only the enforcement of the boundary
+ * condition depends on the variable dimension.
+ * Remark: Usually the local matrix called hereafter adv is stored in cb->loc.
  */
 /*----------------------------------------------------------------------------*/
 
@@ -637,22 +515,15 @@ cs_cdofb_advection_cencsv(int                   dim,
 
 /*----------------------------------------------------------------------------*/
 /*
- * \brief  Compute the convection operator attached to a cell with a CDO
- *         face-based scheme
- *         - conservative formulation \f$ \nabla\cdot(\beta ) \f$
- *         - hybrid centred-upwind scheme
- *         Rely on the work performed during R. Milani's PhD
+ * Compute the convection operator attached to a cell with a CDO face-based
+ * scheme:
+ * - conservative formulation \f$ \nabla\cdot(\beta ) \f$,
+ * - hybrid centred-upwind scheme.
+ * Rely on the work performed during R. Milani's PhD.
  *
- *         A scalar-valued version is built. Only the enforcement of the
- *         boundary condition depends on the variable dimension.
- *         Remark: Usually the local matrix called hereafter adv is stored
- *         in cb->loc
- *
- * \param[in]      dim     dimension of the variable (1 or 3)
- * \param[in]      cm      pointer to a cs_cell_mesh_t structure
- * \param[in]      csys    pointer to a cs_cell_sys_t structure
- * \param[in]      cb      pointer to a cs_cell_builder_t structure
- * \param[in, out] adv     pointer to a local matrix to build
+ * A scalar-valued version is built. Only the enforcement of the boundary
+ * condition depends on the variable dimension.
+ * Remark: Usually the local matrix called hereafter adv is stored in cb->loc.
  */
 /*----------------------------------------------------------------------------*/
 
@@ -665,22 +536,15 @@ cs_cdofb_advection_mixcsv(int                   dim,
 
 /*----------------------------------------------------------------------------*/
 /*
- * \brief  Compute the convection operator attached to a cell with a CDO
- *         face-based scheme
- *         - non-conservative formulation \f$ \nabla\cdot(\beta ) \f$
- *         - hybrid centred-upwind scheme
- *         Rely on the work performed during R. Milani's PhD
+ * Compute the convection operator attached to a cell with a CDO face-based
+ * scheme:
+ * - non-conservative formulation \f$ \nabla\cdot(\beta ) \f$,
+ * - hybrid centred-upwind scheme.
+ * Rely on the work performed during R. Milani's PhD.
  *
- *         A scalar-valued version is built. Only the enforcement of the
- *         boundary condition depends on the variable dimension.
- *         Remark: Usually the local matrix called hereafter adv is stored
- *         in cb->loc
- *
- * \param[in]      dim     dimension of the variable (1 or 3)
- * \param[in]      cm      pointer to a cs_cell_mesh_t structure
- * \param[in]      csys    pointer to a cs_cell_sys_t structure
- * \param[in]      cb      pointer to a cs_cell_builder_t structure
- * \param[in, out] adv     pointer to a local matrix to build
+ * A scalar-valued version is built. Only the enforcement of the boundary
+ * condition depends on the variable dimension.
+ * Remark: Usually the local matrix called hereafter adv is stored in cb->loc.
  */
 /*----------------------------------------------------------------------------*/
 
@@ -693,21 +557,14 @@ cs_cdofb_advection_mixnoc(int                   dim,
 
 /*----------------------------------------------------------------------------*/
 /*
- * \brief  Compute the convection operator attached to a cell with a CDO
- *         face-based scheme
- *         - conservative formulation \f$ \nabla\cdot(\beta ) \f$
- *         - SOLU scheme
+ * Compute the convection operator attached to a cell with a CDO face-based
+ * scheme:
+ * - conservative formulation \f$ \nabla\cdot(\beta ) \f$,
+ * - SOLU scheme.
  *
- *         A scalar-valued version is built. Only the enforcement of the
- *         boundary condition depends on the variable dimension.
- *         Remark: Usually the local matrix called hereafter adv is stored
- *         in cb->loc
- *
- * \param[in]      dim     dimension of the variable (1 or 3)
- * \param[in]      cm      pointer to a cs_cell_mesh_t structure
- * \param[in]      csys    pointer to a cs_cell_sys_t structure
- * \param[in]      cb      pointer to a cs_cell_builder_t structure
- * \param[in, out] adv     pointer to a local matrix to build
+ * A scalar-valued version is built. Only the enforcement of the boundary
+ * condition depends on the variable dimension.
+ * Remark: Usually the local matrix called hereafter adv is stored in cb->loc.
  */
 /*----------------------------------------------------------------------------*/
 
@@ -720,21 +577,14 @@ cs_cdofb_advection_solucsv(int                   dim,
 
 /*----------------------------------------------------------------------------*/
 /*
- * \brief  Compute the convection operator attached to a cell with a CDO
- *         face-based scheme
- *         - non-conservative formulation \f$ \nabla\cdot(\beta ) \f$
- *         - SOLU scheme
+ * Compute the convection operator attached to a cell with a CDO face-based
+ * scheme:
+ * - non-conservative formulation \f$ \nabla\cdot(\beta ) \f$,
+ * - SOLU scheme.
  *
- *         A scalar-valued version is built. Only the enforcement of the
- *         boundary condition depends on the variable dimension.
- *         Remark: Usually the local matrix called hereafter adv is stored
- *         in cb->loc
- *
- * \param[in]      dim     dimension of the variable (1 or 3)
- * \param[in]      cm      pointer to a cs_cell_mesh_t structure
- * \param[in]      csys    pointer to a cs_cell_sys_t structure
- * \param[in]      cb      pointer to a cs_cell_builder_t structure
- * \param[in, out] adv     pointer to a local matrix to build
+ * A scalar-valued version is built. Only the enforcement of the boundary
+ * condition depends on the variable dimension.
+ * Remark: Usually the local matrix called hereafter adv is stored in cb->loc.
  */
 /*----------------------------------------------------------------------------*/
 
@@ -747,21 +597,15 @@ cs_cdofb_advection_solunoc(int                   dim,
 
 /*----------------------------------------------------------------------------*/
 /*
- * \brief  Compute the convection operator attached to a cell with a CDO
- *         face-based scheme
- *         - conservative formulation \f$ \nabla\cdot(\beta ) \f$
- *         - SOLU (symetric) scheme
+ * Compute the convection operator attached to a cell with a CDO
+ * face-based scheme
+ * - conservative formulation \f$ \nabla\cdot(\beta ) \f$
+ * - SOLU (symetric) scheme
  *
- *         A scalar-valued version is built. Only the enforcement of the
- *         boundary condition depends on the variable dimension.
- *         Remark: Usually the local matrix called hereafter adv is stored
- *         in cb->loc
- *
- * \param[in]      dim     dimension of the variable (1 or 3)
- * \param[in]      cm      pointer to a cs_cell_mesh_t structure
- * \param[in]      csys    pointer to a cs_cell_sys_t structure
- * \param[in]      cb      pointer to a cs_cell_builder_t structure
- * \param[in, out] adv     pointer to a local matrix to build
+ * A scalar-valued version is built. Only the enforcement of the
+ * boundary condition depends on the variable dimension.
+ * Remark: Usually the local matrix called hereafter adv is stored
+ * in cb->loc
  */
 /*----------------------------------------------------------------------------*/
 
@@ -828,22 +672,15 @@ cs_cdofb_advection_sgcsv(int                   dim,
 
 /*----------------------------------------------------------------------------*/
 /*
- * \brief  Compute the convection operator attached to a cell with a CDO
- *         face-based scheme
- *         - non-conservative formulation \f$ \nabla\cdot(\beta ) \f$
- *         - Sharfetter-Gummel scheme
- *         Rely on the work performed during R. Milani's PhD
+ * Compute the convection operator attached to a cell with a CDO face-based
+ * scheme:
+ * - non-conservative formulation \f$ \nabla\cdot(\beta ) \f$,
+ * - Sharfetter-Gummel scheme.
+ * Rely on the work performed during R. Milani's PhD.
  *
- *         A scalar-valued version is built. Only the enforcement of the
- *         boundary condition depends on the variable dimension.
- *         Remark: Usually the local matrix called hereafter adv is stored
- *         in cb->loc
- *
- * \param[in]      dim     dimension of the variable (1 or 3)
- * \param[in]      cm      pointer to a cs_cell_mesh_t structure
- * \param[in]      csys    pointer to a cs_cell_sys_t structure
- * \param[in]      cb      pointer to a cs_cell_builder_t structure
- * \param[in, out] adv     pointer to a local matrix to build
+ * A scalar-valued version is built. Only the enforcement of the boundary
+ * condition depends on the variable dimension.
+ * Remark: Usually the local matrix called hereafter adv is stored in cb->loc
  */
 /*----------------------------------------------------------------------------*/
 
@@ -856,19 +693,11 @@ cs_cdofb_advection_sgnoc(int                   dim,
 
 /*----------------------------------------------------------------------------*/
 /*
- * \brief   Compute the convection operator attached to a cell with a CDO
- *          vertex-based scheme with an upwind scheme and a conservative
- *          formulation. The portion of upwinding relies on an evaluation
- *          of the weigth associated to the given property
- *          The local matrix related to this operator is stored in cb->loc
- *          Predefined prototype to match the function pointer
- *          cs_cdovb_advection_t
- *
- * \param[in]      eqp       pointer to a \ref cs_equation_param_t structure
- * \param[in]      cm        pointer to a \ref cs_cell_mesh_t structure
- * \param[in]      diff_pty  pointer to a \ref cs_property_data_t structure
- * \param[in, out] fm        pointer to a \ref cs_face_mesh_t structure
- * \param[in, out] cb        pointer to a \ref cs_cell_builder_t structure
+ * Compute the convection operator attached to a cell with a CDO vertex-based
+ * scheme with an upwind scheme and a conservative formulation. The portion of
+ * upwinding relies on an evaluation of the weigth associated to the given
+ * property. The local matrix related to this operator is stored in cb->loc.
+ * Predefined prototype to match the function pointer cs_cdovb_advection_t
  */
 /*----------------------------------------------------------------------------*/
 
@@ -881,18 +710,10 @@ cs_cdo_advection_vb_upwcsv_wpty(const cs_equation_param_t   *eqp,
 
 /*----------------------------------------------------------------------------*/
 /*
- * \brief   Compute the convection operator attached to a cell with a CDO
- *          vertex-based scheme without diffusion and an upwind scheme and a
- *          conservative formulation is used.
- *          The local matrix related to this operator is stored in cb->loc
- *          Predefined prototype to match the function pointer
- *          cs_cdovb_advection_t
- *
- * \param[in]      eqp       pointer to a \ref cs_equation_param_t structure
- * \param[in]      cm        pointer to a \ref cs_cell_mesh_t structure
- * \param[in]      diff_pty  pointer to a \ref cs_property_data_t structure
- * \param[in, out] fm        pointer to a \ref cs_face_mesh_t structure
- * \param[in, out] cb        pointer to a \ref cs_cell_builder_t structure
+ * Compute the convection operator attached to a cell with a CDO vertex-based
+ * scheme without diffusion and an upwind scheme and a conservative formulation
+ * is used. The local matrix related to this operator is stored in cb->loc.
+ * Predefined prototype to match the function pointer cs_cdovb_advection_t
  */
 /*----------------------------------------------------------------------------*/
 
@@ -905,18 +726,10 @@ cs_cdo_advection_vb_upwcsv(const cs_equation_param_t   *eqp,
 
 /*----------------------------------------------------------------------------*/
 /*
- * \brief   Compute the convection operator attached to a cell with a CDO
- *          vertex-based scheme when a centered scheme and a conservative
- *          formulation is used.
- *          The local matrix related to this operator is stored in cb->loc
- *          Predefined prototype to match the function pointer
- *          cs_cdovb_advection_t
- *
- * \param[in]      eqp       pointer to a \ref cs_equation_param_t structure
- * \param[in]      cm        pointer to a \ref cs_cell_mesh_t structure
- * \param[in]      diff_pty  pointer to a \ref cs_property_data_t structure
- * \param[in, out] fm        pointer to a \ref cs_face_mesh_t structure
- * \param[in, out] cb        pointer to a \ref cs_cell_builder_t structure
+ * Compute the convection operator attached to a cell with a CDO vertex-based
+ * scheme when a centered scheme and a conservative formulation is used. The
+ * local matrix related to this operator is stored in cb->loc.
+ * Predefined prototype to match the function pointer cs_cdovb_advection_t
  */
 /*----------------------------------------------------------------------------*/
 
@@ -929,18 +742,10 @@ cs_cdo_advection_vb_cencsv(const cs_equation_param_t   *eqp,
 
 /*----------------------------------------------------------------------------*/
 /*
- * \brief   Compute the convection operator attached to a cell with a CDO
- *          vertex-based scheme when a mixed centered/upwind scheme with
- *          a conservative formulation is used.
- *          The local matrix related to this operator is stored in cb->loc
- *          Predefined prototype to match the function pointer
- *          cs_cdovb_advection_t
- *
- * \param[in]      eqp       pointer to a \ref cs_equation_param_t structure
- * \param[in]      cm        pointer to a \ref cs_cell_mesh_t structure
- * \param[in]      diff_pty  pointer to a \ref cs_property_data_t structure
- * \param[in, out] fm        pointer to a \ref cs_face_mesh_t structure
- * \param[in, out] cb        pointer to a \ref cs_cell_builder_t structure
+ * Compute the convection operator attached to a cell with a CDO vertex-based
+ * scheme when a mixed centered/upwind scheme with a conservative formulation
+ * is used. The local matrix related to this operator is stored in cb->loc.
+ * Predefined prototype to match the function pointer cs_cdovb_advection_t
  */
 /*----------------------------------------------------------------------------*/
 
@@ -953,18 +758,11 @@ cs_cdo_advection_vb_mcucsv(const cs_equation_param_t   *eqp,
 
 /*----------------------------------------------------------------------------*/
 /*
- * \brief   Compute the convection operator attached to a cell with a CDO
- *          vertex-based scheme when a mixed centered/upwind scheme with
- *          a non-conservative formulation is used.
- *          The local matrix related to this operator is stored in cb->loc
- *          Predefined prototype to match the function pointer
- *          cs_cdovb_advection_t
- *
- * \param[in]      eqp       pointer to a \ref cs_equation_param_t structure
- * \param[in]      cm        pointer to a \ref cs_cell_mesh_t structure
- * \param[in]      diff_pty  pointer to a \ref cs_property_data_t structure
- * \param[in, out] fm        pointer to a \ref cs_face_mesh_t structure
- * \param[in, out] cb        pointer to a \ref cs_cell_builder_t structure
+ * Compute the convection operator attached to a cell with a CDO vertex-based
+ * scheme when a mixed centered/upwind scheme with a non-conservative
+ * formulation is used. The local matrix related to this operator is stored in
+ * cb->loc.
+ * Predefined prototype to match the function pointer cs_cdovb_advection_t
  */
 /*----------------------------------------------------------------------------*/
 
@@ -977,19 +775,11 @@ cs_cdo_advection_vb_mcunoc(const cs_equation_param_t   *eqp,
 
 /*----------------------------------------------------------------------------*/
 /*
- * \brief   Compute the convection operator attached to a cell with a CDO
- *          vertex-based scheme with an upwind scheme and a conservative
- *          formulation. The portion of upwinding relies on an evaluation
- *          of the weigth associated to the given property.
- *          The local matrix related to this operator is stored in cb->loc
- *          Predefined prototype to match the function pointer
- *          cs_cdovb_advection_t
- *
- * \param[in]      eqp       pointer to a \ref cs_equation_param_t structure
- * \param[in]      cm        pointer to a \ref cs_cell_mesh_t structure
- * \param[in]      diff_pty  pointer to a \ref cs_property_data_t structure
- * \param[in, out] fm        pointer to a \ref cs_face_mesh_t structure
- * \param[in, out] cb        pointer to a \ref cs_cell_builder_t structure
+ * Compute the convection operator attached to a cell with a CDO vertex-based
+ * scheme with an upwind scheme and a conservative formulation. The portion of
+ * upwinding relies on an evaluation of the weigth associated to the given
+ * property. The local matrix related to this operator is stored in cb->loc.
+ * Predefined prototype to match the function pointer cs_cdovb_advection_t
  */
 /*----------------------------------------------------------------------------*/
 
@@ -1002,18 +792,11 @@ cs_cdo_advection_vb_upwnoc_wpty(const cs_equation_param_t   *eqp,
 
 /*----------------------------------------------------------------------------*/
 /*
- * \brief   Compute the convection operator attached to a cell with a CDO
- *          vertex-based scheme without diffusion when an upwind scheme and a
- *          conservative formulation is used.
- *          The local matrix related to this operator is stored in cb->loc
- *          Predefined prototype to match the function pointer
- *          cs_cdovb_advection_t
- *
- * \param[in]      eqp       pointer to a \ref cs_equation_param_t structure
- * \param[in]      cm        pointer to a \ref cs_cell_mesh_t structure
- * \param[in]      diff_pty  pointer to a \ref cs_property_data_t structure
- * \param[in, out] fm        pointer to a \ref cs_face_mesh_t structure
- * \param[in, out] cb        pointer to a \ref cs_cell_builder_t structure
+ * Compute the convection operator attached to a cell with a CDO vertex-based
+ * scheme without diffusion when an upwind scheme and a conservative
+ * formulation is used. The local matrix related to this operator is stored in
+ * cb->loc.
+ * Predefined prototype to match the function pointer cs_cdovb_advection_t
  */
 /*----------------------------------------------------------------------------*/
 
@@ -1026,18 +809,10 @@ cs_cdo_advection_vb_upwnoc(const cs_equation_param_t   *eqp,
 
 /*----------------------------------------------------------------------------*/
 /*
- * \brief   Compute the convection operator attached to a cell with a CDO
- *          vertex-based scheme when a centered scheme and a non-conservative
- *          formulation is used.
- *          The local matrix related to this operator is stored in cb->loc
- *          Predefined prototype to match the function pointer
- *          cs_cdovb_advection_t
- *
- * \param[in]      eqp       pointer to a \ref cs_equation_param_t structure
- * \param[in]      cm        pointer to a \ref cs_cell_mesh_t structure
- * \param[in]      diff_pty  pointer to a \ref cs_property_data_t structure
- * \param[in, out] fm        pointer to a \ref cs_face_mesh_t structure
- * \param[in, out] cb        pointer to a \ref cs_cell_builder_t structure
+ * Compute the convection operator attached to a cell with a CDO vertex-based
+ * scheme when a centered scheme and a non-conservative formulation is used.
+ * The local matrix related to this operator is stored in cb->loc.
+ * Predefined prototype to match the function pointer cs_cdovb_advection_t
  */
 /*----------------------------------------------------------------------------*/
 
@@ -1050,15 +825,8 @@ cs_cdo_advection_vb_cennoc(const cs_equation_param_t    *eqp,
 
 /*----------------------------------------------------------------------------*/
 /*
- * \brief Compute the convection operator attached to a cell with a CDO
- *        vertex+cell-based scheme when the advection field is cellwise
- *        constant
- *
- * \param[in]      eqp       pointer to a cs_equation_param_t structure
- * \param[in]      cm        pointer to a cs_cell_mesh_t structure
- * \param[in]      diff_pty  pointer to the property associated to diffusion
- * \param[in, out] fm        pointer to a cs_face_mesh_t structure
- * \param[in, out] cb        pointer to a cs_cell_builder_t structure
+ * Compute the convection operator attached to a cell with a CDO
+ * vertex+cell-based scheme when the advection field is cellwise constant.
  */
 /*----------------------------------------------------------------------------*/
 
@@ -1071,14 +839,8 @@ cs_cdo_advection_vcb_cw_cst(const cs_equation_param_t   *eqp,
 
 /*----------------------------------------------------------------------------*/
 /*
- * \brief   Compute the convection operator attached to a cell with a CDO
- *          vertex+cell-based scheme
- *
- * \param[in]      eqp       pointer to a cs_equation_param_t structure
- * \param[in]      cm        pointer to a cs_cell_mesh_t structure
- * \param[in]      diff_pty  pointer to the property associated to diffusion
- * \param[in, out] fm        pointer to a cs_face_mesh_t structure
- * \param[in, out] cb        pointer to a cs_cell_builder_t structure
+ * Compute the convection operator attached to a cell with a CDO
+ * vertex+cell-based scheme.
  */
 /*----------------------------------------------------------------------------*/
 
@@ -1091,14 +853,7 @@ cs_cdo_advection_vcb(const cs_equation_param_t   *eqp,
 
 /*----------------------------------------------------------------------------*/
 /*
- * \brief   Compute the BC contribution for the convection operator
- *
- * \param[in]      cm      pointer to a cs_cell_mesh_t structure
- * \param[in]      eqp     pointer to a cs_equation_param_t structure
- * \param[in]      t_eval  time at which one evaluates the advection field
- * \param[in, out] fm      pointer to a cs_face_mesh_t structure
- * \param[in, out] cb      pointer to a convection builder structure
- * \param[in, out] csys    cell-wise structure storing the local system
+ * Compute the BC contribution for the convection operator.
  */
 /*----------------------------------------------------------------------------*/
 
@@ -1112,15 +867,7 @@ cs_cdo_advection_vb_bc(const cs_cell_mesh_t       *cm,
 
 /*----------------------------------------------------------------------------*/
 /*
- * \brief   Compute the BC contribution for the convection operator with CDO
- *          V+C schemes
- *
- * \param[in]      cm      pointer to a cs_cell_mesh_t structure
- * \param[in]      eqp     pointer to a cs_equation_param_t structure
- * \param[in]      t_eval  time at which one evaluates the advection field
- * \param[in, out] fm      pointer to a cs_face_mesh_t structure
- * \param[in, out] cb      pointer to a cs_cell_builder_t structure
- * \param[in, out] csys    cell-wise structure storing the local system
+ * Compute the BC contribution for the convection operator with CDO V+C schemes
  */
 /*----------------------------------------------------------------------------*/
 
@@ -1134,14 +881,8 @@ cs_cdo_advection_vcb_bc(const cs_cell_mesh_t        *cm,
 
 /*----------------------------------------------------------------------------*/
 /*
- * \brief   Compute the value of the upwinding coefficient in each cell knowing
- *          the related Peclet number
- *
- * \param[in]      cdoq      pointer to the cdo quantities structure
- * \param[in]      scheme    type of scheme used for the advection term
- * \param[in, out] coefval   pointer to the pointer of real numbers to fill
- *                           in: Peclet number in each cell
- *                           out: value of the upwind coefficient
+ * Compute the value of the upwinding coefficient in each cell knowing the
+ * related Peclet number.
  */
 /*----------------------------------------------------------------------------*/
 

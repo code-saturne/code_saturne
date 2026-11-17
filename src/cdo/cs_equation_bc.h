@@ -162,16 +162,9 @@ cs_equation_bc_set_cw_eb(const cs_cell_mesh_t         *cm,
                          cs_cell_builder_t            *cb);
 
 /*----------------------------------------------------------------------------*/
-/*!
- * \brief   Set the BC into a cellwise view of the current system.
- *          Case of CDO Face-based schemes
- *
- * \param[in]      cm          pointer to a cellwise view of the mesh
- * \param[in]      eqp         pointer to a cs_equation_param_t structure
- * \param[in]      face_bc     pointer to a cs_cdo_bc_face_t structure
- * \param[in]      dir_values  Dirichlet values associated to each face
- * \param[in, out] csys        pointer to a cellwise view of the system
- * \param[in, out] cb          pointer to a cellwise builder
+/*
+ * Set the BC into a cellwise view of the current system.
+ * Case of CDO Face-based schemes.
  */
 /*----------------------------------------------------------------------------*/
 
@@ -184,16 +177,9 @@ cs_equation_bc_set_cw_fb(const cs_cell_mesh_t         *cm,
                          cs_cell_builder_t            *cb);
 
 /*----------------------------------------------------------------------------*/
-/*!
- * \brief   Set the BC into a cellwise view of the current system.
- *          Case of MAC Face-based schemes
- *
- * \param[in]      cm          pointer to a cellwise view of the mesh
- * \param[in]      eqp         pointer to a cs_equation_param_t structure
- * \param[in]      face_bc     pointer to a cs_cdo_bc_face_t structure
- * \param[in]      dir_values  Dirichlet values associated to each face
- * \param[in, out] macb        pointer to a cs_macfb_builder_t strucuture
- * \param[in, out] csys        pointer to a cellwise view of the system
+/*
+ * Set the BC into a cellwise view of the current system.
+ * Case of MAC Face-based schemes.
  */
 /*----------------------------------------------------------------------------*/
 
@@ -205,16 +191,9 @@ void cs_equation_bc_set_cw_macfb(const cs_cell_mesh_t      *cm,
                                  cs_cell_sys_t             *csys);
 
 /*----------------------------------------------------------------------------*/
-/*!
- * \brief   Set the BC into a cellwise view of the current system.
- *          Case of Face-based schemes
- *
- * \param[in]      cm          pointer to a cellwise view of the mesh
- * \param[in]      eqp         pointer to a cs_equation_param_t structure
- * \param[in]      face_bc     pointer to a cs_cdo_bc_face_t structure
- * \param[in]      dir_values  Dirichlet values associated to each face
- * \param[in, out] csys        pointer to a cellwise view of the system
- * \param[in, out] cb          pointer to a cellwise builder
+/*
+ * Set the BC into a cellwise view of the current system.
+ * Case of Face-based schemes.
  */
 /*----------------------------------------------------------------------------*/
 
@@ -226,16 +205,10 @@ cs_equation_bc_set_cw_cb(const cs_cell_mesh_t         *cm,
                          cs_cell_sys_t                *csys,
                          cs_cell_builder_t            *cb);
 
-
 /*----------------------------------------------------------------------------*/
-/*!
- * \brief   Define an array of flags for each vertex collecting the flags
- *          of associated boundary faces
- *
- * \param[in]      connect   pointer to a \ref cs_cdo_connect_t struct.
- * \param[in]      face_bc   pointer to a structure collecting boundary
- *                           conditions applied to faces
- * \param[in, out] vflag     BC flag on vertices to define
+/*
+ * Define an array of flags for each vertex collecting the flags
+ * of associated boundary faces.
  */
 /*----------------------------------------------------------------------------*/
 
@@ -245,14 +218,9 @@ cs_equation_bc_set_vertex_flag(const cs_cdo_connect_t     *connect,
                                cs_flag_t                  *vflag);
 
 /*----------------------------------------------------------------------------*/
-/*!
- * \brief   Define an array of flags for each edge collecting the flags
- *          of associated boundary faces
- *
- * \param[in]      connect     pointer to a \ref cs_cdo_connect_t struct.
- * \param[in]      face_bc     pointer to a structure collecting boundary
- *                             conditions applied to faces
- * \param[in, out] edge_flag   BC flag on edges to define
+/*
+ * Define an array of flags for each edge collecting the flags
+ * of associated boundary faces.
  */
 /*----------------------------------------------------------------------------*/
 
@@ -262,18 +230,9 @@ cs_equation_bc_set_edge_flag(const cs_cdo_connect_t     *connect,
                              cs_flag_t                  *edge_flag);
 
 /*----------------------------------------------------------------------------*/
-/*!
- * \brief Compute the values of the Dirichlet BCs when DoFs are attached to
- *        vertices
- *
- * \param[in]      t_eval      time at which one performs the evaluation
- * \param[in]      mesh        pointer to a cs_mesh_t structure
- * \param[in]      quant       pointer to a cs_cdo_quantities_t structure
- * \param[in]      connect     pointer to a cs_cdo_connect_t struct.
- * \param[in]      eqp         pointer to a cs_equation_param_t
- * \param[in]      face_bc     pointer to a cs_cdo_bc_face_t structure
- * \param[in, out] bcflag      pointer to an array storing type of BC
- * \param[in, out] values      pointer to the array of values to set
+/*
+ * Compute the values of the Dirichlet BCs when DoFs are attached to
+ * vertices.
  */
 /*----------------------------------------------------------------------------*/
 

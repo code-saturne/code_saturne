@@ -501,19 +501,19 @@ extern cs_face_mesh_t       **cs_cdo_local_face_meshes;
 extern cs_face_mesh_light_t **cs_cdo_local_face_meshes_light;
 
 /*============================================================================
- * Static inline function prototypes
+ * Static inline function definitions
  *============================================================================*/
 
 /*----------------------------------------------------------------------------*/
 /*!
- * \brief  Get the next three vertices in a row from a face to edge
- * connectivity and a edge to vertex connectivity
+ * \brief Get the next three vertices in a row from a face to edge connectivity
+ *        and a edge to vertex connectivity
  *
- * \param[in]       f2e_ids     face-edge connectivity
- * \param[in]       e2v_ids     edge-vertex connectivity
- * \param[in, out]  v0          id of the first vertex
- * \param[in, out]  v1          id of the second vertex
- * \param[in, out]  v2          id of the third vertex
+ * \param[in]      f2e_ids  face-edge connectivity
+ * \param[in]      e2v_ids  edge-vertex connectivity
+ * \param[in, out] v0       id of the first vertex
+ * \param[in, out] v1       id of the second vertex
+ * \param[in, out] v2       id of the third vertex
  */
 /*----------------------------------------------------------------------------*/
 
@@ -538,21 +538,19 @@ cs_cell_mesh_get_next_3_vertices(const short int *f2e_ids,
  *============================================================================*/
 
 /*----------------------------------------------------------------------------*/
-/*!
- * \brief  Allocate global structures used for build system with a cellwise or
- *         facewise process
- *
- * \param[in]   connect   pointer to a \ref cs_cdo_connect_t structure
+/*
+ * Allocate global structures used for build system with a cellwise or facewise
+ * process.
  */
 /*----------------------------------------------------------------------------*/
 
 void
-cs_cdo_local_initialize(const cs_cdo_connect_t     *connect);
+cs_cdo_local_initialize(const cs_cdo_connect_t *connect);
 
 /*----------------------------------------------------------------------------*/
-/*!
- * \brief  Free global structures related to \ref cs_cell_mesh_t and
- *         \ref cs_face_mesh_t structures
+/*
+ * Free global structures related to cs_cell_mesh_t and cs_face_mesh_t
+ * structures.
  */
 /*----------------------------------------------------------------------------*/
 
@@ -560,41 +558,29 @@ void
 cs_cdo_local_finalize(void);
 
 /*----------------------------------------------------------------------------*/
-/*!
- * \brief  Allocate a \ref cs_cell_sys_t structure
- *
- * \param[in]   n_max_dofbyc    max. number of DoFs at a cell-wise level
- * \param[in]   n_max_fbyc      max. number of faces in a cell
- * \param[in]   n_blocks        number of blocks in a row/column
- * \param[in]   block_sizes     size of each block or null.
- *                              Specific treatment n_blocks = 1.
- *
- * \return a pointer to a new allocated \ref cs_cell_sys_t structure
+/*
+ * Allocate a cs_cell_sys_t structure.
  */
 /*----------------------------------------------------------------------------*/
 
 cs_cell_sys_t *
-cs_cell_sys_create(int    n_max_dofbyc,
-                   int    n_max_fbyc,
-                   int    n_blocks,
-                   int   *block_sizes);
+cs_cell_sys_create(int  n_max_dofbyc,
+                   int  n_max_fbyc,
+                   int  n_blocks,
+                   int *block_sizes);
 
 /*----------------------------------------------------------------------------*/
-/*!
- * \brief  Free a \ref cs_cell_sys_t structure
- *
- * \param[in, out]  p_csys   pointer of pointer to a \ref cs_cell_sys_t struct.
+/*
+ * Free a cs_cell_sys_t structure.
  */
 /*----------------------------------------------------------------------------*/
 
 void
-cs_cell_sys_free(cs_cell_sys_t     **p_csys);
+cs_cell_sys_free(cs_cell_sys_t **p_csys);
 
 /*----------------------------------------------------------------------------*/
-/*!
- * \brief  Allocate \ref cs_cell_builder_t structure
- *
- * \return a pointer to the new allocated \ref cs_cell_builder_t structure
+/*
+ * Allocate cs_cell_builder_t structure.
  */
 /*----------------------------------------------------------------------------*/
 
@@ -602,200 +588,147 @@ cs_cell_builder_t *
 cs_cell_builder_create(void);
 
 /*----------------------------------------------------------------------------*/
-/*!
- * \brief  Free a \ref cs_cell_builder_t structure
- *
- * \param[in, out]  p_cb  pointer of pointer to a \ref cs_cell_builder_t struct
+/*
+ * Free a cs_cell_builder_t structure.
  */
 /*----------------------------------------------------------------------------*/
 
 void
-cs_cell_builder_free(cs_cell_builder_t     **p_cb);
+cs_cell_builder_free(cs_cell_builder_t **p_cb);
 
 /*----------------------------------------------------------------------------*/
-/*!
- * \brief  Allocate and initialize a cs_cell_mesh_t structure
- *
- * \param[in]  connect        pointer to a cs_cdo_connect_t structure
- *
- * \return a pointer to a new allocated cs_cell_mesh_t structure
+/*
+ * Allocate and initialize a cs_cell_mesh_t structure.
  */
 /*----------------------------------------------------------------------------*/
 
 cs_cell_mesh_t *
-cs_cell_mesh_create(const cs_cdo_connect_t   *connect);
+cs_cell_mesh_create(const cs_cdo_connect_t *connect);
 
 /*----------------------------------------------------------------------------*/
-/*!
- * \brief  Get a pointer to a cs_cell_mesh_t structure corresponding to mesh id
- *
- * \param[in]   mesh_id   id in the array of pointer to cs_cell_mesh_t struct.
- *
- * \return a pointer to a cs_cell_mesh_t structure
+/*
+ * Get a pointer to a cs_cell_mesh_t structure corresponding to mesh id.
  */
 /*----------------------------------------------------------------------------*/
 
 cs_cell_mesh_t *
-cs_cdo_local_get_cell_mesh(int    mesh_id);
+cs_cdo_local_get_cell_mesh(int mesh_id);
 
 /*----------------------------------------------------------------------------*/
-/*!
- * \brief  Free a cs_cell_mesh_t structure
- *
- * \param[in, out]  p_cm   pointer of pointer to a cs_cell_mesh_t structure
+/*
+ * Free a cs_cell_mesh_t structure.
  */
 /*----------------------------------------------------------------------------*/
 
 void
-cs_cell_mesh_free(cs_cell_mesh_t     **p_cm);
+cs_cell_mesh_free(cs_cell_mesh_t **p_cm);
 
 /*----------------------------------------------------------------------------*/
-/*!
- * \brief  Define a cs_cell_mesh_t structure for a given cell id. According
- *         to the requested level, some quantities may not be defined;
- *
- * \param[in]       c_id        cell id
- * \param[in]       build_flag  indicate which members are really built
- * \param[in]       connect     pointer to a cs_cdo_connect_t structure
- * \param[in]       quant       pointer to a cs_cdo_quantities_t structure
- * \param[in, out]  cm          pointer to a cs_cell_mesh_t structure to set
+/*
+ * Define a cs_cell_mesh_t structure for a given cell id. According to the
+ * requested level, some quantities may not be defined.
  */
 /*----------------------------------------------------------------------------*/
 
 void
-cs_cell_mesh_build(cs_lnum_t                    c_id,
-                   cs_eflag_t                   build_flag,
-                   const cs_cdo_connect_t      *connect,
-                   const cs_cdo_quantities_t   *quant,
-                   cs_cell_mesh_t              *cm);
+cs_cell_mesh_build(cs_lnum_t                  c_id,
+                   cs_eflag_t                 build_flag,
+                   const cs_cdo_connect_t    *connect,
+                   const cs_cdo_quantities_t *quant,
+                   cs_cell_mesh_t            *cm);
 
 /*----------------------------------------------------------------------------*/
-/*!
- * \brief  Allocate a cs_face_mesh_t structure
- *
- * \param[in]  n_max_vbyf    max. number of vertices for a face
- *
- * \return a pointer to a new allocated cs_face_mesh_t structure
+/*
+ * Allocate a cs_face_mesh_t structure.
  */
 /*----------------------------------------------------------------------------*/
 
 cs_face_mesh_t *
-cs_face_mesh_create(short int   n_max_vbyf);
+cs_face_mesh_create(short int n_max_vbyf);
 
 /*----------------------------------------------------------------------------*/
-/*!
- * \brief  Get a pointer to a cs_face_mesh_t structure corresponding to mesh id
- *
- * \param[in]   mesh_id   id in the array of pointer to cs_face_mesh_t struct.
- *
- * \return a pointer to a cs_face_mesh_t structure
+/*
+ * Get a pointer to a cs_face_mesh_t structure corresponding to mesh id.
  */
 /*----------------------------------------------------------------------------*/
 
 cs_face_mesh_t *
-cs_cdo_local_get_face_mesh(int    mesh_id);
+cs_cdo_local_get_face_mesh(int mesh_id);
 
 /*----------------------------------------------------------------------------*/
-/*!
- * \brief  Free a cs_face_mesh_t structure
- *
- * \param[in, out]  p_fm   pointer of pointer to a cs_face_mesh_t structure
+/*
+ * Free a cs_face_mesh_t structure.
  */
 /*----------------------------------------------------------------------------*/
 
 void
-cs_face_mesh_free(cs_face_mesh_t     **p_fm);
+cs_face_mesh_free(cs_face_mesh_t **p_fm);
 
 /*----------------------------------------------------------------------------*/
-/*!
- * \brief  Define a cs_face_mesh_t structure for a given face/cell id.
- *
- * \param[in]       c_id      cell id
- * \param[in]       f_id      face id in the mesh structure
- * \param[in]       connect   pointer to a cs_cdo_connect_t structure
- * \param[in]       quant     pointer to a cs_cdo_quantities_t structure
- * \param[in, out]  fm        pointer to a cs_face_mesh_t structure to set
+/*
+ * Define a cs_face_mesh_t structure for a given face/cell id.
  */
 /*----------------------------------------------------------------------------*/
 
 void
-cs_face_mesh_build(cs_lnum_t                    c_id,
-                   cs_lnum_t                    f_id,
-                   const cs_cdo_connect_t      *connect,
-                   const cs_cdo_quantities_t   *quant,
-                   cs_face_mesh_t              *fm);
+cs_face_mesh_build(cs_lnum_t                  c_id,
+                   cs_lnum_t                  f_id,
+                   const cs_cdo_connect_t    *connect,
+                   const cs_cdo_quantities_t *quant,
+                   cs_face_mesh_t            *fm);
 
 /*----------------------------------------------------------------------------*/
-/*!
- * \brief  Define a cs_face_mesh_t structure for a given cell from a
- *         cs_cell_mesh_t structure.
- *         v_ids and e_ids are defined in the cell numbering given by cm
- *
- * \param[in]       cm        pointer to the reference cs_cell_mesh_t structure
- * \param[in]       f         face id in the cs_cell_mesh_t structure
- * \param[in, out]  fm        pointer to a cs_face_mesh_t structure to set
+/*
+ * Define a cs_face_mesh_t structure for a given cell from a cs_cell_mesh_t
+ * structure. v_ids and e_ids are defined in the cell numbering given by cm.
  */
 /*----------------------------------------------------------------------------*/
 
 void
-cs_face_mesh_build_from_cell_mesh(const cs_cell_mesh_t    *cm,
-                                  short int                f,
-                                  cs_face_mesh_t          *fm);
+cs_face_mesh_build_from_cell_mesh(const cs_cell_mesh_t *cm,
+                                  short int             f,
+                                  cs_face_mesh_t       *fm);
 
 /*----------------------------------------------------------------------------*/
-/*!
- * \brief  Allocate a cs_face_mesh_light_t structure
- *
- * \param[in]  n_max_vbyf    max. number of vertices for a face
- * \param[in]  n_max_vbyc    max. number of vertices for a cell
- *
- * \return a pointer to a new allocated cs_face_mesh_light_t structure
+/*
+ * Allocate a cs_face_mesh_light_t structure.
  */
 /*----------------------------------------------------------------------------*/
 
 cs_face_mesh_light_t *
-cs_face_mesh_light_create(short int   n_max_vbyf,
-                          short int   n_max_vbyc);
+cs_face_mesh_light_create(short int n_max_vbyf,
+                          short int n_max_vbyc);
 
 /*----------------------------------------------------------------------------*/
-/*!
- * \brief  Get a pointer to a cs_face_mesh_light_t structure corresponding to
- *         mesh id
- *
- * \param[in]   mesh_id   id in the cs_face_mesh_light_t array
- *
- * \return a pointer to a cs_face_mesh_light_t structure
+/*
+ * Get a pointer to a cs_face_mesh_light_t structure corresponding to mesh id.
  */
 /*----------------------------------------------------------------------------*/
 
 cs_face_mesh_light_t *
-cs_cdo_local_get_face_mesh_light(int    mesh_id);
+cs_cdo_local_get_face_mesh_light(int mesh_id);
 
 /*----------------------------------------------------------------------------*/
-/*!
- * \brief  Free a cs_face_mesh_light_t structure
- *
- * \param[in, out]  p_fm   pointer of pointer to a cs_face_mesh_light_t struct.
+/*
+ * Free a cs_face_mesh_light_t structure.
  */
 /*----------------------------------------------------------------------------*/
 
 void
-cs_face_mesh_light_free(cs_face_mesh_light_t     **p_fm);
+cs_face_mesh_light_free(cs_face_mesh_light_t **p_fm);
 
 /*----------------------------------------------------------------------------*/
-/*!
- * \brief  Define a cs_face_mesh_light_t structure starting from a
- *         cs_cell_mesh_t structure.
- *
- * \param[in]       cm     pointer to the reference cs_cell_mesh_t structure
- * \param[in]       f      face id in the cs_cell_mesh_t structure
- * \param[in, out]  fm     pointer to a cs_face_mesh_light_t structure to set
+/*
+ * Define a cs_face_mesh_light_t structure starting from a cs_cell_mesh_t
+ * structure.
  */
 /*----------------------------------------------------------------------------*/
 
 void
-cs_face_mesh_light_build(const cs_cell_mesh_t    *cm,
-                         short int                f,
-                         cs_face_mesh_light_t    *fm);
+cs_face_mesh_light_build(const cs_cell_mesh_t *cm,
+                         short int             f,
+                         cs_face_mesh_light_t *fm);
+
+/*----------------------------------------------------------------------------*/
 
 #endif /* CS_CDO_LOCAL_H */

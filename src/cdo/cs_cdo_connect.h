@@ -215,23 +215,11 @@ cs_connect_get_next_3_vertices(const cs_lnum_t   *f2e_ids,
  *============================================================================*/
 
 /*----------------------------------------------------------------------------*/
-/*!
- * \brief Allocate and define a new cs_cdo_connect_t structure
- *        Range sets and interface sets are allocated and defined according to
- *        the value of the different scheme flags.
- *        cs_range_set_t structure related to vertices is shared the cs_mesh_t
- *        structure (the global one)
- *
- * \param[in, out] mesh              pointer to a cs_mesh_t structure
- * \param[in]      eb_scheme_flag    metadata for Edge-based schemes
- * \param[in]      fb_scheme_flag    metadata for Face-based schemes
- * \param[in]      cb_scheme_flag    metadata for Cell-based schemes
- * \param[in]      vb_scheme_flag    metadata for Vertex-based schemes
- * \param[in]      vcb_scheme_flag   metadata for Vertex+Cell-based schemes
- * \param[in]      hho_scheme_flag   metadata for HHO schemes
- * \param[in]      mac_scheme_flag   metadata for MAC schemes
- *
- * \return a pointer to a cs_cdo_connect_t structure
+/*
+ * Allocate and define a new cs_cdo_connect_t structure.
+ * Range sets and interface sets are allocated and defined according to the
+ * value of the different scheme flags. cs_range_set_t structure related to
+ * vertices is shared the cs_mesh_t structure (the global one).
  */
 /*----------------------------------------------------------------------------*/
 
@@ -245,51 +233,39 @@ cs_cdo_connect_t *cs_cdo_connect_build(cs_mesh_t *mesh,
                                        cs_flag_t  mac_scheme_flag);
 
 /*----------------------------------------------------------------------------*/
-/*!
- * \brief Destroy a cs_cdo_connect_t structure
- *
- * \param[in]      mesh        pointer to a mesh structure
- * \param[in, out] connect     pointer to additional CDO connectivities
- *
- * \return a null pointer
+/*
+ * Destroy a cs_cdo_connect_t structure.
  */
 /*----------------------------------------------------------------------------*/
 
 cs_cdo_connect_t *
-cs_cdo_connect_free(const cs_mesh_t    *mesh,
-                    cs_cdo_connect_t   *connect);
+cs_cdo_connect_free(const cs_mesh_t  *mesh,
+                    cs_cdo_connect_t *connect);
 
 /*----------------------------------------------------------------------------*/
-/*!
- * \brief Summary of the connectivity information
- *
- * \param[in] connect           pointer to cs_cdo_connect_t structure
- * \param[in] eb_scheme_flag    metadata for Edge-based schemes
- * \param[in] vb_scheme_flag    metadata for Vertex-based schemes
- * \param[in] vcb_scheme_flag   metadata for Vertex+Cell-based schemes
+/*
+ * Summary of the connectivity information.
  */
 /*----------------------------------------------------------------------------*/
 
 void
-cs_cdo_connect_log_summary(const cs_cdo_connect_t  *connect,
-                           cs_flag_t                eb_scheme_flag,
-                           cs_flag_t                vb_scheme_flag,
-                           cs_flag_t                vcb_scheme_flag);
+cs_cdo_connect_log_summary(const cs_cdo_connect_t *connect,
+                           cs_flag_t               eb_scheme_flag,
+                           cs_flag_t               vb_scheme_flag,
+                           cs_flag_t               vcb_scheme_flag);
 
 /*----------------------------------------------------------------------------*/
-/*!
- * \brief Allocate and initialize the cell-wise buffer(s)
- *
- * \param[in] connect     pointer to additional connectivities
+/*
+ * Allocate and initialize the cell-wise buffer(s).
  */
 /*----------------------------------------------------------------------------*/
 
 void
-cs_cdo_connect_allocate_cw_buffer(const cs_cdo_connect_t      *connect);
+cs_cdo_connect_allocate_cw_buffer(const cs_cdo_connect_t *connect);
 
 /*----------------------------------------------------------------------------*/
-/*!
- * \brief Free the cell-wise buffer(s)
+/*
+ * Free the cell-wise buffer(s).
  */
 /*----------------------------------------------------------------------------*/
 
@@ -297,24 +273,18 @@ void
 cs_cdo_connect_free_cw_buffer(void);
 
 /*----------------------------------------------------------------------------*/
-/*!
- * \brief Retrieve the cell-wise buffer associated to the current thread. Use
- *        \ref cs_get_thread_id when the thread id is not directly available.
- *
- * \param[in] thr_id   thread_id (0 if no openMP)
- *
- * \return a pointer to an allocated auxiliary cell-wise buffer
+/*
+ * Retrieve the cell-wise buffer associated to the current thread. Use
+ * cs_get_thread_id when the thread id is not directly available.
  */
 /*----------------------------------------------------------------------------*/
 
 double *
-cs_cdo_connect_get_cw_buffer(int   thr_id);
+cs_cdo_connect_get_cw_buffer(int thr_id);
 
 /*----------------------------------------------------------------------------*/
-/*!
- * \brief Retrieve the time elapsed to build the cs_cdo_connect_t structure
- *
- * \return the value of the time elapsed in ns
+/*
+ * Retrieve the time elapsed to build the cs_cdo_connect_t structure.
  */
 /*----------------------------------------------------------------------------*/
 
@@ -322,85 +292,64 @@ long long
 cs_cdo_connect_get_time_perfo(void);
 
 /*----------------------------------------------------------------------------*/
-/*!
- * \brief Allocate and define a \ref cs_range_set_t structure and a
- *        \ref cs_interface_set_t structure for schemes with DoFs at vertices
- *
- * \param[in]       mesh          pointer to a cs_mesh_t structure
- * \param[in]       n_vtx_dofs    number of DoFs per vertex
- * \param[in]       interlaced    false means a block viewpoint
- * \param[in, out]  p_ifs         pointer of  pointer to a cs_interface_set_t
- * \param[in, out]  p_rs          pointer of  pointer to a cs_range_set_t
+/*
+ * Allocate and define a cs_range_set_t structure and a cs_interface_set_t
+ * structure for schemes with DoFs at vertices.
  */
 /*----------------------------------------------------------------------------*/
 
 void
-cs_cdo_connect_assign_vtx_ifs_rs(const cs_mesh_t       *mesh,
-                                 int                    n_vtx_dofs,
-                                 bool                   interlaced,
-                                 cs_interface_set_t   **p_ifs,
-                                 cs_range_set_t       **p_rs);
+cs_cdo_connect_assign_vtx_ifs_rs(const cs_mesh_t     *mesh,
+                                 int                  n_vtx_dofs,
+                                 bool                 interlaced,
+                                 cs_interface_set_t **p_ifs,
+                                 cs_range_set_t     **p_rs);
 
 /*----------------------------------------------------------------------------*/
-/*!
- * \brief Allocate and define a \ref cs_range_set_t structure and a
- *        \ref cs_interface_set_t structure for schemes with DoFs at faces.
- *
- * \param[in]       mesh          pointer to a cs_mesh_t structure
- * \param[in]       n_faces       number of faces (interior + border)
- * \param[in]       n_face_dofs   number of DoFs per face
- * \param[in, out]  p_ifs         pointer of  pointer to a cs_interface_set_t
- * \param[in, out]  p_rs          pointer of  pointer to a cs_range_set_t
+/*
+ * Allocate and define a cs_range_set_t structure and a cs_interface_set_t
+ * structure for schemes with DoFs at faces.
  */
 /*----------------------------------------------------------------------------*/
 
 void
-cs_cdo_connect_assign_face_ifs_rs(const cs_mesh_t       *mesh,
-                                  cs_lnum_t              n_faces,
-                                  int                    n_face_dofs,
-                                  cs_interface_set_t   **p_ifs,
-                                  cs_range_set_t       **p_rs);
+cs_cdo_connect_assign_face_ifs_rs(const cs_mesh_t     *mesh,
+                                  cs_lnum_t            n_faces,
+                                  int                  n_face_dofs,
+                                  cs_interface_set_t **p_ifs,
+                                  cs_range_set_t     **p_rs);
 
 /*----------------------------------------------------------------------------*/
-/*!
- * \brief Create and define a new cs_interface_set_t structure on faces
- *
- * \param[in]  mesh          pointer to a cs_mesh_t structure
- *
- * \return a pointer to a new allocated cs_interface_set_t structure
+/*
+ * Create and define a new cs_interface_set_t structure on faces.
  */
 /*----------------------------------------------------------------------------*/
 
 cs_interface_set_t *
-cs_cdo_connect_define_face_interface(const cs_mesh_t       *mesh);
+cs_cdo_connect_define_face_interface(const cs_mesh_t *mesh);
 
 /*----------------------------------------------------------------------------*/
-/*!
- * \brief Compute the discrete curl operator across each primal faces.
- *        From an edge-based array (seen as circulations) compute a face-based
- *        array (seen as fluxes)
- *
- * \param[in]      connect      pointer to a cs_cdo_connect_t struct.
- * \param[in]      edge_values  array of values at edges
- * \param[in, out] p_curl_values  array storing the curl across faces. This
- *                                array is allocated if necessary.
+/*
+ * Compute the discrete curl operator across each primal faces.
+ * From an edge-based array (seen as circulations) compute a face-based array
+ * (seen as fluxes).
  */
 /*----------------------------------------------------------------------------*/
 
 void
-cs_cdo_connect_discrete_curl(const cs_cdo_connect_t    *connect,
-                             const cs_real_t           *edge_values,
-                             cs_real_t                **p_curl_values);
+cs_cdo_connect_discrete_curl(const cs_cdo_connect_t  *connect,
+                             const cs_real_t         *edge_values,
+                             cs_real_t              **p_curl_values);
 
 /*----------------------------------------------------------------------------*/
-/*!
- * \brief Dump a cs_cdo_connect_t structure for debugging purpose
- *
- * \param[in] connect     pointer to cs_cdo_connect_t structure
+/*
+ * Dump a cs_cdo_connect_t structure for debugging purpose.
  */
 /*----------------------------------------------------------------------------*/
 
 void
 cs_cdo_connect_dump(const cs_cdo_connect_t  *connect);
+
+/*----------------------------------------------------------------------------*/
 
 #endif /* CS_CDO_CONNECT_H */
