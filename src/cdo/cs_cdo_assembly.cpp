@@ -2316,12 +2316,11 @@ cs_cdo_assembly_matrix_sys_mpit(const cs_sdm_t                   *m,
 /*----------------------------------------------------------------------------*/
 
 void
-cs_cdo_assembly_eblock33_petsc_matrix_seq
-(const cs_sdm_t               *m,
- const cs_lnum_t              *dof_ids,
- const cs_range_set_t         *rset,
- cs_cdo_assembly_t            *asb,
- cs_matrix_assembler_values_t *mav)
+cs_cdo_assembly_eblock33_petsc_matrix_seq(const cs_sdm_t               *m,
+                                          const cs_lnum_t              *dof_ids,
+                                          const cs_range_set_t         *rset,
+                                          cs_cdo_assembly_t            *asb,
+                                          cs_matrix_assembler_values_t *mav)
 {
   const cs_sdm_block_t  *bd = m->block_desc;
 
@@ -2387,12 +2386,11 @@ cs_cdo_assembly_eblock33_petsc_matrix_seq
 /*----------------------------------------------------------------------------*/
 
 void
-cs_cdo_assembly_eblock33_petsc_matrix_mpi
-(const cs_sdm_t                *m,
- const cs_lnum_t               *dof_ids,
- const cs_range_set_t          *rset,
- cs_cdo_assembly_t             *asb,
- cs_matrix_assembler_values_t  *mav)
+cs_cdo_assembly_eblock33_petsc_matrix_mpi(const cs_sdm_t               *m,
+                                          const cs_lnum_t              *dof_ids,
+                                          const cs_range_set_t         *rset,
+                                          cs_cdo_assembly_t            *asb,
+                                          cs_matrix_assembler_values_t *mav)
 {
   const cs_sdm_block_t  *bd = m->block_desc;
   const cs_matrix_assembler_t  *ma = mav->ma;

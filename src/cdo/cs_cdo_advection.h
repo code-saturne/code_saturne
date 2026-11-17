@@ -52,53 +52,53 @@
 
 /*----------------------------------------------------------------------------*/
 /*!
- * \brief  Perform preprocessing such as the computation of the advection flux
- *         at the expected location in order to be able to build the advection
+ * \brief Perform preprocessing such as the computation of the advection flux
+ *        at the expected location in order to be able to build the advection
  *
- * \param[in]      eqp      pointer to a cs_equation_param_t structure
- * \param[in]      cm       pointer to a cs_cell_mesh_t structure
- * \param[in]      csys     pointer to a cs_cell_sys_t structure
- * \param[in, out] input    null or pointer to a structure cast on-the-fly
- * \param[in, out] cb       pointer to a cs_cell_builder_t structure
+ * \param[in]      eqp   pointer to a cs_equation_param_t structure
+ * \param[in]      cm    pointer to a cs_cell_mesh_t structure
+ * \param[in]      csys  pointer to a cs_cell_sys_t structure
+ * \param[in, out] input null or pointer to a structure cast on-the-fly
+ * \param[in, out] cb    pointer to a cs_cell_builder_t structure
  */
 /*----------------------------------------------------------------------------*/
 
 typedef void
-(cs_cdofb_adv_open_hook_t)(const cs_equation_param_t   *eqp,
-                           const cs_cell_mesh_t        *cm,
-                           const cs_cell_sys_t         *csys,
-                           void                        *input,
-                           cs_cell_builder_t           *cb);
+(cs_cdofb_adv_open_hook_t)(const cs_equation_param_t *eqp,
+                           const cs_cell_mesh_t      *cm,
+                           const cs_cell_sys_t       *csys,
+                           void                      *input,
+                           cs_cell_builder_t         *cb);
 
 /*----------------------------------------------------------------------------*/
 /*!
- * \brief   Define the local convection operator in CDO-Fb schemes. Case of an
- *          operator that should be assemble into a matrix. Boundary conditions
- *          are also handled in this function.
+ * \brief Define the local convection operator in CDO-Fb schemes. Case of an
+ *        operator that should be assemble into a matrix. Boundary conditions
+ *        are also handled in this function.
  *
- * \param[in]      dim     dimension of the variable (1 or 3)
- * \param[in]      cm      pointer to a cs_cell_mesh_t structure
- * \param[in]      csys    pointer to a cs_cell_sys_t structure
- * \param[in]      cb      pointer to a cs_cell_builder_t structure
- * \param[in, out] adv     pointer to a local matrix to build
+ * \param[in]      dim   dimension of the variable (1 or 3)
+ * \param[in]      cm    pointer to a cs_cell_mesh_t structure
+ * \param[in]      csys  pointer to a cs_cell_sys_t structure
+ * \param[in]      cb    pointer to a cs_cell_builder_t structure
+ * \param[in, out] adv   pointer to a local matrix to build
  */
 /*----------------------------------------------------------------------------*/
 
 typedef void
-(cs_cdofb_adv_scheme_t)(int                        dim,
-                        const cs_cell_mesh_t      *cm,
-                        const cs_cell_sys_t       *csys,
-                        cs_cell_builder_t         *cb,
-                        cs_sdm_t                  *adv);
+(cs_cdofb_adv_scheme_t)(int                   dim,
+                        const cs_cell_mesh_t *cm,
+                        const cs_cell_sys_t  *csys,
+                        cs_cell_builder_t    *cb,
+                        cs_sdm_t             *adv);
 
 /*----------------------------------------------------------------------------*/
 /*!
- * \brief   Build the cellwise advection operator for CDO-Fb schemes
- *          The local matrix related to this operator is stored in cb->loc
+ * \brief Build the cellwise advection operator for CDO-Fb schemes.
+ *        The local matrix related to this operator is stored in cb->loc.
  *
- *          This pointer of function manages how is build the advection term
- *          in a cell and it relies on the lower-level function
- *          \ref cs_cdofb_adv_scheme_t
+ *        This pointer of function manages how is build the advection term in a
+ *        cell and it relies on the lower-level function \ref
+ *        cs_cdofb_adv_scheme_t.
  *
  * \param[in]      eqp          pointer to a cs_equation_param_t structure
  * \param[in]      cm           pointer to a cs_cell_mesh_t structure
@@ -118,23 +118,23 @@ typedef void(cs_cdofb_adv_build_t)(const cs_equation_param_t *eqp,
 
 /*----------------------------------------------------------------------------*/
 /*!
- * \brief   Operation done after the matrix related to the advection term has
- *          been defined.
+ * \brief Operation done after the matrix related to the advection term has
+ *        been defined.
  *
- * \param[in]      eqp     pointer to a cs_equation_param_t structure
- * \param[in]      cm      pointer to a cs_cell_mesh_t structure
- * \param[in, out] csys    pointer to a cs_cell_sys_t structure
- * \param[in, out] cb      pointer to a cs_cell_builder_t structure
- * \param[in, out] adv     pointer to the local advection matrix
+ * \param[in]      eqp   pointer to a cs_equation_param_t structure
+ * \param[in]      cm    pointer to a cs_cell_mesh_t structure
+ * \param[in, out] csys  pointer to a cs_cell_sys_t structure
+ * \param[in, out] cb    pointer to a cs_cell_builder_t structure
+ * \param[in, out] adv   pointer to the local advection matrix
  */
 /*----------------------------------------------------------------------------*/
 
 typedef void
-(cs_cdofb_adv_close_hook_t)(const cs_equation_param_t   *eqp,
-                            const cs_cell_mesh_t        *cm,
-                            cs_cell_sys_t               *csys,
-                            cs_cell_builder_t           *cb,
-                            cs_sdm_t                    *adv);
+(cs_cdofb_adv_close_hook_t)(const cs_equation_param_t *eqp,
+                            const cs_cell_mesh_t      *cm,
+                            cs_cell_sys_t             *csys,
+                            cs_cell_builder_t         *cb,
+                            cs_sdm_t                  *adv);
 
 /* ---------------------------------------------------------------------------
  * Function pointers for CDO vertex-based schemes
@@ -142,9 +142,9 @@ typedef void
 
 /*----------------------------------------------------------------------------*/
 /*!
- * \brief   Compute the convection operator attached to a cell with a CDO
- *          vertex-based scheme.
- *          The local matrix related to this operator is stored in cb->loc
+ * \brief Compute the convection operator attached to a cell with a CDO
+ *        vertex-based scheme.
+ *        The local matrix related to this operator is stored in cb->loc
  *
  * \param[in]      eqp       pointer to a \ref cs_equation_param_t structure
  * \param[in]      cm        pointer to a \ref cs_cell_mesh_t structure
@@ -155,16 +155,16 @@ typedef void
 /*----------------------------------------------------------------------------*/
 
 typedef void
-(cs_cdovb_advection_t)(const cs_equation_param_t   *eqp,
-                       const cs_cell_mesh_t        *cm,
-                       const cs_property_data_t    *diff_pty,
-                       cs_face_mesh_t              *fm,
-                       cs_cell_builder_t           *cb);
+(cs_cdovb_advection_t)(const cs_equation_param_t *eqp,
+                       const cs_cell_mesh_t      *cm,
+                       const cs_property_data_t  *diff_pty,
+                       cs_face_mesh_t            *fm,
+                       cs_cell_builder_t         *cb);
 
 /*----------------------------------------------------------------------------*/
 /*!
- * \brief   Compute the BC contribution for the advection operator in CDO
- *          vertex-based (or vertex+cell-based) schemes
+ * \brief Compute the BC contribution for the advection operator in CDO
+ *        vertex-based (or vertex+cell-based) schemes.
  *
  * \param[in]      cm      pointer to a cs_cell_mesh_t structure
  * \param[in]      eqp     pointer to a cs_equation_param_t structure
@@ -176,16 +176,12 @@ typedef void
 /*----------------------------------------------------------------------------*/
 
 typedef void
-(cs_cdovb_advection_bc_t)(const cs_cell_mesh_t       *cm,
-                          const cs_equation_param_t  *eqp,
-                          cs_real_t                   t_eval,
-                          cs_face_mesh_t             *fm,
-                          cs_cell_builder_t          *cb,
-                          cs_cell_sys_t              *csys);
-
-/*============================================================================
- * Global variables
- *============================================================================*/
+(cs_cdovb_advection_bc_t)(const cs_cell_mesh_t      *cm,
+                          const cs_equation_param_t *eqp,
+                          cs_real_t                  t_eval,
+                          cs_face_mesh_t            *fm,
+                          cs_cell_builder_t         *cb,
+                          cs_cell_sys_t             *csys);
 
 /*============================================================================
  * Public function prototypes
@@ -201,11 +197,11 @@ typedef void
 /*----------------------------------------------------------------------------*/
 
 void
-cs_cdofb_advection_open_default(const cs_equation_param_t   *eqp,
-                                const cs_cell_mesh_t        *cm,
-                                const cs_cell_sys_t         *csys,
-                                void                        *input,
-                                cs_cell_builder_t           *cb);
+cs_cdofb_advection_open_default(const cs_equation_param_t *eqp,
+                                const cs_cell_mesh_t      *cm,
+                                const cs_cell_sys_t       *csys,
+                                void                      *input,
+                                cs_cell_builder_t         *cb);
 
 /*----------------------------------------------------------------------------*/
 /*
@@ -216,11 +212,11 @@ cs_cdofb_advection_open_default(const cs_equation_param_t   *eqp,
 /*----------------------------------------------------------------------------*/
 
 void
-cs_cdofb_advection_close_default_scal(const cs_equation_param_t   *eqp,
-                                      const cs_cell_mesh_t        *cm,
-                                      cs_cell_sys_t               *csys,
-                                      cs_cell_builder_t           *cb,
-                                      cs_sdm_t                    *adv);
+cs_cdofb_advection_close_default_scal(const cs_equation_param_t *eqp,
+                                      const cs_cell_mesh_t      *cm,
+                                      cs_cell_sys_t             *csys,
+                                      cs_cell_builder_t         *cb,
+                                      cs_sdm_t                  *adv);
 
 /*----------------------------------------------------------------------------*/
 /*
@@ -231,11 +227,11 @@ cs_cdofb_advection_close_default_scal(const cs_equation_param_t   *eqp,
 /*----------------------------------------------------------------------------*/
 
 void
-cs_cdofb_advection_close_default_vect(const cs_equation_param_t   *eqp,
-                                      const cs_cell_mesh_t        *cm,
-                                      cs_cell_sys_t               *csys,
-                                      cs_cell_builder_t           *cb,
-                                      cs_sdm_t                    *adv);
+cs_cdofb_advection_close_default_vect(const cs_equation_param_t *eqp,
+                                      const cs_cell_mesh_t      *cm,
+                                      cs_cell_sys_t             *csys,
+                                      cs_cell_builder_t         *cb,
+                                      cs_sdm_t                  *adv);
 
 /*----------------------------------------------------------------------------*/
 /*
@@ -246,11 +242,11 @@ cs_cdofb_advection_close_default_vect(const cs_equation_param_t   *eqp,
 /*----------------------------------------------------------------------------*/
 
 void
-cs_cdofb_advection_close_exp_none_scal(const cs_equation_param_t   *eqp,
-                                       const cs_cell_mesh_t        *cm,
-                                       cs_cell_sys_t               *csys,
-                                       cs_cell_builder_t           *cb,
-                                       cs_sdm_t                    *adv);
+cs_cdofb_advection_close_exp_none_scal(const cs_equation_param_t *eqp,
+                                       const cs_cell_mesh_t      *cm,
+                                       cs_cell_sys_t             *csys,
+                                       cs_cell_builder_t         *cb,
+                                       cs_sdm_t                  *adv);
 
 /*----------------------------------------------------------------------------*/
 /*
@@ -261,11 +257,11 @@ cs_cdofb_advection_close_exp_none_scal(const cs_equation_param_t   *eqp,
 /*----------------------------------------------------------------------------*/
 
 void
-cs_cdofb_advection_close_exp_none_vect(const cs_equation_param_t   *eqp,
-                                       const cs_cell_mesh_t        *cm,
-                                       cs_cell_sys_t               *csys,
-                                       cs_cell_builder_t           *cb,
-                                       cs_sdm_t                    *adv);
+cs_cdofb_advection_close_exp_none_vect(const cs_equation_param_t *eqp,
+                                       const cs_cell_mesh_t      *cm,
+                                       cs_cell_sys_t             *csys,
+                                       cs_cell_builder_t         *cb,
+                                       cs_sdm_t                  *adv);
 
 /*----------------------------------------------------------------------------*/
 /*
@@ -702,11 +698,11 @@ cs_cdofb_advection_sgnoc(int                   dim,
 /*----------------------------------------------------------------------------*/
 
 void
-cs_cdo_advection_vb_upwcsv_wpty(const cs_equation_param_t   *eqp,
-                                const cs_cell_mesh_t        *cm,
-                                const cs_property_data_t    *diff_pty,
-                                cs_face_mesh_t              *fm,
-                                cs_cell_builder_t           *cb);
+cs_cdo_advection_vb_upwcsv_wpty(const cs_equation_param_t *eqp,
+                                const cs_cell_mesh_t      *cm,
+                                const cs_property_data_t  *diff_pty,
+                                cs_face_mesh_t            *fm,
+                                cs_cell_builder_t         *cb);
 
 /*----------------------------------------------------------------------------*/
 /*
@@ -718,11 +714,11 @@ cs_cdo_advection_vb_upwcsv_wpty(const cs_equation_param_t   *eqp,
 /*----------------------------------------------------------------------------*/
 
 void
-cs_cdo_advection_vb_upwcsv(const cs_equation_param_t   *eqp,
-                           const cs_cell_mesh_t        *cm,
-                           const cs_property_data_t    *diff_pty,
-                           cs_face_mesh_t              *fm,
-                           cs_cell_builder_t           *cb);
+cs_cdo_advection_vb_upwcsv(const cs_equation_param_t *eqp,
+                           const cs_cell_mesh_t      *cm,
+                           const cs_property_data_t  *diff_pty,
+                           cs_face_mesh_t            *fm,
+                           cs_cell_builder_t         *cb);
 
 /*----------------------------------------------------------------------------*/
 /*
@@ -734,11 +730,11 @@ cs_cdo_advection_vb_upwcsv(const cs_equation_param_t   *eqp,
 /*----------------------------------------------------------------------------*/
 
 void
-cs_cdo_advection_vb_cencsv(const cs_equation_param_t   *eqp,
-                           const cs_cell_mesh_t        *cm,
-                           const cs_property_data_t    *diff_pty,
-                           cs_face_mesh_t              *fm,
-                           cs_cell_builder_t           *cb);
+cs_cdo_advection_vb_cencsv(const cs_equation_param_t *eqp,
+                           const cs_cell_mesh_t      *cm,
+                           const cs_property_data_t  *diff_pty,
+                           cs_face_mesh_t            *fm,
+                           cs_cell_builder_t         *cb);
 
 /*----------------------------------------------------------------------------*/
 /*
@@ -750,11 +746,11 @@ cs_cdo_advection_vb_cencsv(const cs_equation_param_t   *eqp,
 /*----------------------------------------------------------------------------*/
 
 void
-cs_cdo_advection_vb_mcucsv(const cs_equation_param_t   *eqp,
-                           const cs_cell_mesh_t        *cm,
-                           const cs_property_data_t    *diff_pty,
-                           cs_face_mesh_t              *fm,
-                           cs_cell_builder_t           *cb);
+cs_cdo_advection_vb_mcucsv(const cs_equation_param_t *eqp,
+                           const cs_cell_mesh_t      *cm,
+                           const cs_property_data_t  *diff_pty,
+                           cs_face_mesh_t            *fm,
+                           cs_cell_builder_t         *cb);
 
 /*----------------------------------------------------------------------------*/
 /*
@@ -767,11 +763,11 @@ cs_cdo_advection_vb_mcucsv(const cs_equation_param_t   *eqp,
 /*----------------------------------------------------------------------------*/
 
 void
-cs_cdo_advection_vb_mcunoc(const cs_equation_param_t   *eqp,
-                           const cs_cell_mesh_t        *cm,
-                           const cs_property_data_t    *diff_pty,
-                           cs_face_mesh_t              *fm,
-                           cs_cell_builder_t           *cb);
+cs_cdo_advection_vb_mcunoc(const cs_equation_param_t *eqp,
+                           const cs_cell_mesh_t      *cm,
+                           const cs_property_data_t  *diff_pty,
+                           cs_face_mesh_t            *fm,
+                           cs_cell_builder_t         *cb);
 
 /*----------------------------------------------------------------------------*/
 /*
@@ -784,11 +780,11 @@ cs_cdo_advection_vb_mcunoc(const cs_equation_param_t   *eqp,
 /*----------------------------------------------------------------------------*/
 
 void
-cs_cdo_advection_vb_upwnoc_wpty(const cs_equation_param_t   *eqp,
-                                const cs_cell_mesh_t        *cm,
-                                const cs_property_data_t    *diff_pty,
-                                cs_face_mesh_t              *fm,
-                                cs_cell_builder_t           *cb);
+cs_cdo_advection_vb_upwnoc_wpty(const cs_equation_param_t *eqp,
+                                const cs_cell_mesh_t      *cm,
+                                const cs_property_data_t  *diff_pty,
+                                cs_face_mesh_t            *fm,
+                                cs_cell_builder_t         *cb);
 
 /*----------------------------------------------------------------------------*/
 /*
@@ -801,11 +797,11 @@ cs_cdo_advection_vb_upwnoc_wpty(const cs_equation_param_t   *eqp,
 /*----------------------------------------------------------------------------*/
 
 void
-cs_cdo_advection_vb_upwnoc(const cs_equation_param_t   *eqp,
-                           const cs_cell_mesh_t        *cm,
-                           const cs_property_data_t    *diff_pty,
-                           cs_face_mesh_t              *fm,
-                           cs_cell_builder_t           *cb);
+cs_cdo_advection_vb_upwnoc(const cs_equation_param_t *eqp,
+                           const cs_cell_mesh_t      *cm,
+                           const cs_property_data_t  *diff_pty,
+                           cs_face_mesh_t            *fm,
+                           cs_cell_builder_t         *cb);
 
 /*----------------------------------------------------------------------------*/
 /*
@@ -817,11 +813,11 @@ cs_cdo_advection_vb_upwnoc(const cs_equation_param_t   *eqp,
 /*----------------------------------------------------------------------------*/
 
 void
-cs_cdo_advection_vb_cennoc(const cs_equation_param_t    *eqp,
-                           const cs_cell_mesh_t         *cm,
-                           const cs_property_data_t     *diff_pty,
-                           cs_face_mesh_t               *fm,
-                           cs_cell_builder_t            *cb);
+cs_cdo_advection_vb_cennoc(const cs_equation_param_t *eqp,
+                           const cs_cell_mesh_t      *cm,
+                           const cs_property_data_t  *diff_pty,
+                           cs_face_mesh_t            *fm,
+                           cs_cell_builder_t         *cb);
 
 /*----------------------------------------------------------------------------*/
 /*
@@ -831,11 +827,11 @@ cs_cdo_advection_vb_cennoc(const cs_equation_param_t    *eqp,
 /*----------------------------------------------------------------------------*/
 
 void
-cs_cdo_advection_vcb_cw_cst(const cs_equation_param_t   *eqp,
-                            const cs_cell_mesh_t        *cm,
-                            const cs_property_data_t    *diff_pty,
-                            cs_face_mesh_t              *fm,
-                            cs_cell_builder_t           *cb);
+cs_cdo_advection_vcb_cw_cst(const cs_equation_param_t *eqp,
+                            const cs_cell_mesh_t      *cm,
+                            const cs_property_data_t  *diff_pty,
+                            cs_face_mesh_t            *fm,
+                            cs_cell_builder_t         *cb);
 
 /*----------------------------------------------------------------------------*/
 /*
@@ -845,11 +841,11 @@ cs_cdo_advection_vcb_cw_cst(const cs_equation_param_t   *eqp,
 /*----------------------------------------------------------------------------*/
 
 void
-cs_cdo_advection_vcb(const cs_equation_param_t   *eqp,
-                     const cs_cell_mesh_t        *cm,
-                     const cs_property_data_t    *diff_pty,
-                     cs_face_mesh_t              *fm,
-                     cs_cell_builder_t           *cb);
+cs_cdo_advection_vcb(const cs_equation_param_t *eqp,
+                     const cs_cell_mesh_t      *cm,
+                     const cs_property_data_t  *diff_pty,
+                     cs_face_mesh_t            *fm,
+                     cs_cell_builder_t         *cb);
 
 /*----------------------------------------------------------------------------*/
 /*
@@ -872,12 +868,12 @@ cs_cdo_advection_vb_bc(const cs_cell_mesh_t       *cm,
 /*----------------------------------------------------------------------------*/
 
 void
-cs_cdo_advection_vcb_bc(const cs_cell_mesh_t        *cm,
-                        const cs_equation_param_t   *eqp,
-                        cs_real_t                    t_eval,
-                        cs_face_mesh_t              *fm,
-                        cs_cell_builder_t           *cb,
-                        cs_cell_sys_t               *csys);
+cs_cdo_advection_vcb_bc(const cs_cell_mesh_t      *cm,
+                        const cs_equation_param_t *eqp,
+                        cs_real_t                  t_eval,
+                        cs_face_mesh_t            *fm,
+                        cs_cell_builder_t         *cb,
+                        cs_cell_sys_t             *csys);
 
 /*----------------------------------------------------------------------------*/
 /*
@@ -887,8 +883,10 @@ cs_cdo_advection_vcb_bc(const cs_cell_mesh_t        *cm,
 /*----------------------------------------------------------------------------*/
 
 void
-cs_cdo_advection_cell_upwind_coef(const cs_cdo_quantities_t    *cdoq,
-                                  cs_param_advection_scheme_t   scheme,
-                                  cs_real_t                     coefval[]);
+cs_cdo_advection_cell_upwind_coef(const cs_cdo_quantities_t   *cdoq,
+                                  cs_param_advection_scheme_t  scheme,
+                                  cs_real_t                    coefval[]);
+
+/*----------------------------------------------------------------------------*/
 
 #endif /* CS_CDO_ADVECTION_H */

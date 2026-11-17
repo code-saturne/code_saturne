@@ -2,7 +2,7 @@
 #define CS_CDO_TURBULENCE_H
 
 /*============================================================================
- * Functions to handle the resolution of the turbulence modelling
+ * Functions to handle the resolution of the turbulence modeling
  *============================================================================*/
 
 /*
@@ -54,7 +54,7 @@
 
 /*! \struct cs_turbulence_param_t
  *  \brief Structure storing the parameters related to the resolution of the
- *         turbulence modelling. Several members are structures defined in
+ *         turbulence modeling. Several members are structures defined in
  *         cs_turbulence_model.h as a global variable. The purpose of this
  *         structure is to store all parameters in one place.
  */
@@ -62,14 +62,14 @@
 struct cs_turbulence_param_t {
 
   /*! \var model
-   * Main set of parameters to handle turbulence modelling. This
+   * Main set of parameters to handle turbulence modeling. This
    * structure is shared with the legacy part.
    */
 
   cs_turb_model_t            *model;
 
   /*! \var rans_param
-   * Main set of parameters to handle RANS modelling. This
+   * Main set of parameters to handle RANS modeling. This
    * structure is shared with the legacy part.
    * RANS means Reynolds Average Navier-Stokes
    */
@@ -77,7 +77,7 @@ struct cs_turbulence_param_t {
   cs_turb_rans_model_t       *rans_param;
 
   /*! \var les_param
-   * Main set of parameters to handle LES modelling. This
+   * Main set of parameters to handle LES modeling. This
    * structure is shared with the legacy part.
    * LES means Large Eddy Simulation
    */
@@ -85,7 +85,7 @@ struct cs_turbulence_param_t {
   cs_turb_les_model_t        *les_param;
 
   /*! \var reference_values
-   *  Set of reference values associated to the turbulence modelling
+   *  Set of reference values associated to the turbulence modeling
    */
 
   cs_turb_ref_values_t       *reference_values;
@@ -100,7 +100,7 @@ struct cs_turbulence_param_t {
 
 /*! \struct cs_turbulence_t
  *  \brief Structure storing the parameters related to the resolution of the
- *         turbulence modelling. Several members are structures defined in
+ *         turbulence modeling. Several members are structures defined in
  *         cs_turbulence_model.h
  */
 
@@ -112,8 +112,8 @@ typedef struct _cs_turbulence_t cs_turbulence_t;
 
 /*----------------------------------------------------------------------------*/
 /*!
- * \brief  Allocate and initialize the context structure related to a given
- *         turbulence modelling
+ * \brief Allocate and initialize the context structure related to a given
+ *        turbulence modeling.
  *
  * \param[in] tbm  pointer to a \ref cs_turb_model_t structure
  *
@@ -126,9 +126,9 @@ typedef void *
 
 /*----------------------------------------------------------------------------*/
 /*!
- * \brief  Free the context structure related to a given turbulence modelling
+ * \brief Free the context structure related to a given turbulence modeling.
  *
- * \param[in, out]turb_context  pointer to a structure cast on-the-fly to free
+ * \param[in, out] turb_context  pointer to a structure cast on-the-fly to free
  *
  * \return a null pointer
  */
@@ -179,19 +179,19 @@ typedef void
 
 /*! \struct cs_turbulence_t
  *  \brief Structure storing the parameters related to the resolution of the
- *         turbulence modelling. Several members are structures defined in
+ *         turbulence modeling. Several members are structures defined in
  *         cs_turbulence_model.h
  */
 
 struct _cs_turbulence_t {
 
   /*!
-   * @name Turbulence modelling
-   * Set of parameters to handle turbulence modelling.
+   * @name Turbulence modeling
+   * Set of parameters to handle turbulence modeling.
    * @{
    *
    * \var param
-   * Main set of parameters to handle turbulence modelling. The members
+   * Main set of parameters to handle turbulence modeling. The members
    * of this structure are shared with the legacy part.
    */
 
@@ -204,7 +204,7 @@ struct _cs_turbulence_t {
 
   /*!
    * @}
-   * @name Main properties related to the turbulence modelling
+   * @name Main properties related to the turbulence modeling
    * @{
    */
 
@@ -267,8 +267,8 @@ struct _cs_turbulence_t {
    */
 
   /*! \var context
-   * Context related to the turbulence modelling. This structure is cast
-   * on-the-fly according to the modelling choices
+   * Context related to the turbulence modeling. This structure is cast
+   * on-the-fly according to the modeling choices
    */
 
   void                         *context;
@@ -374,7 +374,7 @@ cs_turbulence_free(cs_turbulence_t **p_turb_struct);
 
 /*----------------------------------------------------------------------------*/
 /*
- * Initialize the structure managing the turbulence modeling
+ * Initialize the structure managing the turbulence modeling.
  */
 /*----------------------------------------------------------------------------*/
 
@@ -390,11 +390,11 @@ cs_turbulence_init_setup(cs_turbulence_t *tbs,
 /*----------------------------------------------------------------------------*/
 
 void
-cs_turbulence_finalize_setup(const cs_mesh_t            *mesh,
-                             const cs_cdo_connect_t     *connect,
-                             const cs_cdo_quantities_t  *quant,
-                             const cs_time_step_t       *time_step,
-                             cs_turbulence_t            *tbs);
+cs_turbulence_finalize_setup(const cs_mesh_t           *mesh,
+                             const cs_cdo_connect_t    *connect,
+                             const cs_cdo_quantities_t *quant,
+                             const cs_time_step_t      *time_step,
+                             cs_turbulence_t           *tbs);
 
 /*----------------------------------------------------------------------------*/
 /*
@@ -403,7 +403,8 @@ cs_turbulence_finalize_setup(const cs_mesh_t            *mesh,
 /*----------------------------------------------------------------------------*/
 
 void
-cs_turbulence_set_shared_from_fv(cs_turbulence_t *tbs, bool is_shared);
+cs_turbulence_set_shared_from_fv(cs_turbulence_t *tbs,
+                                 bool             is_shared);
 
 /*----------------------------------------------------------------------------*/
 /*
@@ -412,11 +413,11 @@ cs_turbulence_set_shared_from_fv(cs_turbulence_t *tbs, bool is_shared);
 /*----------------------------------------------------------------------------*/
 
 void
-cs_turbulence_init_values(const cs_mesh_t             *mesh,
-                          const cs_cdo_connect_t      *connect,
-                          const cs_cdo_quantities_t   *quant,
-                          const cs_time_step_t        *time_step,
-                          cs_turbulence_t             *tbs);
+cs_turbulence_init_values(const cs_mesh_t           *mesh,
+                          const cs_cdo_connect_t    *connect,
+                          const cs_cdo_quantities_t *quant,
+                          const cs_time_step_t      *time_step,
+                          cs_turbulence_t           *tbs);
 
 /*----------------------------------------------------------------------------*/
 /*
@@ -426,7 +427,7 @@ cs_turbulence_init_values(const cs_mesh_t             *mesh,
 /*----------------------------------------------------------------------------*/
 
 void *
-cs_turb_init_k_eps_context(const cs_turb_model_t      *tbm);
+cs_turb_init_k_eps_context(const cs_turb_model_t *tbm);
 
 /*----------------------------------------------------------------------------*/
 /*
@@ -435,7 +436,7 @@ cs_turb_init_k_eps_context(const cs_turb_model_t      *tbm);
 /*----------------------------------------------------------------------------*/
 
 void *
-cs_turb_free_k_eps_context(void     *tbc);
+cs_turb_free_k_eps_context(void *tbc);
 
 /*----------------------------------------------------------------------------*/
 /*
@@ -445,11 +446,11 @@ cs_turb_free_k_eps_context(void     *tbc);
 /*----------------------------------------------------------------------------*/
 
 void
-cs_turb_compute_k_eps(const cs_mesh_t            *mesh,
-                      const cs_cdo_connect_t     *connect,
-                      const cs_cdo_quantities_t  *quant,
-                      const cs_time_step_t       *time_step,
-                      cs_turbulence_t            *tbs);
+cs_turb_compute_k_eps(const cs_mesh_t           *mesh,
+                      const cs_cdo_connect_t    *connect,
+                      const cs_cdo_quantities_t *quant,
+                      const cs_time_step_t      *time_step,
+                      cs_turbulence_t           *tbs);
 
 
 /*----------------------------------------------------------------------------*/
@@ -460,11 +461,11 @@ cs_turb_compute_k_eps(const cs_mesh_t            *mesh,
 /*----------------------------------------------------------------------------*/
 
 void
-cs_turb_update_k_eps(const cs_mesh_t              *mesh,
-                     const cs_cdo_connect_t       *connect,
-                     const cs_cdo_quantities_t    *quant,
-                     const cs_time_step_t         *time_step,
-                     const cs_turbulence_t        *tbs);
+cs_turb_update_k_eps(const cs_mesh_t           *mesh,
+                     const cs_cdo_connect_t    *connect,
+                     const cs_cdo_quantities_t *quant,
+                     const cs_time_step_t      *time_step,
+                     const cs_turbulence_t     *tbs);
 
 /*----------------------------------------------------------------------------*/
 /*
@@ -488,15 +489,15 @@ cs_turb_update_shared_legacy(const cs_mesh_t           *mesh,
 /*----------------------------------------------------------------------------*/
 
 void
-cs_turb_compute_wall_bc_coeffs(const cs_equation_param_t  *eqp,
-                               const double                nu,
-                               const double                rho,
-                               const double                k,
-                               const double                hfc,
-                               const double                uct,
-                               const double                uft,
-                               cs_real_t                  *ht,
-                               cs_real_t                  *f_w);
+cs_turb_compute_wall_bc_coeffs(const cs_equation_param_t *eqp,
+                               const double               nu,
+                               const double               rho,
+                               const double               k,
+                               const double               hfc,
+                               const double               uct,
+                               const double               uft,
+                               cs_real_t                 *ht,
+                               cs_real_t                 *f_w);
 
 /*----------------------------------------------------------------------------*/
 /*
@@ -506,5 +507,7 @@ cs_turb_compute_wall_bc_coeffs(const cs_equation_param_t  *eqp,
 
 bool
 cs_turb_wall_functions_is_activated(const cs_turbulence_param_t *turbulence);
+
+/*----------------------------------------------------------------------------*/
 
 #endif /* CS_CDO_TURBULENCE_H */
