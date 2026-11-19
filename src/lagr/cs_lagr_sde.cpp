@@ -1533,42 +1533,55 @@ _sde_vels_pos_2_nd_order_time_integ(const cs_lagr_sde_context_t   &sde_ctx,
 
 /*----------------------------------------------------------------------------*/
 /*!
- * \brief Torque about the pivot point of a force acting at the centre of a
- *        particle at the wall (local frame of the boundary face).
+* \brief Rolling torque about the pivot point of a force acting at the
+ *        centre of a particle at the wall (local frame of the boundary face).
+ * Local frame (cs_glob_lagr_b_face_proj): e_0 is the outward normal of the
+ * boundary face (pointing into the wall), e_1 and e_2 are wall-parallel.
+ * The pivot point P lies downstream of the centre C along the rolling
+ * direction e_r (wall-parallel unit vector), at the horizontal distance
+ * arm_n and at the depth arm_t below C:
  *
- * As for the other torques of the wall submodel, the torque is written as
- * a wall-parallel vector (force times lever arm, positive when it drives
- * the particle in the corresponding direction):
- * - the wall-normal component acts with the lever arm arm_n (horizontal
- *   distance between the pivot point and the centre) and is projected on
- *   the direction of the velocity of the fluid seen (the pivot point is
- *   downstream); a force towards the wall (> 0) opposes rolling;
- * - each wall-parallel component acts with the lever arm arm_t (height of
- *   the centre above the pivot point) and keeps its sign.
+ *   C - P = - arm_t e_0 - arm_n e_r.
+ *
+ * The particle can only roll about the wall-parallel axis e_w = e_r x e_0
+ * through P; the other components of (C - P) x F are balanced by the
+ * contact. Expanding the triple product gives
+ *
+ *   M = ((C - P) x F) . e_w = arm_t (F . e_r) - arm_n F[0]:
+ *
+ * - the wall-parallel part of F has the lever arm arm_t and drives rolling
+ *   when it is along e_r;
+ * - the wall-normal part F[0] has the lever arm arm_n and opposes rolling
+ *   when it points towards the wall (F[0] > 0).
+ *
+ * As for the other torques of the wall submodel, the torque is returned as
+ * the wall-parallel vector M e_r (homogeneous to the rolling velocity).
  *
  * \param[in]   force   force in the local frame
- * \param[in]   arm_n   lever arm of the wall-normal component
- * \param[in]   arm_t   lever arm of the wall-parallel components
- * \param[in]   vvue    velocity of the fluid seen in the local frame
- * \param[out]  torque  torque (components 1 and 2)
+ * \param[in]   arm_n   horizontal distance between the centre and the pivot
+ * \param[in]   arm_t   height of the centre above the pivot
+ * \param[in]   e_r     rolling direction (wall-parallel unit vector, or
+ *                      null vector if undefined)
+ * \param[out]  torque  rolling torque M e_r
  */
 /*----------------------------------------------------------------------------*/
 
 static inline void
-_wall_centre_force_torque(const cs_real_t  force[3],
-                          cs_real_t        arm_n,
-                          cs_real_t        arm_t,
-                          const cs_real_t  vvue[3],
-                          cs_real_t        torque[3])
+_wall_rolling_torque(const cs_real_t force[3],
+                     cs_real_t       arm_n,
+                     cs_real_t       arm_t,
+                     const cs_real_t e_r[3],
+                     cs_real_t       torque[3])
 {
-  cs_real_t vt = sqrt(cs_math_pow2(vvue[1]) + cs_math_pow2(vvue[2]));
-  cs_real_t inv_vt = (vt > 0.) ? 1. / vt : 0.;
+  // The transverse term of F_t is not taken into account
+  // so that the particle only moves along e_r
+  cs_real_t M_roll = -force[0] * arm_n + arm_t *(
+      force[1] * e_r[1] + force[2] * e_r[2]);
 
   torque[0] = 0.;
   for (int id = 1; id < 3; id++)
-    torque[id] = - force[0] * arm_n * vvue[id] * inv_vt + force[id] * arm_t;
+    torque[id] = M_roll * e_r[id];
 }
-
 
 /*----------------------------------------------------------------------------*/
 /*! \brief Near-wall deposition submodel (Guingo & Minier, 2007)
@@ -1626,8 +1639,9 @@ _sde_vels_pos_near_wall_submodel(cs_lagr_particle_set_t         &p_set,
   cs_real_t drag_force[3] = {0, 0, 0};
   cs_real_t drag_torque[3] = {0, 0, 0};
 
-  /* Lift force and torque on a deposited particle   */
-  cs_real_t lift_force[1] = {0};
+  /* Lift force (wall-normal: components 1 and 2 stay null)
+   * and torque on a deposited particle   */
+  cs_real_t lift_force[3] = {0, 0, 0};
   cs_real_t lift_torque[3] = {0, 0, 0};
 
   /* Volume force (apparent weight + pressure gradient) and torque
@@ -1984,11 +1998,14 @@ _sde_vels_pos_near_wall_submodel(cs_lagr_particle_set_t         &p_set,
       cs_lnum_t n_f_id
         = p_set.attr_lnum(p_id, CS_LAGR_NEIGHBOR_FACE_ID);
 
-      /* Inverse of the norm of the wall-parallel velocity of the fluid seen
-         (direction of the pivot point; 0 if this velocity is null) */
+      /* Rolling direction e_r: wall-parallel velocity of the fluid seen,
+         normalized (the pivot point lies downstream; e_r = 0 if this
+         velocity is null) */
       const cs_real_t vvue_t
         = sqrt(cs_math_pow2(vvue[1]) + cs_math_pow2(vvue[2]));
       const cs_real_t inv_vvue_t = (vvue_t > 0.) ? 1. / vvue_t : 0.;
+      const cs_real_t e_r[3] =
+      {0, vvue[1] * inv_vvue_t, vvue[2] * inv_vvue_t};
 
       cs_lnum_t nfabor = cs_glob_mesh->n_b_faces;
 
@@ -2010,19 +2027,17 @@ _sde_vels_pos_near_wall_submodel(cs_lagr_particle_set_t         &p_set,
 
         drag_force[0] =  3.0 * cs_math_pi * p_diam
           * (vvue[0] - vpart[0]) * visccf * romf * n_corr;
-        drag_torque[0] = 0.0;
 
-        /* Tangential drag (its associated torque is computed below,
-           once the lever arm is known) */
+        /* Tangential drag */
         for (cs_lnum_t id = 1; id < 3; id++)
           drag_force[id]   =  3.0 * cs_math_pi * p_diam
             * (vvue[id] - vpart[id]) * visccf * romf * f_corr;
 
-        /* Calculation of lift force (torque computed below) */
+        /* Calculation of lift force (wall normal) */
         lift_force[0] = - 20.0 * cs_math_pow2(visccf) * romf *
           pow(ustar * p_diam * 0.5 / visccf, 2.31);
 
-        /* Calculation of unified volume force (apparent weight, dynamic
+        /* Calculation of volume force (apparent weight, dynamic
            pressure gradient, and external forces) */
         for (cs_lnum_t id = 0; id < 3; id++) {
           pg_force[id] = p_mass * force_p_r[id];
@@ -2046,45 +2061,44 @@ _sde_vels_pos_near_wall_submodel(cs_lagr_particle_set_t         &p_set,
         cs_real_t adhes_force =
           p_set.attr_real(p_id, CS_LAGR_ADHESION_FORCE);
 
-        /* Lever arm of the wall-normal forces (lift, apparent weight,
-           pressure gradient) about the pivot point: these forces act through
-           the particle centre, so their lever arm is the distance a0 between
-           the pivot point (where the particle is in contact with the asperity)
-           and the projection of the centre on the wall, i.e.
-           the lever arm of the adhesion force (ADH_TORQUE / adh_force).
-           The pivot point lies on the particle surface, so the lever arm of
-           the wall-parallel components (apparent weight, pressure gradient)
-           is the height of the centre above it, sqrt(R^2 - a0^2); these
-           components keep their sign (a wall-parallel force opposed to the
-           flow opposes rolling). */
-
-        /* Calculation of the hydrodynamic torques
-         * applied on the deposited particle   */
+        /* Lever arms about the pivot point (contact with the asperity),
+           for forces acting at the particle centre:
+           - norm_arm = a0, horizontal distance between the pivot point and
+             the centre, i.e. the lever arm of the adhesion force
+             (ADH_TORQUE / adh_force), for the wall-normal components;
+           - tang_arm = sqrt(R^2 - a0^2), height of the centre above the
+             pivot point, for the wall-parallel components;
+           - drag_arm = tang_arm + g_corr R for the tangential drag, which
+             adds the hydrodynamic couple g_corr R F_D about the centre
+             (Goldman et al. 1967b) to the moment of the force itself. */
 
         cs_real_t norm_arm = 0.0;
         if (adhes_force > 0.0)
           norm_arm =   p_set.attr_real(p_id, CS_LAGR_ADHESION_TORQUE)
                      / adhes_force;
 
-        for (cs_lnum_t id = 1; id < 3; id++) {
-
-          lift_torque[id] = -lift_force[0] * norm_arm
-            * vvue[id] * inv_vvue_t;
-
-        }
-
         cs_real_t tang_arm =
           sqrt(cs::max(cs_math_pow2(p_diam * 0.5) - cs_math_pow2(norm_arm),
                        0.0));
 
-        _wall_centre_force_torque(pg_force, norm_arm, tang_arm,
-                                  vvue, pg_torque);
-
         const cs_real_t drag_arm = tang_arm + g_corr * p_diam * 0.5;
 
-        for (cs_lnum_t id = 1; id < 3; id++)
-          drag_torque[id] = drag_arm * drag_force[id];
 
+        /* Torques about the pivot point, along the rolling direction e_r
+           (see _wall_rolling_torque); The adhesion
+           torque a0 F_adh is given by the adhesion model and opposes
+           rolling. */
+
+        _wall_rolling_torque(pg_force, norm_arm, tang_arm,
+                                  e_r, pg_torque);
+        _wall_rolling_torque(drag_force, norm_arm, drag_arm,
+                                  e_r, drag_torque);
+        _wall_rolling_torque(lift_force, norm_arm, tang_arm,
+                                  e_r, lift_torque);
+
+        for (cs_lnum_t id = 1; id < 3; id++)
+          adhes_torque[id] = - p_set.attr_real(p_id, CS_LAGR_ADHESION_TORQUE)
+                               * e_r[id];
 
         /* Is there direct wall-normal lift-off of the particle ? */
         if (   (adhes_force + pg_force[0] + lift_force[0] + drag_force[0]) < 0
@@ -2164,15 +2178,6 @@ _sde_vels_pos_near_wall_submodel(cs_lagr_particle_set_t         &p_set,
         }
         /* No direct normal lift-off */
         else if (iresusp == 0) {
-
-          /* Calculation of the norm of the hydrodynamic
-           * torque and drag (tangential) */
-
-          for (cs_lnum_t id = 1; id < 3; id++) {
-
-            adhes_torque[id]  = - p_set.attr_real(p_id, CS_LAGR_ADHESION_TORQUE)
-              * vvue[id] * inv_vvue_t;
-          }
 
           cs_real_t iner_tor = (7.0 / 5.0) * p_mass * cs_math_pow2((p_diam * 0.5));
           cs_real_t cst_1, cst_4;
@@ -2311,36 +2316,23 @@ _sde_vels_pos_near_wall_submodel(cs_lagr_particle_set_t         &p_set,
 
         cs_real_t mean_depo_height
           = bound_stat[n_f_id + nfabor * bi->ihdepm];
-        /* Calculation of the hydrodynamic forces and torques
+        /* Calculation of the hydrodynamic forces
          * applied on the deposited cluster :
          * Principle: drag>0 for protruding clusters, 0 otherwise */
-
         if (   p_height > mean_depo_height
             && p_set.flag(p_id, CS_LAGR_PART_DEPOSITED)) {
 
-          /* Calculation of drag force and torque*/
+          /* Hydrodynamic drag on the protruding part */
           drag_force[0] =   3.0 * cs_math_pi * (p_height - mean_depo_height)
             * (vvue[0] - vpart[0]) * visccf * romf * n_corr;
-          drag_torque[0] = 0.0;
 
-          for (cs_lnum_t id = 1; id < 3; id++) {
-
+          for (cs_lnum_t id = 1; id < 3; id++)
             drag_force[id]  =   3.0 * cs_math_pi * (p_height - mean_depo_height)
               * (vvue[id] - vpart[id]) * visccf * romf * f_corr;
-            /*Drag force at the centre (lever arm R) + couple g_corr R F_D */
-            drag_torque[id] = (1. + g_corr) * drag_force[id] * p_diam * 0.5;
-          }
 
           /* Calculation of lift force and torque */
           lift_force[0] = - 20.0 * cs_math_pow2(visccf) * romf *
             pow(ustar * (p_height - mean_depo_height) * 0.5 / visccf, 2.31);
-
-          for (cs_lnum_t id = 1; id < 3; id++) {
-
-            lift_torque[id] = -lift_force[0] * p_diam * 0.5
-              * vvue[id] * inv_vvue_t;
-
-          }
 
           /* Volume force (apparent weight and dynamic pressure gradient)
              for protruding part of the cluster */
@@ -2349,36 +2341,20 @@ _sde_vels_pos_near_wall_submodel(cs_lagr_particle_set_t         &p_set,
             pg_force[id] = p_mass * force_p_r[id] * h_ratio;
           }
 
-          /* Lever arm R for all components (as for the adhesion torque of
-             a cluster); wall-parallel components keep their sign */
-          _wall_centre_force_torque(pg_force, p_diam * 0.5, p_diam * 0.5,
-                                    vvue, pg_torque);
-
         }
         else if (   p_height <= mean_depo_height
             && p_set.flag(p_id, CS_LAGR_PART_DEPOSITED)) {
 
-          /* Calculation of drag force and torque*/
-          for (cs_lnum_t id = 0; id < 3; id++) {
+          /* Buried cluster: no drag, no lift */
+          for (cs_lnum_t id = 0; id < 3; id++)
             drag_force[id]  = 0.0;
-            drag_torque[id] = 0.0;
-          }
 
-          /* Calculation of lift force and torque */
           lift_force[0] = 0.0;
 
-          for (cs_lnum_t id = 1; id < 3; id++) {
-            lift_torque[id] = 0.0;
-          }
-
+          /* Volume force */
           for (cs_lnum_t id = 0; id < 3; id++) {
             pg_force[id] = p_mass * force_p_r[id];
           }
-
-          /* Lever arm R for all components (as for the adhesion torque of
-             a cluster); wall-parallel components keep their sign */
-          _wall_centre_force_torque(pg_force, p_diam * 0.5, p_diam * 0.5,
-                                    vvue, pg_torque);
 
         }
         else if (p_set.flag(p_id, CS_LAGR_PART_ROLLING)) {
@@ -2386,36 +2362,19 @@ _sde_vels_pos_near_wall_submodel(cs_lagr_particle_set_t         &p_set,
           /* Calculation of drag force and torque*/
           drag_force[0] =  3.0 * cs_math_pi * p_diam
             * (vvue[0] - vpart[0]) * visccf * romf * n_corr;
-          drag_torque[0] = 0.0;
 
-          for (cs_lnum_t id = 1; id < 3; id++) {
-
+          for (cs_lnum_t id = 1; id < 3; id++)
             drag_force[id]   =  3.0 * cs_math_pi * p_diam
               * (vvue[id] - vpart[id]) * visccf * romf * f_corr;
-            /*Drag force at the centre (lever arm R) + couple g_corr R F_D */
-            drag_torque[id] = (1. + g_corr) * drag_force[id] * p_diam * 0.5;
-
-          }
 
           /* Calculation of lift force and torque */
           lift_force[0] = - 20.0 * cs_math_pow2(visccf) * romf *
             pow(ustar * p_diam * 0.5 / visccf, 2.31);
 
-          for (cs_lnum_t id = 1; id < 3; id++) {
-
-            lift_torque[id] = -lift_force[0] * p_diam * 0.5
-              * vvue[id] * inv_vvue_t;
-
-          }
-
           for (cs_lnum_t id = 0; id < 3; id++) {
             pg_force[id] = p_mass * force_p_r[id];
           }
 
-          /* Lever arm R for all components (as for the adhesion torque of
-             a cluster); wall-parallel components keep their sign */
-          _wall_centre_force_torque(pg_force, p_diam * 0.5, p_diam * 0.5,
-                                    vvue, pg_torque);
         }
 
         /* Adhesion force and torque for multilayered structures:
@@ -2480,12 +2439,26 @@ _sde_vels_pos_near_wall_submodel(cs_lagr_particle_set_t         &p_set,
 
         }
 
-        for (cs_lnum_t id = 1; id < 3; id++) {
-          adhes_torque[id] =
-            - p_set.attr_real(p_id, CS_LAGR_ADHESION_TORQUE)
-            * vvue[id] * inv_vvue_t;
-        }
+        /* Torques about the pivot point, along the rolling direction e_r
+           (see _wall_rolling_torque): lever arm R for all the components,
+           as for the adhesion torque of a cluster; (1 + g_corr) R for the
+           tangential drag (force at the centre + hydrodynamic couple
+           g_corr R F_D). The adhesion torque opposes rolling. */
 
+        const cs_real_t p_rad = p_diam * 0.5;
+
+        const cs_real_t drag_arm = (1. + g_corr ) * p_diam * 0.5;
+
+        _wall_rolling_torque(drag_force, p_rad, drag_arm,
+                               e_r, drag_torque);
+        _wall_rolling_torque(lift_force, p_rad, p_rad,
+                               e_r, lift_torque);
+        _wall_rolling_torque(pg_force, p_rad, p_rad,
+                               e_r, pg_torque);
+
+        for (cs_lnum_t id = 1; id < 3; id++)
+          adhes_torque[id] = - p_set.attr_real(p_id, CS_LAGR_ADHESION_TORQUE)
+            * e_r[id];
 
         /* Is there direct wall-normal lift-off of the cluster ?  */
         if (   (adhes_force + pg_force[0] + lift_force[0] + drag_force[0]) < 0
@@ -2740,12 +2713,7 @@ _sde_vels_pos_near_wall_submodel(cs_lagr_particle_set_t         &p_set,
                 /* Treatment of cluster motion */
                 cs_real_t iner_tor = (7.0 / 5.0) * p_mass * cs_math_pow2((p_diam * 0.5));
                 cs_real_t cst_1, cst_4;
-                cs_real_t norm_arm =   p_set.attr_real(p_id, CS_LAGR_ADHESION_TORQUE)
-                  / adhes_force;
 
-                cs_real_t tang_arm =
-                  sqrt(cs::max(cs_math_pow2(p_diam * 0.5) - cs_math_pow2(norm_arm),
-                        0.0));
                 cst_4 =   6 * cs_math_pi * visccf
                   * romf * f_corr * (1. + g_corr)
                   * cs_math_pow2(p_diam * 0.5);
@@ -2765,7 +2733,8 @@ _sde_vels_pos_near_wall_submodel(cs_lagr_particle_set_t         &p_set,
                     /* The velocity of the rolling particle cannot   */
                     /* exceed the surrounding fluid velocity    */
                     vpart[id] = vvue[id];
-                  cs_real_t kkk = vvue[id] + adhes_torque[id] / cst_4;
+                  cs_real_t kkk = vvue[id] + (  adhes_torque[id] + pg_torque[id]
+                                   + lift_torque[id]) / cst_4;
                   cs_real_t kk  = vpart0[id] - kkk;
                   depl[id] = kkk * dt_part + kk / cst_1
                                                 * (1. - exp(-cst_1 * dt_part));
