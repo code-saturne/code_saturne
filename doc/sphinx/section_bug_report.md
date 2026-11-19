@@ -1,7 +1,7 @@
 # Bug Report
 
-How to report a bug:
+Bugs and questions may be reported on the
+[code_saturne GitHub issue tracker](https://github.com/code-saturne/code_saturne/issues).
 
-- [EDF GitLab](https://code.visualworks.fr/code_saturne/code_saturne)
-- [Public GitLab](https://github.com/code-saturne/code_saturne)
-
+Please include the code_saturne version, the configuration options used,
+and the relevant part of the `listing` and `error` files.

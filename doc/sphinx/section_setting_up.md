@@ -3,7 +3,6 @@
 ```{toctree}
 :maxdepth: 2
 
-api/cs_ug_mesh_prepare
 api/cs_ug_mesh_select_c
 api/advanced_ale
 api/advanced_atmospheric

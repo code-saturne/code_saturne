@@ -1,5 +1,7 @@
 ## Process this file with automake to produce Makefile.in
+
 #-------------------------------------------------------------------------------
+
 # This file is part of code_saturne, a general-purpose CFD tool.
 #
 # Copyright (C) 1998-2026 EDF S.A.
@@ -17,52 +19,106 @@
 # You should have received a copy of the GNU General Public License along with
 # this program; if not, write to the Free Software Foundation, Inc., 51 Franklin
 # Street, Fifth Floor, Boston, MA 02110-1301, USA.
+
 #-------------------------------------------------------------------------------
 
-sphinxdir = $(pkgdatadir)/doc/sphinx
+SPHINX_SECTIONS = \
+section_api.md \
+section_bpg.md \
+section_bug_report.md \
+section_developer_guide.md \
+section_general_information.md \
+section_general_principles.md \
+section_installation.md \
+section_model.md \
+section_running_computations.md \
+section_setting_up.md \
+section_source_code.md \
+section_user_examples.md
 
-# Generate RST files from Doxygen XML and copy static files
-sphinx-doc:
-	echo "Copying static Sphinx files to builddir..."; \
-	cp $(srcdir)/index.rst $(top_builddir)/doc/sphinx/; \
-	cp $(srcdir)/section_*.md $(top_builddir)/doc/sphinx/; \
-	if [ -f "$(top_builddir)/doc/doxygen/src/xml/index.xml" ]; then \
-	  echo "Generating API RST from Doxygen XML..."; \
-	  python3 $(srcdir)/generate_rst.py $(top_srcdir) $(top_builddir); \
-	else \
-	  echo "Doxygen XML not found, skipping API RST generation."; \
+EXTRA_DIST = conf.py generate_rst.py index.rst $(SPHINX_SECTIONS)
+
+# The Sphinx sources are assembled in a "source" subdirectory of the build
+# directory (Markdown sections, API pages generated from the Doxygen XML
+# output, model rules pages generated from the data_model XML files),
+# so that in-tree and out-of-tree builds behave the same way.
+
+if HAVE_SPHINX
+
+SPHINX_SRC = source
+DOXYGEN_XML = $(top_builddir)/doc/doxygen/src/xml
+
+# Number of parallel jobs for a full build. Each Breathe worker may use
+# several GB of memory. Incremental builds are serial, as parallel reading
+# sends the whole (large) environment back from each worker.
+SPHINXJOBS = 4
+
+# Extra sphinx-build options (may override the number of jobs)
+SPHINXOPTS =
+
+SPHINXCMD = builddir="$(abs_top_builddir)" \
+  package_name="$(PACKAGE_NAME)" package_version="$(cs_version_short)" \
+  "$(SPHINXBUILD)"
+
+sphinx-src:
+	@if test ! -f "$(DOXYGEN_XML)/index.xml"; then \
+	  if test "$(cs_have_doxygen)" = "yes"; then \
+	    echo "Doxygen XML not found, running Doxygen first..."; \
+	    (cd $(top_builddir)/doc/doxygen && $(MAKE) $(AM_MAKEFLAGS) doxygen) \
+	      || exit 1; \
+	  else \
+	    echo "Doxygen not available: building without the API reference."; \
+	  fi; \
 	fi
-
-# Generate Sphinx HTML documentation (RST from Doxygen XML + sphinx-build)
-html-local: sphinx-doc
-	@if test -x "$(SPHINXBUILD)" > /dev/null 2>&1; then \
-	  echo "Generating Sphinx documentation..."; \
-	  builddir="$(abs_top_builddir)" $(SPHINXBUILD) -b html $(top_builddir)/doc/sphinx \
-	    $(top_builddir)/doc/sphinx/html \
-	    -c $(srcdir) \
-	    -d $(top_builddir)/doc/sphinx/.doctrees \
-	    -D breathe_projects.code_saturne=$(abs_top_builddir)/doc/doxygen/src/xml; \
-	  echo "Sphinx documentation generated."; \
-	else \
-	  echo "sphinx-build not found, skipping Sphinx documentation."; \
+	$(MKDIR_P) $(SPHINX_SRC)
+	for f in index.rst $(SPHINX_SECTIONS); do \
+	  cmp -s $(srcdir)/$$f $(SPHINX_SRC)/$$f \
+	    || cp $(srcdir)/$$f $(SPHINX_SRC)/ || exit 1; \
+	done
+	if test -f "$(DOXYGEN_XML)/index.xml"; then \
+	  $(PYTHON) $(srcdir)/generate_rst.py $(DOXYGEN_XML) $(SPHINX_SRC); \
 	fi
+	$(PYTHON) $(top_srcdir)/data_model/docs/generate_doc.py \
+	  $(SPHINX_SRC)/model > /dev/null
 
-# Install only if HTML already generated
-install-data-local:
-	@if test -d "$(top_builddir)/doc/sphinx/html"; then \
-	  $(MKDIR_P) "$(DESTDIR)$(pkgdatadir)/doc/sphinx"; \
-	  cp -R $(top_builddir)/doc/sphinx/html \
-	    $(DESTDIR)$(pkgdatadir)/doc/sphinx/; \
-	  echo "Sphinx documentation installed."; \
-	else \
-	  echo "Sphinx HTML not found, skipping install. Run 'make doc' first."; \
-	fi
+sphinx: sphinx-src
+	@echo "Generating Sphinx documentation..."
+	@if test -f .doctrees/environment.pickle; then jobs=1; \
+	else jobs=$(SPHINXJOBS); fi; \
+	$(SPHINXCMD) -b html -j $$jobs $(SPHINXOPTS) -c $(srcdir) -d .doctrees \
+	  -w sphinx-warnings.log $(SPHINX_SRC) html 2> sphinx-errors.log \
+	  || { tail -n 30 sphinx-errors.log; exit 1; }
+	@echo "Sphinx documentation generated in $(abs_builddir)/html"
+	@echo "Warnings are listed in $(abs_builddir)/sphinx-warnings.log"
 
-# Clean generated files
+html-local: sphinx
+
+.PHONY: sphinx sphinx-src
+
 clean-local:
-	rm -rf $(top_builddir)/doc/sphinx/html \
-	       $(top_builddir)/doc/sphinx/.doctrees \
-	       $(top_builddir)/doc/sphinx/api \
-	       $(top_builddir)/doc/sphinx/_build \
-	       $(top_builddir)/doc/sphinx/index.rst \
-	       $(top_builddir)/doc/sphinx/section_*.rst
+	rm -rf $(SPHINX_SRC) html .doctrees sphinx-warnings.log sphinx-errors.log
+
+# Generate the documentation at dist stage so that users do not need
+# Sphinx (and Doxygen) to install it.
+
+dist-hook: html
+	\cp -R html $(distdir)/
+
+endif
+
+# HTML documentation shipped in a distribution tarball
+
+install-data-local:
+	if test -d $(srcdir)/html; then \
+	  $(MKDIR_P) "$(DESTDIR)$(htmldir)/sphinx"; \
+	  \cp -R $(srcdir)/html/. $(DESTDIR)$(htmldir)/sphinx/ ;\
+	fi
+
+install-html-local:
+	if test -d html; then \
+	  $(MKDIR_P) "$(DESTDIR)$(htmldir)/sphinx"; \
+	  \cp -R html/. $(DESTDIR)$(htmldir)/sphinx/ ;\
+	fi
+
+uninstall-local:
+	-rm -rf $(DESTDIR)$(htmldir)/sphinx

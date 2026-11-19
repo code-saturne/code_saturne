@@ -18,12 +18,29 @@ import os
 
 # Fix PYTHONPATH
 script_dir = os.path.dirname(os.path.abspath(__file__))
-site_packages = os.path.abspath(os.path.join(
-    script_dir, '..', '..', '..', '..', '..',
-    'arch', 'master.test.model', 'lib', 'python3.11', 'site-packages'))
-sys.path.insert(0, site_packages)
 
 DATA_DIR = os.path.abspath(os.path.join(script_dir, '..'))
+
+# The generation date is omitted when the pages are built as part of the
+# main documentation, so that unchanged pages are not rebuilt.
+_with_timestamp = True
+
+
+def _generated_note():
+    if not _with_timestamp:
+        return ""
+    return (".. note::\n   Generated on %s.\n\n"
+            % datetime.now().strftime("%d/%m/%Y at %H:%M"))
+
+
+def _write_if_changed(path, content):
+    """
+    Write a file only if its content changed.
+    """
+    path = Path(path)
+    if path.is_file() and path.read_text(encoding='utf-8') == content:
+        return
+    path.write_text(content, encoding='utf-8')
 
 
 # =============================================================================
@@ -38,8 +55,7 @@ class BaseXMLDocGenerator:
         self.root = self.tree.getroot()
 
     def _write_file(self, path, content):
-        with open(path, 'w', encoding='utf-8') as f:
-            f.write(content)
+        _write_if_changed(path, content)
         print(f"  -> {path.name}")
 
     def _get_typedef_values(self, name):
@@ -119,10 +135,7 @@ class TurbulenceDocGenerator(BaseXMLDocGenerator):
 
 Auto-generated documentation from ``TurbulenceRules.xml``
 
-.. note::
-   Generated on {datetime.now().strftime("%d/%m/%Y at %H:%M")}.
-
-.. toctree::
+{_generated_note()}.. toctree::
    :maxdepth: 2
    :numbered:
 
@@ -379,10 +392,7 @@ class ThermalDocGenerator(BaseXMLDocGenerator):
 
 Auto-generated documentation from ``ThermalRules.xml``
 
-.. note::
-   Generated on {datetime.now().strftime("%d/%m/%Y at %H:%M")}.
-
-.. toctree::
+{_generated_note()}.. toctree::
    :maxdepth: 2
    :numbered:
 
@@ -606,10 +616,7 @@ class TimeSteppingDocGenerator(BaseXMLDocGenerator):
 
 Auto-generated documentation from ``TimeSteppingRules.xml``
 
-.. note::
-   Generated on {datetime.now().strftime("%d/%m/%Y at %H:%M")}.
-
-.. toctree::
+{_generated_note()}.. toctree::
    :maxdepth: 2
    :numbered:
 
@@ -859,10 +866,7 @@ class BoundaryConditionsDocGenerator(BaseXMLDocGenerator):
 
 Auto-generated documentation from ``BoundaryConditionsRules.xml``
 
-.. note::
-   Generated on {datetime.now().strftime("%d/%m/%Y at %H:%M")}.
-
-.. toctree::
+{_generated_note()}.. toctree::
    :maxdepth: 2
    :numbered:
 
@@ -1118,10 +1122,7 @@ def generate_main_index(output_dir="source"):
 
 Auto-generated documentation from XML business rules files.
 
-.. note::
-   Generated on {datetime.now().strftime("%d/%m/%Y at %H:%M")}.
-
-Architecture
+{_generated_note()}Architecture
 ------------
 
 Business rules are centralized in XML files shared between
@@ -1153,8 +1154,7 @@ Documented modules
 * :ref:`genindex`
 * :ref:`search`
 """
-    with open(p / "index.rst", 'w', encoding='utf-8') as f:
-        f.write(content)
+    _write_if_changed(p / "index.rst", content)
     print("  -> index.rst (main)")
 
 
@@ -1585,7 +1585,9 @@ C++ API
 # MAIN
 # =============================================================================
 
-def main():
+def main(output_dir="source", standalone=True):
+    global _with_timestamp
+    _with_timestamp = standalone
     xml_turb = os.path.join(DATA_DIR, "TurbulenceRules.xml")
     xml_therm = os.path.join(DATA_DIR, "ThermalRules.xml")
     xml_time = os.path.join(DATA_DIR, "TimeSteppingRules.xml")
@@ -1608,24 +1610,32 @@ def main():
     print("=" * 60)
     print()
 
-    generate_main_index("source")
-    generate_main_conf("source")
+    out = Path(output_dir)
+    generate_main_index(out)
+    if standalone:
+        generate_main_conf(out)
     print()
 
-    TurbulenceDocGenerator(xml_turb).generate("source/turbulence")
-    ThermalDocGenerator(xml_therm).generate("source/thermal")
-    TimeSteppingDocGenerator(xml_time).generate("source/timestepping")
-    BoundaryConditionsDocGenerator(xml_bc).generate("source/boundary_conditions")
-    LagrangianDocGenerator(xml_lagr).generate("source/lagrangian")
-    ElectricalDocGenerator(xml_elec).generate("source/electrical")
+    TurbulenceDocGenerator(xml_turb).generate(out / "turbulence")
+    ThermalDocGenerator(xml_therm).generate(out / "thermal")
+    TimeSteppingDocGenerator(xml_time).generate(out / "timestepping")
+    BoundaryConditionsDocGenerator(xml_bc).generate(out / "boundary_conditions")
+    LagrangianDocGenerator(xml_lagr).generate(out / "lagrangian")
+    ElectricalDocGenerator(xml_elec).generate(out / "electrical")
 
     print("=" * 60)
     print("RST documentation generated.")
     print()
-    print("To compile: make html")
-    print("Open: build/html/index.html")
+    if standalone:
+        print("To compile: make html")
+        print("Open: build/html/index.html")
     print("=" * 60)
 
 
 if __name__ == "__main__":
-    main()
+    # With an output directory argument, only the RST sources are generated
+    # (used by doc/sphinx/Makefile to include them in the main documentation).
+    if len(sys.argv) > 1:
+        main(sys.argv[1], standalone=False)
+    else:
+        main()

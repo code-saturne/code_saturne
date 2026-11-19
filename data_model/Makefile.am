@@ -31,27 +31,11 @@ TurbulentFluxRules.xml \
 LagrangianRules.xml \
 ElectricalRules.xml
 
-# Documentation HTML generee depuis les XML
-modeldocsdir = $(pkgdatadir)/model/docs
+# Sources of the model rules documentation, generated as part of the
+# Sphinx documentation (see doc/sphinx/Makefile.am)
 
-install-data-local:
-	@if command -v sphinx-build > /dev/null 2>&1 && sphinx-build --version > /dev/null 2>&1; then \
-	  echo "Generating model rules documentation..."; \
-	  $(MKDIR_P) $(builddir/docs) && cd $(builddir)/docs && python3 generate_doc.py && make html; \
-	  $(MKDIR_P) $(DESTDIR)$(modeldocsdir); \
-	  cp -r $(srcdir)/docs/build/html/. $(DESTDIR)$(modeldocsdir)/; \
-	  echo "Documentation installed in $(modeldocsdir)"; \
-	else \
-	  echo "sphinx-build not found, skipping documentation generation"; \
-	fi
-
-uninstall-local:
-	rm -rf $(DESTDIR)$(modeldocsdir)
-
-clean-local:
-	rm -rf $(srcdir)/docs/build
-	rm -rf $(srcdir)/docs/source/turbulence
-	rm -rf $(srcdir)/docs/source/thermal
-	rm -rf $(srcdir)/docs/source/timestepping
-	rm -rf $(srcdir)/docs/source/boundary_conditions
-	rm -rf $(srcdir)/docs/source/fields
+EXTRA_DIST = \
+docs/conf.py \
+docs/generate_doc.py \
+docs/requirements.txt \
+docs/setup_docs.sh

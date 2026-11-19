@@ -21,75 +21,173 @@
 #-------------------------------------------------------------------------------
 
 """
-Generate one .rst file per Doxygen XML entry in the api/ folder.
-Must be run from builddir, with srcdir and builddir passed as arguments:
-    python3 <srcdir>/doc/sphinx/generate_rst.py <srcdir> <builddir>
+Generate one .rst file per documented Doxygen compound in <sphinx_src>/api,
+and an api/index.rst listing the ones not already referenced by a section.
+
+Usage:
+    python3 generate_rst.py <doxygen_xml_dir> <sphinx_src_dir>
 """
 
 import os
+import re
 import sys
 import xml.etree.ElementTree as ET
 
-if len(sys.argv) < 3:
-    raise SystemExit(
-        "Usage: python3 generate_rst.py <srcdir> <builddir>\n"
-        "Example: python3 /path/to/src/doc/sphinx/generate_rst.py "
-        "/path/to/src /path/to/build"
-    )
+#-------------------------------------------------------------------------------
 
-srcdir   = sys.argv[1]
-builddir = sys.argv[2]
+# Implementation files are skipped when a header with the same base name
+# exists, as Doxygen merges their documentation into the header.
 
-# Doxygen XML is in builddir
-xml_dir = os.path.join(builddir, "doc", "doxygen", "src", "xml")
+_impl_ext = ('.c', '.cpp', '.cxx', '.cu')
+_header_ext = ('.h', '.hpp', '.hxx', '.cuh')
+_doc_ext = ('.md', '.dox', '.txt')
 
-# Output RST files go in builddir, not in sources
-rst_dir = os.path.join(builddir, "doc", "sphinx", "api")
-os.makedirs(rst_dir, exist_ok=True)
+# Compounds for which the Sphinx C++ domain fails when resolving references
+# (assertion on a missing parent symbol, as cs_math_hip.h redeclares the
+# cs_math.h functions).
 
-files = []
-for f in sorted(os.listdir(xml_dir)):
-    if not f.endswith(".xml") or f in ("index.xml", "Doxyfile.xml"):
-        continue
-    xml_path = os.path.join(xml_dir, f)
-    try:
-        tree = ET.parse(xml_path)
-        root = tree.getroot()
-        compounddef = root.find(".//compounddef")
-        if compounddef is None:
+_excluded = ('cs__math_8h', 'cs__math_8cpp', 'cs__math__hip_8h')
+
+_kinds = {
+    'page':   ('Pages', 'doxygenpage', ':content-only:'),
+    'file':   ('Files', 'doxygenfile', None),
+    'class':  ('Classes', 'doxygenclass', ':members:'),
+    'struct': ('Structures', 'doxygenstruct', ':members:'),
+    'union':  ('Unions', 'doxygenunion', None),
+}
+
+#-------------------------------------------------------------------------------
+
+def read_compound(xml_path):
+    """
+    Return (kind, name, title) for a Doxygen compound XML file, or None.
+    """
+    root = ET.parse(xml_path).getroot()
+    compounddef = root.find('compounddef')
+    if compounddef is None:
+        return None
+    kind = compounddef.get('kind')
+    name = compounddef.findtext('compoundname')
+    if kind not in _kinds or not name:
+        return None
+    # Documentation sources (Markdown, .dox) are rendered through their pages
+    if kind == 'file' and name.endswith(_doc_ext):
+        return None
+    # Skip empty pages, such as wrappers Doxygen creates for Markdown files
+    # whose content is defined in a \page command.
+    if kind == 'page':
+        desc = compounddef.find('detaileddescription')
+        if desc is None or not ''.join(desc.itertext()).strip():
+            return None
+    title = (compounddef.findtext('title') or '').strip() or name
+    return kind, name, title
+
+
+def referenced_api_docs(sphinx_src):
+    """
+    Return the set of api/<doc> entries already listed in section files.
+    """
+    refs = set()
+    for f in os.listdir(sphinx_src):
+        if f.endswith(('.md', '.rst')):
+            with open(os.path.join(sphinx_src, f), encoding='utf-8') as s:
+                refs.update(re.findall(r'^\s*api/(\S+)\s*$', s.read(), re.M))
+    return refs
+
+
+def rst_title(text, char='='):
+    return text + '\n' + char * len(text) + '\n\n'
+
+
+def write_if_changed(path, content):
+    """
+    Write a file only if its content changed, so that Sphinx
+    rebuilds only the modified pages.
+    """
+    if os.path.isfile(path):
+        with open(path, encoding='utf-8') as f:
+            if f.read() == content:
+                return
+    with open(path, 'w', encoding='utf-8') as f:
+        f.write(content)
+
+#-------------------------------------------------------------------------------
+
+def main(xml_dir, sphinx_src):
+
+    if not os.path.isfile(os.path.join(xml_dir, 'index.xml')):
+        raise SystemExit('Doxygen XML not found in ' + xml_dir)
+
+    # Read all compounds
+
+    compounds = {}
+    for f in sorted(os.listdir(xml_dir)):
+        if not f.endswith('.xml') or f in ('index.xml', 'Doxyfile.xml'):
             continue
-        kind = compounddef.get("kind")
-        compoundname = compounddef.find("compoundname")
-        title = compounddef.find("title")
-        if compoundname is None:
+        try:
+            c = read_compound(os.path.join(xml_dir, f))
+        except ET.ParseError as e:
+            print('Warning: could not parse %s: %s' % (f, e))
             continue
-        real_name = compoundname.text
-        display_title = title.text if title is not None else real_name
-        safe_name = f.replace(".xml", "")
-        if kind == "file":
-            directive = f".. doxygenfile:: {real_name}"
-        elif kind == "page":
-            directive = f".. doxygenpage:: {real_name}"
-        elif kind == "struct":
-            directive = f".. doxygenstruct:: {real_name}\n   :members:"
-        elif kind == "class":
-            directive = f".. doxygenclass:: {real_name}\n   :members:"
-        else:
+        if c is not None and f[:-4] not in _excluded:
+            compounds[f[:-4]] = c
+
+    headers = set(os.path.splitext(name)[0]
+                  for kind, name, title in compounds.values()
+                  if kind == 'file' and name.endswith(_header_ext))
+
+    api_dir = os.path.join(sphinx_src, 'api')
+    os.makedirs(api_dir, exist_ok=True)
+
+    generated = {}
+    for doc, (kind, name, title) in compounds.items():
+        if kind == 'file':
+            base, ext = os.path.splitext(name)
+            if ext in _impl_ext and base in headers:
+                continue
+        directive, option = _kinds[kind][1:]
+        content = rst_title(title) \
+            + '.. %s:: %s\n' % (directive, name) \
+            + '   :project: code_saturne\n'
+        if option:
+            content += '   %s\n' % option
+        write_if_changed(os.path.join(api_dir, doc + '.rst'), content)
+        generated[doc] = (kind, title)
+
+    # Remove pages of sources which no longer exist
+
+    for f in os.listdir(api_dir):
+        if f.endswith('.rst') and f[:-4] not in generated and f != 'index.rst':
+            os.remove(os.path.join(api_dir, f))
+
+    # Index of pages not already placed in a section, grouped by kind
+
+    in_sections = referenced_api_docs(sphinx_src)
+
+    idx = rst_title('Index of documented sources')
+    for kind, (caption, d, o) in _kinds.items():
+        docs = sorted((title.lower(), doc)
+                      for doc, (k, title) in generated.items()
+                      if k == kind and doc not in in_sections)
+        if not docs:
             continue
-        rst_path = os.path.join(rst_dir, safe_name + ".rst")
-        with open(rst_path, "w") as rst:
-            rst.write(f"{display_title}\n{'=' * len(display_title)}\n\n")
-            rst.write(f"{directive}\n")
-            rst.write(f"   :project: code_saturne\n")
-        files.append((safe_name, display_title))
-    except Exception as e:
-        print(f"Error on {f}: {e}")
+        idx += '.. toctree::\n   :maxdepth: 1\n'
+        idx += '   :caption: %s\n\n' % caption
+        for t, doc in docs:
+            idx += '   %s\n' % doc
+        idx += '\n'
+    write_if_changed(os.path.join(api_dir, 'index.rst'), idx)
 
-# Generate index
-with open(os.path.join(rst_dir, "index.rst"), "w") as idx:
-    idx.write("API Reference\n=============\n\n")
-    idx.write(".. toctree::\n   :maxdepth: 1\n\n")
-    for safe_name, _ in sorted(files):
-        idx.write(f"   {safe_name}\n")
+    missing = sorted(in_sections - set(generated) - {'index'})
+    for doc in missing:
+        print('Warning: section references api/%s, not found in Doxygen XML'
+              % doc)
 
-print(f"{len(files)} RST files generated in {rst_dir}")
+    print('%d RST files generated in %s' % (len(generated), api_dir))
+
+#-------------------------------------------------------------------------------
+
+if __name__ == '__main__':
+    if len(sys.argv) != 3:
+        raise SystemExit(__doc__)
+    main(sys.argv[1], sys.argv[2])

@@ -40,4 +40,3 @@ Developer Guide
    section_source_code
    section_bug_report
    section_model
-   section_api

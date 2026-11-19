@@ -1,8 +1,7 @@
 # Installation
 
-Installation instructions for Code_Saturne.
+```{toctree}
+:maxdepth: 2
 
-```{note}
-See the ``INSTALL.md`` file in the source repository.
+api/md__i_n_s_t_a_l_l
 ```
-

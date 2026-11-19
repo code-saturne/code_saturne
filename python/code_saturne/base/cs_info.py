@@ -177,19 +177,28 @@ def print_modules(pkg):
 # Launch the PDF manual
 #-------------------------------------------------------------------------------
 
+_html_manuals = {'Doxygen': ('doxygen', 'src', 'index.html'),
+                 'Sphinx': ('sphinx', 'index.html')}
+
 def get_docs(pkg):
     """
-    Return the list of available PDF and Doxygen manuals for the command line.
+    Return the list of available PDF, Doxygen and Sphinx manuals
+    for the command line.
     """
     l = []
     if os.path.isdir(pkg.get_dir('docdir')):
         for docs in fnmatch.filter(os.listdir(pkg.get_dir('docdir')), '*.pdf'):
             l.append(docs[:-4])
-        doxy_dir = os.path.join(pkg.get_dir('docdir'),'doxygen', 'src')
-        if os.path.isdir(doxy_dir):
-            for docs in fnmatch.filter(os.listdir(doxy_dir), 'index.html'):
-                l.append('Doxygen')
+        for m in _html_manuals:
+            if os.path.isfile(get_html_manual(pkg, m)):
+                l.append(m)
     return l
+
+def get_html_manual(pkg, m):
+    """
+    Return the path to the index of an HTML manual.
+    """
+    return os.path.join(pkg.get_dir('docdir'), *_html_manuals[m])
 
 def launch_manual(reader, m, pkg):
     """
@@ -198,12 +207,12 @@ def launch_manual(reader, m, pkg):
 
     sys_tools = ["xdg-open"]  # Generic
 
-    if not m == "Doxygen":
+    if m not in _html_manuals:
         readers = ["okular", "evince", "kpdf", "gpdf", "xpdf", "acroread"]
         manual = os.path.join(pkg.get_dir('docdir'), m) + '.pdf'
     else:
         readers = ["firefox"]
-        manual = os.path.join(pkg.get_dir('docdir'),'doxygen', 'src', 'index.html')
+        manual = get_html_manual(pkg, m)
 
     if not os.path.isfile(manual):
         print("File %s not found." % manual)

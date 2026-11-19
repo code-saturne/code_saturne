@@ -13,5 +13,4 @@ api/cs_dg_writing_theory
 api/cs_dg_further_reading
 api/cs_dg_debugging
 api/cs_dg_profiling
-section_source_code
 ```

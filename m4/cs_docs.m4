@@ -182,6 +182,31 @@ if test "x$cs_enable_sphinx" = "xyes"; then
 
 fi
 
+dnl Check the extensions with the Python interpreter used by sphinx-build,
+dnl which may differ from $PYTHON (virtual environment, user install...)
+if test "x$cs_have_sphinx" = "xyes"; then
+  cs_sphinx_python=`sed -n -e '1s/^#! *//p' "$SPHINXBUILD"`
+  if test "x$cs_sphinx_python" = "x"; then
+    cs_sphinx_python="$PYTHON"
+  fi
+  AC_MSG_CHECKING([for Sphinx extension myst_parser])
+  if $cs_sphinx_python -c "import myst_parser" > /dev/null 2>&1; then
+    AC_MSG_RESULT([yes])
+  else
+    AC_MSG_RESULT([no])
+    AC_MSG_WARN([myst_parser not found for $SPHINXBUILD, Sphinx documentation disabled])
+    cs_have_sphinx=no
+  fi
+  AC_MSG_CHECKING([for Sphinx extension breathe])
+  if $cs_sphinx_python -c "import breathe" > /dev/null 2>&1; then
+    AC_MSG_RESULT([yes])
+  else
+    AC_MSG_RESULT([no])
+    AC_MSG_WARN([breathe not found for $SPHINXBUILD, Sphinx documentation disabled])
+    cs_have_sphinx=no
+  fi
+fi
+
 AM_CONDITIONAL(HAVE_SPHINX, [test $cs_have_sphinx = yes])
 AC_SUBST(cs_have_sphinx)
 

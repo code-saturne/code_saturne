@@ -1,5 +1,3 @@
-import os
-
 #-------------------------------------------------------------------------------
 
 # This file is part of code_saturne, a general-purpose CFD tool.
@@ -22,35 +20,71 @@ import os
 
 #-------------------------------------------------------------------------------
 
-project = 'code_saturne'
+import importlib.util
+import os
 
-# Breathe is optionnal - only if Doxygen XML is available
+#-------------------------------------------------------------------------------
+# Project information (values passed by doc/sphinx/Makefile)
+#-------------------------------------------------------------------------------
+
+project = os.environ.get("package_name", "code_saturne")
+version = os.environ.get("package_version", "")
+release = version
+copyright = "1998-2026, EDF S.A."
+
+#-------------------------------------------------------------------------------
+# Extensions
+#-------------------------------------------------------------------------------
+
+# MyST is always required: the section pages are written in Markdown.
+
+extensions = ['myst_parser']
+myst_enable_extensions = ['colon_fence']
+
+source_suffix = {
+    '.rst': 'restructuredtext',
+    '.md': 'markdown',
+}
+
+# Breathe is only used when the Doxygen XML output is available.
+
 builddir = os.environ.get("builddir", "")
-doxygen_xml = os.path.join(builddir, "doc/doxygen/src/xml/") if builddir else ""
-doxygen_available = builddir and os.path.exists(
-    os.path.join(doxygen_xml, "index.xml"))
+doxygen_xml = os.path.join(builddir, "doc", "doxygen", "src", "xml")
+have_doxygen_xml = bool(builddir) \
+    and os.path.isfile(os.path.join(doxygen_xml, "index.xml"))
 
-if doxygen_available:
-    extensions = ['breathe', 'myst_parser']
-
-    myst_enable_extensions = ['colon_fence']
+if have_doxygen_xml:
+    extensions.append('breathe')
     breathe_projects = {"code_saturne": doxygen_xml}
     breathe_default_project = "code_saturne"
+    breathe_default_members = ('members',)
 else:
-    extensions = []
-    if builddir:
-        print(f"Warning: Doxygen XML not found in {doxygen_xml}")
-        print("          Building documentation without C++ API reference.")
-    else:
-        print("Warning: builddir not set. Building model documentation only.")
+    print("Warning: Doxygen XML not found (builddir=\"%s\")." % builddir)
+    print("         Building documentation without the C/C++ API reference.")
 
-html_theme = 'sphinx_rtd_theme'
+# Attributes used in declarations which the C++ domain must ignore.
+
+cpp_id_attributes = ['__host__', '__device__', '__global__',
+                     'CS_F_HOST', 'CS_F_DEVICE', 'CS_F_HOST_DEVICE']
+
+#-------------------------------------------------------------------------------
+# Sources
+#-------------------------------------------------------------------------------
+
+root_doc = 'index'
+
+exclude_patterns = ['_build', 'html', '.doctrees', 'Thumbs.db', '.DS_Store']
+
+#-------------------------------------------------------------------------------
+# HTML output
+#-------------------------------------------------------------------------------
+
+if importlib.util.find_spec("sphinx_rtd_theme") is not None:
+    html_theme = 'sphinx_rtd_theme'
+else:
+    html_theme = 'alabaster'
+
+html_title = "%s %s documentation" % (project, version) if version \
+    else "%s documentation" % project
+
 nitpicky = False
-cpp_id_attributes = []
-cpp_paren_attributes = []
-exclude_patterns = [
-    '_build',
-    'api/cs__math_8h.rst',
-    'api/cs__math_8cpp.rst',
-    'api/cs__math__hip_8h.rst',
-]
