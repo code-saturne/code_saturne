@@ -201,7 +201,7 @@ Main sections
 
     def _gen_variables(self, p):
         content = """Variables and Properties
-=======================
+========================
 
 Turbulence variables
 ---------------------
@@ -424,7 +424,7 @@ Supported thermal variables
 """
         for v in self.thermal_variables:
             content += f"* ``{v}``\n"
-        content += "\n\nEquations of state\n----------------\n\n"
+        content += "\n\nEquations of state\n------------------\n\n"
         for e in self.eos_values:
             content += f"* ``{e}``\n"
         content += "\n\nThermodynamic planes\n----------------------\n\n"

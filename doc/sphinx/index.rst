@@ -1,17 +1,17 @@
-Code_Saturne Documentation
+code_saturne documentation
 ==========================
 
-Code_Saturne is a general purpose CFD tool developed by EDF R&D.
+code_saturne is a general purpose CFD tool developed by EDF R&D.
 It solves the Navier-Stokes equations for 2D or 3D flows, steady or unsteady,
 laminar or turbulent, incompressible or weakly compressible.
 
 User Guide
 ----------
 
-- `General Information <section_general_information.html>`_ : Quick start, case structure
-- `General Principles <section_general_principles.html>`_ : Physical models, UDF, file formats
-- `Setting Up a Computation <section_setting_up.html>`_ : Mesh, models, boundary conditions
-- `Running Computations <section_running_computations.html>`_ : Parallel computing, STUDYMANAGER
+- `General Information <section_general_information.html>`_ : Introduction, quick start
+- `General Principles <section_general_principles.html>`_ : Case structure, file formats, user-defined functions, variables
+- `Setting Up a Computation <section_setting_up.html>`_ : Mesh, calculation features, boundary conditions, numerical parameters, postprocessing
+- `Running Computations <section_running_computations.html>`_ : Running a calculation, output, troubleshooting, STUDYMANAGER
 - `BPG <section_bpg.html>`_ : Best Practice Guidelines
 - `Installation <section_installation.html>`_ : Installation guide
 - `User Examples <section_user_examples.html>`_ : Practical examples and tutorials

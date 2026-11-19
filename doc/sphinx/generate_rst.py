@@ -60,7 +60,8 @@ _kinds = {
 
 def read_compound(xml_path):
     """
-    Return (kind, name, title) for a Doxygen compound XML file, or None.
+    Return (kind, name, title, subpages) for a Doxygen compound XML file,
+    or None.
     """
     root = ET.parse(xml_path).getroot()
     compounddef = root.find('compounddef')
@@ -80,7 +81,8 @@ def read_compound(xml_path):
         if desc is None or not ''.join(desc.itertext()).strip():
             return None
     title = (compounddef.findtext('title') or '').strip() or name
-    return kind, name, title
+    subpages = [p.get('refid') for p in compounddef.findall('innerpage')]
+    return kind, name, title, subpages
 
 
 def referenced_api_docs(sphinx_src):
@@ -133,14 +135,14 @@ def main(xml_dir, sphinx_src):
             compounds[f[:-4]] = c
 
     headers = set(os.path.splitext(name)[0]
-                  for kind, name, title in compounds.values()
+                  for kind, name, title, subpages in compounds.values()
                   if kind == 'file' and name.endswith(_header_ext))
 
     api_dir = os.path.join(sphinx_src, 'api')
     os.makedirs(api_dir, exist_ok=True)
 
     generated = {}
-    for doc, (kind, name, title) in compounds.items():
+    for doc, (kind, name, title, subpages) in compounds.items():
         if kind == 'file':
             base, ext = os.path.splitext(name)
             if ext in _impl_ext and base in headers:
@@ -151,6 +153,12 @@ def main(xml_dir, sphinx_src):
             + '   :project: code_saturne\n'
         if option:
             content += '   %s\n' % option
+        # Pages defined with \subpage are placed under their parent page
+        # in the navigation, as in the Doxygen documentation.
+        children = [c for c in subpages if c in compounds and c != doc]
+        if children:
+            content += '\n.. toctree::\n   :hidden:\n\n'
+            content += ''.join('   %s\n' % c for c in children)
         write_if_changed(os.path.join(api_dir, doc + '.rst'), content)
         generated[doc] = (kind, title)
 
@@ -160,15 +168,25 @@ def main(xml_dir, sphinx_src):
         if f.endswith('.rst') and f[:-4] not in generated and f != 'index.rst':
             os.remove(os.path.join(api_dir, f))
 
-    # Index of pages not already placed in a section, grouped by kind
+    # Index of pages not already placed in a section (directly or as
+    # subpages of a page placed in a section), grouped by kind
 
     in_sections = referenced_api_docs(sphinx_src)
+    placed = set()
+    stack = list(in_sections)
+    while stack:
+        doc = stack.pop()
+        if doc in placed:
+            continue
+        placed.add(doc)
+        if doc in compounds:
+            stack.extend(compounds[doc][3])
 
     idx = rst_title('Index of documented sources')
     for kind, (caption, d, o) in _kinds.items():
         docs = sorted((title.lower(), doc)
                       for doc, (k, title) in generated.items()
-                      if k == kind and doc not in in_sections)
+                      if k == kind and doc not in placed)
         if not docs:
             continue
         idx += '.. toctree::\n   :maxdepth: 1\n'

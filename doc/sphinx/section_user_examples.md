@@ -1,6 +1,6 @@
 # User Examples
 
-Practical examples and tutorials for Code_Saturne simulations.
+Practical examples for code_saturne simulations.
 Examples are also available in the relevant sections of the documentation
 (Setting Up a Computation, Advanced Modeling, etc.).
 
