@@ -49,7 +49,12 @@ from code_saturne.model.Common import *
 
 class Model:
     """
-    This class verifies int and float values mathematically
+    This class verifies int and float values mathematically.
+
+    A value defined by a notebook variable (see NotebookReal and
+    NotebookInteger in XMLengine) is accepted as any value of its type,
+    and checked with the variable value, so model methods may store it
+    as is: the variable name is then written in the XML element.
     """
     def isStr(self, string):
         """This method verifies that the string type is str"""
@@ -69,7 +74,7 @@ class Model:
 
     def isInt(self, ival):
         """This method verifies that ival is a int value"""
-        if type(ival) != int:
+        if not isinstance(ival, int) or isinstance(ival, bool):
             msg = "There is an error: this value " + str(ival) + " is not an integer\n"
             raise ValueError(msg)
         return True
@@ -106,7 +111,7 @@ class Model:
 
     def isFloat(self, val):
         """This method verifies that val is a float value > 0"""
-        if type(val) != float and type(val) != int:
+        if not isinstance(val, (int, float)) or isinstance(val, bool):
             msg = "There is an error: this value " + str(val) + " is not a float value\n"
             raise ValueError(msg)
         return True

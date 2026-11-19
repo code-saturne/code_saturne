@@ -214,54 +214,7 @@ class NotebookModel(Model):
         a value) in the nodes whose value is defined by this variable.
         """
         for node in self.__referencingNodes(name):
-            node.xmlSetTextNode(str(text), keep_names=False)
-
-
-    def __removeReference(self, element):
-        """
-        If the value of an element is defined by a notebook variable,
-        replace the variable name by its value.
-        """
-        name = element.xmlGetTextNode()
-        if name:
-            name = name.strip()
-            if name in self.getVarNameList():
-                value = self.node_note.xmlGetNode("var", name=name)['value']
-                element.xmlSetTextNode(value, keep_names=False)
-
-
-    @Variables.noUndo
-    def getDataReference(self, node, tag):
-        """
-        Return the name of the notebook variable defining the value of
-        the child 'tag' of 'node', or None.
-        """
-        child = node.xmlGetChildNode(tag)
-        if child:
-            text = child.xmlGetTextNode()
-            if text:
-                text = text.strip()
-                if text in self.getVarNameList():
-                    return text
-        return None
-
-
-    @Variables.undoLocal
-    def setDataReference(self, node, tag, name):
-        """
-        Define the value of the child 'tag' of 'node' by a notebook
-        variable, writing the variable name instead of the value, or
-        replace the name by the value if name is None.
-        The value itself must be set beforehand.
-        """
-        if not name:
-            child = node.xmlGetChildNode(tag)
-            if child:
-                self.__removeReference(child)
-            return
-        if name not in self.getVarNameList():
-            raise ValueError("Unknown notebook variable: %s" % name)
-        node.xmlInitChildNode(tag).xmlSetTextNode(name)
+            node.xmlSetTextNode(str(text))
 
 
     @Variables.undoGlobal

@@ -100,9 +100,7 @@ class BoundaryConditionsPressureView(QWidget, Ui_BoundaryConditionsPressure) :
 
         self.lineEditPressure.show()
         self.lineEditPressure.bind(boundary.getReferencePressure,
-                                   boundary.setReferencePressure,
-                                   boundary.getReferencePressureNotebook,
-                                   boundary.setReferencePressureNotebook)
+                                   boundary.setReferencePressure)
         self.lineEditPressure.refresh()
 
         self._modelPressure.addItem(self.tr("Mean outlet pressure"), "dpdndtau")

@@ -44,7 +44,6 @@ from code_saturne.model.Common import *
 from code_saturne.model.XMLvariables import Variables, Model
 from code_saturne.model.XMLmodel import ModelTest
 from code_saturne.model.OutputVolumicVariablesModel import OutputVolumicVariablesModel
-from code_saturne.model.NotebookModel import NotebookModel
 
 #-------------------------------------------------------------------------------
 # Time Step Model class
@@ -65,8 +64,6 @@ class TimeStepModel(Model):
         self.node_control      = self.case.xmlGetNode('analysis_control')
         self.node_np           = self.case.xmlGetNode('numerical_parameters')
         self.node_time         = self.node_control.xmlInitNode('time_parameters')
-
-        self.notebook = NotebookModel(self.case)
 
 
     def defaultValues(self):
@@ -508,24 +505,6 @@ class TimeStepModel(Model):
         node = self.node_time.xmlGetNode('thermal_time_step')
         if node:
             self.node_time.xmlRemoveChild('thermal_time_step')
-
-
-    @Variables.noUndo
-    def getNotebookReference(self, tag):
-        """
-        Return the name of the notebook variable defining the value of
-        'tag' for node "time_parameters", or None.
-        """
-        return self.notebook.getDataReference(self.node_time, tag)
-
-
-    @Variables.undoLocal
-    def setNotebookReference(self, tag, name):
-        """
-        Set (or remove if name is None) the notebook variable defining
-        the value of 'tag' for node "time_parameters".
-        """
-        self.notebook.setDataReference(self.node_time, tag, name)
 
 #-------------------------------------------------------------------------------
 # TimeStepModel Test Class

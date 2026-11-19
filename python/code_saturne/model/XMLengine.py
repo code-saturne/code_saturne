@@ -182,11 +182,59 @@ def _notebookValue(doc, name):
     return None
 
 
+class NotebookReal(float):
+    """
+    Real value defined by a notebook variable, whose name it keeps.
+    It is used as any real value; writing it in an XML element writes
+    the variable name instead of the value.
+    """
+    def __new__(cls, value, name):
+        obj = float.__new__(cls, value)
+        obj.notebook_name = name
+        return obj
+
+
+class NotebookInteger(int):
+    """
+    Integer value defined by a notebook variable, whose name it keeps.
+    It is used as any integer value; writing it in an XML element writes
+    the variable name instead of the value.
+    """
+    def __new__(cls, value, name):
+        obj = int.__new__(cls, value)
+        obj.notebook_name = name
+        return obj
+
+
+def notebookValue(value, name):
+    """
+    Return a value defined by the notebook variable 'name', or the value
+    itself if name is None.
+    """
+    if not name:
+        return value
+    if isinstance(value, bool):
+        return value
+    if isinstance(value, int):
+        return NotebookInteger(value, name)
+    if isinstance(value, float):
+        return NotebookReal(value, name)
+    return value
+
+
+def notebookName(value):
+    """
+    Return the name of the notebook variable defining a value, or None.
+    """
+    return getattr(value, 'notebook_name', None)
+
+
 def textToNumber(doc, text, number_type):
     """
     Convert the text of a node to an integer or real value. The text may
     be a number, or the name of a notebook variable, whose value is then
-    used (an integer value requiring an integral variable value).
+    used (an integer value requiring an integral variable value); this
+    value keeps the variable name (see NotebookReal and NotebookInteger).
     Return None if the text can not be converted.
     """
     try:
@@ -194,7 +242,8 @@ def textToNumber(doc, text, number_type):
     except (TypeError, ValueError):
         pass
 
-    value = _notebookValue(doc, str(text).strip())
+    name = str(text).strip()
+    value = _notebookValue(doc, name)
     if value is None:
         return None
 
@@ -205,8 +254,8 @@ def textToNumber(doc, text, number_type):
     if number_type == int:
         if not x.is_integer():
             return None
-        return int(x)
-    return x
+        return NotebookInteger(int(x), name)
+    return NotebookReal(x, name)
 
 #-------------------------------------------------------------------------------
 # Lightweight XML constructor and reader
@@ -618,50 +667,22 @@ class XMLElement:
         return self._inst(self.el.insertBefore(el, nn))
 
 
-    def __keepsNotebookName(self, newTextNode):
-        """
-        Return True if the current text is the name of a notebook
-        variable whose value is the new text.
-        """
-        text = ''
-        for n in self.el.childNodes:
-            if n.nodeType == Node.TEXT_NODE:
-                text += n.data
-        text = text.strip()
-        if not text:
-            return False
-
-        value = _notebookValue(self.doc, text)
-        if value is None:
-            return False
-        if newTextNode.strip() == value:
-            return True
-        try:
-            a = float(newTextNode)
-            b = float(value)
-        except ValueError:
-            return False
-        # Real values are written with 12 significant digits
-        return abs(a - b) <= 1.e-11 * max(abs(a), abs(b))
-
-
-    def xmlSetTextNode(self, newTextNode, keep_names=True):
+    def xmlSetTextNode(self, newTextNode):
         """
         Replace old text value of a TEXT_NODE by the new one.
         If the elementNode 'node' has no TEXT_NODE as childNodes,
         it will be created.
 
-        A value defined by a notebook variable keeps the variable name
-        when it is set again to the variable value (for example when
-        a model method reads then writes back several values), unless
-        keep_names is False.
+        A value defined by a notebook variable is written as the
+        variable name.
         """
         if newTextNode == "" or newTextNode is None : return
 
-        if type(newTextNode) != str: newTextNode = str(newTextNode)
+        name = notebookName(newTextNode)
+        if name:
+            newTextNode = name
 
-        if keep_names and self.__keepsNotebookName(newTextNode):
-            return
+        if type(newTextNode) != str: newTextNode = str(newTextNode)
 
         if self.el.hasChildNodes():
             for n in self.el.childNodes:
@@ -687,7 +708,12 @@ class XMLElement:
         # "B. Floating Point Arithmetic: Issues and Limitations
         #  http://www.python.org/doc/current/tut/node14.html"
         #
-        if type(textNode) == float: textNode = str("%.12g" % (textNode))
+        # A value defined by a notebook variable is written as the
+        # variable name.
+        name = notebookName(textNode)
+        if name:
+            textNode = name
+        elif type(textNode) == float: textNode = str("%.12g" % (textNode))
 
         if type(default) == float: default = str("%.12g" % (default))
         if textNode == default:

@@ -373,9 +373,7 @@ thermal_expansion = 1.0 / (temperature + 273.15);
         self.lineEditDiff.configure('real', min=0.0, exclusive_min=True)
         self.lineEditDiff.setNotebookModel(self.notebook)
         self.lineEditDiff.bind(self.__getDiffValue,
-                               self.__setDiffValue,
-                               self.__getDiffReference,
-                               self.__setDiffReference)
+                               self.__setDiffValue)
 
         # Connections
 
@@ -743,13 +741,10 @@ thermal_expansion = 1.0 / (temperature + 273.15);
 
     def __bindFluid(self, field, tag, getter, setter):
         """
-        Connect a value field to model accessors, the value being
-        stored under 'tag' in the fluid properties node.
+        Connect a value field to model accessors.
         """
         field.setNotebookModel(self.notebook)
-        field.bind(getter, setter,
-                   partial(self.mdl.getNotebookReference, tag),
-                   partial(self.mdl.setNotebookReference, tag))
+        field.bind(getter, setter)
 
 
     def __bindProperty(self, symbol, tag, exclusive_min):
@@ -760,9 +755,7 @@ thermal_expansion = 1.0 / (temperature + 273.15);
         field.configure('real', min=0.0, exclusive_min=exclusive_min)
         field.setNotebookModel(self.notebook)
         field.bind(partial(self.mdl.getInitialValue, tag),
-                   partial(self.mdl.setInitialValue, tag),
-                   partial(self.mdl.getPropertyNotebookReference, tag),
-                   partial(self.mdl.setPropertyNotebookReference, tag))
+                   partial(self.mdl.setInitialValue, tag))
 
 
     def __bindVofProperty(self, symbol, tag, f_id):
@@ -771,15 +764,10 @@ thermal_expansion = 1.0 / (temperature + 273.15);
         fluid of id f_id of the VoF model.
         """
         field = getattr(self, "lineEdit" + symbol + str(f_id + 1))
-        value_tag = 'value_' + str(f_id)
         field.configure('real', min=0.0, exclusive_min=True)
         field.setNotebookModel(self.notebook)
         field.bind(partial(self.mdl.getValue, f_id, tag),
-                   partial(self.mdl.setValue, f_id, tag),
-                   partial(self.mdl.getPropertyNotebookReference,
-                           tag, value_tag),
-                   partial(self.mdl.setPropertyNotebookReference,
-                           tag, value_tag=value_tag))
+                   partial(self.mdl.setValue, f_id, tag))
 
 
     def __getDiffValue(self):
@@ -794,24 +782,6 @@ thermal_expansion = 1.0 / (temperature + 273.15);
         Set the diffusivity of the selected scalar.
         """
         self.mdl.m_sca.setScalarDiffusivityInitialValue(self.scalar, value)
-
-
-    def __getDiffReference(self):
-        """
-        Return the notebook variable defining the diffusivity of the
-        selected scalar, or None.
-        """
-        m_sca = self.mdl.m_sca
-        return m_sca.getScalarDiffusivityNotebookReference(self.scalar)
-
-
-    def __setDiffReference(self, name):
-        """
-        Set the notebook variable defining the diffusivity of the
-        selected scalar.
-        """
-        m_sca = self.mdl.m_sca
-        m_sca.setScalarDiffusivityNotebookReference(self.scalar, name)
 
 
     def updateTypeChoice(self, old_choice):

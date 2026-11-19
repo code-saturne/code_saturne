@@ -43,7 +43,6 @@ from code_saturne.model.Common import *
 from code_saturne.model.XMLvariables import Variables
 from code_saturne.model.XMLvariables import Model
 from code_saturne.model.XMLmodel import XMLmodel, ModelTest
-from code_saturne.model.NotebookModel import NotebookModel
 
 #-------------------------------------------------------------------------------
 # Define User Scalars model class
@@ -689,30 +688,6 @@ class DefineUserScalarsModel(Variables, Model):
             self.setScalarDiffusivityInitialValue(scalar_name, diffu)
 
         return diffu
-
-
-    @Variables.noUndo
-    def getScalarDiffusivityNotebookReference(self, scalar_name):
-        """
-        Return the name of the notebook variable defining the initial
-        value of diffusivity of scalar_name, or None.
-        """
-        n = self.scalar_node.xmlGetNode('variable', name=scalar_name)
-        n_diff = n.xmlInitChildNode('property')
-        return NotebookModel(self.case).getDataReference(n_diff,
-                                                         'initial_value')
-
-
-    @Variables.undoLocal
-    def setScalarDiffusivityNotebookReference(self, scalar_name, name):
-        """
-        Set (or remove if name is None) the notebook variable defining
-        the initial value of diffusivity of scalar_name.
-        """
-        n = self.scalar_node.xmlGetNode('variable', name=scalar_name)
-        n_diff = n.xmlInitChildNode('property')
-        NotebookModel(self.case).setDataReference(n_diff, 'initial_value',
-                                                  name)
 
 
     @Variables.undoLocal

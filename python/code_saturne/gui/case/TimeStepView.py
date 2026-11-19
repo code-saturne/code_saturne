@@ -159,9 +159,7 @@ class TimeStepView(QWidget, Ui_TimeStepForm):
         self.lineEditStop.configure('integer', min=0)
         self.lineEditStop.setNotebookModel(self.notebook)
         self.lineEditStop.bind(self.__getStopValue,
-                               self.__setStopValue,
-                               self.__getStopReference,
-                               self.__setStopReference)
+                               self.__setStopValue)
 
         # Initialization
 
@@ -377,13 +375,10 @@ class TimeStepView(QWidget, Ui_TimeStepForm):
 
     def __bindField(self, field, tag, getter, setter):
         """
-        Connect a value field to model accessors, the value being
-        stored under 'tag' in node "time_parameters".
+        Connect a value field to model accessors.
         """
         field.setNotebookModel(self.notebook)
-        field.bind(getter, setter,
-                   partial(self.mdl.getNotebookReference, tag),
-                   partial(self.mdl.setNotebookReference, tag))
+        field.bind(getter, setter)
 
 
     def __bindOption(self, field, tag):
@@ -408,22 +403,6 @@ class TimeStepView(QWidget, Ui_TimeStepForm):
         """
         model = self.mdl.getStopCriterion()[0]
         self.mdl.setStopCriterion(model, value)
-
-
-    def __getStopReference(self):
-        """
-        Return the notebook variable defining the stop criterion value.
-        """
-        model = self.mdl.getStopCriterion()[0]
-        return self.mdl.getNotebookReference(model)
-
-
-    def __setStopReference(self, name):
-        """
-        Set the notebook variable defining the stop criterion value.
-        """
-        model = self.mdl.getStopCriterion()[0]
-        self.mdl.setNotebookReference(model, name)
 
 
     @Slot(int)

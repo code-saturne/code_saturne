@@ -860,7 +860,7 @@ R12-23 = 5e-05;"""
 
         XMLEnergyNode = node.xmlGetChildNode('variable', 'choice', name='enthalpy')
 
-        XMLEnergyNode.xmlSetData(_c, str(value))
+        XMLEnergyNode.xmlSetData(_c, value)
 
 
     @Variables.noUndo
@@ -891,7 +891,7 @@ R12-23 = 5e-05;"""
 
         node = self._XMLBoundaryConditionsNode.xmlGetNode("inlet", field_id = fieldId, label = self._label)
         XMLFractionNode = node.xmlInitNode('variable', choice='dirichlet', name='volume_fraction')
-        XMLFractionNode.xmlSetData('value', str(value))
+        XMLFractionNode.xmlSetData('value', value)
         # TODO
         # Check (sum(fractions) <= 1)
 
@@ -924,7 +924,7 @@ R12-23 = 5e-05;"""
 
         node = self._XMLBoundaryConditionsNode.xmlGetNode("inlet", field_id = fieldId, label = self._label)
         XMLDiameterNode = node.xmlInitNode('variable', choice='dirichlet', name='diameter')
-        XMLDiameterNode.xmlSetData('value', str(value))
+        XMLDiameterNode.xmlSetData('value', value)
 
 
     @Variables.noUndo
@@ -954,7 +954,7 @@ R12-23 = 5e-05;"""
         Model().isPositiveFloat(value)
         node = self._XMLBoundaryConditionsNode.xmlGetNode("inlet", field_id = fieldId, label = self._label)
         XMLNonCondensableNode = node.xmlInitNode('variable', choice='dirichlet', name=NonCondensable)
-        XMLNonCondensableNode.xmlSetData('value', str(value))
+        XMLNonCondensableNode.xmlSetData('value', value)
 
 
     @Variables.noUndo
@@ -1029,7 +1029,7 @@ R12-23 = 5e-05;"""
         self.mainFieldsModel.isFieldIdValid(fieldId, strict_check=False)
         node = self._XMLBoundaryConditionsNode.xmlInitNode("inlet", field_id = fieldId, label = self._label)
         XMLScalarNode = node.xmlInitNode('variable', 'choice', name=Scalar)
-        XMLScalarNode.xmlSetData('value', str(value))
+        XMLScalarNode.xmlSetData('value', value)
 
 
     def getXMLBoundaryConditionNode(self):
@@ -1133,32 +1133,7 @@ class OutletBoundary(Boundary) :
         node = self.boundNode.xmlGetChildNode('variable', 'choice', name='pressure')
         if not node:
             node = self.boundNode.xmlInitChildNode('variable', 'choice', name='pressure')
-        node.xmlSetData('value', str(value))
-
-
-    @Variables.noUndo
-    def getReferencePressureNotebook(self):
-        """
-        Get the name of the notebook variable defining the reference
-        pressure, or None.
-        """
-        node = self.boundNode.xmlGetChildNode('variable', 'choice',
-                                              name='pressure')
-        if not node:
-            return None
-        return NotebookModel(self.case).getDataReference(node, 'value')
-
-
-    @Variables.undoLocal
-    def setReferencePressureNotebook(self, name):
-        """
-        Set (or remove if name is None) the notebook variable defining
-        the reference pressure. The value must be set beforehand.
-        """
-        node = self.boundNode.xmlGetChildNode('variable', 'choice',
-                                              name='pressure')
-        if node:
-            NotebookModel(self.case).setDataReference(node, 'value', name)
+        node.xmlSetData('value', value)
 
 
     @Variables.noUndo
@@ -1236,7 +1211,7 @@ class OutletBoundary(Boundary) :
 
         node = self._XMLBoundaryConditionsNode.xmlGetNode("outlet", field_id = fieldId, label = self._label)
         XMLEnergyNode = node.xmlGetChildNode('variable', 'choice', name='enthalpy')
-        XMLEnergyNode.xmlSetData('value', str(value))
+        XMLEnergyNode.xmlSetData('value', value)
 
 
     @Variables.noUndo
@@ -1302,7 +1277,7 @@ class OutletBoundary(Boundary) :
 
         node = self._XMLBoundaryConditionsNode.xmlGetNode("outlet", field_id = fieldId, label = self._label)
         XMLFractionNode = node.xmlInitNode('variable', choice='dirichlet', name='volume_fraction')
-        XMLFractionNode.xmlSetData('value', str(value))
+        XMLFractionNode.xmlSetData('value', value)
         # TODO
         # Check (sum(fractions) <= 1)
 
@@ -1334,7 +1309,7 @@ class OutletBoundary(Boundary) :
         Model().isPositiveFloat(value)
         node = self._XMLBoundaryConditionsNode.xmlGetNode("outlet", field_id = fieldId, label = self._label)
         XMLNonCondensableNode = node.xmlInitNode('variable', choice='dirichlet', name=NonCondensable)
-        XMLNonCondensableNode.xmlSetData('value', str(value))
+        XMLNonCondensableNode.xmlSetData('value', value)
 
 
     @Variables.noUndo
@@ -1408,7 +1383,7 @@ class OutletBoundary(Boundary) :
         self.mainFieldsModel.isFieldIdValid(fieldId, strict_check=False)
         node = self._XMLBoundaryConditionsNode.xmlInitNode("outlet", field_id = fieldId, label = self._label)
         XMLScalarNode = node.xmlInitNode('variable', 'choice', name=Scalar)
-        XMLScalarNode.xmlSetData('value', str(value))
+        XMLScalarNode.xmlSetData('value', value)
 
 
     def getXMLBoundaryConditionNode(self):
@@ -1532,7 +1507,7 @@ class WallBoundary(Boundary) :
             Model().isFloat(value)
 
         XMLEnergyNode = self.boundNode.xmlGetChildNode('variable', 'choice', name='enthalpy')
-        XMLEnergyNode.xmlSetData('value', str(value))
+        XMLEnergyNode.xmlSetData('value', value)
 
 
     @Variables.noUndo
@@ -1608,7 +1583,7 @@ class WallBoundary(Boundary) :
 
         XMLScalarNode = self.boundNode.xmlInitNode('variable', 'choice', name=Scalar)
 
-        XMLScalarNode.xmlSetData('value', str(value))
+        XMLScalarNode.xmlSetData('value', value)
 
 
     @Variables.noUndo

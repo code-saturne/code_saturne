@@ -52,6 +52,7 @@ from code_saturne.gui.base.QtWidgets import *
 
 from code_saturne.model.Common import GuiParam
 from code_saturne.model.NotebookModel import VALUE_TYPES
+from code_saturne.model.XMLengine import notebookName, notebookValue
 
 #-------------------------------------------------------------------------------
 # log config
@@ -383,12 +384,17 @@ class ValueLineEdit(QLineEdit):
 
         self.lineEditDTREF.configure('real', min=0.0, exclusive_min=True)
         self.lineEditDTREF.setNotebookModel(NotebookModel(case))
-        self.lineEditDTREF.bind(mdl.getTimeStep, mdl.setTimeStep,
-                                ref_getter, ref_setter)
+        self.lineEditDTREF.bind(mdl.getTimeStep, mdl.setTimeStep)
         self.lineEditDTREF.refresh()
 
     The model setter is called only with acceptable values, so the
     view does not need any validation code.
+
+    A value given by a notebook variable is passed to the model setter
+    as a value keeping the variable name (see NotebookReal and
+    NotebookInteger in XMLengine), which the setter stores as any value:
+    the variable name is then written in the XML element. The model
+    getter returns such a value when the element holds a variable name.
     """
 
     if QT_API in ("PYQT5", "PYQT6"):
@@ -408,8 +414,8 @@ class ValueLineEdit(QLineEdit):
 
         self._getter = None
         self._setter = None
-        self._ref_getter = None
-        self._ref_setter = None
+        self._ref_error = ""
+        self._ref_error_text = None
         self._loading = False
         self._default_tooltip = None
 
@@ -459,24 +465,18 @@ class ValueLineEdit(QLineEdit):
         self.__updateDisplay()
 
 
-    def bind(self, getter, setter, ref_getter=None, ref_setter=None):
+    def bind(self, getter, setter):
         """
         Connect the field to model accessors.
 
         getter():         return the current value
         setter(value):    store a typed value
-        ref_getter():     return the referenced notebook variable name,
-                          or None
-        ref_setter(name): store the referenced notebook variable name,
-                          or remove it if name is None
 
         The value is not read here, so binding may be done before the
         model allows reading it; call refresh() to display it.
         """
         self._getter = getter
         self._setter = setter
-        self._ref_getter = ref_getter
-        self._ref_setter = ref_setter
 
 
     def refresh(self):
@@ -487,14 +487,13 @@ class ValueLineEdit(QLineEdit):
         if self._getter is None:
             return
 
-        reference = None
-        if self._ref_getter is not None:
-            reference = self._ref_getter()
+        value = self._getter()
+        reference = notebookName(value)
 
         if reference:
             text = reference
         else:
-            text = str(self._getter())
+            text = str(value)
 
         self._loading = True
         try:
@@ -554,11 +553,30 @@ class ValueLineEdit(QLineEdit):
             return
 
         if self._setter is not None:
+            value = notebookValue(value, reference)
             self._setter(value)
-        if self._ref_setter is not None:
-            self._ref_setter(reference)
+            if notebookName(value):
+                self.__checkReference(reference)
 
         self.valueChanged.emit(value)
+
+
+    def __checkReference(self, reference):
+        """
+        Check that the model kept the notebook variable used for the
+        value (a model method converting the value before storing it
+        stores the value only).
+        """
+        value = self._getter()
+        name = notebookName(value)
+        if name is None and isinstance(value, str):
+            # Getters returning the text of the element
+            name = value.strip()
+        if name != reference:
+            self._ref_error = self.tr("This value can not be defined "
+                                      "by a notebook variable")
+            self._ref_error_text = self.text()
+            self.__updateDisplay()
 
 
     def __updateDisplay(self):
@@ -569,7 +587,11 @@ class ValueLineEdit(QLineEdit):
         result = self._validator.check(self.text())
         state, value, reference, message = result
 
-        if state != QValidator.State.Acceptable:
+        if self._ref_error and reference and \
+           self._ref_error_text == self.text():
+            message = self._ref_error
+            value_state = "invalid"
+        elif state != QValidator.State.Acceptable:
             value_state = "invalid"
         elif reference:
             value_state = "reference"

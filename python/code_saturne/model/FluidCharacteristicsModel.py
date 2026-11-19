@@ -1025,48 +1025,6 @@ class FluidCharacteristicsModel(Variables, Model):
 
 
     @Variables.noUndo
-    def getNotebookReference(self, tag):
-        """
-        Return the name of the notebook variable defining the value of
-        'tag' (such as 'reference_pressure') of the fluid properties,
-        or None.
-        """
-        return self.notebook.getDataReference(self.node_fluid, tag)
-
-
-    @Variables.undoLocal
-    def setNotebookReference(self, tag, name):
-        """
-        Set (or remove if name is None) the notebook variable defining
-        the value of 'tag' of the fluid properties.
-        """
-        self.notebook.setDataReference(self.node_fluid, tag, name)
-
-
-    @Variables.noUndo
-    def getPropertyNotebookReference(self, tag, value_tag='initial_value'):
-        """
-        Return the name of the notebook variable defining the value
-        'value_tag' of property 'tag', or None. The value is
-        'initial_value', or 'value_0' and 'value_1' for the two fluids
-        of the VoF model.
-        """
-        node = self.node_fluid.xmlGetNode('property', name=tag)
-        return self.notebook.getDataReference(node, value_tag)
-
-
-    @Variables.undoLocal
-    def setPropertyNotebookReference(self, tag, name,
-                                     value_tag='initial_value'):
-        """
-        Set (or remove if name is None) the notebook variable defining
-        the value 'value_tag' of property 'tag'.
-        """
-        node = self.node_fluid.xmlGetNode('property', name=tag)
-        self.notebook.setDataReference(node, value_tag, name)
-
-
-    @Variables.noUndo
     def getFormulaTry(self, tag, zone="1"):
         """
         Return a formula for I{tag} 'density', 'molecular_viscosity',

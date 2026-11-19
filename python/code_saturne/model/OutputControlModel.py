@@ -407,7 +407,7 @@ class OutputControlModel(Model):
         """
         self.isInList(writer_id, self.getWriterIdList())
         node = self.node_out.xmlGetNode('writer', 'label', id = writer_id)
-        node.xmlSetData('frequency', str(freq))
+        node.xmlSetData('frequency', freq)
 
 
     @Variables.noUndo
