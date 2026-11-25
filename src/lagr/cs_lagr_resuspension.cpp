@@ -397,18 +397,42 @@ cs_lagr_resuspension(void)
       const cs_real_t rayasp = cs_glob_lagr_reentrained_model->rayasp;
       const cs_real_t d_cont = 2.0 * sqrt((p_diam + rayasp) * rayasp);
 
-      /* Mean number of rocking events on large-scale asperities over the
-         distance d_cont (rocking_model = 1, Henry & Minier 2014, Eq. 34):
-         rho_large S_cont,large d_cont / D_cont,large, with
-         S_cont,large = pi R_large (R_large + 2 R_part) and
-         D_cont,large = 2 sqrt(R_large (R_large + 2 R_part)) */
-      cs_real_t mu_rock = 0.;
-      if (cs_glob_lagr_reentrained_model->rocking_model == 1) {
-        const cs_real_t rayasg = cs_glob_lagr_reentrained_model->rayasg;
-        const cs_real_t espasg = cs_glob_lagr_reentrained_model->espasg;
-        if (espasg > 0.)
-          mu_rock =   0.5 * cs_math_pi * sqrt(rayasg * (rayasg + p_diam))
-                    * d_cont / cs_math_pow2(espasg);
+      /* Computation of mean number of rocking events (denoted n_orck_mean)
+       * on large-scale asperities over the distance d_cont (rocking_model = 1,
+       * Henry & Minier 2014, Eq. 34):
+       * n_mean_rock = rho_asg S_disp, with
+         - R_cont,asg = sqrt(R_asg (R_asg + 2 R_part)) the radius of the
+           contact area with a large-scale asperity,
+         - S_cont,asg = pi R_cont,asg^2 and D_cont,asg = 2 R_cont,asg,
+         - S_disp = S_cont,asg d_cont / D_cont,asg the surface swept by the
+           particle over the distance d_cont,
+         - rho_asg = 1 / espasg^2 the surface density of large-scale
+           asperities */
+
+      cs_real_t n_mean_rock = 0.;
+
+      if (   cs_glob_lagr_reentrained_model->rocking_model == 1
+          && cs_glob_lagr_reentrained_model->espasg > 0.) {
+
+         const cs_real_t rayasg = cs_glob_lagr_reentrained_model->rayasg;
+         const cs_real_t espasg = cs_glob_lagr_reentrained_model->espasg;
+
+        /* R_cont,asg */
+        const cs_real_t rayasg_cont = sqrt(rayasg * (rayasg + p_diam));
+
+        /* S_cont,asg */
+        const cs_real_t surfasg_cont
+          = cs_math_pi * cs_math_pow2(rayasg_cont);
+
+        /* S_disp */
+        const cs_real_t surf_disp
+          = surfasg_cont * d_cont / (2.0 * rayasg_cont);
+
+        /* Number of large-scale asperities per unit surface */
+        const cs_real_t rho_asg = 1.0 / cs_math_pow2(espasg);
+
+        /* Poisson mean of N_rock */
+        n_mean_rock = rho_asg * surf_disp;
       }
 
       if (flag & CS_LAGR_PART_DEPOSITED) {
@@ -445,8 +469,8 @@ cs_lagr_resuspension(void)
             cs_lagr_adh(p_id, temp, &adhesion_energ);
 
             int n_rock = 0;
-            if (mu_rock > 0.)
-              cs_random_poisson(1, mu_rock, &n_rock);
+            if (n_mean_rock > 0.)
+              cs_random_poisson(1, n_mean_rock, &n_rock);
             rocking = (n_rock > 0);
 
           }
