@@ -32,7 +32,6 @@
 #include <assert.h>
 #include <math.h>
 #include <string>
-#include <vector>
 
 /*----------------------------------------------------------------------------
  * Local headers
@@ -41,6 +40,7 @@
 #include "bft/bft_error.h"
 #include "bft/bft_printf.h"
 
+#include "base/cs_array.h"
 #include "base/cs_boundary_conditions.h"
 #include "base/cs_dispatch.h"
 #include "base/cs_field.h"
@@ -1003,14 +1003,16 @@ _proj_scalar_sub_step(const cs_field_t   *f,
  * the Riemann problem of (u, R); then, in each sub-step, every scalar with
  * a DFM turbulent flux is projected in turn (see _proj_scalar_sub_step).
  *
- * \param[in]  dfm_scalars  scalar fields with a DFM turbulent flux
+ * \param[in]  n_dfm    number of scalars with a DFM turbulent flux
+ * \param[in]  dfm_ids  ids of these scalar fields
  *
  * \return  number of sub-steps
  */
 /*----------------------------------------------------------------------------*/
 
 static int
-_projection(const std::vector<const cs_field_t *>  &dfm_scalars)
+_projection(int        n_dfm,
+            const int  dfm_ids[])
 {
   /* Accumulated values per cell: U (3), R (6), eps k^(-C_eps1) */
   constexpr int stride = 10;
@@ -1083,7 +1085,7 @@ _projection(const std::vector<const cs_field_t *>  &dfm_scalars)
   CS_MALLOC_HD(b_speed, n_b_faces, cs_real_t, cs_alloc_mode);
   CS_MALLOC_HD(s_sum, n_cells_ext, cs_real_t, cs_alloc_mode);
   CS_MALLOC_HD(acc, stride*n_cells_ext, cs_real_t, cs_alloc_mode);
-  if (! dfm_scalars.empty())
+  if (n_dfm > 0)
     CS_MALLOC_HD(acc_s, 5*n_cells_ext, cs_real_t, cs_alloc_mode);
 
   cs_real_t t_done = 0.;
@@ -1095,9 +1097,10 @@ _projection(const std::vector<const cs_field_t *>  &dfm_scalars)
       cs_halo_sync_r(halo, ctx.use_gpu(), vel);
       cs_halo_sync_r(halo, ctx.use_gpu(), rij);
       cs_halo_sync(halo, ctx.use_gpu(), eps);
-      for (const cs_field_t *f : dfm_scalars) {
+      for (int s_id = 0; s_id < n_dfm; s_id++) {
         cs_field_t *p_th, *p_tv, *p_ut;
-        _proj_scalar_fields(f, &p_th, &p_tv, &p_ut);
+        _proj_scalar_fields(cs_field_by_id(dfm_ids[s_id]),
+                            &p_th, &p_tv, &p_ut);
         cs_halo_sync(halo, ctx.use_gpu(), p_th->val);
         cs_halo_sync(halo, ctx.use_gpu(), p_tv->val);
         cs_halo_sync_r(halo, ctx.use_gpu(), (cs_real_3_t *)p_ut->val);
@@ -1291,9 +1294,9 @@ _projection(const std::vector<const cs_field_t *>  &dfm_scalars)
     /* Scalars with a DFM turbulent flux, one after the other, from the
        velocity and Reynolds stresses at the beginning of the sub-step */
 
-    for (const cs_field_t *f : dfm_scalars)
-      _proj_scalar_sub_step(f, vel, rij, i_speed, b_speed, s_sum, dt_s,
-                            acc_s);
+    for (int s_id = 0; s_id < n_dfm; s_id++)
+      _proj_scalar_sub_step(cs_field_by_id(dfm_ids[s_id]),
+                            vel, rij, i_speed, b_speed, s_sum, dt_s, acc_s);
 
     /* New cell states: convex combination of the strip states; then
        eps = (mean of eps k^(-C_eps1)) k^C_eps1 with the new cell k */
@@ -1390,17 +1393,22 @@ cs_turbulence_rij_projection(void)
 
   /* Scalars with a DFM turbulent flux */
 
-  std::vector<const cs_field_t *> dfm_scalars;
-  {
-    const int k_tfm = cs_field_key_id("turbulent_flux_model");
-    const int n_fields = cs_field_n_fields();
-    for (int f_id = 0; f_id < n_fields; f_id++) {
-      const cs_field_t *f = cs_field_by_id(f_id);
-      if (!(f->type & CS_FIELD_VARIABLE))
-        continue;
-      if (f->get_key_int(k_tfm) / 10 == 3)
-        dfm_scalars.push_back(f);
-    }
+  const int k_tfm = cs_field_key_id("turbulent_flux_model");
+  const int n_fields = cs_field_n_fields();
+
+  int n_dfm = 0;
+  for (int f_id = 0; f_id < n_fields; f_id++) {
+    const cs_field_t *f = cs_field_by_id(f_id);
+    if ((f->type & CS_FIELD_VARIABLE) && f->get_key_int(k_tfm) / 10 == 3)
+      n_dfm += 1;
+  }
+
+  cs_array<int> dfm_ids(n_dfm);
+  n_dfm = 0;
+  for (int f_id = 0; f_id < n_fields; f_id++) {
+    const cs_field_t *f = cs_field_by_id(f_id);
+    if ((f->type & CS_FIELD_VARIABLE) && f->get_key_int(k_tfm) / 10 == 3)
+      dfm_ids[n_dfm++] = f_id;
   }
 
   /* Projected fields initialised with the states at the beginning of the
@@ -1426,7 +1434,8 @@ cs_turbulence_rij_projection(void)
     ctx.wait();
   }
 
-  for (const cs_field_t *f : dfm_scalars) {
+  for (int s_id = 0; s_id < n_dfm; s_id++) {
+    const cs_field_t *f = cs_field_by_id(dfm_ids[s_id]);
     cs_field_t *p_th, *p_tv, *p_ut;
     _proj_scalar_fields(f, &p_th, &p_tv, &p_ut);
 
@@ -1446,7 +1455,7 @@ cs_turbulence_rij_projection(void)
     ctx.wait();
   }
 
-  const int n_sub_steps = _projection(dfm_scalars);
+  const int n_sub_steps = _projection(n_dfm, dfm_ids.data());
 
   /* Realisability: smallest eigenvalue of the projected Reynolds
      stresses, relative to k, and sign of the projected variances */
