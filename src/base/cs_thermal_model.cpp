@@ -1000,13 +1000,13 @@ cs_thermal_model_dissipation(const cs_real_t  vistot[],
         +=   2. * cell_f_vol[c_id] * vistot[c_id]
            * (  cs_math_pow2(gradv[c_id][0][0])
               + cs_math_pow2(gradv[c_id][1][1])
-              + cs_math_pow2(gradv[c_id][2][2]))
-           + 0.5 * (  cs_math_pow2(gradv[c_id][1][0] + gradv[c_id][0][1])
-                    + cs_math_pow2(gradv[c_id][2][0] + gradv[c_id][0][2])
-                    + cs_math_pow2(gradv[c_id][2][1] + gradv[c_id][1][2]))
-           - 1./3. * cs_math_pow2(  gradv[c_id][0][0]
-                                  + gradv[c_id][1][1]
-                                  + gradv[c_id][2][2]);
+              + cs_math_pow2(gradv[c_id][2][2])
+              + 0.5 * (  cs_math_pow2(gradv[c_id][1][0] + gradv[c_id][0][1])
+                       + cs_math_pow2(gradv[c_id][2][0] + gradv[c_id][0][2])
+                       + cs_math_pow2(gradv[c_id][2][1] + gradv[c_id][1][2]))
+              - 1./3. * cs_math_pow2(  gradv[c_id][0][0]
+                                     + gradv[c_id][1][1]
+                                     + gradv[c_id][2][2]));
     });
 
     ctx.wait(); // needed for CPU cs_solve_equation
