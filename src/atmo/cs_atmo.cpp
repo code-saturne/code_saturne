@@ -130,7 +130,25 @@ static const char *_univ_fn_name[] = {N_("Cheng 2005"),
                                       N_("Hogstrom 1988"),
                                       N_("Businger 1971"),
                                       N_("Hartogensis 2007"),
-                                      N_("Carl 1973")};
+                                      N_("Carl 1973"),
+                                      N_("user tabulated")};
+
+/* User tabulated stable universal function: phi is linear between the
+   tabulated points, linearly extrapolated towards zeta = 0 and
+   proportional to zeta beyond the last point (z-less limit) */
+
+typedef struct {
+
+  int         n;      /* number of tabulated points */
+  cs_real_t  *x;      /* zeta, strictly increasing and positive */
+  cs_real_t  *phi;    /* phi(zeta) */
+  cs_real_t  *g;      /* int_0^x (phi - phi0) / xi dxi at each point */
+  cs_real_t   phi0;   /* phi(0) */
+
+} _univ_fn_table_t;
+
+static _univ_fn_table_t _univ_fn_user_m = {0, nullptr, nullptr, nullptr, 1.};
+static _univ_fn_table_t _univ_fn_user_h = {0, nullptr, nullptr, nullptr, 1.};
 
 /* global atmo constants structure */
 static cs_atmo_constants_t _atmo_constants = {
@@ -152,6 +170,175 @@ cs_atmo_get_ground_zone(cs_lnum_t         *n_elts,
 /*============================================================================
  * Private function definitions
  *============================================================================*/
+
+/*----------------------------------------------------------------------------*/
+/*!
+ * \brief Set a user tabulated universal function.
+ *
+ * \param[in, out]  t    table
+ * \param[in]       n    number of points
+ * \param[in]       x    zeta, strictly increasing and positive
+ * \param[in]       phi  phi(zeta)
+ */
+/*----------------------------------------------------------------------------*/
+
+static void
+_univ_fn_table_set(_univ_fn_table_t  *t,
+                   int                n,
+                   const cs_real_t    x[],
+                   const cs_real_t    phi[])
+{
+  if (n < 2)
+    bft_error(__FILE__, __LINE__, 0,
+              _("A user universal function needs at least 2 points (%d)."), n);
+
+  for (int i = 0; i < n; i++) {
+    if (x[i] <= 0. || (i > 0 && x[i] <= x[i-1]))
+      bft_error(__FILE__, __LINE__, 0,
+                _("User universal function: zeta must be positive and"
+                  " strictly increasing (point %d)."), i);
+  }
+
+  t->n = n;
+  CS_REALLOC(t->x, n, cs_real_t);
+  CS_REALLOC(t->phi, n, cs_real_t);
+  CS_REALLOC(t->g, n, cs_real_t);
+
+  for (int i = 0; i < n; i++) {
+    t->x[i] = x[i];
+    t->phi[i] = phi[i];
+  }
+
+  /* phi(0) by linear extrapolation of the first segment */
+  const cs_real_t b0 = (phi[1] - phi[0]) / (x[1] - x[0]);
+  t->phi0 = phi[0] - b0 * x[0];
+
+  /* Exact integral of (phi - phi0) / xi for the piecewise linear phi:
+     on [x1, x2] with phi = a + b xi, (a - phi0) ln(x2/x1) + b (x2 - x1) */
+  t->g[0] = b0 * x[0];
+  for (int i = 1; i < n; i++) {
+    const cs_real_t b = (phi[i] - phi[i-1]) / (x[i] - x[i-1]);
+    const cs_real_t a = phi[i-1] - b * x[i-1];
+    t->g[i] =   t->g[i-1] + (a - t->phi0) * log(x[i] / x[i-1])
+              + b * (x[i] - x[i-1]);
+  }
+}
+
+/*----------------------------------------------------------------------------*/
+/*!
+ * \brief Free a user tabulated universal function.
+ */
+/*----------------------------------------------------------------------------*/
+
+static void
+_univ_fn_table_free(_univ_fn_table_t  *t)
+{
+  CS_FREE(t->x);
+  CS_FREE(t->phi);
+  CS_FREE(t->g);
+  t->n = 0;
+}
+
+/*----------------------------------------------------------------------------*/
+/*!
+ * \brief Locate zeta in a user table: segment index, or -1 below the first
+ *        point, or n-1 beyond the last one.
+ */
+/*----------------------------------------------------------------------------*/
+
+static int
+_univ_fn_table_locate(const _univ_fn_table_t  *t,
+                      cs_real_t                x)
+{
+  if (t->n < 2)
+    bft_error(__FILE__, __LINE__, 0,
+              _("User universal function selected (CS_ATMO_UNIV_FN_USER)\n"
+                "but not defined with cs_atmo_set_univ_fn_user."));
+
+  if (x < t->x[0])
+    return -1;
+  if (x >= t->x[t->n - 1])
+    return t->n - 1;
+
+  int lo = 0, hi = t->n - 1;
+  while (hi - lo > 1) {
+    const int mid = (lo + hi) / 2;
+    if (t->x[mid] <= x)
+      lo = mid;
+    else
+      hi = mid;
+  }
+  return lo;
+}
+
+/*----------------------------------------------------------------------------*/
+/*!
+ * \brief User tabulated universal function phi(zeta).
+ */
+/*----------------------------------------------------------------------------*/
+
+static cs_real_t
+_univ_fn_table_phi(const _univ_fn_table_t  *t,
+                   cs_real_t                x)
+{
+  const int i = _univ_fn_table_locate(t, x);
+  const int n = t->n;
+
+  if (i < 0)
+    return t->phi0 + (t->phi[0] - t->phi0) * x / t->x[0];
+  if (i == n - 1)
+    return t->phi[n-1] * x / t->x[n-1];
+
+  const cs_real_t w = (x - t->x[i]) / (t->x[i+1] - t->x[i]);
+  return t->phi[i] + w * (t->phi[i+1] - t->phi[i]);
+}
+
+/*----------------------------------------------------------------------------*/
+/*!
+ * \brief Primitive int_0^x (phi - phi0) / xi dxi of a user table.
+ */
+/*----------------------------------------------------------------------------*/
+
+static cs_real_t
+_univ_fn_table_g(const _univ_fn_table_t  *t,
+                 cs_real_t                x)
+{
+  const int i = _univ_fn_table_locate(t, x);
+  const int n = t->n;
+
+  if (i < 0)
+    return (t->phi[0] - t->phi0) * x / t->x[0];
+
+  if (i == n - 1) {
+    /* phi = c xi beyond the last point */
+    const cs_real_t c = t->phi[n-1] / t->x[n-1];
+    return   t->g[n-1] + c * (x - t->x[n-1])
+           - t->phi0 * log(x / t->x[n-1]);
+  }
+
+  const cs_real_t b = (t->phi[i+1] - t->phi[i]) / (t->x[i+1] - t->x[i]);
+  const cs_real_t a = t->phi[i] - b * t->x[i];
+  return   t->g[i] + (a - t->phi0) * log(x / t->x[i])
+         + b * (x - t->x[i]);
+}
+
+/*----------------------------------------------------------------------------*/
+/*!
+ * \brief Integrated user universal function between z0 and z:
+ *        int_x0^x phi / xi dxi = phi0 ln(z/z0) + G(x) - G(x0).
+ */
+/*----------------------------------------------------------------------------*/
+
+static cs_real_t
+_univ_fn_table_psi(const _univ_fn_table_t  *t,
+                   cs_real_t                z,
+                   cs_real_t                z0,
+                   cs_real_t                x,
+                   cs_real_t                x0)
+{
+  return   t->phi0 * log(z / z0)
+         + _univ_fn_table_g(t, x) - _univ_fn_table_g(t, x0);
+}
 
 /*----------------------------------------------------------------------------*/
 /*!
@@ -345,6 +532,9 @@ _mo_phim_s(cs_real_t  z,
 
   switch(cs_glob_atmo_option->meteo_phim_s) {
 
+  case CS_ATMO_UNIV_FN_USER:
+    return _univ_fn_table_phi(&_univ_fn_user_m, x);
+
   case CS_ATMO_UNIV_FN_CHENG:
     {
       cs_real_t a = 6.1;
@@ -428,6 +618,9 @@ _mo_phih_s(cs_real_t              z,
   cs_real_t x = z * dlmo;
 
   switch(cs_glob_atmo_option->meteo_phih_s) {
+
+  case CS_ATMO_UNIV_FN_USER:  /* the table includes Pr_t, prt is unused */
+    return _univ_fn_table_phi(&_univ_fn_user_h, x);
 
   case CS_ATMO_UNIV_FN_CHENG:
     {
@@ -593,6 +786,9 @@ _mo_psim_s(cs_real_t              z,
 
   switch(cs_glob_atmo_option->meteo_phim_s) {
 
+  case CS_ATMO_UNIV_FN_USER:
+    return _univ_fn_table_psi(&_univ_fn_user_m, z, z0, x, x0);
+
   case CS_ATMO_UNIV_FN_CHENG:
     {
       cs_real_t a = 6.1;
@@ -675,6 +871,9 @@ _mo_psih_s(cs_real_t              z,
   cs_real_t x0 = z0 * dlmo;
 
   switch(cs_glob_atmo_option->meteo_phih_s) {
+
+  case CS_ATMO_UNIV_FN_USER:  /* the table includes Pr_t, prt is unused */
+    return _univ_fn_table_psi(&_univ_fn_user_h, z, z0, x, x0);
 
   case CS_ATMO_UNIV_FN_CHENG:
     {
@@ -1224,6 +1423,36 @@ cs_mo_psih(cs_real_t              z,
     coef = _mo_psih_u(z, z0, dlmo, prt);
 
   return coef;
+}
+
+/*----------------------------------------------------------------------------*/
+/*!
+ * \brief Define the user tabulated stable universal functions, used when
+ *        meteo_phim_s or meteo_phih_s is CS_ATMO_UNIV_FN_USER.
+ *
+ * phi is linear between the points, linearly extrapolated towards
+ * zeta = 0 and proportional to zeta beyond the last point (z-less
+ * limit). The integrated functions are computed exactly for this
+ * piecewise linear phi. phi_h includes the turbulent Prandtl number, so
+ * the prt argument of cs_mo_phih and cs_mo_psih is not used.
+ *
+ * \param[in]  n     number of points (>= 2)
+ * \param[in]  zeta  z / L_MO, strictly increasing and positive
+ * \param[in]  phim  momentum universal function, or nullptr
+ * \param[in]  phih  heat universal function, or nullptr
+ */
+/*----------------------------------------------------------------------------*/
+
+void
+cs_atmo_set_univ_fn_user(int              n,
+                         const cs_real_t  zeta[],
+                         const cs_real_t  phim[],
+                         const cs_real_t  phih[])
+{
+  if (phim != nullptr)
+    _univ_fn_table_set(&_univ_fn_user_m, n, zeta, phim);
+  if (phih != nullptr)
+    _univ_fn_table_set(&_univ_fn_user_h, n, zeta, phih);
 }
 
 /*----------------------------------------------------------------------------*/
@@ -4616,6 +4845,9 @@ cs_atmo_read_meteo_profile(int mode)
 void
 cs_atmo_finalize(void)
 {
+  _univ_fn_table_free(&_univ_fn_user_m);
+  _univ_fn_table_free(&_univ_fn_user_h);
+
   if (cs_glob_physical_model_flag[CS_ATMOSPHERIC] < 0)
     return;
 

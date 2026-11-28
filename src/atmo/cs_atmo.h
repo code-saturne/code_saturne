@@ -79,6 +79,9 @@ typedef enum {
   CS_ATMO_UNIV_FN_BUSINGER = 2,
   CS_ATMO_UNIV_FN_HARTOGENSIS = 3,
   CS_ATMO_UNIV_FN_CARL = 4,
+  CS_ATMO_UNIV_FN_USER = 5,    /*!< tabulated by the user with
+                                    cs_atmo_set_univ_fn_user,
+                                    stable functions only */
 
 } cs_atmo_universal_functions_t;
 
@@ -752,6 +755,30 @@ cs_mo_psih(cs_real_t              z,
            cs_real_t              z0,
            cs_real_t              dlmo,
            cs_real_t              prt);
+
+/*----------------------------------------------------------------------------*/
+/*!
+ * \brief Define the user tabulated stable universal functions, used when
+ *        meteo_phim_s or meteo_phih_s is CS_ATMO_UNIV_FN_USER.
+ *
+ * phi is linear between the points, linearly extrapolated towards
+ * zeta = 0 and proportional to zeta beyond the last point (z-less
+ * limit). The integrated functions are computed exactly for this
+ * piecewise linear phi. phi_h includes the turbulent Prandtl number, so
+ * the prt argument of cs_mo_phih and cs_mo_psih is not used.
+ *
+ * \param[in]  n     number of points (>= 2)
+ * \param[in]  zeta  z / L_MO, strictly increasing and positive
+ * \param[in]  phim  momentum universal function, or nullptr
+ * \param[in]  phih  heat universal function, or nullptr
+ */
+/*----------------------------------------------------------------------------*/
+
+void
+cs_atmo_set_univ_fn_user(int              n,
+                         const cs_real_t  zeta[],
+                         const cs_real_t  phim[],
+                         const cs_real_t  phih[]);
 
 /*----------------------------------------------------------------------------*/
 /*!
