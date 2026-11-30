@@ -411,6 +411,35 @@ class MainView(object):
                 in MainView.Instances if isAlive(window)])
 
 
+    def __highlightRunButton(self):
+        """
+        Make the button launching the computation, the main action of
+        the interface, stand out in the toolbar: it is laid out as the
+        other buttons, filled in green with a white bold text (contrast
+        above 4.5:1 with light and dark themes), and keeps its text
+        when the other buttons show their icon only.
+        """
+        style_sheet = (
+            "QToolButton { background-color: #2e7d32; color: #ffffff;"
+            " font-weight: bold; border: 1px solid #1b5e20;"
+            " border-radius: 4px; padding: 2px 8px; }"
+            "QToolButton:hover { background-color: #276c2c; }"
+            "QToolButton:pressed { background-color: #1b5e20; }"
+            "QToolButton:disabled { background-color: palette(mid);"
+            " color: palette(button-text); border-color: palette(mid); }")
+
+        self.runOrSubmitAction.setIconText(self.tr("Run calculation"))
+        for toolbar in self.findChildren(QToolBar):
+            button = toolbar.widgetForAction(self.runOrSubmitAction)
+            if button is None:
+                continue
+            style = toolbar.toolButtonStyle()
+            if style == Qt.ToolButtonStyle.ToolButtonIconOnly:
+                style = Qt.ToolButtonStyle.ToolButtonTextBesideIcon
+            button.setToolButtonStyle(style)
+            button.setStyleSheet(style_sheet)
+
+
     def ui_initialize(self):
         self.setAttribute(Qt.WidgetAttribute.WA_DeleteOnClose)
         MainView.Instances.add(self)
@@ -450,6 +479,7 @@ class MainView(object):
         self.testUserCompilationAction.triggered.connect(self.testUserFilesCompilation)
 
         self.runOrSubmitAction.triggered.connect(self.runOrSubmit)
+        self.__highlightRunButton()
 
         self.editCouplingParametersAction.triggered.connect(self.editCouplingParams)
 
