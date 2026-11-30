@@ -1527,7 +1527,7 @@ class StandardItemModelClipping(QStandardItemModel):
 
         self._data = []
         self._disable = []
-        self.parent = parent
+        self.parent_widget = parent
         self.NPE = NPE
         self.populateModel()
 
@@ -1620,7 +1620,7 @@ class StandardItemModelClipping(QStandardItemModel):
             msg = self.tr("The minimal value is greater than the maximal "\
                           "value. Therefore there will be no clipping for the "\
                           "scalar named:\n\n" + name)
-            QMessageBox.information(self.parent, title, msg)
+            QMessageBox.information(self.parent_widget, title, msg)
             return OK
 
         return OK

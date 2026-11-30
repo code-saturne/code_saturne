@@ -261,7 +261,7 @@ class StandardItemModelNonCondensable(QStandardItemModel):
                          self.tr("Cobin 2")]
 
         self.setColumnCount(len(self.headers))
-        self.parent = parent
+        self.parent_widget = parent
 
         self.tooltip = []
 

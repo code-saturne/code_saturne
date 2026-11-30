@@ -297,7 +297,7 @@ class StandardItemModelScalars(QStandardItemModel):
         self.setColumnCount(len(self.headers))
 
         self._data = []
-        self.parent = parent
+        self.parent_widget = parent
         self.mdl  = mdl
 
 
@@ -427,7 +427,7 @@ class StandardItemModelVariance(QStandardItemModel):
         self.setColumnCount(len(self.headers))
 
         self._data = []
-        self.parent = parent
+        self.parent_widget = parent
         self.mdl  = mdl
 
 
@@ -500,7 +500,7 @@ class StandardItemModelVariance(QStandardItemModel):
             title = self.tr("Warning")
             msg   = self.tr("There is no user scalar.\n"\
                             "Please define a user scalar.")
-            QMessageBox.warning(self.parent, title, msg)
+            QMessageBox.warning(self.parent_widget, title, msg)
             return
         row = self.rowCount()
         if existing_name is None:

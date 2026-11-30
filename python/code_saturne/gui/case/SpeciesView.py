@@ -180,7 +180,7 @@ class StandardItemModelUserScalar(QStandardItemModel):
                          self.tr("Convective phase")]
 
         self.setColumnCount(len(self.headers))
-        self.parent = parent
+        self.parent_widget = parent
 
         self.tooltip = []
 

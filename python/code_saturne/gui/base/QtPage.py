@@ -1264,7 +1264,7 @@ class BasicTableModel(QAbstractTableModel):
 
     def __init__(self, parent=QModelIndex(), xml_model=None, data=[[]], headers=[], default_row=[]):
         super(BasicTableModel, self).__init__(parent)
-        self.parent = parent
+        self.parent_widget = parent
         self.xml_model = xml_model
         self.data_table = data
         self.headers = headers

@@ -416,7 +416,7 @@ class LocationSelectorDelegate(QItemDelegate):
         if str(value) == "" :
            title = self.tr("Warning")
            msg   = self.tr("Please give a location")
-           QMessageBox.information(self.parent, title, msg)
+           QMessageBox.information(self.parent_widget, title, msg)
            return
 
         if str(value) != "" :
@@ -453,7 +453,7 @@ class DensitySelectorDelegate(QItemDelegate):
         if str(value) == "" :
            title = self.tr("Warning")
            msg   = self.tr("Please give a density")
-           QMessageBox.information(self.parent, title, msg)
+           QMessageBox.information(self.parent_widget, title, msg)
            return
 
         if str(value) != "" :
@@ -1092,7 +1092,7 @@ class StandardItemModelAssociatedWriter(QStandardItemModel):
             title = self.tr("Warning")
             msg   = self.tr("There is no writer.\n"\
                             "Please define a writer.")
-            QMessageBox.warning(self.parent, title, msg)
+            QMessageBox.warning(self.parent_widget, title, msg)
             return
         row = self.rowCount()
         self.setRowCount(row+1)

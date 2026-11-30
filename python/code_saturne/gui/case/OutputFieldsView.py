@@ -227,7 +227,7 @@ class StandardItemModelGlobalVariables(QStandardItemModel):
                          self.tr("Probes")]
 
         self.setColumnCount(len(self.headers))
-        self.parent = parent
+        self.parent_widget = parent
 
         self.tooltip = []
 

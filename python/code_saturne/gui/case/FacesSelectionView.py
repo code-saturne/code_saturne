@@ -172,7 +172,7 @@ class StandardItemModelFaces(QStandardItemModel):
         """
         QStandardItemModel.__init__(self)
 
-        self.parent = parent
+        self.parent_widget = parent
         self.mdl = mdl
         self.tag = tag
 

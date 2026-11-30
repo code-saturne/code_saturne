@@ -235,7 +235,7 @@ class StandardItemModelSpecies(QStandardItemModel):
         self.setColumnCount(len(self.headers))
 
         self._data = []
-        self.parent = parent
+        self.parent_widget = parent
         self.mdl  = mdl
 
 
