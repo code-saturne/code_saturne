@@ -1484,7 +1484,8 @@ cs_turbulence_rij_projection(void)
 
     cs_parall_min(1, CS_DOUBLE, &lambda_min.r[0]);
 
-    for (const cs_field_t *f : dfm_scalars) {
+    for (int s_id = 0; s_id < n_dfm; s_id++) {
+      const cs_field_t *f = cs_field_by_id(dfm_ids[s_id]);
       cs_field_t *p_th, *p_tv, *p_ut;
       _proj_scalar_fields(f, &p_th, &p_tv, &p_ut);
       const cs_real_t * val = f->val;
