@@ -79,6 +79,11 @@ class AtmosphericFlowsView(QWidget, Ui_AtmosphericFlowsForm):
         Ui_AtmosphericFlowsForm.__init__(self)
         self.setupUi(self)
 
+        # Units shown next to the values
+        for field, unit in ((self.lineEditLongCenter, '°'),
+                            (self.lineEditLatCenter, '°')):
+            field.setUnit(unit)
+
         # create model
         model = AtmosphericFlowsModel(case)
         self.__model = model

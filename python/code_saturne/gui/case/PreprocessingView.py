@@ -422,6 +422,18 @@ class PreprocessingView(QWidget, Ui_PreprocessingForm):
         Ui_PreprocessingForm.__init__(self)
         self.setupUi(self)
 
+        # Units shown next to the values
+        for field, unit in ((self.lineEditAngle, '°'),
+                            (self.lineEditX1, 'm'),
+                            (self.lineEditY1, 'm'),
+                            (self.lineEditZ1, 'm'),
+                            (self.lineEditTX, 'm'),
+                            (self.lineEditTY, 'm'),
+                            (self.lineEditTZ, 'm'),
+                            (self.lineEditMeshSmooth, '°'),
+                            (self.lineEditWarp, '°')):
+            field.setUnit(unit)
+
         self.stbar = stbar
         self.case = case
         self.case.undoStopGlobal()

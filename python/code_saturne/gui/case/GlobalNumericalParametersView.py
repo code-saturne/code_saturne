@@ -180,6 +180,11 @@ class GlobalNumericalParametersView(QWidget, Ui_GlobalNumericalParameters):
         Ui_GlobalNumericalParameters.__init__(self)
         self.setupUi(self)
 
+        # Units shown next to the values
+        for field, unit in ((self.lineEditMinimumPressure, 'Pa'),
+                            (self.lineEditMaximumPressure, 'Pa')):
+            field.setUnit(unit)
+
         self.case = case
         self.case.undoStopGlobal()
         self.mdl = GlobalNumericalParametersModel(self.case)

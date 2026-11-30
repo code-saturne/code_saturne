@@ -86,6 +86,15 @@ class BoundaryConditionsVelocityInletView(QWidget, Ui_BoundaryConditionsVelocity
         Ui_BoundaryConditionsVelocityInletForm.__init__(self)
         self.setupUi(self)
 
+        # Units shown next to the values
+        for field, unit in ((self.lineEditPressure, 'Pa'),
+                            (self.lineEditDensity, 'kg/m³'),
+                            (self.lineEditTemperature, 'K'),
+                            (self.lineEditEnergy, 'J/kg'),
+                            (self.lineEditTotalPressure, 'Pa'),
+                            (self.lineEditTotalEnthalpy, 'J/kg')):
+            field.setUnit(unit)
+
         # The formula is displayed in place of the value field
         self.pushButtonVelocityFormula.setDisplayField(self.lineEditVelocity)
 

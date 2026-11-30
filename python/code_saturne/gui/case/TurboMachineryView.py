@@ -233,6 +233,12 @@ class TurboMachineryView(QWidget, Ui_TurboMachineryForm):
         Ui_TurboMachineryForm.__init__(self)
         self.setupUi(self)
 
+        # Units shown next to the values
+        for field, unit in ((self.lineEditX1, 'm'),
+                            (self.lineEditY1, 'm'),
+                            (self.lineEditZ1, 'm')):
+            field.setUnit(unit)
+
         self.case = case
         self.case.undoStopGlobal()
         self.mdl = TurboMachineryModel(self.case)

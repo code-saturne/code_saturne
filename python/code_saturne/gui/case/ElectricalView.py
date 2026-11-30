@@ -76,6 +76,11 @@ class ElectricalView(QWidget, Ui_ElectricalForm):
         Ui_ElectricalForm.__init__(self)
         self.setupUi(self)
 
+        # Units shown next to the values
+        for field, unit in ((self.lineEditCurrent, 'A'),
+                            (self.lineEditPower, 'W')):
+            field.setUnit(unit)
+
         self.case = case
         self.notebook = NotebookModel(self.case)
         self.stbar = stbar

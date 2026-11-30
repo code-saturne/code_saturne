@@ -81,6 +81,29 @@ class GroundwaterLawView(QWidget, Ui_GroundwaterLawForm):
 
         Ui_GroundwaterLawForm.__init__(self)
         self.setupUi(self)
+
+        # Units shown next to the values
+        for field, unit in ((self.lineEditLongitudinal, 'm'),
+                            (self.lineEditTransverse, 'm'),
+                            (self.lineEditDiffusivity, 'm²/s'),
+                            (self.lineEditKd, 'm³/kg'),
+                            (self.lineEditAlpha, 'm⁻¹'),
+                            (self.lineEditKs, 'm/s'),
+                            (self.lineEditKsXX, 'm/s'),
+                            (self.lineEditKsYY, 'm/s'),
+                            (self.lineEditKsZZ, 'm/s'),
+                            (self.lineEditKsXY, 'm/s'),
+                            (self.lineEditKsXZ, 'm/s'),
+                            (self.lineEditKsYZ, 'm/s'),
+                            (self.lineEditKsSaturated, 'm/s'),
+                            (self.lineEditKsSaturatedXX, 'm/s'),
+                            (self.lineEditKsSaturatedYY, 'm/s'),
+                            (self.lineEditKsSaturatedZZ, 'm/s'),
+                            (self.lineEditKsSaturatedXY, 'm/s'),
+                            (self.lineEditKsSaturatedXZ, 'm/s'),
+                            (self.lineEditKsSaturatedYZ, 'm/s'),
+                            (self.lineEditSoilDensity, 'kg/m³')):
+            field.setUnit(unit)
         self.case = None
         self.mdl = None
         self.scalar = ""

@@ -82,6 +82,9 @@ class GroundwaterView(QWidget, Ui_GroundwaterForm):
         Ui_GroundwaterForm.__init__(self)
         self.setupUi(self)
 
+        # Unit shown next to the value
+        self.lineEditDecayRate.setUnit('s⁻¹')
+
         self.case = case
         self.notebook = NotebookModel(self.case)
         self.case.undoStopGlobal()

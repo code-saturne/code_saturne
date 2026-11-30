@@ -437,6 +437,18 @@ class BoundaryConditionsMobileMeshView(QWidget,
         Ui_BoundaryConditionsMobileMeshForm.__init__(self)
         self.setupUi(self)
 
+        # Units shown next to the values
+        for field, unit in ((self.lineEditInitialDisplacementX, 'm'),
+                            (self.lineEditInitialDisplacementY, 'm'),
+                            (self.lineEditInitialDisplacementZ, 'm'),
+                            (self.lineEditEquilibriumDisplacementX, 'm'),
+                            (self.lineEditEquilibriumDisplacementY, 'm'),
+                            (self.lineEditEquilibriumDisplacementZ, 'm'),
+                            (self.lineEditInitialVelocityX, 'm/s'),
+                            (self.lineEditInitialVelocityY, 'm/s'),
+                            (self.lineEditInitialVelocityZ, 'm/s')):
+            field.setUnit(unit)
+
     def setup(self, case):
         """
         Setup the widget

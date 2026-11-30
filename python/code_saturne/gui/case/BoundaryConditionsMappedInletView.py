@@ -80,6 +80,12 @@ class BoundaryConditionsMappedInletView(QWidget, Ui_BoundaryConditionsMappedInle
         Ui_BoundaryConditionsMappedInletForm.__init__(self)
         self.setupUi(self)
 
+        # Units shown next to the values
+        for field, unit in ((self.lineEditTranslationX, 'm'),
+                            (self.lineEditTranslationY, 'm'),
+                            (self.lineEditTranslationZ, 'm')):
+            field.setUnit(unit)
+
 
     def setup(self, case):
         """
