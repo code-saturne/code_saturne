@@ -1390,6 +1390,7 @@ cs_turbulence_rij_projection(void)
   const cs_lnum_t n_cells = m->n_cells;
 
   cs_dispatch_context ctx;
+  cs_host_context &h_ctx = static_cast<cs_host_context&>(ctx);
 
   /* Scalars with a DFM turbulent flux */
 
@@ -1467,10 +1468,13 @@ cs_turbulence_rij_projection(void)
     struct cs_data_double_n<1> lambda_min;
     struct cs_reduce_min_nr<1> reducer_lambda;
 
-    // FIXME: cs_math_sym_33_eigen needs to run on GPU first.
-    ctx.set_use_gpu(false);
+    /* FIXME: cs_math_sym_33_eigen needs to run on GPU first.
+     * The following loop cannot be compiled in device code since
+     * cs_math_sym_33_eigen does not exist there. We only compile
+     * its cpu version.
+     */
 
-    ctx.parallel_for_reduce(n_cells, lambda_min, reducer_lambda, CS_LAMBDA
+    h_ctx.parallel_for_reduce(n_cells, lambda_min, reducer_lambda, CS_LAMBDA
                             (cs_lnum_t c_id, cs_data_double_n<1> &res) {
       cs_real_t ev[3];
       cs_math_sym_33_eigen(rij[c_id], ev);
@@ -1480,7 +1484,7 @@ cs_turbulence_rij_projection(void)
       res.r[0] = l_rel;
       is_neg[c_id] = (l_rel < -1.e-12);
     });
-    ctx.wait();
+    h_ctx.wait();
 
     cs_parall_min(1, CS_DOUBLE, &lambda_min.r[0]);
 
