@@ -183,6 +183,60 @@ class TreeItem(object):
 
 
 #-------------------------------------------------------------------------------
+# Delegate for variable types
+#-------------------------------------------------------------------------------
+
+class NotebookTypeDelegate(QItemDelegate):
+    """
+    Delegate for notebook variable types. Types to which the current
+    value of the variable can not be converted are shown but disabled,
+    with the reason in their tooltip, so that such a change can not be
+    requested.
+    """
+
+    def __init__(self, parent, xml_model):
+        super(NotebookTypeDelegate, self).__init__(parent)
+        self.parent = parent
+        self.mdl    = xml_model
+
+
+    def createEditor(self, parent, option, index):
+        editor = QComboBox(parent)
+        value = index.internalPointer().item.value
+        for vtype in VALUE_TYPES:
+            editor.addItem(vtype)
+            i = editor.findText(vtype)
+            if self.mdl.convertValue(value, vtype) is None:
+                editor.model().item(i).setEnabled(False)
+                editor.setItemData(i,
+                                   self.tr("The value %s can not be "
+                                           "converted to type %s; "
+                                           "change the value first.")
+                                   % (value, vtype),
+                                   Qt.ItemDataRole.ToolTipRole)
+        editor.installEventFilter(self)
+        return editor
+
+
+    def setEditorData(self, comboBox, index):
+        vtype = str(index.model().data(index, Qt.ItemDataRole.DisplayRole))
+        i = comboBox.findText(vtype)
+        if i > -1:
+            comboBox.setCurrentIndex(i)
+
+
+    def setModelData(self, comboBox, model, index):
+        # The type is applied to the selected variables whose value
+        # can be converted to it; the others keep their type.
+        vtype = comboBox.currentText()
+        selectionModel = self.parent.selectionModel()
+        for idx in selectionModel.selectedIndexes():
+            if idx.column() == index.column():
+                value = idx.internalPointer().item.value
+                if self.mdl.convertValue(value, vtype) is not None:
+                    model.setData(idx, vtype, Qt.ItemDataRole.DisplayRole)
+
+#-------------------------------------------------------------------------------
 # Delegate for variable values
 #-------------------------------------------------------------------------------
 
@@ -405,17 +459,12 @@ class VariableStandardItemModel(QAbstractItemModel):
             self.mdl.setVariableName(item.item.index, item.item.name)
 
         elif index.column() == 1:
+            # Types to which the value can not be converted are disabled
+            # by the delegate, so the change is accepted here.
             vtype = str(value)
             if self.mdl.setVariableType(item.item.index, vtype):
                 item.item.vtype = vtype
                 item.item.value = self.mdl.getVariableValue(item.item.index)
-            else:
-                title = self.tr("Notebook variable type")
-                msg = self.tr("The value %s of variable %s cannot be "
-                              "converted to type %s.\n"
-                              "Change the value first.") \
-                      % (item.item.value, item.item.name, vtype)
-                QMessageBox.warning(self.parent_widget, title, msg)
 
         elif index.column() == 2:
             # The value is checked by the delegate for the variable type
@@ -510,8 +559,7 @@ class NotebookView(QWidget, Ui_NotebookForm):
                                      forbidden_labels=_forbidden_labels)
         self.treeViewNotebook.setItemDelegateForColumn(0, nameDelegate)
 
-        typeDelegate = ComboDelegate(self.treeViewNotebook,
-                                     opts_list=list(VALUE_TYPES))
+        typeDelegate = NotebookTypeDelegate(self.treeViewNotebook, self.mdl)
         self.treeViewNotebook.setItemDelegateForColumn(1, typeDelegate)
 
         valDelegate = NotebookValueDelegate(self.treeViewNotebook, self.mdl)
@@ -558,7 +606,20 @@ class NotebookView(QWidget, Ui_NotebookForm):
 
 
     def dataChanged(self):
+        # Keep the type column wide enough for its longest value
+        self.treeViewNotebook.resizeColumnToContents(1)
         self.update()
+
+
+    def __resetModel(self):
+        """
+        Rebuild the table model after variables were added or removed.
+        """
+        self.modelVar = VariableStandardItemModel(self.parent_widget, self.case, self.mdl)
+        self.treeViewNotebook.setModel(self.modelVar)
+        self.treeViewNotebook.expandAll()
+        self.modelVar.dataChanged.connect(self.dataChanged)
+        self.treeViewNotebook.resizeColumnToContents(1)
 
 
     @Slot()
@@ -567,9 +628,7 @@ class NotebookView(QWidget, Ui_NotebookForm):
         Add one variable
         """
         self.mdl.addVariable()
-        self.modelVar = VariableStandardItemModel(self.parent_widget, self.case, self.mdl)
-        self.treeViewNotebook.setModel(self.modelVar)
-        self.treeViewNotebook.expandAll()
+        self.__resetModel()
 
 
     @Slot()
@@ -581,9 +640,7 @@ class NotebookView(QWidget, Ui_NotebookForm):
         current = self.treeViewNotebook.currentIndex()
         idx = current.row()
         self.mdl.deleteVariable(idx)
-        self.modelVar = VariableStandardItemModel(self.parent_widget, self.case, self.mdl)
-        self.treeViewNotebook.setModel(self.modelVar)
-        self.treeViewNotebook.expandAll()
+        self.__resetModel()
 
 
     @Slot()
@@ -603,9 +660,7 @@ class NotebookView(QWidget, Ui_NotebookForm):
         fle = os.path.abspath(fle)
 
         self.mdl.ImportVariableFromFile(fle)
-        self.modelVar = VariableStandardItemModel(self.parent_widget, self.case, self.mdl)
-        self.treeViewNotebook.setModel(self.modelVar)
-        self.treeViewNotebook.expandAll()
+        self.__resetModel()
 
 
 #-------------------------------------------------------------------------------
