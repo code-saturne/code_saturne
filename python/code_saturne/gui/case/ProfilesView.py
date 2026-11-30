@@ -48,6 +48,7 @@ from code_saturne.gui.base.QtWidgets import *
 
 from code_saturne.model.Common import LABEL_LENGTH_MAX, GuiParam
 from code_saturne.gui.base.QtPage import RegExpValidator, ComboModel
+from code_saturne.gui.base.QtPage import showPageMessage
 from code_saturne.gui.case.ProfilesForm import Ui_ProfilesForm
 from code_saturne.model.ProfilesModel import ProfilesModel
 from code_saturne.gui.case.QMegEditorView import QMegEditorView
@@ -394,9 +395,8 @@ class ProfilesView(QWidget, Ui_ProfilesForm):
         row = self.treeViewProfile.currentIndex().row()
         log.debug("slotDeleteProfile -> %s" % (row,))
         if row == -1:
-            title = self.tr("Warning")
             msg   = self.tr("You must select an existing profile")
-            QMessageBox.information(self, title, msg)
+            showPageMessage(self, msg, 'information')
         else:
             label, fmt, lst, choice, freq, formula, nb_point = self.__infoProfile(row)
             self.modelProfile.deleteRow(row)
@@ -603,18 +603,22 @@ z = z1*s + z0*(1.-s);"""
             if row >= 0:
                 self.label_select = self.modelProfile.getLabel(row)
             else:
-                QMessageBox.information(self, self.tr("Visualization"),
-                    self.tr("Please first select a 1D profile from the list."))
+                showPageMessage(self,
+                                self.tr("Please first select a 1D profile from the list."),
+                                'information')
                 return
 
         # Retrieve profile data
         lab, fmt, lst, choice, freq, formula, nb_point = self.mdl.getProfileData(self.label_select)
 
         if not formula or not str(formula).strip():
-            QMessageBox.information(self, self.tr("Visualization"),
-                self.tr("No mathematical formula defined for profile '%s'.\n"
-                        "Define the formula (x, y, z as a function of s) using "
-                        "the mathematical expression editor first.") % self.label_select)
+            showPageMessage(self,
+                            self.tr("No mathematical formula defined for "
+                                    "profile '%s'.\n"
+                                    "Define the formula (x, y, z as a function "
+                                    "of s) using the mathematical expression "
+                                    "editor first.") % self.label_select,
+                            'information')
             return
 
         # Notebook variables

@@ -48,6 +48,7 @@ from code_saturne.gui.base.QtWidgets import *
 
 from code_saturne.model.Common import LABEL_LENGTH_MAX, GuiParam
 from code_saturne.gui.base.QtPage import IntValidator, DoubleValidator, RegExpValidator
+from code_saturne.gui.base.QtPage import showPageMessage
 from code_saturne.gui.base.QtPage import ComboModel, from_qvariant
 from code_saturne.gui.case.TimeAveragesForm import Ui_TimeAveragesForm
 from code_saturne.model.StartRestartModel import StartRestartModel
@@ -102,10 +103,9 @@ class LabelDelegate(QItemDelegate):
             p_value = str(editor.text())
 
             if p_value in self.mdl.getTimeAverageNames():
-                title = self.tr("Warning")
                 msg   = self.tr("This time moment field is already used.\n"\
                                 "Please choose another one.")
-                QMessageBox.information(self.parent, title, msg)
+                showPageMessage(self.parent, msg, 'information')
                 return
 
             if p_value and p_value != self.old_p_value:
@@ -513,9 +513,8 @@ class TimeAveragesView(QWidget, Ui_TimeAveragesForm):
         row = self.treeViewAverage.currentIndex().row()
         log.debug("slotdeleteTimeAverage -> %s" % (row,))
         if row == -1:
-            title = self.tr("Warning")
             msg   = self.tr("You must select an existing time average")
-            QMessageBox.information(self, title, msg)
+            showPageMessage(self, msg, 'information')
         else:
             [imom, label, ntdmom, ttdmom, imoold, idfmom] = self.averageInfo()
             self.mdl.deleteTimeAverage(label)

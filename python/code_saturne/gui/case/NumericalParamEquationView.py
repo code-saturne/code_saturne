@@ -49,6 +49,7 @@ from code_saturne.gui.base.QtWidgets import *
 
 from code_saturne.model.Common import GuiParam
 from code_saturne.gui.base.QtPage import DoubleValidator, IntValidator
+from code_saturne.gui.base.QtPage import showPageMessage
 from code_saturne.gui.base.QtPage import from_qvariant
 from code_saturne.gui.case.NumericalParamEquationForm import Ui_NumericalParamEquationForm
 from code_saturne.model.NumericalParamEquationModel import NumericalParamEquationModel
@@ -1616,11 +1617,10 @@ class StandardItemModelClipping(QStandardItemModel):
         log.debug("checkMinMax")
         OK = 1
         if mini > maxi:
-            title = self.tr("Information")
             msg = self.tr("The minimal value is greater than the maximal "\
                           "value. Therefore there will be no clipping for the "\
                           "scalar named:\n\n" + name)
-            QMessageBox.information(self.parent_widget, title, msg)
+            showPageMessage(self.parent_widget, msg, 'information')
             return OK
 
         return OK

@@ -46,6 +46,7 @@ from code_saturne.gui.base.QtWidgets import *
 
 from code_saturne.model.Common import GuiParam, GuiLabelManager
 from code_saturne.gui.base.QtPage import RegExpValidator, IntValidator
+from code_saturne.gui.base.QtPage import showPageMessage
 from code_saturne.gui.base.QtPage import LabelDelegate, IntegerDelegate
 from code_saturne.gui.case.BalanceForm import Ui_BalanceForm
 from code_saturne.gui.case.FacesSelectionView import StandardItemModelFaces
@@ -419,9 +420,8 @@ class BalanceView(QWidget, Ui_BalanceForm):
         row = self.tableViewScalarBalance.currentIndex().row()
         log.debug("slotDeleteScalarBalance -> %s" % (row,))
         if row == -1:
-            title = self.tr("Warning")
             msg   = self.tr("You must select an existing scalar balance")
-            QMessageBox.information(self, title, msg)
+            showPageMessage(self, msg, 'information')
         else:
             self.mdl.deleteScalarBalance(row)
             self.modelScalarBalance.delItem(row)

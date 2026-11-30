@@ -55,6 +55,7 @@ from code_saturne.gui.base import QtPage
 
 from code_saturne.model.Common import LABEL_LENGTH_MAX, GuiParam, GuiLabelManager
 from code_saturne.gui.base.QtPage import IntValidator, DoubleValidator, RegExpValidator, ComboModel
+from code_saturne.gui.base.QtPage import showPageMessage
 from code_saturne.gui.base.QtPage import LabelDelegate, IntegerDelegate
 from code_saturne.gui.base.QtPage import FloatDelegate, ComboDelegate
 from code_saturne.gui.case.CathareCouplingForm import Ui_CathareCouplingForm
@@ -364,9 +365,8 @@ class CathareCouplingView(QWidget, Ui_CathareCouplingForm):
         row = self.tableViewCathare.currentIndex().row()
         log.debug("slotDeleteCathare -> %s" % (row,))
         if row == -1:
-            title = self.tr("Warning")
             msg   = self.tr("You must select an existing coupling")
-            QMessageBox.information(self, title, msg)
+            showPageMessage(self, msg, 'information')
         else:
             self.modelCathare.deleteRow(row)
             self.__model.deleteCathareCoupling(row+1)

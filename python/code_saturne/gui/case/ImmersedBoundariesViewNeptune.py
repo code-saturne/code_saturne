@@ -49,6 +49,7 @@ from code_saturne.gui.base.QtWidgets import *
 
 from code_saturne.model.Common import LABEL_LENGTH_MAX, GuiParam
 from code_saturne.gui.base.QtPage import IntValidator, DoubleValidator, RegExpValidator, ComboModel
+from code_saturne.gui.base.QtPage import showPageMessage
 from code_saturne.gui.base.QtPage import from_qvariant
 from code_saturne.gui.case.ImmersedBoundariesNeptune import Ui_ImmersedBoundariesNeptune
 from code_saturne.model.ImmersedBoundariesModel import ImmersedBoundariesModel
@@ -748,9 +749,8 @@ class ImmersedBoundariesViewNeptune(QWidget, Ui_ImmersedBoundariesNeptune):
 
         log.debug("slotDelete -> %s" % (row,))
         if row == -1:
-            title = self.tr("Warning")
             msg   = self.tr("You must select an existing object")
-            QMessageBox.information(self, title, msg)
+            showPageMessage(self, msg, 'information')
         else:
             self.model.deleteRow(row)
             self.ibm.deleteObject(row+1)
@@ -840,20 +840,23 @@ class ImmersedBoundariesViewNeptune(QWidget, Ui_ImmersedBoundariesNeptune):
         the CFD domain mesh in wireframe mode.
         """
         if self.current_obj is None or self.ibm.getNumberOfObjects() == 0:
-            QMessageBox.information(self, self.tr("Visualization"),
-                self.tr("Please first select an object from the list."))
+            showPageMessage(self,
+                            self.tr("Please first select an object from the list."),
+                            'information')
             return
 
         method = self.ibm.getObjectMethod(self.current_obj)
         if method != 'STL file':
-            QMessageBox.information(self, self.tr("Visualization"),
-                self.tr("The selected object is not defined using an STL file."))
+            showPageMessage(self,
+                            self.tr("The selected object is not defined using an STL file."),
+                            'information')
             return
 
         stl_mesh = self.ibm.getMesh(self.current_obj)
         if not stl_mesh or not str(stl_mesh).strip():
-            QMessageBox.information(self, self.tr("Visualization"),
-                self.tr("No STL file specified for this object."))
+            showPageMessage(self,
+                            self.tr("No STL file specified for this object."),
+                            'information')
             return
 
         # Resolve STL file path
@@ -956,9 +959,8 @@ class ImmersedBoundariesViewNeptune(QWidget, Ui_ImmersedBoundariesNeptune):
 
         log.debug("slotDeleteSTLPoint -> %s" % (row_pt,))
         if row_pt == -1:
-            title = self.tr("Warning")
             msg   = self.tr("You must select an existing object")
-            QMessageBox.information(self, title, msg)
+            showPageMessage(self, msg, 'information')
         else:
             self.STLPointsmodel.deleteData(row_pt)
             self.ibm.deleteSTLSeedPoint(row_obj+1,row_pt+1)

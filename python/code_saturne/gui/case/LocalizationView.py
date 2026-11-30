@@ -57,6 +57,7 @@ from code_saturne.gui.base.QtWidgets import *
 
 from code_saturne.model.Common import LABEL_LENGTH_MAX, GuiParam, GuiLabelManager
 from code_saturne.gui.base.QtPage import IntValidator, RegExpValidator
+from code_saturne.gui.base.QtPage import showPageMessage
 from code_saturne.gui.case.LocalizationForm import Ui_LocalizationForm
 from code_saturne.gui.case.VolumicZoneAdvancedDialogForm import Ui_VolumicZoneAdvancedDialogForm
 from code_saturne.gui.case.PreProcessingInformationsView import Informations, preprocessorFile
@@ -163,10 +164,9 @@ class CodeNumberDelegate(QItemDelegate):
 
             # Check for unicity
             if value != self.value and str(value) in self.mdl.getCodeNumbersList():
-                title = self.tr("Warning")
                 msg   = self.tr("Zone number can be used only once.\n"\
                                 "Please give another value.")
-                QMessageBox.warning(self.parent, title, msg)
+                showPageMessage(self.parent, msg, 'warning')
                 return
 
             model.setData(index, value, Qt.ItemDataRole.DisplayRole)
@@ -209,10 +209,9 @@ class LocalizationSelectorDelegate(QItemDelegate):
         value = editor.text()
 
         if value != self.value and str(value) in self.mdl.getLocalizationsZonesList():
-            title = self.tr("Warning")
             msg   = self.tr("This localization is already used.\n"\
                             "Please give another one.")
-            QMessageBox.information(self.parent, title, msg)
+            showPageMessage(self.parent, msg, 'information')
             return
 
         if str(value) != "" :
@@ -632,8 +631,9 @@ class BoundaryLocalizationView(LocalizationView):
 
         selected = self.tableView.selectionModel().selectedRows()
         if not selected:
-            QMessageBox.information(self, self.tr("Visualization"),
-                self.tr("Please first select a zone from the list."))
+            showPageMessage(self,
+                            self.tr("Please first select a zone from the list."),
+                            'information')
             return
 
         row   = selected[0].row()

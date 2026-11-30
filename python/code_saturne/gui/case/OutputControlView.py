@@ -55,6 +55,7 @@ import os, re
 
 from code_saturne.model.Common import LABEL_LENGTH_MAX, GuiParam, GuiLabelManager
 from code_saturne.gui.base.QtPage import ComboModel, DoubleValidator
+from code_saturne.gui.base.QtPage import showPageMessage
 from code_saturne.gui.base.QtPage import RegExpValidator
 from code_saturne.gui.base.QtPage import from_qvariant
 from code_saturne.gui.case.OutputControlForm import Ui_OutputControlForm
@@ -414,9 +415,8 @@ class LocationSelectorDelegate(QItemDelegate):
             value = editor.currentText()
 
         if str(value) == "" :
-           title = self.tr("Warning")
            msg   = self.tr("Please give a location")
-           QMessageBox.information(self.parent_widget, title, msg)
+           showPageMessage(self.parent_widget, msg, 'information')
            return
 
         if str(value) != "" :
@@ -451,9 +451,8 @@ class DensitySelectorDelegate(QItemDelegate):
         value = editor.text()
 
         if str(value) == "" :
-           title = self.tr("Warning")
            msg   = self.tr("Please give a density")
-           QMessageBox.information(self.parent_widget, title, msg)
+           showPageMessage(self.parent_widget, msg, 'information')
            return
 
         if str(value) != "" :
@@ -1089,10 +1088,9 @@ class StandardItemModelAssociatedWriter(QStandardItemModel):
         Add an item in the table view
         """
         if not self.mdl.getWriterIdList():
-            title = self.tr("Warning")
             msg   = self.tr("There is no writer.\n"\
                             "Please define a writer.")
-            QMessageBox.warning(self.parent_widget, title, msg)
+            showPageMessage(self.parent_widget, msg, 'warning')
             return
         row = self.rowCount()
         self.setRowCount(row+1)
@@ -1863,9 +1861,8 @@ class OutputControlView(QWidget, Ui_OutputControlForm):
         for index in selectionModel.selectedRows():
             w = self.modelWriter.getItem(index.row())['id']
             if int(w) < 0:
-                title = self.tr("Warning")
                 msg   = self.tr("You can't delete a default writer.")
-                QMessageBox.information(self, title, msg)
+                showPageMessage(self, msg, 'information')
                 return
             lst.append(str(w))
 
@@ -2468,10 +2465,9 @@ class OutputControlView(QWidget, Ui_OutputControlForm):
         for index in selectionModel.selectedRows():
             mesh_id = self.modelMesh.getItem(index.row())['id']
             if int(mesh_id) < 0:
-                title = self.tr("Warning")
                 msg   = self.tr("You can't delete a default mesh\n"
                                 "(but you may disassociate it from all writers).")
-                QMessageBox.information(self, title, msg)
+                showPageMessage(self, msg, 'information')
                 return
             lst.append(str(mesh_id))
 
@@ -2531,10 +2527,9 @@ class OutputControlView(QWidget, Ui_OutputControlForm):
         for index in selectionModel.selectedRows():
             mesh_id = self.modelLagrangianMesh.getItem(index.row())['id']
             if int(mesh_id) < 0:
-                title = self.tr("Warning")
                 msg   = self.tr("You can't delete a default mesh\n"
                                 "(but you may disassociate it from all writers).")
-                QMessageBox.information(self, title, msg)
+                showPageMessage(self, msg, 'information')
                 return
             lst.append(str(mesh_id))
 
@@ -2669,10 +2664,9 @@ class OutputControlView(QWidget, Ui_OutputControlForm):
             lagrangian = 0
             associated_writer_id = self.mdl.addAssociatedWriter(mesh_id, lagrangian)
             if associated_writer_id is None:
-                title = self.tr("Warning")
                 msg   = self.tr("Please create another writer\n"\
                                 "before adding a new associated writer.")
-                QMessageBox.information(self, title, msg)
+                showPageMessage(self, msg, 'information')
                 return
             self.__insertAssociatedWriter(self.mdl.getWriterLabel(associated_writer_id))
 
@@ -2715,10 +2709,9 @@ class OutputControlView(QWidget, Ui_OutputControlForm):
             lagrangian = 1
             associated_writer_id = self.mdl.addAssociatedWriter(mesh_id, lagrangian)
             if associated_writer_id is None:
-                title = self.tr("Warning")
                 msg   = self.tr("Please create another writer\n"\
                                 "before adding a new associated writer.")
-                QMessageBox.information(self, title, msg)
+                showPageMessage(self, msg, 'information')
                 return
             self.__insertAssociatedLagrangianWriter(self.mdl.getWriterLabel(associated_writer_id))
 
@@ -2949,10 +2942,11 @@ class OutputControlView(QWidget, Ui_OutputControlForm):
             probes.append((str(name), float(x), float(y), float(z)))
 
         if not probes:
-            QMessageBox.information(self, self.tr("Visualization"),
-                self.tr("No probes defined.\n"
-                        "Add probes with the '+' button before "
-                        "visualizing them."))
+            showPageMessage(self,
+                            self.tr("No probes defined.\n"
+                                    "Add probes with the '+' button before "
+                                    "visualizing them."),
+                            'information')
             return
 
         # Reconstruct .csm file path

@@ -54,6 +54,7 @@ from code_saturne.gui.base.QtWidgets import *
 
 from code_saturne.model.Common import LABEL_LENGTH_MAX, GuiParam
 from code_saturne.gui.base.QtPage import ComboModel, DoubleValidator, RegExpValidator
+from code_saturne.gui.base.QtPage import showPageMessage
 
 from code_saturne.gui.case.DefineUserScalarsForm import Ui_DefineUserScalarsForm
 from code_saturne.model.LocalizationModel import LocalizationModel
@@ -497,10 +498,9 @@ class StandardItemModelVariance(QStandardItemModel):
         Add an item in the table view
         """
         if not self.mdl.getScalarNameList() and not self.mdl.getThermalScalarName():
-            title = self.tr("Warning")
             msg   = self.tr("There is no user scalar.\n"\
                             "Please define a user scalar.")
-            QMessageBox.warning(self.parent_widget, title, msg)
+            showPageMessage(self.parent_widget, msg, 'warning')
             return
         row = self.rowCount()
         if existing_name is None:

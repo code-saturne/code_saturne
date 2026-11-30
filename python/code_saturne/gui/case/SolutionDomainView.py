@@ -49,6 +49,7 @@ from code_saturne.gui.base.QtWidgets import *
 
 from code_saturne.model.Common import GuiParam
 from code_saturne.gui.base.QtPage import ComboModel, DoubleValidator, RegExpValidator, IntValidator
+from code_saturne.gui.base.QtPage import showPageMessage
 from code_saturne.gui.base.QtPage import from_qvariant
 from code_saturne.gui.case.SolutionDomainForm import Ui_SolutionDomainForm
 from code_saturne.model.SolutionDomainModel import RelOrAbsPath, MeshModel, SolutionDomainModel
@@ -1113,10 +1114,9 @@ class SolutionDomainView(QWidget, Ui_SolutionDomainForm):
         # 1) Verify that the new mesh is not already in the case
 
         if mesh in self.mdl.getMeshList():
-            title = self.tr("Warning")
             msg   = self.tr("Warning, the following input is already " \
                                 "uploaded in the list:\n\n" + file_name)
-            QMessageBox.information(self, title, msg)
+            showPageMessage(self, msg, 'information')
 
         else:
 
@@ -1306,9 +1306,9 @@ class SolutionDomainView(QWidget, Ui_SolutionDomainForm):
         selected = selectionModel.selectedRows()
 
         if not selected:
-            QMessageBox.information(self,
-                self.tr("Visualization"),
-                self.tr("Please first select a mesh from the list."))
+            showPageMessage(self,
+                            self.tr("Please first select a mesh from the list."),
+                            'information')
             return
 
         # Retrieve name and directory of selected mesh
