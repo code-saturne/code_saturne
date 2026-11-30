@@ -465,8 +465,8 @@ class VariableStandardItemModel(QAbstractItemModel):
 
         # Here we could simply use index as top_lft and bottom_right, but
         # we update the whole line in case future changes require it.
-        top_left = self.createIndex(index.row(), 0, index)
-        bottom_right = self.createIndex(index.row(), 7, index)
+        top_left = index.sibling(index.row(), 0)
+        bottom_right = index.sibling(index.row(), self.columnCount() - 1)
         self.dataChanged.emit(top_left, bottom_right)
 
         return True
