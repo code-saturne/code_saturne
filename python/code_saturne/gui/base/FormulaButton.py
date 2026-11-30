@@ -113,7 +113,7 @@ def formula_text(expression):
     return "\n".join([l for l in lines if l.strip()])
 
 
-def _find_layout(layout, widget):
+def find_layout(layout, widget):
     """
     Return the layout directly containing a widget, searching
     recursively from a given layout.
@@ -125,13 +125,13 @@ def _find_layout(layout, widget):
     for i in range(layout.count()):
         sub = layout.itemAt(i).layout()
         if sub is not None:
-            found = _find_layout(sub, widget)
+            found = find_layout(sub, widget)
             if found is not None:
                 return found
     return None
 
 
-def _insert_beside(anchor, widget, after):
+def insert_beside(anchor, widget, after):
     """
     Insert a widget just before or after another one in its layout.
     In a grid layout, both widgets share the cell of the anchor.
@@ -140,7 +140,7 @@ def _insert_beside(anchor, widget, after):
     parent = anchor.parentWidget()
     if parent is None:
         return False
-    layout = _find_layout(parent.layout(), anchor)
+    layout = find_layout(parent.layout(), anchor)
 
     if isinstance(layout, QBoxLayout):
         index = layout.indexOf(anchor)
@@ -416,7 +416,7 @@ class FormulaButton(QPushButton):
             anchor = self._field if self._field is not None else self
             display = FormulaDisplay(self, anchor.parentWidget())
             display.hide()
-            if _insert_beside(anchor, display, self._field is not None):
+            if insert_beside(anchor, display, self._field is not None):
                 self._display = display
             else:
                 display.deleteLater()

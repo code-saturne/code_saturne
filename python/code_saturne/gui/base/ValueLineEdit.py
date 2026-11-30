@@ -53,6 +53,7 @@ from code_saturne.gui.base.QtWidgets import *
 from code_saturne.model.Common import GuiParam
 from code_saturne.model.NotebookModel import VALUE_TYPES
 from code_saturne.model.XMLengine import notebookName, notebookValue
+from code_saturne.gui.base.FormulaButton import insert_beside
 
 #-------------------------------------------------------------------------------
 # log config
@@ -416,6 +417,7 @@ class ValueLineEdit(QLineEdit):
         self._setter = None
         self._ref_error = ""
         self._ref_error_text = None
+        self._unit_label = None
         self._loading = False
         self._default_tooltip = None
 
@@ -446,6 +448,48 @@ class ValueLineEdit(QLineEdit):
         self._validator.setBounds(min, max, exclusive_min, exclusive_max)
         self.setStatusTip(self._validator.rangeMessage())
         self.__updateDisplay()
+
+
+    def setUnit(self, unit):
+        """
+        Show the unit of the value in a label just after the field,
+        following its visibility and enabled state. The field must
+        already be in its layout (call it after setupUi).
+        """
+        if self._unit_label is not None:
+            self._unit_label.setText(unit)
+            return
+
+        label = QLabel(unit, self.parentWidget())
+        if not insert_beside(self, label, True):
+            # Layout not handled: give the unit in the status tip.
+            label.deleteLater()
+            self.setStatusTip(self.tr("Unit: %s. %s")
+                              % (unit, self._validator.rangeMessage()))
+            return
+
+        self._unit_label = label
+        label.setVisible(not self.isHidden())
+        label.setEnabled(self.isEnabled())
+
+
+    def setVisible(self, visible):
+        """
+        Show or hide the field with its unit.
+        """
+        super(ValueLineEdit, self).setVisible(visible)
+        if self._unit_label is not None:
+            self._unit_label.setVisible(visible)
+
+
+    def changeEvent(self, event):
+        """
+        Keep the unit enabled as the field.
+        """
+        super(ValueLineEdit, self).changeEvent(event)
+        if event.type() == QEvent.Type.EnabledChange \
+           and self._unit_label is not None:
+            self._unit_label.setEnabled(self.isEnabled())
 
 
     def setValueType(self, value_type):
