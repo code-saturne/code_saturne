@@ -49,14 +49,14 @@ except ImportError:
     def QString(s):
         return s
 
+from code_saturne.gui.base.QtWidgets import QMainWindow, QMessageBox, \
+    QFileDialog, QTextEdit, QPlainTextEdit, QSizePolicy, QMenu
 try:
-    # PyQt5
-    from code_saturne.gui.base.QtWidgets import QMainWindow, QMessageBox, \
-        QAction, QFileDialog, QTextEdit, QPlainTextEdit, QSizePolicy, QMenu, QMessageBox
-except Exception:
-    # PyQt6
-    from code_saturne.gui.base.QtWidgets import QMainWindow, QMessageBox, \
-        QAction, QFileDialog, QTextEdit, QPlainTextEdit, QSizePolicy, QMenu, QMessagBox
+    # Qt 5
+    from code_saturne.gui.base.QtWidgets import QAction
+except ImportError:
+    # Qt 6
+    from code_saturne.gui.base.QtGui import QAction
 
 from code_saturne.model.Common import GuiParam
 
