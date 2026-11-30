@@ -302,6 +302,117 @@ def getsavefilename(parent=None,
 
 
 #-------------------------------------------------------------------------------
+# Non blocking messages
+#-------------------------------------------------------------------------------
+
+class PageMessageBar(QFrame):
+    """
+    Non blocking message shown at the bottom of a window, above its
+    status bar, instead of a modal dialog: the user may go on working
+    and correct the input while the message is shown. The message has
+    an icon and a text (its level is not given by color only), may be
+    closed, and is hidden after a delay.
+    """
+
+    _icons = {'information': QStyle.StandardPixmap.SP_MessageBoxInformation,
+              'warning': QStyle.StandardPixmap.SP_MessageBoxWarning,
+              'critical': QStyle.StandardPixmap.SP_MessageBoxCritical}
+
+    def __init__(self, window):
+        QFrame.__init__(self, window)
+        self.setObjectName("pageMessageBar")
+        self.setFrameShape(QFrame.Shape.StyledPanel)
+        self.setFrameShadow(QFrame.Shadow.Raised)
+        self.setAutoFillBackground(True)
+        self.setBackgroundRole(QPalette.ColorRole.ToolTipBase)
+        self.setForegroundRole(QPalette.ColorRole.ToolTipText)
+
+        self.icon = QLabel(self)
+        self.text = QLabel(self)
+        self.text.setWordWrap(True)
+        self.text.setTextFormat(Qt.TextFormat.PlainText)
+        self.text.setTextInteractionFlags(
+            Qt.TextInteractionFlag.TextSelectableByMouse)
+        self.text.setForegroundRole(QPalette.ColorRole.ToolTipText)
+        close = QToolButton(self)
+        close.setAutoRaise(True)
+        close.setIcon(self.style().standardIcon(
+            QStyle.StandardPixmap.SP_TitleBarCloseButton))
+        close.setToolTip(self.tr("Close this message"))
+        close.clicked.connect(self.hide)
+
+        layout = QHBoxLayout(self)
+        layout.setContentsMargins(8, 4, 4, 4)
+        layout.addWidget(self.icon, 0, Qt.AlignmentFlag.AlignTop)
+        layout.addWidget(self.text, 1)
+        layout.addWidget(close, 0, Qt.AlignmentFlag.AlignTop)
+
+        self.timer = QTimer(self)
+        self.timer.setSingleShot(True)
+        self.timer.timeout.connect(self.hide)
+
+        window.installEventFilter(self)
+        self.hide()
+
+
+    def showMessage(self, message, level='warning', timeout=8000):
+        """
+        Show a message of a given level ('information', 'warning' or
+        'critical'), hidden after timeout milliseconds (0: kept until
+        closed).
+        """
+        icon = self._icons.get(level, self._icons['warning'])
+        size = self.style().pixelMetric(QStyle.PixelMetric.PM_SmallIconSize)
+        self.icon.setPixmap(self.style().standardIcon(icon).pixmap(size, size))
+        self.text.setText(message)
+        self.setAccessibleName(message)
+        self.__place()
+        self.show()
+        self.raise_()
+        if timeout > 0:
+            self.timer.start(timeout)
+        else:
+            self.timer.stop()
+
+
+    def eventFilter(self, obj, event):
+        if obj is self.parentWidget() and event.type() == QEvent.Type.Resize \
+           and self.isVisible():
+            self.__place()
+        return False
+
+
+    def __place(self):
+        """
+        Place the message at the bottom of the window, above its
+        status bar.
+        """
+        window = self.parentWidget()
+        bottom = window.height()
+        if isinstance(window, QMainWindow) and window.statusBar().isVisible():
+            bottom = window.statusBar().geometry().top()
+        width = max(window.width() - 24, 100)
+        self.setFixedWidth(width)
+        height = self.sizeHint().height()
+        self.setGeometry(12, max(bottom - height - 8, 0), width, height)
+
+
+def showPageMessage(widget, message, level='warning', timeout=8000):
+    """
+    Show a non blocking message about an input of the page holding
+    widget, at the bottom of its window (see PageMessageBar). To be used
+    instead of a modal dialog when no answer from the user is needed.
+    """
+    window = widget.window()
+    bar = window.findChild(PageMessageBar, "pageMessageBar",
+                           Qt.FindChildOption.FindDirectChildrenOnly)
+    if bar is None:
+        bar = PageMessageBar(window)
+    bar.showMessage(message, level, timeout)
+    return bar
+
+
+#-------------------------------------------------------------------------------
 # QComboBox model
 #-------------------------------------------------------------------------------
 
