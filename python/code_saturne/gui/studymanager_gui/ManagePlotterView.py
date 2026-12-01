@@ -242,7 +242,7 @@ class FloatDelegate(QItemDelegate):
     def setModelData(self, editor, model, index):
         value = from_qvariant(editor.text(), float)
         if editor.validator().state == QValidator.State.Acceptable:
-            selectionModel = self.parent.selectionModel()
+            selectionModel = self.parent_widget.selectionModel()
             for idx in selectionModel.selectedIndexes():
                 if idx.column() == index.column():
                     model.setData(idx, value)
@@ -273,7 +273,7 @@ class IntDelegate(QItemDelegate):
     def setModelData(self, editor, model, index):
         value = int(editor.text())
         if editor.validator().state == QValidator.State.Acceptable:
-            selectionModel = self.parent.selectionModel()
+            selectionModel = self.parent_widget.selectionModel()
             for idx in selectionModel.selectedIndexes():
                 if idx.column() == index.column():
                     model.setData(idx, value)
@@ -302,7 +302,7 @@ class TextDelegate(QItemDelegate):
 
     def setModelData(self, editor, model, index):
         value = str(editor.text())
-        selectionModel = self.parent.selectionModel()
+        selectionModel = self.parent_widget.selectionModel()
         for idx in selectionModel.selectedIndexes():
             if idx.column() == index.column():
                 model.setData(idx, value)
@@ -331,7 +331,7 @@ class FigSizeDelegate(QItemDelegate):
 
     def setModelData(self, editor, model, index):
         value = str(editor.text())
-        selectionModel = self.parent.selectionModel()
+        selectionModel = self.parent_widget.selectionModel()
         for idx in selectionModel.selectedIndexes():
             if idx.column() == index.column():
                 if value == "":
@@ -368,7 +368,7 @@ class RangeAxisDelegate(QItemDelegate):
 
     def setModelData(self, editor, model, index):
         value = str(editor.text())
-        selectionModel = self.parent.selectionModel()
+        selectionModel = self.parent_widget.selectionModel()
         for idx in selectionModel.selectedIndexes():
             if idx.column() == index.column():
                 if value == "":
@@ -414,7 +414,7 @@ class FormatFigureDelegate(QItemDelegate):
 
     def setModelData(self, comboBox, model, index):
         value = comboBox.currentText()
-        selectionModel = self.parent.selectionModel()
+        selectionModel = self.parent_widget.selectionModel()
         for idx in selectionModel.selectedIndexes():
             if idx.column() == index.column():
                 model.setData(idx, value)

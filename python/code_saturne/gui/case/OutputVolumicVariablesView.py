@@ -107,7 +107,7 @@ class LabelDelegate(QItemDelegate):
                 log.debug("setModelData-> default = %s" % default)
 
                 from code_saturne.gui.case.VerifyExistenceLabelDialogView import VerifyExistenceLabelDialogView
-                dialog = VerifyExistenceLabelDialogView(self.parent, default)
+                dialog = VerifyExistenceLabelDialogView(self.parent_widget, default)
                 if dialog.exec():
                     result = dialog.get_result()
                     p_value = result['label']
@@ -670,7 +670,7 @@ class OutputVolumicVariablesView(QWidget, Ui_OutputVolumicVariablesForm):
     def initializeView(self):
         """
         """
-        self.modelOutput = VolumicOutputStandardItemModel(self.parent, self.case, self.mdl)
+        self.modelOutput = VolumicOutputStandardItemModel(self.parent_widget, self.case, self.mdl)
         self.treeViewOutput.setModel(self.modelOutput)
         self.treeViewOutput.expandAll()
 

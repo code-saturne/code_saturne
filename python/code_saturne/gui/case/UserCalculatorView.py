@@ -115,7 +115,7 @@ class NameDelegate(QItemDelegate):
                 log.debug("setModelData -> default = %s" % default)
 
                 from code_saturne.gui.case.VerifyExistenceLabelDialogView import VerifyExistenceLabelDialogView
-                dialog = VerifyExistenceLabelDialogView(self.parent, default)
+                dialog = VerifyExistenceLabelDialogView(self.parent_widget, default)
                 if dialog.exec():
                     result = dialog.get_result()
                     new_pname = result['name']
@@ -164,7 +164,7 @@ class LocationDelegate(QItemDelegate):
         value = self.modelCombo.dicoV2M[txt]
         log.debug("LocationDelegate value = %s"%value)
 
-        selectionModel = self.parent.selectionModel()
+        selectionModel = self.parent_widget.selectionModel()
         for idx in selectionModel.selectedIndexes():
             if idx.column() == index.column():
                 model.setData(idx, value, Qt.ItemDataRole.DisplayRole)
@@ -207,7 +207,7 @@ class FuncDimensionDelegate(QItemDelegate):
         value = self.modelCombo.dicoV2M[txt]
         log.debug("FuncDimensionDelegate value = %s"%value)
 
-        selectionModel = self.parent.selectionModel()
+        selectionModel = self.parent_widget.selectionModel()
         for idx in selectionModel.selectedIndexes():
             if idx.column() == index.column():
                 model.setData(idx, value, Qt.ItemDataRole.DisplayRole)
