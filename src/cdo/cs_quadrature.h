@@ -260,8 +260,8 @@ typedef void(cs_quadrature_hexa_integral_t)(double              tcur,
  *============================================================================*/
 
 /*----------------------------------------------------------------------------*/
-/*!
- * \brief Compute constant weights for all quadratures used
+/*
+ * Compute constant weights for all quadratures used.
  */
 /*----------------------------------------------------------------------------*/
 
@@ -269,37 +269,27 @@ void
 cs_quadrature_setup(void);
 
 /*----------------------------------------------------------------------------*/
-/*!
- * \brief Return th name associated to a type of quadrature
- *
- * \param[in] type     cs_quadrature_type_t
- *
- * \return the name associated to a given type of quadrature
+/*
+ * Return the name associated to a type of quadrature.
  */
 /*----------------------------------------------------------------------------*/
 
 const char *
-cs_quadrature_get_type_name(const cs_quadrature_type_t  type);
+cs_quadrature_get_type_name(const cs_quadrature_type_t type);
 
 /*----------------------------------------------------------------------------*/
-/*!
- * \brief   Compute quadrature points for an edge from v1 -> v2 (2 points)
- *          Exact for polynomial function up to order 1
- *
- * \param[in]      v1       first vertex
- * \param[in]      v2       second vertex
- * \param[in]      len      length of edge [v1, v2]
- * \param[in, out] gpts     gauss points
- * \param[in, out] w        weight (same weight for the two points)
+/*
+ * Compute the quadrature points for an edge from v1 -> v2 (2 points) Exact for
+ * polynomial functions up to order 1.
  */
 /*----------------------------------------------------------------------------*/
 
 static inline void
-cs_quadrature_edge_1pt(const cs_real_3_t  v1,
-                       const cs_real_3_t  v2,
-                       double             len,
-                       cs_real_3_t        gpts[],
-                       double            *w)
+cs_quadrature_edge_1pt(const cs_real_3_t v1,
+                       const cs_real_3_t v2,
+                       double            len,
+                       cs_real_3_t       gpts[],
+                       double           *w)
 {
   gpts[0][0] = 0.5*(v1[0] + v2[0]);
   gpts[0][1] = 0.5*(v1[1] + v2[1]);
@@ -308,56 +298,37 @@ cs_quadrature_edge_1pt(const cs_real_3_t  v1,
 }
 
 /*----------------------------------------------------------------------------*/
-/*!
- * \brief   Compute quadrature points for an edge from v1 -> v2 (2 points)
- *          Exact for polynomial function up to order 3
- *
- * \param[in]      v1       first vertex
- * \param[in]      v2       second vertex
- * \param[in]      len      length of edge [v1, v2]
- * \param[in, out] gpts     gauss points
- * \param[in, out] w        weight (same weight for the two points)
+/*
+ * Compute quadrature points for an edge from v1 -> v2 (2 points)
+ * Exact for polynomial function up to order 3
  */
 /*----------------------------------------------------------------------------*/
 
 void
-cs_quadrature_edge_2pts(const cs_real_3_t  v1,
-                        const cs_real_3_t  v2,
-                        double             len,
-                        cs_real_3_t        gpts[],
-                        double            *w);
+cs_quadrature_edge_2pts(const cs_real_3_t v1,
+                        const cs_real_3_t v2,
+                        double            len,
+                        cs_real_3_t       gpts[],
+                        double           *w);
 
 /*----------------------------------------------------------------------------*/
-/*!
- * \brief   Compute quadrature points for an edge from v1 -> v2 (3 points)
- *          Exact for polynomial function up to order 5
- *
- * \param[in]      v1       first vertex
- * \param[in]      v2       second vertex
- * \param[in]      len      length of edge [v1, v2]
- * \param[in, out] gpts     gauss points
- * \param[in, out] w        weights
+/*
+ * Compute the quadrature points for an edge from v1 -> v2 (3 points). Exact
+ * for polynomial functions up to order 5.
  */
 /*----------------------------------------------------------------------------*/
 
 void
-cs_quadrature_edge_3pts(const cs_real_3_t  v1,
-                        const cs_real_3_t  v2,
-                        double             len,
-                        cs_real_3_t        gpts[],
-                        double             w[]);
+cs_quadrature_edge_3pts(const cs_real_3_t v1,
+                        const cs_real_3_t v2,
+                        double            len,
+                        cs_real_3_t       gpts[],
+                        double            w[]);
 
 /*----------------------------------------------------------------------------*/
-/*!
- * \brief   Compute quadrature points for an orthogonal hexahedron
- *          Exact for polynomial function up to order 1
- *
- * \param[in]      vb       barycenter
- * \param[in]      hx       length along x-dir
- * \param[in]      hy       length along y-dir
- * \param[in]      hz       length along z-dir
- * \param[in, out] gpts     gauss points
- * \param[in, out] w        weight
+/*
+ * Compute the quadrature points for an orthogonal hexahedron. Exact for
+ * polynomial functions up to order 1.
  */
 /*----------------------------------------------------------------------------*/
 
@@ -376,68 +347,49 @@ cs_quadrature_hex_1pt(const cs_real_3_t vb,
 }
 
 /*----------------------------------------------------------------------------*/
-/*!
- * \brief   Compute quadrature points for an orthogonal hexahedron
- *          Exact for polynomial function up to order 3
- *
- * \param[in]      vb       barycenter
- * \param[in]      hx       length along x-dir
- * \param[in]      hy       length along y-dir
- * \param[in]      hz       length along z-dir
- * \param[in, out] gpts     gauss points
- * \param[in, out] w        weights
+/*
+ * Compute the quadrature points for an orthogonal hexahedron. Exact for
+ * polynomial functions up to order 3.
  */
 /*----------------------------------------------------------------------------*/
 
-void cs_quadrature_hex_8pts(const cs_real_3_t vb,
-                            const double      hx,
-                            const double      hy,
-                            const double      hz,
-                            cs_real_3_t       gpts[],
-                            double           *w);
+void
+cs_quadrature_hex_8pts(const cs_real_3_t vb,
+                       const double      hx,
+                       const double      hy,
+                       const double      hz,
+                       cs_real_3_t       gpts[],
+                       double           *w);
 
 /*----------------------------------------------------------------------------*/
-/*!
- * \brief   Compute quadrature points for an orthogonal hexahedron
- *          Exact for polynomial function up to order 5
- *
- * \param[in]      vb       barycenter
- * \param[in]      hx       length along x-dir
- * \param[in]      hy       length along y-dir
- * \param[in]      hz       length along z-dir
- * \param[in, out] gpts     gauss points
- * \param[in, out] w        weights
+/*
+ * Compute the quadrature points for an orthogonal hexahedron. Exact for
+ * polynomial functions up to order 5.
  */
 /*----------------------------------------------------------------------------*/
 
-void cs_quadrature_hex_27pts(const cs_real_3_t vb,
-                             const double      hx,
-                             const double      hy,
-                             const double      hz,
-                             cs_real_3_t       gpts[],
-                             double            w[]);
+void
+cs_quadrature_hex_27pts(const cs_real_3_t vb,
+                        const double      hx,
+                        const double      hy,
+                        const double      hz,
+                        cs_real_3_t       gpts[],
+                        double            w[]);
 
 /*----------------------------------------------------------------------------*/
-/*!
- * \brief   Compute quadrature points for a triangle (1 point)
- *          Exact for polynomial function up to order 1 (barycentric approx.)
- *
- * \param[in]      v1       first vertex
- * \param[in]      v2       second vertex
- * \param[in]      v3       third vertex
- * \param[in]      area     area of triangle {v1, v2, v3}
- * \param[in, out] gpts     gauss points
- * \param[in, out] w        weight
+/*
+ * Compute the quadrature points for a triangle (1 point). Exact for polynomial
+ * functions up to order 1 (barycentric approx.)
  */
 /*----------------------------------------------------------------------------*/
 
 static inline void
-cs_quadrature_tria_1pt(const cs_real_3_t   v1,
-                       const cs_real_3_t   v2,
-                       const cs_real_3_t   v3,
-                       double              area,
-                       cs_real_3_t         gpts[],
-                       double             *w)
+cs_quadrature_tria_1pt(const cs_real_3_t v1,
+                       const cs_real_3_t v2,
+                       const cs_real_3_t v3,
+                       double            area,
+                       cs_real_3_t       gpts[],
+                       double           *w)
 {
   constexpr cs_real_t c_1ov3 = 1./3.;
 
@@ -448,94 +400,65 @@ cs_quadrature_tria_1pt(const cs_real_3_t   v1,
 }
 
 /*----------------------------------------------------------------------------*/
-/*!
- * \brief   Compute quadrature points for a triangle (3 points)
- *          Exact for polynomial function up to order 2
- *
- * \param[in]      v1       first vertex
- * \param[in]      v2       second vertex
- * \param[in]      v3       third vertex
- * \param[in]      area     area of triangle {v1, v2, v3}
- * \param[in, out] gpts     gauss points
- * \param[in, out] w        weight (same weight for the three points)
+/*
+ * Compute the quadrature points for a triangle (3 points). Exact for
+ * polynomial functions up to order 2.
  */
 /*----------------------------------------------------------------------------*/
 
 void
-cs_quadrature_tria_3pts(const cs_real_3_t   v1,
-                        const cs_real_3_t   v2,
-                        const cs_real_3_t   v3,
-                        double              area,
-                        cs_real_3_t         gpts[],
-                        double             *w);
+cs_quadrature_tria_3pts(const cs_real_3_t v1,
+                        const cs_real_3_t v2,
+                        const cs_real_3_t v3,
+                        double            area,
+                        cs_real_3_t       gpts[],
+                        double           *w);
 
 /*----------------------------------------------------------------------------*/
-/*!
- * \brief   Compute quadrature points for a triangle (4 points)
- *          Exact for polynomial function up to order 3
- *
- * \param[in]      v1       first vertex
- * \param[in]      v2       second vertex
- * \param[in]      v3       third vertex
- * \param[in]      area     area of triangle {v1, v2, v3}
- * \param[in, out] gpts     gauss points
- * \param[in, out] w        weights
+/*
+ * Compute the quadrature points for a triangle (4 points). Exact for
+ * polynomial functions up to order 3.
  */
 /*----------------------------------------------------------------------------*/
 
 void
-cs_quadrature_tria_4pts(const cs_real_3_t   v1,
-                        const cs_real_3_t   v2,
-                        const cs_real_3_t   v3,
-                        double              area,
-                        cs_real_3_t         gpts[],
-                        double              w[]);
+cs_quadrature_tria_4pts(const cs_real_3_t v1,
+                        const cs_real_3_t v2,
+                        const cs_real_3_t v3,
+                        double            area,
+                        cs_real_3_t       gpts[],
+                        double            w[]);
 
 /*----------------------------------------------------------------------------*/
-/*!
- * \brief   Compute quadrature points for a triangle (7 points)
- *          Exact for polynomial function up to order 5
- *
- * \param[in]      v1       first vertex
- * \param[in]      v2       second vertex
- * \param[in]      v3       third vertex
- * \param[in]      area     area of triangle {v1, v2, v3}
- * \param[in, out] gpts     gauss points
- * \param[in, out] w        weights
+/*
+ * Compute the quadrature points for a triangle (7 points). Exact for
+ * polynomial functions up to order 5.
  */
 /*----------------------------------------------------------------------------*/
 
 void
-cs_quadrature_tria_7pts(const cs_real_3_t   v1,
-                        const cs_real_3_t   v2,
-                        const cs_real_3_t   v3,
-                        double              area,
-                        cs_real_3_t         gpts[],
-                        double              w[]);
+cs_quadrature_tria_7pts(const cs_real_3_t v1,
+                        const cs_real_3_t v2,
+                        const cs_real_3_t v3,
+                        double            area,
+                        cs_real_3_t       gpts[],
+                        double            w[]);
 
 /*----------------------------------------------------------------------------*/
-/*!
- * \brief  Compute the quadrature in a tetrehedra. Exact for 1st order
- *         polynomials (order 2).
- *
- * \param[in]       v1       first vertex
- * \param[in]       v2       second vertex
- * \param[in]       v3       third vertex
- * \param[in]       v4       fourth vertex
- * \param[in]       vol      volume of tetrahedron
- * \param[in, out]  gpts     1 Gauss point
- * \param[in, out]  weight   weight related to this point (= volume)
+/*
+ * Compute the quadrature points in a tetrahedron. Exact for 1st order
+ * polynomial functions (order 2).
  */
 /*----------------------------------------------------------------------------*/
 
 static inline void
-cs_quadrature_tet_1pt(const cs_real_3_t   v1,
-                      const cs_real_3_t   v2,
-                      const cs_real_3_t   v3,
-                      const cs_real_3_t   v4,
-                      double              vol,
-                      cs_real_3_t         gpts[],
-                      double              weight[])
+cs_quadrature_tet_1pt(const cs_real_3_t v1,
+                      const cs_real_3_t v2,
+                      const cs_real_3_t v3,
+                      const cs_real_3_t v4,
+                      double            vol,
+                      cs_real_3_t       gpts[],
+                      double            weight[])
 {
   gpts[0][0] = 0.25 * (v1[0] + v2[0] + v3[0] + v4[0]);
   gpts[0][1] = 0.25 * (v1[1] + v2[1] + v3[1] + v4[1]);
@@ -544,101 +467,68 @@ cs_quadrature_tet_1pt(const cs_real_3_t   v1,
 }
 
 /*----------------------------------------------------------------------------*/
-/*!
- * \brief  Compute the quadrature in a tetrehedra. Exact for 2nd order
- *         polynomials (order 3).
- *
- * \param[in]       v1       first vertex
- * \param[in]       v2       second vertex
- * \param[in]       v3       third vertex
- * \param[in]       v4       fourth vertex
- * \param[in]       vol      volume of tetrahedron {v1, v2, v3, v4}
- * \param[in, out]  gpts     4 Gauss points (size = 3*4)
- * \param[in, out]  weights  weight (same value for all points)
+/*
+ * Compute the quadrature points and weights in a tetrahedron. Exact for 2nd
+ * order polynomial functions (order 3).
  */
 /*----------------------------------------------------------------------------*/
 
 void
-cs_quadrature_tet_4pts(const cs_real_3_t  v1,
-                       const cs_real_3_t  v2,
-                       const cs_real_3_t  v3,
-                       const cs_real_3_t  v4,
-                       double             vol,
-                       cs_real_3_t        gpts[],
-                       double             weights[]);
+cs_quadrature_tet_4pts(const cs_real_3_t v1,
+                       const cs_real_3_t v2,
+                       const cs_real_3_t v3,
+                       const cs_real_3_t v4,
+                       double            vol,
+                       cs_real_3_t       gpts[],
+                       double            weights[]);
 
 /*----------------------------------------------------------------------------*/
-/*!
- * \brief  Compute the quadrature in a tetrehedra. Exact for 3rd order
- *         polynomials (order 4).
- *
- * \param[in]       v1       first vertex
- * \param[in]       v2       second vertex
- * \param[in]       v3       third vertex
- * \param[in]       v4       fourth vertex
- * \param[in]       vol      volume of tetrahedron {v1, v2, v3, v4}
- * \param[in, out]  gpts     5 Gauss points (size = 3*5)
- * \param[in, out]  weights  5 weigths related to each Gauss point
+/*
+ * Compute the quadrature points and weights in a tetrahedron. Exact for 3rd order
+ * polynomial functions (order 4).
  */
 /*----------------------------------------------------------------------------*/
 
 void
-cs_quadrature_tet_5pts(const cs_real_3_t  v1,
-                       const cs_real_3_t  v2,
-                       const cs_real_3_t  v3,
-                       const cs_real_3_t  v4,
-                       double             vol,
-                       cs_real_3_t        gpts[],
-                       double             weights[]);
+cs_quadrature_tet_5pts(const cs_real_3_t v1,
+                       const cs_real_3_t v2,
+                       const cs_real_3_t v3,
+                       const cs_real_3_t v4,
+                       double            vol,
+                       cs_real_3_t       gpts[],
+                       double            weights[]);
 
 /*----------------------------------------------------------------------------*/
-/*!
- * \brief  Compute the quadrature in a tetrehedra. Exact for 5th order
- *         polynomials (order 6).
- *
- * \param[in]       v1       first vertex
- * \param[in]       v2       second vertex
- * \param[in]       v3       third vertex
- * \param[in]       v4       fourth vertex
- * \param[in]       vol      volume of tetrahedron {v1, v2, v3, v4}
- * \param[in, out]  gpts     15 Gauss points (size = 3*15)
- * \param[in, out]  weights  15 weigths related to each Gauss point
+/*
+ * Compute the quadrature points and weights in a tetrahedron. Exact for 5th
+ * order polynomial functions (order 6).
  */
 /*----------------------------------------------------------------------------*/
 
 void
-cs_quadrature_tet_15pts(const cs_real_3_t   v1,
-                        const cs_real_3_t   v2,
-                        const cs_real_3_t   v3,
-                        const cs_real_3_t   v4,
-                        double              vol,
-                        cs_real_3_t         gpts[],
-                        double              weights[]);
+cs_quadrature_tet_15pts(const cs_real_3_t v1,
+                        const cs_real_3_t v2,
+                        const cs_real_3_t v3,
+                        const cs_real_3_t v4,
+                        double            vol,
+                        cs_real_3_t       gpts[],
+                        double            weights[]);
 
 /*----------------------------------------------------------------------------*/
-/*!
- * \brief  Compute the integral over an edge with the mid-point rule and add
- *         it to \p results
- *         Case of a scalar-valued function.
- *
- * \param[in]      tcur         current physical time of the simulation
- * \param[in]      v1           first point of the edge
- * \param[in]      v2           second point of the edge
- * \param[in]      len          length of the edge
- * \param[in]      ana          pointer to the analytic function
- * \param[in]      input        null or pointer to a structure cast on-the-fly
- * \param[in, out] results      array of double
+/*
+ * Compute the integral over an edge with the mid-point rule and add it to the
+ * input results.  Case of a scalar-valued functions.
  */
 /*----------------------------------------------------------------------------*/
 
 static inline void
-cs_quadrature_edge_1pt_scal(double                 tcur,
-                            const cs_real_3_t      v1,
-                            const cs_real_3_t      v2,
-                            double                 len,
-                            cs_analytic_func_t    *ana,
-                            void                  *input,
-                            double                 results[])
+cs_quadrature_edge_1pt_scal(double              tcur,
+                            const cs_real_3_t   v1,
+                            const cs_real_3_t   v2,
+                            double              len,
+                            cs_analytic_func_t *ana,
+                            void               *input,
+                            double              results[])
 {
   cs_real_3_t  xg;
   double  feval;
@@ -656,29 +546,21 @@ cs_quadrature_edge_1pt_scal(double                 tcur,
 }
 
 /*----------------------------------------------------------------------------*/
-/*!
- * \brief  Compute the integral over an edge with a quadrature rule using 2
- *         Gauss points and a unique weight and add it to \p results
- *         Case of a scalar-valued function.
- *
- * \param[in]      tcur         current physical time of the simulation
- * \param[in]      v1           first point of the edge
- * \param[in]      v2           second point of the edge
- * \param[in]      len          length of the edge
- * \param[in]      ana          pointer to the analytic function
- * \param[in]      input        null or pointer to a structure cast on-the-fly
- * \param[in, out] results      array of double
+/*
+ * Compute the integral over an edge with a quadrature rule using 2 Gauss
+ * points and a unique weight and add it to input results. Case of a
+ * scalar-valued functions.
  */
 /*----------------------------------------------------------------------------*/
 
 static inline void
-cs_quadrature_edge_2pts_scal(double                tcur,
-                             const cs_real_3_t     v1,
-                             const cs_real_3_t     v2,
-                             double                len,
-                             cs_analytic_func_t   *ana,
-                             void                 *input,
-                             double                results[])
+cs_quadrature_edge_2pts_scal(double              tcur,
+                             const cs_real_3_t   v1,
+                             const cs_real_3_t   v2,
+                             double              len,
+                             cs_analytic_func_t *ana,
+                             void               *input,
+                             double              results[])
 {
   cs_real_3_t  gauss_pts[2];
   double  feval[2], weights[2];
@@ -694,29 +576,21 @@ cs_quadrature_edge_2pts_scal(double                tcur,
 }
 
 /*----------------------------------------------------------------------------*/
-/*!
- * \brief  Compute the integral over an edge with a quadrature rule using 3
- *         Gauss points and weights and add it to \p results
- *         Case of a scalar-valued function.
- *
- * \param[in]      tcur         current physical time of the simulation
- * \param[in]      v1           first point of the edge
- * \param[in]      v2           second point of the edge
- * \param[in]      len          length of the edge
- * \param[in]      ana          pointer to the analytic function
- * \param[in]      input        null or pointer to a structure cast on-the-fly
- * \param[in, out] results      array of double
+/*
+ * Compute the integral over an edge with a quadrature rule using 3 Gauss
+ * points and weights and add it to the input results. Case of a scalar-valued
+ * functions.
  */
 /*----------------------------------------------------------------------------*/
 
 static inline void
-cs_quadrature_edge_3pts_scal(double                tcur,
-                             const cs_real_3_t     v1,
-                             const cs_real_3_t     v2,
-                             double                len,
-                             cs_analytic_func_t   *ana,
-                             void                 *input,
-                             double                results[])
+cs_quadrature_edge_3pts_scal(double              tcur,
+                             const cs_real_3_t   v1,
+                             const cs_real_3_t   v2,
+                             double              len,
+                             cs_analytic_func_t *ana,
+                             void               *input,
+                             double              results[])
 {
   cs_real_3_t  gauss_pts[3];
   double  feval[3], weights[3];
@@ -732,29 +606,20 @@ cs_quadrature_edge_3pts_scal(double                tcur,
 }
 
 /*----------------------------------------------------------------------------*/
-/*!
- * \brief  Compute the integral over an edge using a barycentric quadrature
- *         rule and add it to \p results
- *         Case of a vector-valued function.
- *
- * \param[in]      tcur        current physical time of the simulation
- * \param[in]      v1          1st point of the triangle
- * \param[in]      v2          2nd point of the triangle
- * \param[in]      len         length of the edge
- * \param[in]      ana         pointer to the analytic function
- * \param[in]      input       null or pointer to a structure cast on-the-fly
- * \param[in, out] results     array of double
+/*
+ * Compute the integral over an edge using a barycentric quadrature rule and
+ * add it to the input results. Case of a vector-valued function.
  */
 /*----------------------------------------------------------------------------*/
 
 static inline void
-cs_quadrature_edge_1pt_vect(double                 tcur,
-                            const cs_real_3_t      v1,
-                            const cs_real_3_t      v2,
-                            double                 len,
-                            cs_analytic_func_t    *ana,
-                            void                  *input,
-                            double                 results[])
+cs_quadrature_edge_1pt_vect(double              tcur,
+                            const cs_real_3_t   v1,
+                            const cs_real_3_t   v2,
+                            double              len,
+                            cs_analytic_func_t *ana,
+                            void               *input,
+                            double              results[])
 {
   cs_real_3_t  xg;
   double  feval[3];
@@ -774,29 +639,21 @@ cs_quadrature_edge_1pt_vect(double                 tcur,
 }
 
 /*----------------------------------------------------------------------------*/
-/*!
- * \brief  Compute the integral over an edge with a quadrature rule using 2
- *         Gauss points and a unique weight and add it to \p results
- *         Case of a vector-valued function.
- *
- * \param[in]      tcur        current physical time of the simulation
- * \param[in]      v1          1st point of the triangle
- * \param[in]      v2          2nd point of the triangle
- * \param[in]      len         length of the edge
- * \param[in]      ana         pointer to the analytic function
- * \param[in]      input       null or pointer to a structure cast on-the-fly
- * \param[in, out] results     array of double
+/*
+ * Compute the integral over an edge with a quadrature rule using 2 Gauss
+ * points and a unique weight and add it to the input results.  Case of a
+ * vector-valued function.
  */
 /*----------------------------------------------------------------------------*/
 
 static inline void
-cs_quadrature_edge_2pts_vect(double                 tcur,
-                             const cs_real_3_t      v1,
-                             const cs_real_3_t      v2,
-                             double                 len,
-                             cs_analytic_func_t    *ana,
-                             void                  *input,
-                             double                 results[])
+cs_quadrature_edge_2pts_vect(double              tcur,
+                             const cs_real_3_t   v1,
+                             const cs_real_3_t   v2,
+                             double              len,
+                             cs_analytic_func_t *ana,
+                             void               *input,
+                             double              results[])
 {
   cs_real_3_t  gauss_pts[2];
   double  feval[6], weights[2];
@@ -814,29 +671,21 @@ cs_quadrature_edge_2pts_vect(double                 tcur,
 }
 
 /*----------------------------------------------------------------------------*/
-/*!
- * \brief  Compute the integral over an edge with a quadrature rule using 3
- *         Gauss points and weights and add it to \p results
- *         Case of a vector-valued function.
- *
- * \param[in]      tcur         current physical time of the simulation
- * \param[in]      v1           first point of the edge
- * \param[in]      v2           second point of the edge
- * \param[in]      len          length of the edge
- * \param[in]      ana          pointer to the analytic function
- * \param[in]      input        null or pointer to a structure cast on-the-fly
- * \param[in, out] results      array of double
+/*
+ * Compute the integral over an edge with a quadrature rule using 3 Gauss
+ * points and weights and add it to the input results. Case of a vector-valued
+ * functions.
  */
 /*----------------------------------------------------------------------------*/
 
 static inline void
-cs_quadrature_edge_3pts_vect(double                tcur,
-                             const cs_real_3_t     v1,
-                             const cs_real_3_t     v2,
-                             double                len,
-                             cs_analytic_func_t   *ana,
-                             void                 *input,
-                             double                results[])
+cs_quadrature_edge_3pts_vect(double              tcur,
+                             const cs_real_3_t   v1,
+                             const cs_real_3_t   v2,
+                             double              len,
+                             cs_analytic_func_t *ana,
+                             void               *input,
+                             double              results[])
 {
   cs_real_3_t  gauss_pts[3];
   double  feval[9], weights[3];
@@ -856,31 +705,21 @@ cs_quadrature_edge_3pts_vect(double                tcur,
 }
 
 /*----------------------------------------------------------------------------*/
-/*!
- * \brief  Compute the integral over a triangle using a barycentric quadrature
- *         rule and add it to \p results
- *         Case of a scalar-valued function.
- *
- * \param[in]      tcur         current physical time of the simulation
- * \param[in]      v1           first point of the triangle
- * \param[in]      v2           second point of the triangle
- * \param[in]      v3           third point of the triangle
- * \param[in]      area         area of the triangle
- * \param[in]      ana          pointer to the analytic function
- * \param[in]      input        null or pointer to a structure cast on-the-fly
- * \param[in, out] results      array of double
+/*
+ * Compute the integral over a triangle using a barycentric quadrature rule and
+ * add it to the input results. Case of a scalar-valued functions.
  */
 /*----------------------------------------------------------------------------*/
 
 static inline void
-cs_quadrature_tria_1pt_scal(double                 tcur,
-                            const cs_real_3_t      v1,
-                            const cs_real_3_t      v2,
-                            const cs_real_3_t      v3,
-                            double                 area,
-                            cs_analytic_func_t    *ana,
-                            void                  *input,
-                            double                 results[])
+cs_quadrature_tria_1pt_scal(double              tcur,
+                            const cs_real_3_t   v1,
+                            const cs_real_3_t   v2,
+                            const cs_real_3_t   v3,
+                            double              area,
+                            cs_analytic_func_t *ana,
+                            void               *input,
+                            double              results[])
 {
   cs_real_3_t  xg;
   double  evaluation;
@@ -898,31 +737,22 @@ cs_quadrature_tria_1pt_scal(double                 tcur,
 }
 
 /*----------------------------------------------------------------------------*/
-/*!
- * \brief  Compute the integral over a triangle with a quadrature rule using
- *         3 Gauss points and a unique weight and add it to \p results
- *         Case of a scalar-valued function.
- *
- * \param[in]      tcur         current physical time of the simulation
- * \param[in]      v1           first point of the triangle
- * \param[in]      v2           second point of the triangle
- * \param[in]      v3           third point of the triangle
- * \param[in]      area         area of the triangle
- * \param[in]      ana          pointer to the analytic function
- * \param[in]      input        null or pointer to a structure cast on-the-fly
- * \param[in, out] results      array of double
+/*
+ * Compute the integral over a triangle with a quadrature rule using 3 Gauss
+ * points and a unique weight and add it to the input results.  Case of a
+ * scalar-valued functions.
  */
 /*----------------------------------------------------------------------------*/
 
 static inline void
-cs_quadrature_tria_3pts_scal(double                tcur,
-                             const cs_real_3_t     v1,
-                             const cs_real_3_t     v2,
-                             const cs_real_3_t     v3,
-                             double                area,
-                             cs_analytic_func_t   *ana,
-                             void                 *input,
-                             double                results[])
+cs_quadrature_tria_3pts_scal(double              tcur,
+                             const cs_real_3_t   v1,
+                             const cs_real_3_t   v2,
+                             const cs_real_3_t   v3,
+                             double              area,
+                             cs_analytic_func_t *ana,
+                             void               *input,
+                             double              results[])
 {
   cs_real_3_t  gauss_pts[3];
   double  evaluation[3], weights[3];
@@ -938,31 +768,22 @@ cs_quadrature_tria_3pts_scal(double                tcur,
 }
 
 /*----------------------------------------------------------------------------*/
-/*!
- * \brief  Compute the integral over a triangle with a quadrature rule using
- *         4 Gauss points and 4 weights and add it to \p results
- *         Case of a scalar-valued function.
- *
- * \param[in]      tcur         current physical time of the simulation
- * \param[in]      v1           first point of the triangle
- * \param[in]      v2           second point of the triangle
- * \param[in]      v3           third point of the triangle
- * \param[in]      area         area of the triangle
- * \param[in]      ana          pointer to the analytic function
- * \param[in]      input        null or pointer to a structure cast on-the-fly
- * \param[in, out] results      array of double
+/*
+ * Compute the integral over a triangle with a quadrature rule using 4 Gauss
+ * points and 4 weights and add it to the input results. Case of a
+ * scalar-valued functions.
  */
 /*----------------------------------------------------------------------------*/
 
 static inline void
-cs_quadrature_tria_4pts_scal(double                tcur,
-                             const cs_real_3_t     v1,
-                             const cs_real_3_t     v2,
-                             const cs_real_3_t     v3,
-                             double                area,
-                             cs_analytic_func_t   *ana,
-                             void                 *input,
-                             double                results[])
+cs_quadrature_tria_4pts_scal(double              tcur,
+                             const cs_real_3_t   v1,
+                             const cs_real_3_t   v2,
+                             const cs_real_3_t   v3,
+                             double              area,
+                             cs_analytic_func_t *ana,
+                             void               *input,
+                             double              results[])
 {
   cs_real_3_t  gauss_pts[4];
   double  evaluation[4], weights[4];
@@ -977,31 +798,22 @@ cs_quadrature_tria_4pts_scal(double                tcur,
 }
 
 /*----------------------------------------------------------------------------*/
-/*!
- * \brief  Compute the integral over a triangle with a quadrature rule using
- *         7 Gauss points and 7 weights and add it to \p results
- *         Case of a scalar-valued function.
- *
- * \param[in]      tcur         current physical time of the simulation
- * \param[in]      v1           first point of the triangle
- * \param[in]      v2           second point of the triangle
- * \param[in]      v3           third point of the triangle
- * \param[in]      area         area of the triangle
- * \param[in]      ana          pointer to the analytic function
- * \param[in]      input        null or pointer to a structure cast on-the-fly
- * \param[in, out] results      array of double
+/*
+ * Compute the integral over a triangle with a quadrature rule using 7 Gauss
+ * points and 7 weights and add it to the input results. Case of a
+ * scalar-valued functions.
  */
 /*----------------------------------------------------------------------------*/
 
 static inline void
-cs_quadrature_tria_7pts_scal(double                tcur,
-                             const cs_real_3_t     v1,
-                             const cs_real_3_t     v2,
-                             const cs_real_3_t     v3,
-                             double                area,
-                             cs_analytic_func_t   *ana,
-                             void                 *input,
-                             double                results[])
+cs_quadrature_tria_7pts_scal(double              tcur,
+                             const cs_real_3_t   v1,
+                             const cs_real_3_t   v2,
+                             const cs_real_3_t   v3,
+                             double              area,
+                             cs_analytic_func_t *ana,
+                             void               *input,
+                             double              results[])
 {
   cs_real_3_t  gauss_pts[7];
   double  evaluation[7], weights[7];
@@ -1018,31 +830,21 @@ cs_quadrature_tria_7pts_scal(double                tcur,
 }
 
 /*----------------------------------------------------------------------------*/
-/*!
- * \brief  Compute the integral over a triangle using a barycentric quadrature
- *         rule and add it to \p results
- *         Case of a vector-valued function.
- *
- * \param[in]      tcur         current physical time of the simulation
- * \param[in]      v1           1st point of the triangle
- * \param[in]      v2           2nd point of the triangle
- * \param[in]      v3           3rd point of the triangle
- * \param[in]      area         area of the triangle
- * \param[in]      ana          pointer to the analytic function
- * \param[in]      input        null or pointer to a structure cast on-the-fly
- * \param[in, out] results      array of double
+/*
+ * Compute the integral over a triangle using a barycentric quadrature rule and
+ * add it to the input results.  Case of a vector-valued functions.
  */
 /*----------------------------------------------------------------------------*/
 
 static inline void
-cs_quadrature_tria_1pt_vect(double                 tcur,
-                            const cs_real_3_t      v1,
-                            const cs_real_3_t      v2,
-                            const cs_real_3_t      v3,
-                            double                 area,
-                            cs_analytic_func_t    *ana,
-                            void                  *input,
-                            double                 results[])
+cs_quadrature_tria_1pt_vect(double              tcur,
+                            const cs_real_3_t   v1,
+                            const cs_real_3_t   v2,
+                            const cs_real_3_t   v3,
+                            double              area,
+                            cs_analytic_func_t *ana,
+                            void               *input,
+                            double              results[])
 {
   cs_real_3_t  xg;
   double evaluation[3];
@@ -1062,31 +864,22 @@ cs_quadrature_tria_1pt_vect(double                 tcur,
 }
 
 /*----------------------------------------------------------------------------*/
-/*!
- * \brief  Compute the integral over a triangle with a quadrature rule using
- *         3 Gauss points and a unique weight and add it to \p results
- *         Case of a vector-valued function.
- *
- * \param[in]      tcur         current physical time of the simulation
- * \param[in]      v1           first point of the triangle
- * \param[in]      v2           second point of the triangle
- * \param[in]      v3           third point of the triangle
- * \param[in]      area         area of the triangle
- * \param[in]      ana          pointer to the analytic function
- * \param[in]      input        null or pointer to a structure cast on-the-fly
- * \param[in, out] results      array of double
+/*
+ * Compute the integral over a triangle with a quadrature rule using 3 Gauss
+ * points and a unique weight and add it to the input results.  Case of a
+ * vector-valued functions.
  */
 /*----------------------------------------------------------------------------*/
 
 static inline void
-cs_quadrature_tria_3pts_vect(double                tcur,
-                             const cs_real_3_t     v1,
-                             const cs_real_3_t     v2,
-                             const cs_real_3_t     v3,
-                             double                area,
-                             cs_analytic_func_t   *ana,
-                             void                 *input,
-                             double                results[])
+cs_quadrature_tria_3pts_vect(double              tcur,
+                             const cs_real_3_t   v1,
+                             const cs_real_3_t   v2,
+                             const cs_real_3_t   v3,
+                             double              area,
+                             cs_analytic_func_t *ana,
+                             void               *input,
+                             double              results[])
 {
   cs_real_3_t  gauss_pts[3];
   double  evaluation[3*3], weights[3];
@@ -1104,31 +897,22 @@ cs_quadrature_tria_3pts_vect(double                tcur,
 }
 
 /*----------------------------------------------------------------------------*/
-/*!
- * \brief  Compute the integral over a triangle with a quadrature rule using
- *         4 Gauss points and 4 weights and add it to \p results.
- *         Case of a vector-valued function.
- *
- * \param[in]      tcur         current physical time of the simulation
- * \param[in]      v1           first point of the triangle
- * \param[in]      v2           second point of the triangle
- * \param[in]      v3           third point of the triangle
- * \param[in]      area         area of the triangle
- * \param[in]      ana          pointer to the analytic function
- * \param[in]      input        null or pointer to a structure cast on-the-fly
- * \param[in, out] results      array of double
+/*
+ * Compute the integral over a triangle with a quadrature rule using 4 Gauss
+ * points and 4 weights and add it to the input results. Case of a
+ * vector-valued functions.
  */
 /*----------------------------------------------------------------------------*/
 
 static inline void
-cs_quadrature_tria_4pts_vect(double                tcur,
-                             const cs_real_3_t     v1,
-                             const cs_real_3_t     v2,
-                             const cs_real_3_t     v3,
-                             double                area,
-                             cs_analytic_func_t   *ana,
-                             void                 *input,
-                             double                results[])
+cs_quadrature_tria_4pts_vect(double              tcur,
+                             const cs_real_3_t   v1,
+                             const cs_real_3_t   v2,
+                             const cs_real_3_t   v3,
+                             double              area,
+                             cs_analytic_func_t *ana,
+                             void               *input,
+                             double              results[])
 {
   cs_real_3_t  gauss_pts[4];
   double  evaluation[3*4], weights[4];
@@ -1146,31 +930,22 @@ cs_quadrature_tria_4pts_vect(double                tcur,
 }
 
 /*----------------------------------------------------------------------------*/
-/*!
- * \brief  Compute the integral over a triangle with a quadrature rule using
- *         7 Gauss points and 7 weights and add it to \p results.
- *         Case of a vector-valued function.
- *
- * \param[in]      tcur         current physical time of the simulation
- * \param[in]      v1           first point of the triangle
- * \param[in]      v2           second point of the triangle
- * \param[in]      v3           third point of the triangle
- * \param[in]      area         area of the triangle
- * \param[in]      ana          pointer to the analytic function
- * \param[in]      input        null or pointer to a structure cast on-the-fly
- * \param[in, out] results      array of double
+/*
+ * Compute the integral over a triangle with a quadrature rule using 7 Gauss
+ * points and 7 weights and add it to the input results. Case of a
+ * vector-valued functions.
  */
 /*----------------------------------------------------------------------------*/
 
 static inline void
-cs_quadrature_tria_7pts_vect(double                tcur,
-                             const cs_real_3_t     v1,
-                             const cs_real_3_t     v2,
-                             const cs_real_3_t     v3,
-                             double                area,
-                             cs_analytic_func_t   *ana,
-                             void                 *input,
-                             double                results[])
+cs_quadrature_tria_7pts_vect(double              tcur,
+                             const cs_real_3_t   v1,
+                             const cs_real_3_t   v2,
+                             const cs_real_3_t   v3,
+                             double              area,
+                             cs_analytic_func_t *ana,
+                             void               *input,
+                             double              results[])
 {
   cs_real_3_t  gauss_pts[7];
   double  evaluation[3*7], weights[7];
@@ -1188,31 +963,21 @@ cs_quadrature_tria_7pts_vect(double                tcur,
 }
 
 /*----------------------------------------------------------------------------*/
-/*!
- * \brief  Compute the integral over a triangle using a barycentric quadrature
- *         rule and add it to \p results.
- *         Case of a tensor-valued function.
- *
- * \param[in]      tcur         current physical time of the simulation
- * \param[in]      v1           first point of the triangle
- * \param[in]      v2           second point of the triangle
- * \param[in]      v3           third point of the triangle
- * \param[in]      area         area of the triangle
- * \param[in]      ana          pointer to the analytic function
- * \param[in]      input        null or pointer to a structure cast on-the-fly
- * \param[in, out] results      array of double
+/*
+ * Compute the integral over a triangle using a barycentric quadrature rule and
+ * add it to the input results.  Case of a tensor-valued functions.
  */
 /*----------------------------------------------------------------------------*/
 
 static inline void
-cs_quadrature_tria_1pt_tens(double                 tcur,
-                            const cs_real_3_t      v1,
-                            const cs_real_3_t      v2,
-                            const cs_real_3_t      v3,
-                            double                 area,
-                            cs_analytic_func_t    *ana,
-                            void                  *input,
-                            double                 results[])
+cs_quadrature_tria_1pt_tens(double              tcur,
+                            const cs_real_3_t   v1,
+                            const cs_real_3_t   v2,
+                            const cs_real_3_t   v3,
+                            double              area,
+                            cs_analytic_func_t *ana,
+                            void               *input,
+                            double              results[])
 {
   cs_real_3_t  xg;
   double evaluation[9];
@@ -1231,31 +996,22 @@ cs_quadrature_tria_1pt_tens(double                 tcur,
 }
 
 /*----------------------------------------------------------------------------*/
-/*!
- * \brief  Compute the integral over a triangle with a quadrature rule using
- *         3 Gauss points and a unique weight and add it to \p results.
- *         Case of a tensor-valued function.
- *
- * \param[in]      tcur         current physical time of the simulation
- * \param[in]      v1           first point of the triangle
- * \param[in]      v2           second point of the triangle
- * \param[in]      v3           third point of the triangle
- * \param[in]      area         area of the triangle
- * \param[in]      ana          pointer to the analytic function
- * \param[in]      input        null or pointer to a structure cast on-the-fly
- * \param[in, out] results      array of double
+/*
+ * Compute the integral over a triangle with a quadrature rule using 3 Gauss
+ * points and a unique weight and add it to the input results.  Case of a
+ * tensor-valued functions.
  */
 /*----------------------------------------------------------------------------*/
 
 static inline void
-cs_quadrature_tria_3pts_tens(double                tcur,
-                             const cs_real_3_t     v1,
-                             const cs_real_3_t     v2,
-                             const cs_real_3_t     v3,
-                             double                area,
-                             cs_analytic_func_t   *ana,
-                             void                 *input,
-                             double                results[])
+cs_quadrature_tria_3pts_tens(double              tcur,
+                             const cs_real_3_t   v1,
+                             const cs_real_3_t   v2,
+                             const cs_real_3_t   v3,
+                             double              area,
+                             cs_analytic_func_t *ana,
+                             void               *input,
+                             double              results[])
 {
   cs_real_3_t  gauss_pts[3];
   double  evaluation[9*3], weights[3];
@@ -1274,31 +1030,22 @@ cs_quadrature_tria_3pts_tens(double                tcur,
 }
 
 /*----------------------------------------------------------------------------*/
-/*!
- * \brief  Compute the integral over a triangle with a quadrature rule using
- *         4 Gauss points and 4 weights and add it to \p results.
- *         Case of a tensor-valued function.
- *
- * \param[in]      tcur         current physical time of the simulation
- * \param[in]      v1           first point of the triangle
- * \param[in]      v2           second point of the triangle
- * \param[in]      v3           third point of the triangle
- * \param[in]      area         area of the triangle
- * \param[in]      ana          pointer to the analytic function
- * \param[in]      input        null or pointer to a structure cast on-the-fly
- * \param[in, out] results      array of double
+/*
+ * Compute the integral over a triangle with a quadrature rule using 4 Gauss
+ * points and 4 weights and add it to the input results.  Case of a
+ * tensor-valued functions.
  */
 /*----------------------------------------------------------------------------*/
 
 static inline void
-cs_quadrature_tria_4pts_tens(double                tcur,
-                             const cs_real_3_t     v1,
-                             const cs_real_3_t     v2,
-                             const cs_real_3_t     v3,
-                             double                area,
-                             cs_analytic_func_t   *ana,
-                             void                 *input,
-                             double                results[])
+cs_quadrature_tria_4pts_tens(double              tcur,
+                             const cs_real_3_t   v1,
+                             const cs_real_3_t   v2,
+                             const cs_real_3_t   v3,
+                             double              area,
+                             cs_analytic_func_t *ana,
+                             void               *input,
+                             double              results[])
 {
   cs_real_3_t  gauss_pts[4];
   double  evaluation[9*4], weights[4];
@@ -1317,31 +1064,22 @@ cs_quadrature_tria_4pts_tens(double                tcur,
 }
 
 /*----------------------------------------------------------------------------*/
-/*!
- * \brief  Compute the integral over a triangle with a quadrature rule using
- *         7 Gauss points and 7 weights and add it to \p results.
- *         Case of a tensor-valued function.
- *
- * \param[in]      tcur         current physical time of the simulation
- * \param[in]      v1           first point of the triangle
- * \param[in]      v2           second point of the triangle
- * \param[in]      v3           third point of the triangle
- * \param[in]      area         area of the triangle
- * \param[in]      ana          pointer to the analytic function
- * \param[in]      input        null or pointer to a structure cast on-the-fly
- * \param[in, out] results      array of double
+/*
+ * Compute the integral over a triangle with a quadrature rule using 7 Gauss
+ * points and 7 weights and add it to the input results.  Case of a
+ * tensor-valued functions.
  */
 /*----------------------------------------------------------------------------*/
 
 static inline void
-cs_quadrature_tria_7pts_tens(double                tcur,
-                             const cs_real_3_t     v1,
-                             const cs_real_3_t     v2,
-                             const cs_real_3_t     v3,
-                             double                area,
-                             cs_analytic_func_t   *ana,
-                             void                 *input,
-                             double                results[])
+cs_quadrature_tria_7pts_tens(double              tcur,
+                             const cs_real_3_t   v1,
+                             const cs_real_3_t   v2,
+                             const cs_real_3_t   v3,
+                             double              area,
+                             cs_analytic_func_t *ana,
+                             void               *input,
+                             double              results[])
 {
   cs_real_3_t  gauss_pts[7];
   double  evaluation[9*7], weights[7];
@@ -1360,20 +1098,9 @@ cs_quadrature_tria_7pts_tens(double                tcur,
 }
 
 /*----------------------------------------------------------------------------*/
-/*!
- * \brief  Compute the integral over a tetrahedron using a barycentric
- *         quadrature rule and add it to \p results.
- *         Case of a scalar-valued function.
- *
- * \param[in]      tcur         current physical time of the simulation
- * \param[in]      v1           first point of the tetrahedron
- * \param[in]      v2           second point of the tetrahedron
- * \param[in]      v3           third point of the tetrahedron
- * \param[in]      v4           fourth point of the tetrahedron
- * \param[in]      vol          volume of the tetrahedron
- * \param[in]      ana          pointer to the analytic function
- * \param[in]      input        null or pointer to a structure cast on-the-fly
- * \param[in, out] results      array of double
+/*
+ * Compute the integral over a tetrahedron using a barycentric quadrature rule
+ * and add it to the input results.  Case of a scalar-valued functions.
  */
 /*----------------------------------------------------------------------------*/
 
@@ -1402,20 +1129,10 @@ cs_quadrature_tet_1pt_scal(double                 tcur,
 }
 
 /*----------------------------------------------------------------------------*/
-/*!
- * \brief  Compute the integral over a tetrahedron with a quadrature rule using
- *         4 Gauss points and a unique weight and add it to \p results.
- *         Case of a scalar-valued function.
- *
- * \param[in]      tcur         current physical time of the simulation
- * \param[in]      v1           first point of the tetrahedron
- * \param[in]      v2           second point of the tetrahedron
- * \param[in]      v3           third point of the tetrahedron
- * \param[in]      v4           fourth point of the tetrahedron
- * \param[in]      vol          volume of the tetrahedron
- * \param[in]      ana          pointer to the analytic function
- * \param[in]      input        null or pointer to a structure cast on-the-fly
- * \param[in, out] results      array of double
+/*
+ * Compute the integral over a tetrahedron with a quadrature rule using 4 Gauss
+ * points and a unique weight and add it to the input results.  Case of a
+ * scalar-valued functions.
  */
 /*----------------------------------------------------------------------------*/
 
@@ -1444,33 +1161,23 @@ cs_quadrature_tet_4pts_scal(double                tcur,
 }
 
 /*----------------------------------------------------------------------------*/
-/*!
- * \brief  Compute the integral over a tetrahedron with a quadrature rule using
- *         5 Gauss points and 5 weights and add it to \p results.
- *         Case of a scalar-valued function.
- *
- * \param[in]      tcur         current physical time of the simulation
- * \param[in]      v1           first point of the tetrahedron
- * \param[in]      v2           second point of the tetrahedron
- * \param[in]      v3           third point of the tetrahedron
- * \param[in]      v4           fourth point of the tetrahedron
- * \param[in]      vol          volume of the tetrahedron
- * \param[in]      ana          pointer to the analytic function
- * \param[in]      input        null or pointer to a structure cast on-the-fly
- * \param[in, out] results      array of double
+/*
+ * Compute the integral over a tetrahedron with a quadrature rule using 5 Gauss
+ * points and 5 weights and add it to the input results.  Case of a
+ * scalar-valued functions.
  */
 /*----------------------------------------------------------------------------*/
 
 static inline void
-cs_quadrature_tet_5pts_scal(double                tcur,
-                            const cs_real_3_t     v1,
-                            const cs_real_3_t     v2,
-                            const cs_real_3_t     v3,
-                            const cs_real_3_t     v4,
-                            double                vol,
-                            cs_analytic_func_t   *ana,
-                            void                 *input,
-                            double                results[])
+cs_quadrature_tet_5pts_scal(double              tcur,
+                            const cs_real_3_t   v1,
+                            const cs_real_3_t   v2,
+                            const cs_real_3_t   v3,
+                            const cs_real_3_t   v4,
+                            double              vol,
+                            cs_analytic_func_t *ana,
+                            void               *input,
+                            double              results[])
 {
   cs_real_3_t  gauss_pts[5];
   double  evaluation[5], weights[5];
@@ -1486,33 +1193,22 @@ cs_quadrature_tet_5pts_scal(double                tcur,
 }
 
 /*----------------------------------------------------------------------------*/
-/*!
- * \brief  Compute the integral over a tetrahedron using a barycentric
- *         quadrature rule and add it to \p results.
- *         Case of a vector-valued function.
- *
- * \param[in]      tcur         current physical time of the simulation
- * \param[in]      v1           first point of the tetrahedron
- * \param[in]      v2           second point of the tetrahedron
- * \param[in]      v3           third point of the tetrahedron
- * \param[in]      v4           fourth point of the tetrahedron
- * \param[in]      vol          volume of the tetrahedron
- * \param[in]      ana          pointer to the analytic function
- * \param[in]      input        null or pointer to a structure cast on-the-fly
- * \param[in, out] results      array of double
+/*
+ * Compute the integral over a tetrahedron using a barycentric quadrature rule
+ * and add it to the input results.  Case of a vector-valued functions.
  */
 /*----------------------------------------------------------------------------*/
 
 static inline void
-cs_quadrature_tet_1pt_vect(double                 tcur,
-                           const cs_real_3_t      v1,
-                           const cs_real_3_t      v2,
-                           const cs_real_3_t      v3,
-                           const cs_real_3_t      v4,
-                           double                 vol,
-                           cs_analytic_func_t    *ana,
-                           void                  *input,
-                           double                 results[])
+cs_quadrature_tet_1pt_vect(double              tcur,
+                           const cs_real_3_t   v1,
+                           const cs_real_3_t   v2,
+                           const cs_real_3_t   v3,
+                           const cs_real_3_t   v4,
+                           double              vol,
+                           cs_analytic_func_t *ana,
+                           void               *input,
+                           double              results[])
 {
   cs_real_3_t  xg;
   double  evaluation[3];
@@ -1530,35 +1226,25 @@ cs_quadrature_tet_1pt_vect(double                 tcur,
 }
 
 /*----------------------------------------------------------------------------*/
-/*!
- * \brief  Compute the integral over a tetrahedron with a quadrature rule using
- *         4 Gauss points and a unique weight and add it to \p results.
- *         Case of a vector-valued function.
- *
- * \param[in]      tcur         current physical time of the simulation
- * \param[in]      v1           first point of the tetrahedron
- * \param[in]      v2           second point of the tetrahedron
- * \param[in]      v3           third point of the tetrahedron
- * \param[in]      v4           fourth point of the tetrahedron
- * \param[in]      vol          volume of the tetrahedron
- * \param[in]      ana          pointer to the analytic function
- * \param[in]      input        null or pointer to a structure cast on-the-fly
- * \param[in, out] results      array of double
+/*
+ * Compute the integral over a tetrahedron with a quadrature rule using 4 Gauss
+ * points and a unique weight and add it to the input results.  Case of a
+ * vector-valued functions.
  */
 /*----------------------------------------------------------------------------*/
 
 static inline void
-cs_quadrature_tet_4pts_vect(double                tcur,
-                            const cs_real_3_t     v1,
-                            const cs_real_3_t     v2,
-                            const cs_real_3_t     v3,
-                            const cs_real_3_t     v4,
-                            double                vol,
-                            cs_analytic_func_t   *ana,
-                            void                 *input,
-                            double                results[])
+cs_quadrature_tet_4pts_vect(double              tcur,
+                            const cs_real_3_t   v1,
+                            const cs_real_3_t   v2,
+                            const cs_real_3_t   v3,
+                            const cs_real_3_t   v4,
+                            double              vol,
+                            cs_analytic_func_t *ana,
+                            void               *input,
+                            double              results[])
 {
-  cs_real_3_t  gauss_pts[4];
+  cs_real_3_t gauss_pts[4];
   double  evaluation[3*4], weights[4];
 
   /* Compute Gauss points and its unique weight */
@@ -1574,33 +1260,23 @@ cs_quadrature_tet_4pts_vect(double                tcur,
 }
 
 /*----------------------------------------------------------------------------*/
-/*!
- * \brief  Compute the integral over a tetrahedron with a quadrature rule using
- *         5 Gauss points and 5 weights and add it to \p results.
- *         Case of a vector-valued function.
- *
- * \param[in]      tcur         current physical time of the simulation
- * \param[in]      v1           first point of the tetrahedron
- * \param[in]      v2           second point of the tetrahedron
- * \param[in]      v3           third point of the tetrahedron
- * \param[in]      v4           fourth point of the tetrahedron
- * \param[in]      vol          volume of the tetrahedron
- * \param[in]      ana          pointer to the analytic function
- * \param[in]      input        null or pointer to a structure cast on-the-fly
- * \param[in, out] results      array of double
+/*
+ * Compute the integral over a tetrahedron with a quadrature rule using 5 Gauss
+ * points and 5 weights and add it to the input results. Case of a
+ * vector-valued functions.
  */
 /*----------------------------------------------------------------------------*/
 
 static inline void
-cs_quadrature_tet_5pts_vect(double                tcur,
-                            const cs_real_3_t     v1,
-                            const cs_real_3_t     v2,
-                            const cs_real_3_t     v3,
-                            const cs_real_3_t     v4,
-                            double                vol,
-                            cs_analytic_func_t   *ana,
-                            void                 *input,
-                            double                results[])
+cs_quadrature_tet_5pts_vect(double              tcur,
+                            const cs_real_3_t   v1,
+                            const cs_real_3_t   v2,
+                            const cs_real_3_t   v3,
+                            const cs_real_3_t   v4,
+                            double              vol,
+                            cs_analytic_func_t *ana,
+                            void               *input,
+                            double              results[])
 {
   cs_real_3_t  gauss_pts[5];
   double  evaluation[3*5], weights[5];
@@ -1618,33 +1294,22 @@ cs_quadrature_tet_5pts_vect(double                tcur,
 }
 
 /*----------------------------------------------------------------------------*/
-/*!
- * \brief  Compute the integral over a tetrahedron using a barycentric
- *         quadrature rule and add it to \p results.
- *         Case of a tensor-valued function.
- *
- * \param[in]      tcur         current physical time of the simulation
- * \param[in]      v1           first point of the tetrahedron
- * \param[in]      v2           second point of the tetrahedron
- * \param[in]      v3           third point of the tetrahedron
- * \param[in]      v4           fourth point of the tetrahedron
- * \param[in]      vol          volume of the tetrahedron
- * \param[in]      ana          pointer to the analytic function
- * \param[in]      input        null or pointer to a structure cast on-the-fly
- * \param[in, out] results      array of double
+/*
+ * Compute the integral over a tetrahedron using a barycentric quadrature rule
+ * and add it to the input results.  Case of a tensor-valued functions.
  */
 /*----------------------------------------------------------------------------*/
 
 static inline void
-cs_quadrature_tet_1pt_tens(double                 tcur,
-                           const cs_real_3_t      v1,
-                           const cs_real_3_t      v2,
-                           const cs_real_3_t      v3,
-                           const cs_real_3_t      v4,
-                           double                 vol,
-                           cs_analytic_func_t    *ana,
-                           void                  *input,
-                           double                 results[])
+cs_quadrature_tet_1pt_tens(double              tcur,
+                           const cs_real_3_t   v1,
+                           const cs_real_3_t   v2,
+                           const cs_real_3_t   v3,
+                           const cs_real_3_t   v4,
+                           double              vol,
+                           cs_analytic_func_t *ana,
+                           void               *input,
+                           double              results[])
 {
   cs_real_3_t  xg;
   double evaluation[9];
@@ -1661,33 +1326,23 @@ cs_quadrature_tet_1pt_tens(double                 tcur,
 }
 
 /*----------------------------------------------------------------------------*/
-/*!
- * \brief  Compute the integral over a tetrahedron with a quadrature rule using
- *         4 Gauss points and a unique weight and add it to \p results.
- *         Case of a tensor-valued function.
- *
- * \param[in]      tcur         current physical time of the simulation
- * \param[in]      v1           first point of the tetrahedron
- * \param[in]      v2           second point of the tetrahedron
- * \param[in]      v3           third point of the tetrahedron
- * \param[in]      v4           fourth point of the tetrahedron
- * \param[in]      vol          volume of the tetrahedron
- * \param[in]      ana          pointer to the analytic function
- * \param[in]      input        null or pointer to a structure cast on-the-fly
- * \param[in, out] results      array of double
+/*
+ * Compute the integral over a tetrahedron with a quadrature rule using 4 Gauss
+ * points and a unique weight and add it to the input results.  Case of a
+ * tensor-valued functions.
  */
 /*----------------------------------------------------------------------------*/
 
 static inline void
-cs_quadrature_tet_4pts_tens(double                tcur,
-                            const cs_real_3_t     v1,
-                            const cs_real_3_t     v2,
-                            const cs_real_3_t     v3,
-                            const cs_real_3_t     v4,
-                            double                vol,
-                            cs_analytic_func_t   *ana,
-                            void                 *input,
-                            double                results[])
+cs_quadrature_tet_4pts_tens(double              tcur,
+                            const cs_real_3_t   v1,
+                            const cs_real_3_t   v2,
+                            const cs_real_3_t   v3,
+                            const cs_real_3_t   v4,
+                            double              vol,
+                            cs_analytic_func_t *ana,
+                            void               *input,
+                            double              results[])
 {
   cs_real_3_t  gauss_pts[4];
   double  evaluation[9*4], weights[4];
@@ -1706,33 +1361,23 @@ cs_quadrature_tet_4pts_tens(double                tcur,
 }
 
 /*----------------------------------------------------------------------------*/
-/*!
- * \brief  Compute the integral over a tetrahedron with a quadrature rule using
- *         5 Gauss points and 5 weights and add it to \p results
- *         Case of a tensor-valued function.
- *
- * \param[in]      tcur         current physical time of the simulation
- * \param[in]      v1           first point of the tetrahedron
- * \param[in]      v2           second point of the tetrahedron
- * \param[in]      v3           third point of the tetrahedron
- * \param[in]      v4           fourth point of the tetrahedron
- * \param[in]      vol          volume of the tetrahedron
- * \param[in]      ana          pointer to the analytic function
- * \param[in]      input        null or pointer to a structure cast on-the-fly
- * \param[in, out] results      array of double
+/*
+ * Compute the integral over a tetrahedron with a quadrature rule using 5 Gauss
+ * points and 5 weights and add it to the input results Case of a tensor-valued
+ * functions.
  */
 /*----------------------------------------------------------------------------*/
 
 static inline void
-cs_quadrature_tet_5pts_tens(double                tcur,
-                            const cs_real_3_t     v1,
-                            const cs_real_3_t     v2,
-                            const cs_real_3_t     v3,
-                            const cs_real_3_t     v4,
-                            double                vol,
-                            cs_analytic_func_t   *ana,
-                            void                 *input,
-                            double                results[])
+cs_quadrature_tet_5pts_tens(double              tcur,
+                            const cs_real_3_t   v1,
+                            const cs_real_3_t   v2,
+                            const cs_real_3_t   v3,
+                            const cs_real_3_t   v4,
+                            double              vol,
+                            cs_analytic_func_t *ana,
+                            void               *input,
+                            double              results[])
 {
   cs_real_3_t  gauss_pts[5];
   double  evaluation[9*5], weights[5];
@@ -1751,19 +1396,10 @@ cs_quadrature_tet_5pts_tens(double                tcur,
 }
 
 /*----------------------------------------------------------------------------*/
-/*!
- * \brief  Compute the integral over a orthoganal hexahedron using a barycentric
- *         quadrature rule and add it to \p results.
- *         Case of a vector-valued function.
- *
- * \param[in]      tcur         current physical time of the simulation
- * \param[in]      vb           barycenter
- * \param[in]      hx           length along x-dir
- * \param[in]      hy           length along y-dir
- * \param[in]      hz           length along z-dir
- * \param[in]      ana          pointer to the analytic function
- * \param[in]      input        null or pointer to a structure cast on-the-fly
- * \param[in, out] results      array of double
+/*
+ * Compute the integral over a orthogonal hexahedron using a barycentric
+ * quadrature rule and add it to the input results.
+ * Case of a vector-valued functions.
  */
 /*----------------------------------------------------------------------------*/
 
@@ -1791,19 +1427,10 @@ cs_quadrature_hex_1pt_vect(double              tcur,
 }
 
 /*----------------------------------------------------------------------------*/
-/*!
- * \brief  Compute the integral over an orthoganal hexahedron with a quadrature
- * rule using 8 Gauss points and a unique weight and add it to \p results. Case
- * of a vector-valued function.
- *
- * \param[in]      tcur         current physical time of the simulation
- * \param[in]      vb           barycenter
- * \param[in]      hx           length along x-dir
- * \param[in]      hy           length along y-dir
- * \param[in]      hz           length along z-dir
- * \param[in]      ana          pointer to the analytic function
- * \param[in]      input        null or pointer to a structure cast on-the-fly
- * \param[in, out] results      array of double
+/*
+ * Compute the integral over an orthogonal hexahedron with a quadrature rule
+ * using 8 Gauss points and a unique weight and add it to the input
+ * results. Case of a vector-valued functions.
  */
 /*----------------------------------------------------------------------------*/
 
@@ -1833,20 +1460,11 @@ cs_quadrature_hex_8pts_vect(double              tcur,
 }
 
 /*----------------------------------------------------------------------------*/
-/*!
- * \brief  Compute the integral over an orthogonal hexahedron with a quadrature
- * rule using 27 Gauss points add it to \p results. Case of a
- * vector-valued function.
+/*
+ * Compute the integral over an orthogonal hexahedron with a quadrature rule
+ * using 27 Gauss points add it to the input results. Case of a vector-valued
+ * functions.
  *
- * \param[in]      tcur         current physical time of the simulation
- * \param[in]      vb           barycenter
- * \param[in]      hx           length along x-dir
- * \param[in]      hy           length along y-dir
- * \param[in]      hz           length along z-dir
- * \param[in]      ana          pointer to the analytic function
- * \param[in]      input        null or pointer to a structure cast on-the-fly
- * \param[in, out] results      array of double
- */
 /*----------------------------------------------------------------------------*/
 
 static inline void
@@ -1875,21 +1493,15 @@ cs_quadrature_hex_27pts_vect(double              tcur,
 }
 
 /*----------------------------------------------------------------------------*/
-/*!
- * \brief  Retrieve the integral function according to the quadrature type
- *         and the stride provided
- *         Case of integral along edges.
- *
- * \param[in]     dim          dimension of the function to integrate
- * \param[in]     qtype        quadrature type
- *
- * \return a pointer to the integral function
+/*
+ * Retrieve the integral function according to the quadrature type and the
+ * stride provided. Case of integral along edges.
  */
 /*----------------------------------------------------------------------------*/
 
 static inline cs_quadrature_edge_integral_t *
-cs_quadrature_get_edge_integral(int                   dim,
-                                cs_quadrature_type_t  qtype)
+cs_quadrature_get_edge_integral(int                  dim,
+                                cs_quadrature_type_t qtype)
 {
   switch (dim) {
 
@@ -1940,20 +1552,15 @@ cs_quadrature_get_edge_integral(int                   dim,
 }
 
 /*----------------------------------------------------------------------------*/
-/*!
- * \brief  Retrieve the integral function according to the quadrature type
- *         and the stride provided
- *
- * \param[in]     dim          dimension of the function to integrate
- * \param[in]     qtype        quadrature type
- *
- * \return a pointer to the integral function
+/*
+ * Retrieve the integral function according to the quadrature type and the
+ * stride provided.
  */
 /*----------------------------------------------------------------------------*/
 
 static inline cs_quadrature_tria_integral_t *
-cs_quadrature_get_tria_integral(int                   dim,
-                                cs_quadrature_type_t  qtype)
+cs_quadrature_get_tria_integral(int                  dim,
+                                cs_quadrature_type_t qtype)
 {
   switch (dim) {
 
@@ -2022,20 +1629,15 @@ cs_quadrature_get_tria_integral(int                   dim,
 }
 
 /*----------------------------------------------------------------------------*/
-/*!
- * \brief  Retrieve the integral function according to the quadrature type
- *         and the stride provided
- *
- * \param[in]     dim          dimension of the function to integrate
- * \param[in]     qtype        quadrature type
- *
- * \return a pointer to the integral function
+/*
+ * Retrieve the integral function according to the quadrature type and the
+ * stride provided.
  */
 /*----------------------------------------------------------------------------*/
 
 static inline cs_quadrature_tetra_integral_t *
-cs_quadrature_get_tetra_integral(int                   dim,
-                                 cs_quadrature_type_t  qtype)
+cs_quadrature_get_tetra_integral(int                  dim,
+                                 cs_quadrature_type_t qtype)
 {
   switch (dim) {
 
@@ -2105,19 +1707,15 @@ cs_quadrature_get_tetra_integral(int                   dim,
 }
 
 /*----------------------------------------------------------------------------*/
-/*!
- * \brief  Retrieve the integral function according to the quadrature type
- *         and the stride provided for an hexahedron
- *
- * \param[in]     dim          dimension of the function to integrate
- * \param[in]     qtype        quadrature type
- *
- * \return a pointer to the integral function
+/*
+ * Retrieve the integral function according to the quadrature type and the
+ * stride provided for an hexahedron.
  */
 /*----------------------------------------------------------------------------*/
 
 static inline cs_quadrature_hexa_integral_t *
-cs_quadrature_get_hexa_integral(int dim, cs_quadrature_type_t qtype)
+cs_quadrature_get_hexa_integral(int                  dim,
+                                cs_quadrature_type_t qtype)
 {
   switch (dim) {
 
@@ -2154,21 +1752,16 @@ cs_quadrature_get_hexa_integral(int dim, cs_quadrature_type_t qtype)
 }
 
 /*----------------------------------------------------------------------------*/
-/*!
- * \brief  Get the flags adapted to the given quadrature type \p qtype and the
- *         location on which the quadrature should be performed
- *
- * \param[in] qtype    \ref cs_quadrature_type_t
- * \param[in] loc      It could be \ref CS_FLAG_CELL, \ref CS_FLAG_FACE or
- *                     \ref CS_FLAG_EDGE plus \ref CS_FLAG_PRIMAL or
- *                     \ref CS_FLAG_DUAL
- *
- * \return  metadata stored in a \ref cs_eflag_t to build a \ref cs_cell_mesh_t
+/*
+ * Get the flags adapted to the given quadrature type and the location on which
+ * the quadrature should be performed.
  */
 /*----------------------------------------------------------------------------*/
 
 cs_eflag_t
-cs_quadrature_get_flag(const cs_quadrature_type_t  qtype,
-                       const cs_flag_t             loc);
+cs_quadrature_get_flag(const cs_quadrature_type_t qtype,
+                       const cs_flag_t            loc);
+
+/*----------------------------------------------------------------------------*/
 
 #endif /* CS_QUADRATURE_H */

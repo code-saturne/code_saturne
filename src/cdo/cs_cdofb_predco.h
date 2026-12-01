@@ -69,12 +69,8 @@ using cs_cdofb_predco_t = cs::cdo_navsto_predco_ctx_t;
  *============================================================================*/
 
 /*----------------------------------------------------------------------------*/
-/*!
- * \brief  Set shared pointers from the main domain members
- *
- * \param[in]  quant       additional mesh quantities struct.
- * \param[in]  connect     pointer to a \ref cs_cdo_connect_t struct.
- * \param[in]  time_step   pointer to a \ref cs_time_step_t structure
+/*
+ * Set shared pointers from the main domain members
  */
 /*----------------------------------------------------------------------------*/
 
@@ -84,17 +80,8 @@ cs_cdofb_predco_init_common(const cs_cdo_quantities_t *quant,
                             const cs_time_step_t      *time_step);
 
 /*----------------------------------------------------------------------------*/
-/*!
- * \brief  Initialize a cs_cdofb_predco_t structure
- *
- * \param[in] nsp         pointer to a \ref cs_navsto_param_t structure
- * \param[in] adv_field   pointer to \ref cs_adv_field_t structure
- * \param[in] mflux       current values of the mass flux across primal faces
- * \param[in] mflux_pre   previous values of the mass flux across primal faces
- * \param[in] fb_type     type of boundary for each boundary face
- * \param[in] nsc_input   pointer to a \ref cs_navsto_projection_t structure
- *
- * \return a pointer to a new allocated cs_cdofb_predco_t structure
+/*
+ * Initialize a cs_cdofb_predco_t structure
  */
 /*----------------------------------------------------------------------------*/
 
@@ -107,12 +94,8 @@ cs_cdofb_predco_init_scheme_context(const cs_navsto_param_t *nsp,
                                     void                    *nsc_input);
 
 /*----------------------------------------------------------------------------*/
-/*!
- * \brief  Destroy a cs_cdofb_predco_t structure
- *
- * \param[in] sc   pointer to a scheme context structure to free
- *
- * \return a null pointer
+/*
+ * Destroy a cs_cdofb_predco_t structure
  */
 /*----------------------------------------------------------------------------*/
 
@@ -120,13 +103,9 @@ void *
 cs_cdofb_predco_free_scheme_context(cs_cdofb_predco_t *sc);
 
 /*----------------------------------------------------------------------------*/
-/*!
- * \brief  Solve the unsteady Navier-Stokes system with a CDO face-based scheme
- *         using a Artificial Compressibility approach and an Euler time scheme
- *
- * \param[in]      mesh            pointer to a \ref cs_mesh_t structure
- * \param[in]      nsp             pointer to a \ref cs_navsto_param_t structure
- * \param[in, out] sc     pointer to a \ref cs_cdofb_predco_t structure
+/*
+ * Solve the unsteady Navier-Stokes system with a CDO face-based scheme
+ * using a Artificial Compressibility approach and an Euler time scheme.
  */
 /*----------------------------------------------------------------------------*/
 
@@ -134,5 +113,7 @@ void
 cs_cdofb_predco_compute_implicit(const cs_mesh_t         *mesh,
                                  const cs_navsto_param_t *nsp,
                                  cs_cdofb_predco_t       *sc);
+
+/*----------------------------------------------------------------------------*/
 
 #endif /* CS_CDOFB_PREDCO_H */

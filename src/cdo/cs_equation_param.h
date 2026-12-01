@@ -321,7 +321,7 @@ struct cs_equation_param_t {
    * Iteration limit for the reconstruction of the right-hand sides of the
    * equations with a first-order scheme in time (standard case), the default
    * values are 2 for pressure and 1 for the other variables. With a
-   * second-order scheme in time (\ref optcal::ischtp "ischtp" = 2) or LES, the
+   * second-order scheme in time (ischtp = 2) or LES, the
    * default values are 5 for pressure and 10 for the other variables.
    *
    * \var imvisf
@@ -384,7 +384,7 @@ struct cs_equation_param_t {
    * - 0.5: second-order\n
    * For the pressure, \ref theta is always 1. For  the other variables,
    * \ref theta = 0.5 is used when the  second-order time scheme is activated
-   * (\ref optcal::ischtp "ischtp = 2", standard for LES calculations),
+   * (ischtp = 2, standard for LES calculations),
    * otherwise \ref theta = 1.
    *
    * \var blencv
@@ -1585,56 +1585,37 @@ cs_equation_param_has_name(cs_equation_param_t *eqp,
 
 /*----------------------------------------------------------------------------*/
 /*
- * \brief Create a \ref cs_equation_param_t structure
- *
- * \param[in] name        name of the equation
- * \param[in] type        type of equation
- * \param[in] dim         dim of the variable associated to this equation
- * \param[in] default_bc  type of boundary condition set by default
- *
- * \return a pointer to a new allocated \ref cs_equation_param_t structure
+ * Create a cs_equation_param_t structure
  */
 /*----------------------------------------------------------------------------*/
 
 cs_equation_param_t *
-cs_equation_param_create(const char         *name,
-                         cs_equation_type_t  type,
-                         int                 dim,
-                         cs_param_bc_type_t  default_bc);
+cs_equation_param_create(const char        *name,
+                         cs_equation_type_t type,
+                         int                dim,
+                         cs_param_bc_type_t default_bc);
 
 /*----------------------------------------------------------------------------*/
 /*
- * \brief Create a \ref cs_equation_param_t structure
- *
- * \deprecated Renamed to\ref cs_equation_param_create.
- *
- * \param[in] name        name of the equation
- * \param[in] type        type of equation
- * \param[in] dim         dim of the variable associated to this equation
- * \param[in] default_bc  type of boundary condition set by default
- *
- * \return a pointer to a new allocated \ref cs_equation_param_t structure
+ * Create a cs_equation_param_t structure.
+ * (deprecated) Renamed to cs_equation_param_create.
  */
 /*----------------------------------------------------------------------------*/
 
 [[deprecated("Use cs_equation_param_create instead")]]
 inline cs_equation_param_t *
-cs_equation_create_param(const char         *name,
-                         cs_equation_type_t  type,
-                         int                 dim,
-                         cs_param_bc_type_t  default_bc)
+cs_equation_create_param(const char        *name,
+                         cs_equation_type_t type,
+                         int                dim,
+                         cs_param_bc_type_t default_bc)
 {
   return cs_equation_param_create(name, type, dim, default_bc);
 }
 
 /*----------------------------------------------------------------------------*/
 /*
- * \brief Copy the settings from one \ref cs_equation_param_t structure to
- *        another one. The name is not copied.
- *
- * \param[in]      ref          pointer to the reference cs_equation_param_t
- * \param[in, out] dst          pointer to the cs_equation_param_t to update
- * \param[in]      copy_fld_id  copy also the field id or not
+ * Copy the settings from one cs_equation_param_t structure to another one. The
+ * name is not copied.
  */
 /*----------------------------------------------------------------------------*/
 
@@ -1645,12 +1626,9 @@ cs_equation_param_copy_from(const cs_equation_param_t *ref,
 
 /*----------------------------------------------------------------------------*/
 /*
- * \brief Copy only the part dedicated to the boundary conditions and the DoF
- *        (degrees of freedom) enforcement from one \ref cs_equation_param_t
- *        structure to another one.
- *
- * \param[in]      ref  pointer to the reference \ref cs_equation_param_t
- * \param[in, out] dst  pointer to the \ref cs_equation_param_t to update
+ * Copy only the part dedicated to the boundary conditions and the DoF (degrees
+ * of freedom) enforcement from one cs_equation_param_t structure to another
+ * one.
  */
 /*----------------------------------------------------------------------------*/
 
@@ -1660,14 +1638,9 @@ cs_equation_param_copy_bc(const cs_equation_param_t *ref,
 
 /*----------------------------------------------------------------------------*/
 /*
- * \brief Copy the settings from one \ref cs_equation_param_t structure to
- *        another one. The name is not copied.
- *
- * \deprecated Renamed to\ref cs_equation_param_copy_from.
- *
- * \param[in]      ref       pointer to the reference \ref cs_equation_param_t
- * \param[in, out] dst       pointer to the \ref cs_equation_param_t to update
- * \param[in]      copy_fid  copy also the field id or not
+ * Copy the settings from one \ref cs_equation_param_t structure to another
+ * one. The name is not copied.
+ * (deprecated) Renamed to cs_equation_param_copy_from.
  */
 /*----------------------------------------------------------------------------*/
 
@@ -1682,15 +1655,9 @@ cs_equation_copy_param_from(const cs_equation_param_t *ref,
 
 /*----------------------------------------------------------------------------*/
 /*
- * \brief Free the contents of a \ref cs_equation_param_t
- *
- * The cs_equation_param_t structure itself is not freed, but all its
- * sub-structures are freed.
- *
- * This is useful for equation parameters which are accessed through
- * field keywords.
- *
- * \param[in, out] eqp  pointer to a \ref cs_equation_param_t
+ * Free the contents of a cs_equation_param_t. The cs_equation_param_t
+ * structure itself is not freed, but all its sub-structures are freed. This is
+ * useful for equation parameters which are accessed through field keywords.
  */
 /*----------------------------------------------------------------------------*/
 
@@ -1699,11 +1666,7 @@ cs_equation_param_clear(cs_equation_param_t *eqp);
 
 /*----------------------------------------------------------------------------*/
 /*
- * \brief Free a \ref cs_equation_param_t
- *
- * \param[in] eqp  pointer to a \ref cs_equation_param_t
- *
- * \return a null pointer
+ * Free a cs_equation_param_t.
  */
 /*----------------------------------------------------------------------------*/
 
@@ -1712,12 +1675,8 @@ cs_equation_param_free(cs_equation_param_t *eqp);
 
 /*----------------------------------------------------------------------------*/
 /*
- * \brief Set a parameter attached to a keyname in a \ref cs_equation_param_t
- *        structure
- *
- * \param[in, out] eqp     pointer to a \ref cs_equation_param_t structure
- * \param[in]      key     key related to the member of eq to set
- * \param[in]      keyval  accessor to the value to set
+ * Set a parameter attached to a keyname in a \ref cs_equation_param_t
+ * structure.
  */
 /*----------------------------------------------------------------------------*/
 
@@ -1728,14 +1687,8 @@ cs_equation_param_set(cs_equation_param_t *eqp,
 
 /*----------------------------------------------------------------------------*/
 /*
- * \brief Set a parameter attached to a keyname in a \ref cs_equation_param_t
- *        structure
- *
- * \deprecated Renamed to\ref cs_equation_param_set.
- *
- * \param[in, out] eqp     pointer to a \ref cs_equation_param_t structure
- * \param[in]      key     key related to the member of eq to set
- * \param[in]      keyval  accessor to the value to set
+ * Set a parameter attached to a keyname in a cs_equation_param_t structure.
+ * (deprecated) Renamed to cs_equation_param_set.
  */
 /*----------------------------------------------------------------------------*/
 
@@ -1750,12 +1703,8 @@ cs_equation_set_param(cs_equation_param_t *eqp,
 
 /*----------------------------------------------------------------------------*/
 /*
- * \brief Get the pointer to the set of parameters to handle the SLES solver
- *        associated to this set of equation parameters
- *
- * \param[in] eqp  pointer to a \ref cs_equation_param_t structure
- *
- * \return a pointer to a cs_param_sles_t structure
+ * Get the pointer to the set of parameters to handle the SLES solver
+ * associated to this set of equation parameters.
  */
 /*----------------------------------------------------------------------------*/
 
@@ -1764,12 +1713,8 @@ cs_equation_param_get_sles_param(cs_equation_param_t *eqp);
 
 /*----------------------------------------------------------------------------*/
 /*
- * \brief Get the pointer to the set of parameters to handle the SLES solver
- *        associated to this set of equation parameters
- *
- * \param[in] eqp  pointer to a \ref cs_equation_param_t structure
- *
- * \return a pointer to a cs_param_saddle_t structure
+ * Get the pointer to the set of parameters to handle the SLES solver
+ * associated to this set of equation parameters.
  */
 /*----------------------------------------------------------------------------*/
 
@@ -1778,11 +1723,8 @@ cs_equation_param_get_saddle_param(cs_equation_param_t *eqp);
 
 /*----------------------------------------------------------------------------*/
 /*
- * \brief Set parameters for initializing SLES structures used for the
- *        resolution of the linear system.
- *        Settings are related to this equation.
- *
- * \param[in, out] eqp  pointer to a cs_equation_param_t structure
+ * Set parameters for initializing SLES structures used for the resolution of
+ * the linear system. Settings are related to this equation.
  */
 /*----------------------------------------------------------------------------*/
 
@@ -1791,25 +1733,19 @@ cs_equation_param_set_sles(cs_equation_param_t *eqp);
 
 /*----------------------------------------------------------------------------*/
 /*
- * \brief Apply the given quadrature rule to all existing definitions under the
- *        cs_equation_param_t structure. To get a more detailed control of the
- *        quadrature rule, please consider the function
- *        \ref cs_xdef_set_quadrature
- *
- * \param[in, out] eqp    pointer to a \ref cs_equation_param_t structure
- * \param[in]      qtype  type of quadrature to apply
+ * Apply the given quadrature rule to all existing definitions under the
+ * cs_equation_param_t structure. To get a more detailed control of the
+ * quadrature rule, please consider the function cs_xdef_set_quadrature
  */
 /*----------------------------------------------------------------------------*/
 
 void
-cs_equation_param_set_quadrature_to_all(cs_equation_param_t  *eqp,
-                                        cs_quadrature_type_t  qtype);
+cs_equation_param_set_quadrature_to_all(cs_equation_param_t *eqp,
+                                        cs_quadrature_type_t qtype);
 
 /*----------------------------------------------------------------------------*/
 /*
- * \brief Lock settings to prevent from unwanted modifications.
- *
- * \param[in, out] eqp  pointer to a \ref cs_equation_param_t structure
+ * Lock settings to prevent from unwanted modifications.
  */
 /*----------------------------------------------------------------------------*/
 
@@ -1818,10 +1754,8 @@ cs_equation_param_lock_settings(cs_equation_param_t *eqp);
 
 /*----------------------------------------------------------------------------*/
 /*
- * \brief Unlock settings. Be sure that is really wanted (inconsistency between
- *        the setup logging and what is used may appear)
- *
- * \param[in, out] eqp  pointer to a \ref cs_equation_param_t structure
+ * Unlock settings. Be sure that is really wanted (inconsistency between the
+ * setup logging and what is used may appear).
  */
 /*----------------------------------------------------------------------------*/
 
@@ -1830,11 +1764,9 @@ cs_equation_param_unlock_settings(cs_equation_param_t *eqp);
 
 /*----------------------------------------------------------------------------*/
 /*
- * \brief At this stage, the numerical settings should not be modified anymore
- *        by the user. One makes a last set of modifications if needed to
- *        ensure a consistent numerical settings.
- *
- * \param[in, out] eqp  pointer to a \ref cs_equation_param_t structure
+ * At this stage, the numerical settings should not be modified anymore by the
+ * user. One makes a last set of modifications if needed to ensure a consistent
+ * numerical settings.
  */
 /*----------------------------------------------------------------------------*/
 
@@ -1843,9 +1775,7 @@ cs_equation_param_ensure_consistent_settings(cs_equation_param_t *eqp);
 
 /*----------------------------------------------------------------------------*/
 /*
- * \brief Print the detail of a \ref cs_equation_param_t structure
- *
- * \param[in] eqp  pointer to a \ref cs_equation_param_t structure
+ * Print the detail of a cs_equation_param_t structure.
  */
 /*----------------------------------------------------------------------------*/
 
@@ -1854,12 +1784,8 @@ cs_equation_param_log(const cs_equation_param_t *eqp);
 
 /*----------------------------------------------------------------------------*/
 /*
- * \brief Ask if the parameter settings of the equation has requested the
- *        treatment of Robin boundary conditions
- *
- * \param[in] eqp  pointer to a \ref cs_equation_param_t
- *
- * \return true or false
+ * Ask if the parameter settings of the equation has requested the treatment of
+ * Robin boundary conditions.
  */
 /*----------------------------------------------------------------------------*/
 
@@ -1868,18 +1794,10 @@ cs_equation_param_has_robin_bc(const cs_equation_param_t *eqp);
 
 /*----------------------------------------------------------------------------*/
 /*
- * \brief Define the initial condition for the unknown related to this
- *        equation. This definition applies to a volume zone.
- *        By default, the unknown is set to zero everywhere.
- *        Here a constant value is set to all the unknows belonging to the
- *        given zone with name z_name
- *
- * \param[in, out] eqp     pointer to a cs_equation_param_t structure
- * \param[in]      z_name  name of the associated zone (if nullptr or "" all
- *                         cells are considered)
- * \param[in]      val     pointer to the value
- *
- * \return a pointer to the new \ref cs_xdef_t structure
+ * Define the initial condition for the unknown related to this equation. This
+ * definition applies to a volume zone. By default, the unknown is set to zero
+ * everywhere. Here a constant value is set to all the unknows belonging to the
+ * given zone with name z_name.
  */
 /*----------------------------------------------------------------------------*/
 
@@ -1890,19 +1808,11 @@ cs_equation_add_ic_by_value(cs_equation_param_t *eqp,
 
 /*----------------------------------------------------------------------------*/
 /*
- * \brief Define the initial condition for the unknown related to this
- *        equation. This definition applies to a volume zone.
- *        By default, the unknown is set to zero everywhere.
- *        Here the value set to each unknown belonging to the given zone with
- *        name z_name is such that the integral over the cells of the zone
- *        returns the requested quantity
- *
- * \param[in, out] eqp       pointer to a cs_equation_param_t structure
- * \param[in]      z_name    name of the associated zone (if null or "" all
- *                           cells are considered)
- * \param[in]      quantity  quantity to distribute over the mesh location
- *
- * \return a pointer to the new \ref cs_xdef_t structure
+ * Define the initial condition for the unknown related to this equation. This
+ * definition applies to a volume zone. By default, the unknown is set to zero
+ * everywhere. Here the value set to each unknown belonging to the given zone
+ * with name z_name is such that the integral over the cells of the zone
+ * returns the requested quantity.
  */
 /*----------------------------------------------------------------------------*/
 
@@ -1913,19 +1823,10 @@ cs_equation_add_ic_by_qov(cs_equation_param_t *eqp,
 
 /*----------------------------------------------------------------------------*/
 /*
- * \brief Define the initial condition for the unknown related to this
- *        equation. This definition applies to a volume zone.
- *        By default, the unknown is set to zero everywhere.
- *        Here the initial value for each unknown associated to the zone with
- *        name z_name is set according to an analytical function
- *
- * \param[in, out] eqp       pointer to a cs_equation_param_t structure
- * \param[in]      z_name    name of the associated zone (if null or "" if
- *                           all cells are considered)
- * \param[in]      analytic  pointer to an analytic function
- * \param[in]      input     null or pointer to a structure cast on-the-fly
- *
- * \return a pointer to the new \ref cs_xdef_t structure
+ * Define the initial condition for the unknown related to this equation. This
+ * definition applies to a volume zone. By default, the unknown is set to zero
+ * everywhere. Here the initial value for each unknown associated to the zone
+ * with name z_name is set according to an analytical function.
  */
 /*----------------------------------------------------------------------------*/
 
@@ -1937,19 +1838,9 @@ cs_equation_add_ic_by_analytic(cs_equation_param_t *eqp,
 
 /*----------------------------------------------------------------------------*/
 /*
- * \brief Define the initial condition for the unknown related to this
- *        equation. This definition applies to a volume zone.
- *        By default, the unknown is set to zero everywhere.
- *        Case of a definition by a DoF function.
- *
- * \param[in, out] eqp       pointer to a cs_equation_param_t structure
- * \param[in]      z_name    name of the associated zone (if null or "" if
- *                           all cells are considered)
- * \param[in]      loc_flag  where information is computed
- * \param[in]      func      pointer to a DoF function
- * \param[in]      input     null or pointer to a structure cast on-the-fly
- *
- * \return a pointer to the new \ref cs_xdef_t structure
+ * Define the initial condition for the unknown related to this equation. This
+ * definition applies to a volume zone. By default, the unknown is set to zero
+ * everywhere. Case of a definition by a DoF function.
  */
 /*----------------------------------------------------------------------------*/
 
@@ -1962,12 +1853,9 @@ cs_equation_add_ic_by_dof_func(cs_equation_param_t *eqp,
 
 /*----------------------------------------------------------------------------*/
 /*
- * \brief Set a boundary condition from an existing \ref cs_xdef_t structure
- *        The lifecycle of the cs_xdef_t structure is now managed by the
- *        current \ref cs_equation_param_t structure.
- *
- * \param[in, out] eqp   pointer to a cs_equation_param_t structure
- * \param[in]      xdef  pointer to the \ref cs_xdef_t structure to transfer
+ * Set a boundary condition from an existing cs_xdef_t structure The lifecycle
+ * of the cs_xdef_t structure is now managed by the current cs_equation_param_t
+ * structure.
 */
 /*----------------------------------------------------------------------------*/
 
@@ -1977,171 +1865,100 @@ cs_equation_add_xdef_bc(cs_equation_param_t *eqp,
 
 /*----------------------------------------------------------------------------*/
 /*
- * \brief Define and initialize a new structure to set a boundary condition
- *        related to the given equation structure
- *        z_name corresponds to the name of a pre-existing cs_zone_t
- *
- * \param[in, out] eqp      pointer to a cs_equation_param_t structure
- * \param[in]      bc_type  type of boundary condition to add
- * \param[in]      z_name   name of the related boundary zone
- * \param[in]      values   pointer to a array storing the values
- *
- * \return a pointer to the new \ref cs_xdef_t structure
+ * Define and initialize a new structure to set a boundary condition related to
+ * the given equation structure. z_name corresponds to the name of a
+ * pre-existing cs_zone_t.
  */
 /*----------------------------------------------------------------------------*/
 
 cs_xdef_t *
-cs_equation_add_bc_by_value(cs_equation_param_t      *eqp,
-                            const cs_param_bc_type_t  bc_type,
-                            const char               *z_name,
-                            cs_real_t                *values);
+cs_equation_add_bc_by_value(cs_equation_param_t     *eqp,
+                            const cs_param_bc_type_t bc_type,
+                            const char              *z_name,
+                            cs_real_t               *values);
 
 /*----------------------------------------------------------------------------*/
 /*
- * \brief Define and initialize a new structure to set a boundary condition
- *        related to the given equation structure
- *        z_name corresponds to the name of a pre-existing cs_zone_t
- *
- * \param[in, out] eqp          pointer to a cs_equation_param_t structure
- * \param[in]      bc_type      type of boundary condition to add
- * \param[in]      z_name       name of the related boundary zone
- * \param[in]      loc          information to know where are located values
- * \param[in]      array        pointer to an array
- * \param[in]      is_owner     transfer the lifecycle to the cs_xdef_t struct.
- *                              (true or false)
- * \param[in]      full_length  if true, size of "array" should be allocated
- *                              to the total numbers of entities related to the
- *                              given location. If false, a new list is
- *                              allocated and filled with the related subset
- *                              indirection.
- *
- * \return a pointer to the new allocated \ref cs_xdef_t structure
+ * Define and initialize a new structure to set a boundary condition related to
+ * the given equation structure. z_name corresponds to the name of a
+ * pre-existing cs_zone_t.
  */
 /*----------------------------------------------------------------------------*/
 
 cs_xdef_t *
-cs_equation_add_bc_by_array(cs_equation_param_t      *eqp,
-                            const cs_param_bc_type_t  bc_type,
-                            const char               *z_name,
-                            cs_flag_t                 loc,
-                            cs_real_t                *array,
-                            bool                      is_owner,
-                            bool                      full_length);
+cs_equation_add_bc_by_array(cs_equation_param_t     *eqp,
+                            const cs_param_bc_type_t bc_type,
+                            const char              *z_name,
+                            cs_flag_t                loc,
+                            cs_real_t               *array,
+                            bool                     is_owner,
+                            bool                     full_length);
 
 /*----------------------------------------------------------------------------*/
 /*
- * \brief Define and initialize a new structure to set a boundary condition
- *        related to the given equation structure
- *        z_name corresponds to the name of a pre-existing cs_zone_t
- *
- * \param[in, out] eqp      pointer to a cs_equation_param_t structure
- * \param[in]      bc_type  type of boundary condition to add
- * \param[in]      z_name   name of the related boundary zone
- * \param[in]      field    pointer to a cs_field_t structure
- *
- * \return a pointer to the new allocated \ref cs_xdef_t structure
+ * Define and initialize a new structure to set a boundary condition related to
+ * the given equation structure. z_name corresponds to the name of a
+ * pre-existing cs_zone_t.
  */
 /*----------------------------------------------------------------------------*/
 
 cs_xdef_t *
-cs_equation_add_bc_by_field(cs_equation_param_t      *eqp,
-                            const cs_param_bc_type_t  bc_type,
-                            const char               *z_name,
-                            cs_field_t               *field);
+cs_equation_add_bc_by_field(cs_equation_param_t     *eqp,
+                            const cs_param_bc_type_t bc_type,
+                            const char              *z_name,
+                            cs_field_t              *field);
 
 /*----------------------------------------------------------------------------*/
 /*
- * \brief Define and initialize a new structure to set a boundary condition
- *        related to the given equation param structure
- *        ml_name corresponds to the name of a pre-existing cs_mesh_location_t
- *
- * \param[in, out] eqp       pointer to a cs_equation_param_t structure
- * \param[in]      bc_type   type of boundary condition to add
- * \param[in]      z_name    name of the associated zone (if null or "" if
- *                           all cells are considered)
- * \param[in]      analytic  pointer to an analytic function defining the value
- * \param[in]      input     null or pointer to a structure cast on-the-fly
- *
- * \return a pointer to the new \ref cs_xdef_t structure
+ * Define and initialize a new structure to set a boundary condition related to
+ * the given equation param structure.  ml_name corresponds to the name of a
+ * pre-existing cs_mesh_location_t.
 */
 /*----------------------------------------------------------------------------*/
 
 cs_xdef_t *
-cs_equation_add_bc_by_analytic(cs_equation_param_t      *eqp,
-                               const cs_param_bc_type_t  bc_type,
-                               const char               *z_name,
-                               cs_analytic_func_t       *analytic,
-                               void                     *input);
+cs_equation_add_bc_by_analytic(cs_equation_param_t     *eqp,
+                               const cs_param_bc_type_t bc_type,
+                               const char              *z_name,
+                               cs_analytic_func_t      *analytic,
+                               void                    *input);
 
 /*----------------------------------------------------------------------------*/
 /*
- * \brief Define and initialize a new structure to set a boundary condition
- *        related to the given equation param structure
- *        ml_name corresponds to the name of a pre-existing cs_mesh_location_t
- *        Definition relying on a \ref cs_time_func_t function pointer
- *
- * \param[in, out] eqp      pointer to a cs_equation_param_t structure
- * \param[in]      bc_type  type of boundary condition to add
- * \param[in]      z_name   name of the associated zone (if null or "" if
- *                          all cells are considered)
- * \param[in]      t_func   pointer to an analytic function defining the value
- * \param[in]      input    null or pointer to a structure cast on-the-fly
- *
- * \return a pointer to the new \ref cs_xdef_t structure
+ * Define and initialize a new structure to set a boundary condition related to
+ * the given equation param structure. ml_name corresponds to the name of a
+ * pre-existing cs_mesh_location_t Definition relying on a cs_time_func_t
+ * function pointer.
 */
 /*----------------------------------------------------------------------------*/
 
 cs_xdef_t *
-cs_equation_add_bc_by_time_func(cs_equation_param_t      *eqp,
-                                const cs_param_bc_type_t  bc_type,
-                                const char               *z_name,
-                                cs_time_func_t           *t_func,
-                                void                     *input);
+cs_equation_add_bc_by_time_func(cs_equation_param_t     *eqp,
+                                const cs_param_bc_type_t bc_type,
+                                const char              *z_name,
+                                cs_time_func_t          *t_func,
+                                void                    *input);
 
 /*----------------------------------------------------------------------------*/
 /*
- * \brief Define and initialize a new structure to set a boundary condition
- *        related to the given cs_equation_param_t structure
- *        ml_name corresponds to the name of a pre-existing cs_mesh_location_t
- *
- * \param[in, out] eqp       pointer to a cs_equation_param_t structure
- * \param[in]      bc_type   type of boundary condition to add
- * \param[in]      z_name    name of the associated zone (if null or "" if
- *                           all cells are considered)
- * \param[in]      loc_flag  location where values are computed
- * \param[in]      func      pointer to cs_dof_func_t function
- * \param[in]      input     null or pointer to a structure cast on-the-fly
- *
- * \return a pointer to the new \ref cs_xdef_t structure
+ * Define and initialize a new structure to set a boundary condition related to
+ * the given cs_equation_param_t structure. ml_name corresponds to the name of
+ * a pre-existing cs_mesh_location_t.
 */
 /*----------------------------------------------------------------------------*/
 
 cs_xdef_t *
-cs_equation_add_bc_by_dof_func(cs_equation_param_t      *eqp,
-                               const cs_param_bc_type_t  bc_type,
-                               const char               *z_name,
-                               cs_flag_t                 loc_flag,
-                               cs_dof_func_t            *func,
-                               void                     *input);
+cs_equation_add_bc_by_dof_func(cs_equation_param_t     *eqp,
+                               const cs_param_bc_type_t bc_type,
+                               const char              *z_name,
+                               cs_flag_t                loc_flag,
+                               cs_dof_func_t           *func,
+                               void                    *input);
 
 /*----------------------------------------------------------------------------*/
 /*
- * \brief Add a new volume mass injection definition source term by
- *        initializing a cs_xdef_t structure, using an array.
- *
- * \param[in, out] eqp          pointer to a cs_equation_param_t structure
- * \param[in]      z_name       name of the related volume zone
- * \param[in]      loc_flag     information to know where are located values
- * \param[in]      array        pointer to an array
- * \param[in]      is_owner     transfer the lifecycle to the cs_xdef_t struct.
- *                              (true or false)
- * \param[in]      full_length  if true, size of "array" should be allocated
- *                              to the total numbers of entities related to the
- *                              given location. If false, a new list is
- *                              allocated and filled with the related subset
- *                              indirection.
- *
- * \return a pointer to the new allocated \ref cs_xdef_t structure
+ * Add a new volume mass injection definition source term by initializing a
+ * cs_xdef_t structure, using an array.
  */
 /*----------------------------------------------------------------------------*/
 
@@ -2155,14 +1972,8 @@ cs_equation_add_volume_mass_injection_by_array(cs_equation_param_t *eqp,
 
 /*----------------------------------------------------------------------------*/
 /*
- * \brief Return pointer to existing boundary condition definition structure
- *        for the given equation param structure and zone.
- *
- * \param[in, out] eqp     pointer to a cs_equation_param_t structure
- * \param[in]      z_name  name of the associated zone (if null or "" if
- *                         all cells are considered)
- *
- * \return a pointer to the \ref cs_xdef_t structure if present, or null
+ * Return pointer to existing boundary condition definition structure for the
+ * given equation param structure and zone.
 */
 /*----------------------------------------------------------------------------*/
 
@@ -2172,15 +1983,9 @@ cs_equation_find_bc(cs_equation_param_t *eqp,
 
 /*----------------------------------------------------------------------------*/
 /*
- * \brief Remove boundary condition from the given equation param structure
- *        for a given zone.
- *
- * If no matching boundary condition is found, the function returns
+ * Remove boundary condition from the given equation param structure for a
+ * given zone. If no matching boundary condition is found, the function returns
  * silently.
- *
- * \param[in, out] eqp     pointer to a cs_equation_param_t structure
- * \param[in]      z_name  name of the associated zone (if null or "" if
- *                         all cells are considered)
 */
 /*----------------------------------------------------------------------------*/
 
@@ -2190,15 +1995,9 @@ cs_equation_remove_bc(cs_equation_param_t *eqp,
 
 /*----------------------------------------------------------------------------*/
 /*
- * \brief Remove initial condition from the given equation param structure
- *        for a given zone.
- *
- * If no matching boundary condition is found, the function returns
+ * Remove initial condition from the given equation param structure for a given
+ * zone. If no matching boundary condition is found, the function returns
  * silently.
- *
- * \param[in, out] eqp     pointer to a cs_equation_param_t structure
- * \param[in]      z_name  name of the associated zone (if null or "" if
- *                         all cells are considered)
 */
 /*----------------------------------------------------------------------------*/
 
@@ -2208,12 +2007,9 @@ cs_equation_remove_ic(cs_equation_param_t *eqp,
 
 /*----------------------------------------------------------------------------*/
 /*
- * \brief Define and initialize a new structure to set a sliding boundary
- *        condition related to the given equation structure
- *        z_name corresponds to the name of a pre-existing cs_zone_t
- *
- * \param[in, out] eqp     pointer to a cs_equation_param_t structure
- * \param[in]      z_name  name of the related boundary zone
+ * Define and initialize a new structure to set a sliding boundary condition
+ * related to the given equation structure. z_name corresponds to the name of
+ * a pre-existing cs_zone_t.
  */
 /*----------------------------------------------------------------------------*/
 
@@ -2223,13 +2019,9 @@ cs_equation_add_sliding_condition(cs_equation_param_t *eqp,
 
 /*----------------------------------------------------------------------------*/
 /*
- * \brief Associate a new term related to the Laplacian operator for the
- *        equation associated to the given \ref cs_equation_param_t structure
- *        Laplacian means div-grad (either for vector-valued or scalar-valued
- *        equations)
- *
- * \param[in, out] eqp       pointer to a cs_equation_param_t structure
- * \param[in]      property  pointer to a cs_property_t structure
+ * Associate a new term related to the Laplacian operator for the equation
+ * associated to the given cs_equation_param_t structure Laplacian means
+ * div-grad (either for vector-valued or scalar-valued equations).
  */
 /*----------------------------------------------------------------------------*/
 
@@ -2239,12 +2031,8 @@ cs_equation_add_diffusion(cs_equation_param_t *eqp,
 
 /*----------------------------------------------------------------------------*/
 /*
- * \brief Associate a new term related to the curl-curl operator for the
- *        equation associated to the given \ref cs_equation_param_t structure
- *
- * \param[in, out] eqp        pointer to a cs_equation_param_t structure
- * \param[in]      property   pointer to a cs_property_t structure
- * \param[in]      inversion  1: true, false otherwise
+ * Associate a new term related to the curl-curl operator for the equation
+ * associated to the given cs_equation_param_t structure.
  */
 /*----------------------------------------------------------------------------*/
 
@@ -2255,11 +2043,8 @@ cs_equation_add_curlcurl(cs_equation_param_t *eqp,
 
 /*----------------------------------------------------------------------------*/
 /*
- * \brief Associate a new term related to the grad-div operator for the
- *        equation associated to the given \ref cs_equation_param_t structure
- *
- * \param[in, out] eqp       pointer to a cs_equation_param_t structure
- * \param[in]      property  pointer to a cs_property_t structure
+ * Associate a new term related to the grad-div operator for the equation
+ * associated to the given cs_equation_param_t structure.
  */
 /*----------------------------------------------------------------------------*/
 
@@ -2269,12 +2054,8 @@ cs_equation_add_graddiv(cs_equation_param_t *eqp,
 
 /*----------------------------------------------------------------------------*/
 /*
- * \brief Associate a new term related to the time derivative operator for
- *        the equation associated to the given \ref cs_equation_param_t
- *        structure
- *
- * \param[in, out] eqp       pointer to a cs_equation_param_t structure
- * \param[in]      property  pointer to a cs_property_t structure
+ * Associate a new term related to the time derivative operator for the
+ * equation associated to the given cs_equation_param_t structure.
  */
 /*----------------------------------------------------------------------------*/
 
@@ -2284,11 +2065,8 @@ cs_equation_add_time(cs_equation_param_t *eqp,
 
 /*----------------------------------------------------------------------------*/
 /*
- * \brief Associate a new term related to the advection operator for the
- *        equation associated to the given \ref cs_equation_param_t structure
- *
- * \param[in, out] eqp        pointer to a cs_equation_param_t structure
- * \param[in]      adv_field  pointer to a cs_adv_field_t structure
+ * Associate a new term related to the advection operator for the equation
+ * associated to the given cs_equation_param_t structure.
  */
 /*----------------------------------------------------------------------------*/
 
@@ -2298,10 +2076,7 @@ cs_equation_add_advection(cs_equation_param_t *eqp,
 
 /*----------------------------------------------------------------------------*/
 /*
- * \brief Associate a scaling property to the advection
- *
- * \param[in, out] eqp       pointer to a cs_equation_param_t structure
- * \param[in]      property  pointer to a cs_property_t structure
+ * Associate a scaling property to the advection.
  */
 /*----------------------------------------------------------------------------*/
 
@@ -2311,13 +2086,8 @@ cs_equation_add_advection_scaling_property(cs_equation_param_t *eqp,
 
 /*----------------------------------------------------------------------------*/
 /*
- * \brief Associate a new term related to the reaction operator for the
- *        equation associated to the given \ref cs_equation_param_t structure
- *
- * \param[in, out] eqp       pointer to a cs_equation_param_t structure
- * \param[in]      property  pointer to a cs_property_t structure
- *
- * \return the id related to the reaction term
+ * Associate a new term related to the reaction operator for the equation
+ * associated to the given cs_equation_param_t structure.
  */
 /*----------------------------------------------------------------------------*/
 
@@ -2327,15 +2097,8 @@ cs_equation_add_reaction(cs_equation_param_t *eqp,
 
 /*----------------------------------------------------------------------------*/
 /*
- * \brief Add a new source term by initializing a cs_xdef_t structure.
- *        Case of a definition by a constant value
- *
- * \param[in, out] eqp     pointer to a cs_equation_param_t structure
- * \param[in]      z_name  name of the associated zone (if null or
- *                         "" all cells are considered)
- * \param[in]      val     value to set
- *
- * \return a pointer to the new \ref cs_xdef_t structure
+ * Add a new source term by initializing a cs_xdef_t structure.  Case of a
+ * definition by a constant value.
  */
 /*----------------------------------------------------------------------------*/
 
@@ -2346,16 +2109,8 @@ cs_equation_add_source_term_by_val(cs_equation_param_t *eqp,
 
 /*----------------------------------------------------------------------------*/
 /*
- * \brief Add a new source term by initializing a cs_xdef_t structure.
- *        Case of a definition by an analytical function
- *
- * \param[in, out] eqp     pointer to a cs_equation_param_t structure
- * \param[in]      z_name  name of the associated zone (if null or "" if
- *                         all cells are considered)
- * \param[in]      func    pointer to an analytical function
- * \param[in]      input   null or pointer to a structure cast on-the-fly
- *
- * \return a pointer to the new \ref cs_xdef_t structure
+ * Add a new source term by initializing a cs_xdef_t structure. Case of a
+ * definition by an analytical function.
  */
 /*----------------------------------------------------------------------------*/
 
@@ -2367,17 +2122,8 @@ cs_equation_add_source_term_by_analytic(cs_equation_param_t *eqp,
 
 /*----------------------------------------------------------------------------*/
 /*
- * \brief Add a new source term by initializing a cs_xdef_t structure.
- *        Case of a definition by a DoF function
- *
- * \param[in, out] eqp       pointer to a cs_equation_param_t structure
- * \param[in]      z_name    name of the associated zone (if null or "" if
- *                           all cells are considered)
- * \param[in]      loc_flag  location of element ids given as parameter
- * \param[in]      func      pointer to a DoF function
- * \param[in]      input     null or pointer to a structure cast on-the-fly
- *
- * \return a pointer to the new \ref cs_xdef_t structure
+ * Add a new source term by initializing a cs_xdef_t structure. Case of a
+ * definition by a DoF function.
  */
 /*----------------------------------------------------------------------------*/
 
@@ -2390,23 +2136,8 @@ cs_equation_add_source_term_by_dof_func(cs_equation_param_t *eqp,
 
 /*----------------------------------------------------------------------------*/
 /*
- * \brief Add a new source term by initializing a cs_xdef_t structure.
- *        Case of a definition by an array.
- *
- * \param[in, out] eqp          pointer to a cs_equation_param_t structure
- * \param[in]      z_name       name of the associated zone (if null or "" if
- *                              all cells are considered)
- * \param[in]      loc          information to know where are located values
- * \param[in]      array        pointer to an array
- * \param[in]      is_owner     transfer the lifecycle to the cs_xdef_t struct.
- *                              (true or false)
- * \param[in]      full_length  if true, the size of "array" should be allocated
- *                              to the total numbers of entities related to the
- *                              given location. If false, a new list is
- *                              allocated and filled with the related subset
- *                              indirection.
- *
- * \return a pointer to the new \ref cs_xdef_t structure
+ * Add a new source term by initializing a cs_xdef_t structure. Case of a
+ * definition by an array.
  */
 /*----------------------------------------------------------------------------*/
 
@@ -2420,15 +2151,8 @@ cs_equation_add_source_term_by_array(cs_equation_param_t *eqp,
 
 /*----------------------------------------------------------------------------*/
 /*
- * \brief Add a new volume mass injection definition source term by
- *        initializing a cs_xdef_t structure, using a constant value.
- *
- * \param[in, out] eqp     pointer to a cs_equation_param_t structure
- * \param[in]      z_name  name of the associated zone (if null or "" if
- *                         all cells are considered)
- * \param[in]      val     pointer to the value
- *
- * \return a pointer to the new \ref cs_xdef_t structure
+ * Add a new volume mass injection definition source term by initializing a
+ * cs_xdef_t structure, using a constant value.
  */
 /*----------------------------------------------------------------------------*/
 
@@ -2439,16 +2163,9 @@ cs_equation_add_volume_mass_injection_by_value(cs_equation_param_t *eqp,
 
 /*----------------------------------------------------------------------------*/
 /*
- * \brief Add a new volume mass injection definition source term by
- *        initializing a cs_xdef_t structure, using a constant quantity
- *        distributed over the associated zone's volume.
- *
- * \param[in, out] eqp       pointer to a cs_equation_param_t structure
- * \param[in]      z_name    name of the associated zone (if null or "" if
- *                           all cells are considered)
- * \param[in]      quantity  pointer to quantity to distribute over the zone
- *
- * \return a pointer to the new \ref cs_xdef_t structure
+ * Add a new volume mass injection definition source term by initializing a
+ * cs_xdef_t structure, using a constant quantity distributed over the
+ * associated zone's volume.
  */
 /*----------------------------------------------------------------------------*/
 
@@ -2459,16 +2176,8 @@ cs_equation_add_volume_mass_injection_by_qov(cs_equation_param_t *eqp,
 
 /*----------------------------------------------------------------------------*/
 /*
- * \brief Add a new volume mass injection definition source term by
- *        initializing a cs_xdef_t structure, using an analytical function.
- *
- * \param[in, out] eqp     pointer to a cs_equation_param_t structure
- * \param[in]      z_name  name of the associated zone (if null or "" if
- *                         all cells are considered)
- * \param[in]      func    pointer to an analytical function
- * \param[in]      input   null or pointer to a structure cast on-the-fly
- *
- * \return a pointer to the new \ref cs_xdef_t structure
+ * Add a new volume mass injection definition source term by initializing a
+ * cs_xdef_t structure, using an analytical function.
  */
 /*----------------------------------------------------------------------------*/
 
@@ -2480,17 +2189,8 @@ cs_equation_add_volume_mass_injection_by_analytic(cs_equation_param_t *eqp,
 
 /*----------------------------------------------------------------------------*/
 /*
- * \brief Add a new volume mass injection definition source term by
- *        initializing a cs_xdef_t structure, using a DoF function.
- *
- * \param[in, out] eqp       pointer to a cs_equation_param_t structure
- * \param[in]      z_name    name of the associated zone (if null or "" if
- *                           all cells are considered)
- * \param[in]      loc_flag  where information is computed
- * \param[in]      func      pointer to an analytical function
- * \param[in]      input     null or pointer to a structure cast on-the-fly
- *
- * \return a pointer to the new \ref cs_xdef_t structure
+ * Add a new volume mass injection definition source term by initializing a
+ * cs_xdef_t structure, using a DoF function.
  */
 /*----------------------------------------------------------------------------*/
 
@@ -2503,22 +2203,11 @@ cs_equation_add_volume_mass_injection_by_dof_func(cs_equation_param_t *eqp,
 
 /*----------------------------------------------------------------------------*/
 /*
- * \brief Add an enforcement of the value of degrees of freedom located at
- *        the mesh vertices.
- *        The spatial discretization scheme for the given equation has to be
- *        CDO vertex-based or CDO vertex+cell-based schemes.
- *
- *        One assumes that values are interlaced if eqp->dim > 1
- *        ref_value or elt_values has to be defined. If both parameters are
- *        defined, one keeps the definition in elt_values
- *
- * \param[in, out] eqp         pointer to a cs_equation_param_t structure
- * \param[in]      n_vertices  number of vertices to enforce
- * \param[in]      vertex_ids  list of vertices
- * \param[in]      ref_value   default values or ignored (may be null)
- * \param[in]      vtx_values  list of associated values, ignored if null
- *
- * \return a pointer to a cs_enforcement_param_t structure
+ * Add an enforcement of the value of degrees of freedom located at the mesh
+ * vertices. The spatial discretization scheme for the given equation has to be
+ * CDO vertex-based or CDO vertex+cell-based schemes. One assumes that values
+ * are interlaced if eqp->dim > 1 ref_value or elt_values has to be defined. If
+ * both parameters are defined, one keeps the definition in elt_values
  */
 /*----------------------------------------------------------------------------*/
 
@@ -2531,22 +2220,11 @@ cs_equation_add_vertex_dof_enforcement(cs_equation_param_t *eqp,
 
 /*----------------------------------------------------------------------------*/
 /*
- * \brief Add an enforcement of the value of degrees of freedom located at
- *        the mesh edges.
- *        The spatial discretization scheme for the given equation has to be
- *        CDO edge-based schemes.
- *
- *        One assumes that values are interlaced if eqp->dim > 1
- *        ref_value or elt_values has to be defined. If both parameters are
- *        defined, one keeps the definition in elt_values
- *
- * \param[in, out] eqp          pointer to a cs_equation_param_t structure
- * \param[in]      n_edges      number of edges to enforce
- * \param[in]      edge_ids     list of edges
- * \param[in]      ref_value    default values or ignored (may be null)
- * \param[in]      edge_values  list of associated values, ignored if null
- *
- * \return a pointer to a cs_enforcement_param_t structure
+ * Add an enforcement of the value of degrees of freedom located at the mesh
+ * edges. The spatial discretization scheme for the given equation has to be
+ * CDO edge-based schemes. One assumes that values are interlaced if eqp->dim
+ * > 1 ref_value or elt_values has to be defined. If both parameters are
+ * defined, one keeps the definition in elt_values.
  */
 /*----------------------------------------------------------------------------*/
 
@@ -2559,22 +2237,11 @@ cs_equation_add_edge_dof_enforcement(cs_equation_param_t *eqp,
 
 /*----------------------------------------------------------------------------*/
 /*
- * \brief Add an enforcement of the value of degrees of freedom located at
- *        the mesh faces.
- *        The spatial discretization scheme for the given equation has to be
- *        CDO face-based schemes.
- *
- *        One assumes that values are interlaced if eqp->dim > 1
- *        ref_value or elt_values has to be defined. If both parameters are
- *        defined, one keeps the definition in elt_values
- *
- * \param[in, out] eqp          pointer to a cs_equation_param_t structure
- * \param[in]      n_faces      number of faces to enforce
- * \param[in]      face_ids     list of faces
- * \param[in]      ref_value    default values or ignored (may be null)
- * \param[in]      face_values  list of associated values, ignored if null
- *
- * \return a pointer to a cs_enforcement_param_t structure
+ * Add an enforcement of the value of degrees of freedom located at the mesh
+ * faces. The spatial discretization scheme for the given equation has to be
+ * CDO face-based schemes. One assumes that values are interlaced if eqp->dim >
+ * 1 ref_value or elt_values has to be defined. If both parameters are defined,
+ * one keeps the definition in elt_values.
  */
 /*----------------------------------------------------------------------------*/
 
@@ -2587,20 +2254,10 @@ cs_equation_add_face_dof_enforcement(cs_equation_param_t *eqp,
 
 /*----------------------------------------------------------------------------*/
 /*
- * \brief Add an enforcement of the value related to the degrees of freedom
- *        associated to the list of selected cells.
- *
- *        One assumes that values are interlaced if eqp->dim > 1
- *        ref_value or elt_values has to be defined. If both parameters are
- *        defined, one keeps the definition in elt_values
- *
- * \param[in, out] eqp          pointer to a cs_equation_param_t structure
- * \param[in]      n_cells      number of selected cells
- * \param[in]      cell_ids     list of cell ids
- * \param[in]      ref_value    ignored if null
- * \param[in]      cell_values  list of associated values, ignored if null
- *
- * \return a pointer to a cs_enforcement_param_t structure
+ * Add an enforcement of the value related to the degrees of freedom associated
+ * to the list of selected cells. One assumes that values are interlaced if
+ * eqp->dim > 1 ref_value or elt_values has to be defined. If both parameters
+ * are defined, one keeps the definition in elt_values.
  */
 /*----------------------------------------------------------------------------*/
 
@@ -2613,22 +2270,11 @@ cs_equation_add_cell_enforcement(cs_equation_param_t *eqp,
 
 /*----------------------------------------------------------------------------*/
 /*
- * \brief Add a new enforcement if enforcement_id does not exist or replace it
- *        otherwise. Enforcement of the value related to the degrees of freedom
- *        associated to the list of selected cells.
- *
- *        One assumes that values are interlaced if eqp->dim > 1
- *        ref_value or elt_values has to be defined. If both parameters are
- *        defined, one keeps the definition in elt_values
- *
- * \param[in, out] eqp             pointer to a cs_equation_param_t structure
- * \param[in]      enforcement_id  id of the enforcement to handle
- * \param[in]      n_cells         number of selected cells
- * \param[in]      cell_ids        list of cell ids
- * \param[in]      ref_value       ignored if null
- * \param[in]      cell_values     list of associated values, ignored if null
- *
- * \return a pointer to a cs_enforcement_param_t structure
+ * Add a new enforcement if enforcement_id does not exist or replace it
+ * otherwise. Enforcement of the value related to the degrees of freedom
+ * associated to the list of selected cells. One assumes that values are
+ * interlaced if eqp->dim > 1 ref_value or elt_values has to be defined. If
+ * both parameters are defined, one keeps the definition in elt_values.
  */
 /*----------------------------------------------------------------------------*/
 
@@ -2641,14 +2287,18 @@ cs_equation_add_or_replace_cell_enforcement(cs_equation_param_t *eqp,
                                             const cs_real_t      cell_values[]);
 
 /*----------------------------------------------------------------------------*/
-/* Clear time control data from equation_param instance. */
+/*
+ * Clear time control data from equation_param instance.
+ */
 /*----------------------------------------------------------------------------*/
 
 void
 cs_equation_time_control_clear(cs_equation_param_t *eqp);
 
 /*----------------------------------------------------------------------------*/
-/* Add a time control to an equation_parap structure */
+/*
+ * Add a time control to an equation_parap structure
+ */
 /*----------------------------------------------------------------------------*/
 
 void
@@ -2657,7 +2307,9 @@ cs_equation_time_control_add(cs_equation_param_t *eqp,
                              bool                 shallow_copy);
 
 /*----------------------------------------------------------------------------*/
-/* Add a time control to an equation_parap structure based on default values */
+/*
+ * Add a time control to an equation_parap structure based on default values
+ */
 /*----------------------------------------------------------------------------*/
 
 void

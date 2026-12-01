@@ -62,16 +62,16 @@
 
 /*----------------------------------------------------------------------------*/
 /*!
- * \brief  Retrieve the values of the velocity on the faces
+ * \brief Retrieve the values of the velocity on the faces
  *
- * \param[in] previous        retrieve the previous state (true/false)
+ * \param[in] previous  retrieve the previous state (true/false)
  *
  * \return a pointer to an array of \ref cs_real_t
  */
 /*----------------------------------------------------------------------------*/
 
 inline static cs_real_t *
-cs_cdofb_monolithic_get_face_velocity(bool     previous)
+cs_cdofb_monolithic_get_face_velocity(bool previous)
 {
   return cs_equation_get_face_values(cs_equation_by_name("momentum"),
                                      previous);
@@ -82,27 +82,21 @@ cs_cdofb_monolithic_get_face_velocity(bool     previous)
  *============================================================================*/
 
 /*----------------------------------------------------------------------------*/
-/*!
- * \brief Set shared pointers from the main domain members
- *
- * \param[in] mom_eqp    equation parameter settings
- * \param[in] mesh       pointer to a cs_mesh_t structure
- * \param[in] quant      additional mesh quantities struct.
- * \param[in] connect    pointer to a \ref cs_cdo_connect_t struct.
- * \param[in] time_step  pointer to a \ref cs_time_step_t structure
+/*
+ * Set shared pointers from the main domain members
  */
 /*----------------------------------------------------------------------------*/
 
 void
-cs_cdofb_monolithic_init_sharing(const cs_equation_param_t  *mom_eqp,
-                                 const cs_mesh_t            *mesh,
-                                 const cs_cdo_quantities_t  *quant,
-                                 const cs_cdo_connect_t     *connect,
-                                 const cs_time_step_t       *time_step);
+cs_cdofb_monolithic_init_sharing(const cs_equation_param_t *mom_eqp,
+                                 const cs_mesh_t           *mesh,
+                                 const cs_cdo_quantities_t *quant,
+                                 const cs_cdo_connect_t    *connect,
+                                 const cs_time_step_t      *time_step);
 
 /*----------------------------------------------------------------------------*/
-/*!
- * \brief Free shared pointers with lifecycle dedicated to this file
+/*
+ * Free shared pointers with lifecycle dedicated to this file
  */
 /*----------------------------------------------------------------------------*/
 
@@ -110,17 +104,8 @@ void
 cs_cdofb_monolithic_finalize_common(void);
 
 /*----------------------------------------------------------------------------*/
-/*!
- * \brief Initialize a \ref cs_cdofb_monolithic_t structure
- *
- * \param[in] nsp          pointer to a \ref cs_navsto_param_t structure
- * \param[in] adv_field    pointer to \ref cs_adv_field_t structure
- * \param[in] mflux        current values of the mass flux across primal faces
- * \param[in] mflux_pre    current values of the mass flux across primal faces
- * \param[in] bf_type      type of boundary for each boundary face
- * \param[in] cc_context   pointer to a \ref cs_navsto_monolithic_t structure
- *
- * \return a pointer to a new allocated \ref cs_cdofb_monolithic_t structure
+/*
+ *Initialize a cs_cdofb_monolithic_t structure
  */
 /*----------------------------------------------------------------------------*/
 
@@ -133,12 +118,8 @@ cs_cdofb_monolithic_init_scheme_context(const cs_navsto_param_t *nsp,
                                         void                    *cc_context);
 
 /*----------------------------------------------------------------------------*/
-/*!
- * \brief Destroy a \ref cs_cdofb_monolithic_t structure
- *
- * \param[in] sc   pointer to a scheme context structure to free
- *
- * \return a null pointer
+/*
+ * Destroy a cs_cdofb_monolithic_t structure
  */
 /*----------------------------------------------------------------------------*/
 
@@ -146,13 +127,9 @@ void *
 cs_cdofb_monolithic_free_scheme_context(cs_cdofb_monolithic_t *sc);
 
 /*----------------------------------------------------------------------------*/
-/*!
- * \brief Solve the steady Navier-Stokes system with a CDO face-based scheme
- *        using a monolithic approach.
- *
- * \param[in] mesh            pointer to a \ref cs_mesh_t structure
- * \param[in] nsp             pointer to a \ref cs_navsto_param_t structure
- * \param[in] sc     pointer to a \ref cs_cdofb_monolithic_t structure
+/*
+ * Solve the steady Navier-Stokes system with a CDO face-based scheme
+ * using a monolithic approach.
  */
 /*----------------------------------------------------------------------------*/
 
@@ -162,14 +139,10 @@ cs_cdofb_monolithic_steady(const cs_mesh_t         *mesh,
                            cs_cdofb_monolithic_t   *sc);
 
 /*----------------------------------------------------------------------------*/
-/*!
- * \brief Solve the steady Navier-Stokes system with a CDO face-based scheme
- *        using a monolithic approach and Picard iterations to solve the
- *        non-linearities arising from the advection term
- *
- * \param[in]      mesh            pointer to a \ref cs_mesh_t structure
- * \param[in]      nsp             pointer to a \ref cs_navsto_param_t structure
- * \param[in, out] sc     pointer to a \ref cs_cdofb_monolithic_t structure
+/*
+ * Solve the steady Navier-Stokes system with a CDO face-based scheme
+ * using a monolithic approach and Picard iterations to solve the
+ * non-linearities arising from the advection term.
  */
 /*----------------------------------------------------------------------------*/
 
@@ -179,15 +152,10 @@ cs_cdofb_monolithic_steady_nl(const cs_mesh_t         *mesh,
                               cs_cdofb_monolithic_t   *sc);
 
 /*----------------------------------------------------------------------------*/
-/*!
- * \brief Solve the unsteady Navier-Stokes system with a CDO face-based scheme
- *        using a monolithic approach.
- *        According to the settings, this function can handle either an
- *        implicit Euler time scheme or more generally a theta time scheme.
- *
- * \param[in] mesh            pointer to a \ref cs_mesh_t structure
- * \param[in] nsp             pointer to a \ref cs_navsto_param_t structure
- * \param[in] sc     pointer to a \ref cs_cdofb_monolithic_t structure
+/*
+ * Solve the unsteady Navier-Stokes system with a CDO face-based scheme using a
+ * monolithic approach.  According to the settings, this function can handle
+ * either an implicit Euler time scheme or more generally a theta time scheme.
  */
 /*----------------------------------------------------------------------------*/
 
@@ -197,17 +165,12 @@ cs_cdofb_monolithic(const cs_mesh_t         *mesh,
                     cs_cdofb_monolithic_t   *sc);
 
 /*----------------------------------------------------------------------------*/
-/*!
- * \brief Solve the unsteady Navier-Stokes system with a CDO face-based scheme
- *        using a monolithic approach.
- *        According to the settings, this function can handle either an
- *        implicit Euler time scheme or more generally a theta time scheme.
- *        Rely on Picard iterations to solve the non-linearities arising from
- *        the advection term
- *
- * \param[in]      mesh            pointer to a \ref cs_mesh_t structure
- * \param[in]      nsp             pointer to a \ref cs_navsto_param_t structure
- * \param[in, out] sc     pointer to a \ref cs_cdofb_monolithic_t structure
+/*
+ * Solve the unsteady Navier-Stokes system with a CDO face-based scheme using a
+ * monolithic approach. According to the settings, this function can handle
+ * either an implicit Euler time scheme or more generally a theta time scheme.
+ * Rely on Picard iterations to solve the non-linearities arising from the
+ * advection term.
  */
 /*----------------------------------------------------------------------------*/
 

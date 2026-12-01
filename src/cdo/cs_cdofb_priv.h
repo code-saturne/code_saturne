@@ -109,13 +109,9 @@ typedef struct _cs_cdofb_t  cs_cdofb_priv_t;
  *============================================================================*/
 
 /*----------------------------------------------------------------------------*/
-/*!
- * \brief  Set the advection-related parameters in the context structure of
- *         CDO face-based schemes
- *
- * \param[in]      eqp    pointer to a \ref cs_equation_param_t structure
- * \param[in, out] eqb    pointer to a \ref cs_equation_builder_t structure
- * \param[in, out] eqc    pointer to a cs_cdofb_priv_t structure
+/*
+ * Set the advection-related parameters in the context structure of
+ * CDO face-based schemes.
  */
 /*----------------------------------------------------------------------------*/
 
@@ -123,5 +119,7 @@ void
 cs_cdofb_set_advection_function(const cs_equation_param_t   *eqp,
                                 cs_equation_builder_t       *eqb,
                                 cs_cdofb_priv_t             *eqc);
+
+/*----------------------------------------------------------------------------*/
 
 #endif /* CS_CDOFB_PRIV_H */
