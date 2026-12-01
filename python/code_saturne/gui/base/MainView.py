@@ -78,6 +78,7 @@ from code_saturne.gui.base.BrowserView import BrowserView
 from code_saturne.gui.base.QtPage import showPageMessage
 from code_saturne.gui.base.SettingSearch import revealSetting
 from code_saturne.gui.base.Toolbox import displaySelectedPage
+from code_saturne.gui.base.Toolbox import tr as page_tr
 from code_saturne.model import XMLengine
 from code_saturne.model.XMLinitialize import *
 from code_saturne.model.XMLinitializeNeptune import *
@@ -514,6 +515,93 @@ class MainView(object):
         QSettings().setValue("MainWindow/ToolbarTexts", bool(shown))
 
 
+    def __initPageHeader(self):
+        """
+        Show the place of the displayed page in the tree above it, with a
+        button opening the documentation of the page (also with F1).
+        """
+        self.pageHeader = QWidget(self.frame)
+        self.pageHeader.setObjectName("pageHeader")
+        layout = QHBoxLayout(self.pageHeader)
+        layout.setContentsMargins(8, 4, 4, 4)
+
+        self.labelPageTitle = QLabel(self.pageHeader)
+        self.labelPageTitle.setObjectName("labelPageTitle")
+        font = self.labelPageTitle.font()
+        font.setBold(True)
+        if font.pointSizeF() > 0:
+            font.setPointSizeF(font.pointSizeF() * 1.2)
+        self.labelPageTitle.setFont(font)
+
+        self.toolButtonPageHelp = QToolButton(self.pageHeader)
+        self.toolButtonPageHelp.setObjectName("toolButtonPageHelp")
+        # The question mark of the style, as icon themes may give a
+        # help icon looking like an error or a book.
+        self.toolButtonPageHelp.setIcon(self.style().standardIcon(
+            QStyle.StandardPixmap.SP_MessageBoxQuestion))
+        self.toolButtonPageHelp.setText(self.tr("Help"))
+        self.toolButtonPageHelp.setToolButtonStyle(
+            Qt.ToolButtonStyle.ToolButtonTextBesideIcon)
+        self.toolButtonPageHelp.setToolTip(
+            self.tr("Open the documentation of this page (F1)"))
+        self.toolButtonPageHelp.clicked.connect(self.slotPageHelp)
+
+        layout.addWidget(self.labelPageTitle, 1)
+        layout.addWidget(self.toolButtonPageHelp)
+
+        grid = self.scrollArea.parentWidget().layout()
+        grid.removeWidget(self.scrollArea)
+        grid.addWidget(self.pageHeader, 0, 0, 1, 1)
+        grid.addWidget(self.scrollArea, 1, 0, 1, 1)
+        self.pageHeader.hide()
+
+        self.shortcutHelp = QShortcut(
+            QKeySequence(QKeySequence.StandardKey.HelpContents), self)
+        self.shortcutHelp.activated.connect(self.slotPageHelp)
+        self._pageHelpIndex = None
+
+
+    def _updatePageHeader(self, index):
+        """
+        Show the place in the tree of the page of index.
+        """
+        model = self.Browser.model
+        names = []
+        i = index
+        while i is not None and i.isValid():
+            names.insert(0, str(model.data(i, Qt.ItemDataRole.DisplayRole)))
+            i = model.parent(i)
+        self.labelPageTitle.setText("  \u203a  ".join(names))
+        self._pageHelpIndex = index
+        self.pageHeader.show()
+
+
+    def pageDocUrl(self, index):
+        """
+        Link to the documentation of the page of index in the tree: the
+        link of the page, else of the folder holding it, else the index of
+        the documentation.
+        """
+        model = self.Browser.model
+        while index is not None and index.isValid():
+            name = str(model.data(index, Qt.ItemDataRole.DisplayRole))
+            if name in self._DOC_URLS:
+                return self._DOC_URLS[name]
+            index = model.parent(index)
+        return self._BASE_URL + "/index.html"
+
+
+    def slotPageHelp(self):
+        """
+        public slot
+
+        open the documentation of the displayed page
+        """
+        if not hasattr(self, 'case'):
+            return
+        QDesktopServices.openUrl(QUrl(self.pageDocUrl(self._pageHelpIndex)))
+
+
     def __syncBrowserAction(self, visible):
         """
         Keep the Window > Browser menu entry checked as the browser is
@@ -539,6 +627,7 @@ class MainView(object):
             self.gridLayout.addWidget(self.frame,0,0,1,1)
 
         self.scrollArea.setWidgetResizable(True)
+        self.__initPageHeader()
         self.scrollArea.setFrameShape(QFrame.Shape.StyledPanel)
         self.scrollArea.setFrameShadow(QFrame.Shadow.Raised)
         self.scrollArea.setFrameStyle(QFrame.Shape.NoFrame)
@@ -1708,6 +1797,8 @@ class MainView(object):
         # Auto expand nodes in the Browser view when clicked
         self.Browser.treeView.setExpanded(index, True)
 
+        self._updatePageHeader(index)
+
 
     def slotSearchSetting(self):
         """
@@ -2096,6 +2187,9 @@ class MainViewSaturne(QMainWindow, Ui_MainForm, MainView):
         """
         self.case['current_tab'] = 0
         self.case['current_index'] = None
+        index = self.Browser.pageIndex(page_tr('Calculation environment'))
+        if index is not None:
+            self._updatePageHeader(index)
         return displaySelectedPage('Calculation environment',
                                    self,
                                    self.case,
@@ -2230,11 +2324,7 @@ class MainViewSaturne(QMainWindow, Ui_MainForm, MainView):
         menu = QMenu(self)
         doc_action = menu.addAction("📖 Open documentation")
 
-        url = self._BASE_URL + "/index.html"
-        for key, link in self._DOC_URLS.items():
-            if key.lower() in str(page_name).lower():
-                url = link
-                break
+        url = self.pageDocUrl(index)
 
         action = menu.exec(self.Browser.treeView.viewport().mapToGlobal(pos))
         if action == doc_action:
