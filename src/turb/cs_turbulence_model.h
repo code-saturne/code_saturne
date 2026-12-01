@@ -503,7 +503,7 @@ typedef struct cs_turb_rans_model_t {
       idirsm(0),
       igrhok(0),
       has_buoyant_term(1),
-      has_yap_term(1),
+      has_yap_term(0),
       ikecou(0),
       reinit_turb(1),
       irijco(1),
