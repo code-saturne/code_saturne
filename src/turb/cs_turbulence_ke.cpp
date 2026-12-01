@@ -1454,7 +1454,8 @@ cs_turbulence_ke(int              phase_id,
         prdtke[c_id] = prodk[c_id] + gk[c_id];
         // Note: only to be consistent with previous formulation
         // but not consistant with variant of ce3
-        prdeps[c_id] = prodk[c_id] + cs::max(gk[c_id], 0.);
+        // Always add buoyant production in epsilon equation 
+        prdeps[c_id] = prodk[c_id] + gk[c_id];
       });
     }
     ctx.wait();
