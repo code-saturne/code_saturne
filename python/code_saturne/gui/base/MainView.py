@@ -442,6 +442,86 @@ class MainView(object):
             button.setStyleSheet(style_sheet)
 
 
+    def __initToolbarTexts(self):
+        """
+        Give each toolbar action a short text shown under its icon, and a
+        tooltip telling what it does, with its shortcut. The texts may be
+        hidden from the Window menu (the choice is kept).
+        """
+        actions = (
+            (self.caseNewAction, self.tr("New case"),
+             self.tr("Create a new study and case")),
+            (self.fileOpenAction, self.tr("Open"),
+             self.tr("Open an existing case")),
+            (self.fileSaveAction, self.tr("Save"),
+             self.tr("Save the current case")),
+            (self.actionUndo, self.tr("Undo"),
+             self.tr("Undo the last change")),
+            (self.actionRedo, self.tr("Redo"),
+             self.tr("Redo the last undone change")),
+            (self.openXtermAction, self.tr("Terminal"),
+             self.tr("Open a terminal in the case directory")),
+            (self.displayCaseAction, self.tr("XML"),
+             self.tr("Show the XML file of the case")),
+            (self.openDataEditorAction, self.tr("Data files"),
+             self.tr("Manage the files of the DATA directory")),
+            (self.openSrcEditorAction, self.tr("User functions"),
+             self.tr("Manage the user functions of the SRC directory")),
+            (self.testUserCompilationAction, self.tr("Compile test"),
+             self.tr("Test the compilation of the user functions of the "
+                     "SRC directory")),
+            (self.openResultsFileAction, self.tr("Results"),
+             self.tr("Examine the output and log files of a run")),
+            (self.editCouplingParametersAction, self.tr("Coupling"),
+             self.tr("Edit the coupling parameters")),
+            (self.runOrSubmitAction, self.tr("Run calculation"),
+             self.tr("Run or submit the calculation")))
+
+        for action, text, tip in actions:
+            action.setIconText(text)
+            shortcut = action.shortcut().toString(
+                QKeySequence.SequenceFormat.NativeText)
+            if shortcut:
+                tip = "%s (%s)" % (tip, shortcut)
+            action.setToolTip(tip)
+            action.setStatusTip(tip)
+
+        self.toolbarTextAction = QAction(self.tr("Toolbar texts"), self)
+        self.toolbarTextAction.setCheckable(True)
+        self.toolbarTextAction.setStatusTip(
+            self.tr("Show the texts of the toolbar buttons under their icons"))
+        self.menu_Window.insertAction(self.BrowserAction, self.toolbarTextAction)
+        self.menu_Window.insertAction(self.BrowserAction, self.BrowserAction)
+
+        shown = QSettings().value("MainWindow/ToolbarTexts", True)
+        if isinstance(shown, str):
+            shown = shown.lower() == 'true'
+        self.toolbarTextAction.setChecked(bool(shown))
+        self.__showToolbarTexts(bool(shown))
+        self.toolbarTextAction.toggled.connect(self.__showToolbarTexts)
+
+
+    def __showToolbarTexts(self, shown):
+        """
+        Show the texts of the toolbar buttons under their icons, or the
+        icons only (the button running the computation keeps its text).
+        """
+        style = Qt.ToolButtonStyle.ToolButtonTextUnderIcon if shown \
+            else Qt.ToolButtonStyle.ToolButtonIconOnly
+        for toolbar in self.findChildren(QToolBar):
+            toolbar.setToolButtonStyle(style)
+        self.__highlightRunButton()
+        QSettings().setValue("MainWindow/ToolbarTexts", bool(shown))
+
+
+    def __syncBrowserAction(self, visible):
+        """
+        Keep the Window > Browser menu entry checked as the browser is
+        shown (it may be hidden otherwise than by this entry).
+        """
+        self.BrowserAction.setChecked(not self.dockWidgetBrowser.isHidden())
+
+
     def ui_initialize(self):
         self.setAttribute(Qt.WidgetAttribute.WA_DeleteOnClose)
         MainView.Instances.add(self)
@@ -482,6 +562,7 @@ class MainView(object):
 
         self.runOrSubmitAction.triggered.connect(self.runOrSubmit)
         self.__highlightRunButton()
+        self.__initToolbarTexts()
 
         self.editCouplingParametersAction.triggered.connect(self.editCouplingParams)
 
@@ -489,6 +570,12 @@ class MainView(object):
         self.displayCaseAction.triggered.connect(self.displayCase)
 
         self.BrowserAction.toggled.connect(self.dockWidgetBrowserDisplay)
+        self.dockWidgetBrowser.visibilityChanged.connect(self.__syncBrowserAction)
+        # The browser is easily closed by mistake with the button of its
+        # title bar, so it is only hidden from the Window menu.
+        self.dockWidgetBrowser.setFeatures(
+            QDockWidget.DockWidgetFeature.DockWidgetMovable
+            | QDockWidget.DockWidgetFeature.DockWidgetFloatable)
 
         self.displayAboutAction.triggered.connect(self.displayAbout)
         self.backgroundColorAction.triggered.connect(self.setColor)

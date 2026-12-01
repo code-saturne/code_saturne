@@ -457,7 +457,7 @@ class BrowserView(QWidget, Ui_BrowserForm):
         self.treeView.header().hide()
         self.treeView.setAnimated(True)
         self.treeView.setVerticalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAsNeeded)
-        self.treeView.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOn)
+        self.treeView.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAsNeeded)
         self.treeView.setAlternatingRowColors(True)
         self.treeView.setWindowTitle("Simple Tree Model")
 
