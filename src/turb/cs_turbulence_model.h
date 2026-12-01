@@ -244,252 +244,276 @@ typedef struct {
 
 typedef struct cs_turb_rans_model_t {
 
-  int     irccor;       /*!< activation of rotation/curvature correction for
-                           an eddy viscosity turbulence models
-                           - 0: false
-                           - 1: true */
-  int     itycor;       /*!< type of rotation/curvature correction for an
-                           eddy viscosity turbulence models
-                           - 1: Cazalbou correction (default when irccor=1
-                                and itytur=2 or 5)
-                           - 2: Spalart-Shur correction (default when
-                                irccor=1 and iturb=60 or 70) */
-  int     idirsm;       /*!< turbulent diffusion model for second moment
-                           closure
-                           - 0: scalar diffusivity (Shir model, default)
-                           - 1: tensorial diffusivity (Daly and Harlow
-                                model) */
-  int     igrhok;       /*!< take (2/3 rho grad k) in the momentum
-                           equation
-                           - 1: true
-                           - 0: false (default) */
+  /*! activation of rotation/curvature correction for an eddy viscosity
+   * turbulence models
+   *  - 0: false
+   *  - 1: true */
+  int    irccor {0};
 
-  int     has_buoyant_term; /*!< take buoyant term in k-epsilon or Rij-epsilon
-                             * models
-                               - 1: true (default if rho is variable)
-                               - 0: false
-                               Useful if and only if RANS models are activated
-                               and gravity is non-zero. */
+  /*! type of rotation/curvature correction for an eddy viscosity turbulence
+   *  models
+   *  - 1: Cazalbou correction (default when irccor=1 and itytur=2 or 5)
+   *  - 2: Spalart-Shur correction (default when irccor=1 and iturb=60 or 70)
+   */
+  int    itycor {-999};
 
-  int     has_yap_term; /*!< take yap term in k-epsilon models
-                               - 1: true
-                               - 0: false (default)
-                               Useful if and only if RANS models are activated. */
+  /*! turbulent diffusion model for second moment closure
+   *  - 0: scalar diffusivity (Shir model, default)
+   *  - 1: tensorial diffusivity (Daly and Harlow model)
+   */
+  int    idirsm {0};
 
-  int     ikecou;       /*!< partially coupled version of
-                           k-epsilon (only for iturb=20)
-                           - 1: true (default)
-                           - 0: false */
-  int     reinit_turb;  /*!< Advanced re-init for EBRSM and k-omega models
-                           - 1: true (default)
-                           - 0: false */
-  int     irijco;       /*!< coupled solving of Rij
-                           - 1: true
-                           - 0: false (default) */
-  int     rij_discretization_scheme{0}; /*!< Rij discretization scheme:
-                                           - 0: CS_RIJ_SCHEME_DEFAULT
-                                                (false, default)
-                                           - 1: CS_RIJ_SCHEME_IMPLICIT_VISCOSITY
-                                                (true)
-                                           - 2: CS_RIJ_SCHEME_RUSANOV (Rusanov)
-                                           - 3: CS_RIJ_SCHEME_GODUNOV
-                                                (exact Godunov)
-                                           - 4: CS_RIJ_SCHEME_GODUNOV_PROJECTION
-                                                (Godunov-type projection
-                                                of the convective
-                                                subsystem) */
+  /*! take (2/3 rho grad k) in the momentum equation
+   *  - 1: true
+   *  - 0: false (default)
+   */
+  int    igrhok {0};
+
+  /*! take buoyant term in k-epsilon or Rij-epsilon models
+   * - 1: true (default if rho is variable)
+   * - 0: false
+   * Useful if and only if RANS models are activated and gravity is non-zero.
+   */
+  int    has_buoyant_term {1};
+
+  /*! take yap term in k-epsilon models
+   * - 1: true
+   * - 0: false (default)
+   * Useful if and only if RANS models are activated.
+   */
+  int    has_yap_term {0};
+
+  /*! partially coupled version of k-epsilon (only for iturb=20)
+   *  - 1: true (default)
+   *  - 0: false
+   */
+  int    ikecou {0};
+
+  /*! Advanced re-init for EBRSM and k-omega models
+   * - 1: true (default)
+   * - 0: false
+   */
+  int    reinit_turb {1};
+
+  /*! coupled solving of Rij
+   * - 1: true
+   * - 0: false (default)
+   */
+  int    irijco {1};
+
+  /*! Rij discretization scheme:
+   * - 0: CS_RIJ_SCHEME_DEFAULT (false, default)
+   * - 1: CS_RIJ_SCHEME_IMPLICIT_VISCOSITY (true)
+   * - 2: CS_RIJ_SCHEME_RUSANOV (Rusanov)
+   * - 3: CS_RIJ_SCHEME_GODUNOV (exact Godunov)
+   * - 4: CS_RIJ_SCHEME_GODUNOV_PROJECTION (Godunov-type projection of the
+   *      convective subsystem)
+   */
+  int    rij_discretization_scheme {0};
+
   [[deprecated("renamed to rij_discretization_scheme")]] \
-  int&    irijnu{rij_discretization_scheme}; /*!< Deprecated */
-  int     verbosity;    /*!< verbosity level for Rij / Rit schemes
-                           - 0: silent
-                           - 1: moderate (default)
-                           - >= 2: active logs on all cells */
-  int     source_time_stepping{0};
-                         /*!< treatment of the Rotta-Monin source step
-                           (return-to-isotropy, thermal relaxation,
-                           Boussinesq buoyancy) for the Reynolds-stress,
-                           turbulent-heat-flux, temperature-variance,
-                           and epsilon equations, once mean-gradient
-                           production and diffusion have been handled
-                           elsewhere. Requires:
-                           rij_discret_sch == CS_RIJ_SCHEME_GODUNOV
-                           and, for now, pure Rotta closure
-                           (crij2 == 0).
-                           - CS_TURB_RIJ_SOURCE_TS_CONVEXP (-1)
-                           - CS_TURB_RIJ_SOURCE_TS_IMEX (0, default)
-                           - CS_TURB_RIJ_SOURCE_TS_EXPONENTIAL (1)
-                           - CS_TURB_RIJ_SOURCE_TS_VAR_TAU (2) */
-  int     irijrb;       /*!< accurate treatment of R at the boundary (see
-                           \ref cs_boundary_conditions_set_coeffs)
-                           - 1: true
-                           - 0: false (default) */
-  int     irijec;       /*!< wall echo term of R
-                           - 1: true
-                           - 0: false (default) */
-  int     iclsyr;       /*!< partial implicitation of symmetry BCs of R
-                           - 1: true (default)
-                           - 0: false */
-  int     iclptr;       /*!< partial implicitation of wall BCs of R
-                           - 1: true
-                           - 0: false (default) */
-  int     ikwcln;       /*!< Wall boundary condition on omega in k-omega SST
-                           0: Deprecated Neumann boundary condition
-                           1: Dirichlet boundary condition consistent
-                              with Menter's
-                              original model: w_wall = 60*nu/(beta*d**2) */
+  int&   irijnu{rij_discretization_scheme}; /*!< Deprecated */
 
-  double  xlomlg;       /*!< mixing length */
+  /*! verbosity level for Rij / Rit schemes
+   * - 0: silent
+   * - 1: moderate (default)
+   * - >= 2: active logs on all cells
+   */
+  int    verbosity {0};
 
-  int     dissip_buo_mdl; /*!< Turbulent dissipation buoyant production model
-                               0: Default: Production term clipped to 0
-                               1: For EM-RSM */
+  /*! treatment of the Rotta-Monin source step (return-to-isotropy, thermal
+   * relaxation, Boussinesq buoyancy) for the Reynolds-stress,
+   * turbulent-heat-flux, temperature-variance, and epsilon equations, once
+   * mean-gradient production and diffusion have been handled elsewhere.
+   * Requires: rij_discret_sch == CS_RIJ_SCHEME_GODUNOV and, for now, pure
+   * Rotta closure (crij2 == 0).
+   * - CS_TURB_RIJ_SOURCE_TS_CONVEXP (-1)
+   * - CS_TURB_RIJ_SOURCE_TS_IMEX (0, default)
+   * - CS_TURB_RIJ_SOURCE_TS_EXPONENTIAL (1)
+   * - CS_TURB_RIJ_SOURCE_TS_VAR_TAU (2)
+   */
+  int    source_time_stepping{0};
+
+  /*! accurate treatment of R at the boundary (see
+   * \ref cs_boundary_conditions_set_coeffs)
+   * - 1: true
+   * - 0: false (default)
+   */
+  int    irijrb {0};
+
+  /*! wall echo term of R
+   * - 1: true
+   * - 0: false (default)
+   */
+  int    irijec {0};
+
+  /*! partial implicitation of symmetry BCs of R
+   * - 1: true (default)
+   * - 0: false
+   */
+  int    iclsyr {1};
+
+  /*! partial implicitation of wall BCs of R
+   * - 1: true
+   * - 0: false (default)
+   */
+  int    iclptr {0};
+
+  /*! Wall boundary condition on omega in k-omega SST
+   * 0: Deprecated Neumann boundary condition
+   * 1: Dirichlet boundary condition consistent with Menter's original
+   *    model: w_wall = 60*nu/(beta*d**2)
+   */
+  int    ikwcln {1};
+
+  /*! mixing length */
+  double xlomlg {-1.e13};
+
+  /*! Turbulent dissipation buoyant production model
+   * 0: Default: Production term clipped to 0
+   * 1: For EM-RSM
+   */
+  int    dissip_buo_mdl {0};
 
   /* BFH second-moment closure options */
-  int     bfh_slow_model;      /*!< Slow redistribution model for BFH:
-                                    0: Rotta (default)
-                                    1: Chung & Kim
-                                    2: Speziale & Sarkar
-                                    3: Universal 2C-3C */
-  double  bfh_c2_prime_inf;    /*!< Asymptotic constant C'_2,inf of the
-                                    Chung & Kim quadratic slow term.
-                                    Without effect unless
-                                    bfh_slow_model = CS_TURB_BFH_SLOW_CHUNG_KIM
-                                    (default: 15.5) */
-  double  bfh_aw;              /*!< Coefficient A_w of the Lai & So wall
-                                    damping f_w = 1 - exp(-(Re_t/A_w)^p_w),
-                                    used by the Speziale & Sarkar and
-                                    2C-3C slow models only
-                                    (default: 150.0) */
-  double  bfh_pw;              /*!< Exponent p_w of the Lai & So wall
-                                    damping, see bfh_aw (default: 2.0) */
-  int     bfh_ck_damping;      /*!< Reynolds-number function of the
-                                    Chung & Kim slow term. Without effect
-                                    unless bfh_slow_model =
-                                    CS_TURB_BFH_SLOW_CHUNG_KIM:
-                                    1: 1/beta(R_t) of the original model
-                                       (default), calibrated on homogeneous
-                                       decaying turbulence
-                                    0: the tau/tau_red activation of the power
-                                       mean, shared with the Rotta branch */
-  int     bfh_beta2_form;      /*!< Form of the rapid coefficient beta2:
-                                    0: 9/10 lambda_min / tr(R) (default,
-                                       90 percent of the stability bound)
-                                    1: 3/5 lambda_min
-                                       / (lambda_max + lambda_min) */
-  int     bfh_use_durbin_time; /*!< Use Durbin time scale T_drb for Rotta:
-                                    0: false (default: T = k/eps or dt_wall)
-                                    1: true: T_R = T_drb, T_eps = k/eps */
-  double  bfh_tred_ct;           /*!< Constant C_red of the Rotta redistribution
-                                    time scale tau_red = (k/eps) [1 + (Re_s/Re_t)^p]
-                                    with Re_s = C_red^2, used when
-                                    bfh_use_durbin_time = 1
-                                    (default: -1, i.e. cs_turb_xct) */
-  double  bfh_tred_pow;          /*!< Exponent p of the Rotta redistribution
-                                    time scale (default: 0.5). It fixes the
-                                    near-wall asymptotics: with p >= 1 the
-                                    isotropic Rotta source vanishes at least
-                                    as y^4 at the wall */
-  double  bfh_tred_n;            /*!< Order n of the power mean blending the
-                                    integral and near-wall time scales,
-                                    tau_red = tau (1 + X^n)^(1/n) with
-                                    X = (Re_s/Re_t)^p. It fixes the sharpness
-                                    of the transition only, not the
-                                    asymptotics: n = 1 is the harmonic blend
-                                    of the two rates, n -> infinity gives
-                                    max(tau, T_v) (default: 1) */
-  int     bfh_tred_var;          /*!< Variable carried by the tau_red switch:
-                                    - 0: Re_t = k^2 / (nu eps)
-                                    - 1: y* = z / eta, with the Kolmogorov
-                                         length eta = (nu^3 / eps)^(1/4)
-                                         (default)
-                                    y* carries no k, so the switch cannot
-                                    be shut by a collapse of k; it is less
-                                    reliable far from walls, where eps
-                                    tends to zero. Its effective power is
-                                    4 p / 3, which matches the two
-                                    switches in the logarithmic layer and
-                                    keeps the sublayer source clear of the
-                                    resonance */
-  double  bfh_tred_ystar;        /*!< Threshold of the tau_red switch when
-                                    bfh_tred_var = 1, counterpart of
-                                    Re_s = C_red^2. The default matches the
-                                    two switches in an equilibrium log
-                                    layer, where Re_t = kappa y+ / C_mu
-                                    and y* = (y+)^(3/4) kappa^(-1/4); it
-                                    must be recalibrated elsewhere
-                                    (default: 24) */
-  int     bfh_c2_mod;          /*!< Without effect unless bfh_slow_model =
-                                    CS_TURB_BFH_SLOW_CHUNG_KIM.
-                                    Reynolds-number function carried by the
-                                    quadratic constant C'_2 of the Chung &
-                                    Kim slow term, independently of the
-                                    function carried by the overall
-                                    amplitude (bfh_ck_damping):
-                                    - 0: 1 / beta(R_t) (Chung & Kim 1995)
-                                    - 1: tau / tau_red sigmoid of the power mean
-                                    - 2: no damping, C'_2 constant
-                                    Mode 2 makes a negative C'_2 meaningful,
-                                    which reverses the transfer driven by the
-                                    quadratic block while the Schumann
-                                    two-component constraint A_1 = 2 +
-                                    A_2 (II_b - 1/3) still holds, so
-                                    realizability is preserved for either
-                                    sign (default: 0) */
-  double  bfh_ck_cr_add;       /*!< Without effect unless bfh_slow_model =
-                                    CS_TURB_BFH_SLOW_CHUNG_KIM.
-                                    Additional linear return to isotropy
-                                    added to the Chung & Kim slow term,
-                                    - dC_R F (eps / k) dev(R), where
-                                    F = 27 det R / (tr R)^3 is the flatness
-                                    parameter. F vanishes on the
-                                    two-component surface, so the extra
-                                    return does not break realizability,
-                                    while it lifts the linear coefficient
-                                    above the value A_1 = 2 at which the
-                                    Schumann constraint locks it in the
-                                    fully three-component state
-                                    (default: 0) */
-  double  bfh_wall_split;      /*!< Unequal tangential split of the wall
-                                    tensor. The redistribution
-                                    - (5/2) R_nn P of the trace-free wall
-                                    model shares equally between the two
-                                    tangential directions; it is replaced by
-                                    - R_nn [(5/2 + d) t.t + (5/2 - d) s.s],
-                                    where t is the unit vector along the
-                                    tangential part of R.n (the shear
-                                    direction) and s = n x t. The sum of the
-                                    two coefficients is unchanged, so W stays
-                                    trace free, the wall asymptotics are
-                                    untouched, and d > 0 removes more from
-                                    the streamwise component and relatively
-                                    less from the spanwise one
-                                    (default: 0, equal split) */
-  double  bfh_wall_split_eta;  /*!< Regularisation of the shear-aligned frame
-                                    of the wall tensor split: the split is
-                                    weighted by
-                                    |r_t|^2 / (|r_t|^2 + (eta k)^2) so that
-                                    it switches off smoothly where the
-                                    tangential part r_t of R.n no longer
-                                    defines a direction. Since |r_t| / k is
-                                    of order 10^-2 throughout the viscous
-                                    sublayer, eta must stay well below that
-                                    for the split to act where the budgets
-                                    ask for it (default: 1e-3) */
-  double  bfh_wall_stab;       /*!< Constant c_w of the implicit-only
-                                    stabilisation - c_w R / tau of the wall
-                                    tensor. The remainder left explicit by
-                                    the exact implicitation of 2 imp_phiw N
-                                    is not sign definite, and c_w covers it.
-                                    The sufficient condition
-                                    c_w / tau >= imp_phiw (n.R.n)(n.R^-1.n)
-                                    is not a bound valid for every
-                                    realizable state, so c_w may have to be
-                                    raised on meshes whose first cell is
-                                    much thinner than y+ = 0.1, where the
-                                    2 nu / z^2 prefactor grows. A negative
-                                    value selects the default, 6 for
-                                    uncoupled components and 2 for coupled
-                                    ones (default: -1) */
+
+  /*! Slow redistribution model for BFH:
+   * 0: Rotta (default)
+   * 1: Chung & Kim
+   * 2: Speziale & Sarkar
+   * 3: Universal 2C-3C
+   */
+  int    bfh_slow_model {0};
+
+  /*! Asymptotic constant C'_2,inf of the Chung & Kim quadratic slow term.
+   *  Without effect unless bfh_slow_model = CS_TURB_BFH_SLOW_CHUNG_KIM
+   * (default: 15.5)
+   */
+  double bfh_c2_prime_inf {15.5};
+
+  /*! Coefficient A_w of the Lai & So wall damping
+   *  f_w = 1 - exp(-(Re_t/A_w)^p_w), used by the Speziale & Sarkar and
+   * 2C-3C slow models only (default: 150.0)
+   */
+  double bfh_aw {150.0};
+
+  /*! Exponent p_w of the Lai & So wall damping, see bfh_aw (default: 2.0) */
+  double bfh_pw {2.0};
+
+  /*! Reynolds-number function of the Chung & Kim slow term. Without effect
+   * unless bfh_slow_model = CS_TURB_BFH_SLOW_CHUNG_KIM:
+   * 1: 1/beta(R_t) of the original model (default), calibrated on homogeneous
+   *    decaying turbulence
+   * 0: the tau/tau_red activation of the power mean, shared with the
+   *    Rotta branch
+   */
+  int    bfh_ck_damping {1};
+
+  /*! Form of the rapid coefficient beta2:
+   *  0: 9/10 lambda_min / tr(R) (default, 90 percent of the stability bound)
+   *  1: 3/5 lambda_min / (lambda_max + lambda_min)
+   */
+  int    bfh_beta2_form {0};
+
+  /*! Use Durbin time scale T_drb for Rotta:
+   *  0: false (default: T = k/eps or dt_wall)
+   *  1: true: T_R = T_drb, T_eps = k/eps
+   */
+  int    bfh_use_durbin_time {1};
+
+  /*! Constant C_red of the Rotta redistribution time scale tau_red =
+   *  (k/eps) [1 + (Re_s/Re_t)^p] with Re_s = C_red^2, used when
+   *  bfh_use_durbin_time = 1 (default: -1, i.e. cs_turb_xct)
+   */
+  double bfh_tred_ct {20.0};
+
+  /*! Exponent p of the Rotta redistribution time scale (default: 0.5). It
+   *  fixes the near-wall asymptotics: with p >= 1 the isotropic Rotta source
+   *  vanishes at least as y^4 at the wall
+   */
+  double bfh_tred_pow {2.0};
+
+  /*! Order n of the power mean blending the integral and near-wall time scales,
+   *  tau_red = tau (1 + X^n)^(1/n) with X = (Re_s/Re_t)^p. It fixes the
+   *  sharpness of the transition only, not the asymptotics: n = 1 is the
+   *  harmonic blend of the two rates, n -> infinity gives max(tau, T_v)
+   *  (default: 1)
+   */
+  double bfh_tred_n {2.5};
+
+  /*! Variable carried by the tau_red switch:
+   *  - 0: Re_t = k^2 / (nu eps)
+   *  - 1: y* = z / eta, with the Kolmogorov length eta = (nu^3 / eps)^(1/4)
+   *  (default)
+   * y* carries no k, so the switch cannot be shut by a collapse of k; it is
+   * less reliable far from walls, where eps tends to zero. Its effective power
+   * is 4 p / 3, which matches the two switches in the logarithmic layer and
+   * keeps the sublayer source clear of the resonance
+   */
+  int    bfh_tred_var {1};
+
+  /*! Threshold of the tau_red switch when bfh_tred_var = 1, counterpart of
+   *  Re_s = C_red^2. The default matches the two switches in an equilibrium log
+   *  layer, where Re_t = kappa y+ / C_mu and y* = (y+)^(3/4) kappa^(-1/4); it
+   *  must be recalibrated elsewhere (default: 24)
+   */
+  double bfh_tred_ystar {24.0};
+
+  /*! Without effect unless bfh_slow_model = CS_TURB_BFH_SLOW_CHUNG_KIM.
+   *  Reynolds-number function carried by the quadratic constant C'_2 of the
+   *  Chung & Kim slow term, independently of the function carried by the
+   *  overall amplitude (bfh_ck_damping):
+   * - 0: 1 / beta(R_t) (Chung & Kim 1995)
+   * - 1: tau / tau_red sigmoid of the power mean
+   * - 2: no damping, C'_2 constant
+   * Mode 2 makes a negative C'_2 meaningful, which reverses the transfer driven
+   * by the quadratic block while the Schumann two-component constraint
+   * A_1 = 2 + A_2 (II_b - 1/3) still holds, so realizability is preserved for
+   * either sign (default: 0)
+   */
+  int    bfh_c2_mod {0};
+
+  /*! Without effect unless bfh_slow_model = CS_TURB_BFH_SLOW_CHUNG_KIM.
+   * Additional linear return to isotropy added to the Chung & Kim slow term,
+   * - dC_R F (eps / k) dev(R), where F = 27 det R / (tr R)^3 is the flatness
+   * parameter. F vanishes on the two-component surface, so the extra
+   * return does not break realizability, while it lifts the linear coefficient
+   * above the value A_1 = 2 at which the Schumann constraint locks it in the
+   * fully three-component state (default: 0)
+   */
+  double bfh_ck_cr_add {0.0};
+
+  /*! Unequal tangential split of the wall tensor. The redistribution
+   * - (5/2) R_nn P of the trace-free wall model shares equally between the two
+   * tangential directions; it is replaced by
+   * - R_nn [(5/2 + d) t.t + (5/2 - d) s.s],
+   * where t is the unit vector along the tangential part of R.n (the shear
+   * direction) and s = n x t. The sum of the two coefficients is unchanged,
+   * so W stays trace free, the wall asymptotics are untouched, and d > 0
+   * removes more from the streamwise component and relatively less from the
+   * spanwise one (default: 0, equal split)
+   */
+  double bfh_wall_split {-10.0};
+
+  /*! Regularisation of the shear-aligned frame of the wall tensor split:
+   *  the split is weighted by |r_t|^2 / (|r_t|^2 + (eta k)^2) so that
+   * it switches off smoothly where the tangential part r_t of R.n no longer
+   * defines a direction. Since |r_t| / k is of order 10^-2 throughout the
+   * viscous sublayer, eta must stay well below that for the split to act where
+   * the budgets ask for it (default: 1e-3)
+   */
+  double bfh_wall_split_eta {1.e-3};
+
+  /*! Constant c_w of the implicit-only stabilisation - c_w R / tau of the wall
+   * tensor. The remainder left explicit by the exact implicitation of 2
+   * imp_phiw N is not sign definite, and c_w covers it.  The sufficient
+   * condition c_w / tau >= imp_phiw (n.R.n)(n.R^-1.n) is not a bound valid for
+   * every realizable state, so c_w may have to be raised on meshes whose first
+   * cell is much thinner than y+ = 0.1, where the 2 nu / z^2 prefactor grows.
+   * A negative value selects the default, 6 for uncoupled components and 2
+   * for coupled ones (default: -1)
+   */
+  double bfh_wall_stab {-1.0};
 
   /*! \cond DOXYGEN_SHOULD_SKIP_THIS */
   DISABLE_WARNING_PUSH
@@ -498,44 +522,8 @@ typedef struct cs_turb_rans_model_t {
 
   /* Constructor to bind reference and set defaults */
   cs_turb_rans_model_t()
-    : irccor(0),
-      itycor(-999),
-      idirsm(0),
-      igrhok(0),
-      has_buoyant_term(1),
-      has_yap_term(0),
-      ikecou(0),
-      reinit_turb(1),
-      irijco(1),
-      rij_discretization_scheme(0),
-      irijnu(rij_discretization_scheme),
-      verbosity(0),
-      source_time_stepping(0),
-      irijrb(0),
-      irijec(0),
-      iclsyr(1),
-      iclptr(0),
-      ikwcln(1),
-      xlomlg(-1e13),
-      dissip_buo_mdl(0),
-      bfh_slow_model(0),
-      bfh_c2_prime_inf(15.5),
-      bfh_aw(150.0),
-      bfh_pw(2.0),
-      bfh_ck_damping(1),
-      bfh_beta2_form(0),
-      bfh_use_durbin_time(1),
-      bfh_tred_ct(20.0),
-      bfh_tred_pow(2.0),
-      bfh_tred_n(2.5),
-      bfh_tred_var(1),
-      bfh_tred_ystar(24.0),
-      bfh_c2_mod(0),
-      bfh_ck_cr_add(0.0),
-      bfh_wall_split(-10.0),
-      bfh_wall_split_eta(1.e-3),
-      bfh_wall_stab(-1.0)
   {}
+
   /*! \cond DOXYGEN_SHOULD_SKIP_THIS */
   DISABLE_WARNING_POP
   /*! (DOXYGEN_SHOULD_SKIP_THIS) \endcond */
