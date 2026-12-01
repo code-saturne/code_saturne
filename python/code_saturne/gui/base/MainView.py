@@ -75,6 +75,8 @@ from code_saturne.gui.base.QtPage import getexistingdirectory
 from code_saturne.gui.base.QtPage import getopenfilename, getsavefilename
 
 from code_saturne.gui.base.BrowserView import BrowserView
+from code_saturne.gui.base.QtPage import showPageMessage
+from code_saturne.gui.base.SettingSearch import revealSetting
 from code_saturne.gui.base.Toolbox import displaySelectedPage
 from code_saturne.model import XMLengine
 from code_saturne.model.XMLinitialize import *
@@ -511,6 +513,11 @@ class MainView(object):
         # connection for page layout
 
         self.Browser.treeView.pressed.connect(self.displayNewPage)
+
+        # Search of a setting (Ctrl+F)
+        self.Browser.searchWidget.settingActivated.connect(self.openSetting)
+        self.shortcutSearch = QShortcut(QKeySequence(QKeySequence.StandardKey.Find), self)
+        self.shortcutSearch.activated.connect(self.slotSearchSetting)
         self.Browser.treeView.setContextMenuPolicy(Qt.ContextMenuPolicy.CustomContextMenu)
         self.Browser.treeView.customContextMenuRequested.connect(self.slotContextMenuDoc)
         self.destroyed.connect(MainView.updateInstances)
@@ -1613,6 +1620,54 @@ class MainView(object):
 
         # Auto expand nodes in the Browser view when clicked
         self.Browser.treeView.setExpanded(index, True)
+
+
+    def slotSearchSetting(self):
+        """
+        public slot
+
+        give the focus to the search of a setting, above the browser
+        """
+        self.dockWidgetBrowser.show()
+        self.Browser.searchWidget.startSearch()
+
+
+    def openSetting(self, entry):
+        """
+        public slot
+
+        open the page of a setting found by the search, and show it
+
+        @type entry: C{SettingEntry}
+        @param entry: setting found by the search
+        """
+        if not hasattr(self, 'case'):
+            return
+
+        index = self.Browser.pageIndex(entry.page, entry.zone)
+        if index is None:
+            msg = self.tr("The page \"%s\" is not used with the current settings.")
+            showPageMessage(self, msg % entry.page, 'information')
+            return
+
+        parent = self.Browser.model.parent(index)
+        while parent.isValid():
+            self.Browser.treeView.expand(parent)
+            parent = self.Browser.model.parent(parent)
+        self.Browser.treeView.setCurrentIndex(index)
+        self.Browser.treeView.scrollTo(index)
+        self.displayNewPage(index)
+
+        # The page is laid out by the event loop before being shown
+        QTimer.singleShot(0, lambda: self.__revealSetting(entry))
+
+
+    def __revealSetting(self, entry):
+        if self.page is None:
+            return
+        if not revealSetting(self.page, entry, self.scrollArea):
+            msg = self.tr("\"%s\" is not shown with the current choices of this page.")
+            showPageMessage(self.page, msg % entry.text, 'information')
 
 
     def saveUserFormulaInC(self):

@@ -51,6 +51,7 @@ from code_saturne.model.Common import GuiParam
 
 from code_saturne.gui.base.BrowserForm import Ui_BrowserForm
 from code_saturne.gui.base.Toolbox import displaySelectedPage
+from code_saturne.gui.base.SettingSearch import SettingSearchWidget
 
 import code_saturne.gui.base.resource_base_rc
 
@@ -469,6 +470,17 @@ class BrowserView(QWidget, Ui_BrowserForm):
         self.treeView.expanded[QModelIndex].connect(self.onFolderOpen)
         self.treeView.collapsed[QModelIndex].connect(self.onFolderClose)
 
+        # Search of a setting, above the tree; the tree is hidden while
+        # the results are shown
+        self.searchWidget = SettingSearchWidget(self)
+        self.searchWidget.isPageShown = \
+            lambda entry: self.pageIndex(entry.page, entry.zone) is not None
+        layout = self.layout()
+        layout.removeWidget(self.treeView)
+        layout.addWidget(self.searchWidget, 0, 0)
+        layout.addWidget(self.treeView, 1, 0)
+        self.searchWidget.searching.connect(self.treeView.setHidden)
+
     def _getSectionList(self):
 
         sl = ['Calculation environment', 'Mesh', 'Calculation features',
@@ -578,6 +590,35 @@ class BrowserView(QWidget, Ui_BrowserForm):
             index = self.model.index(row, column, parent)
             # FIXME: this return should not be in a loop
             return self.treeView.isRowHidden(row, index)
+
+    def __isShown(self, index):
+        """
+        Return True if the row of index and the rows of its parents are
+        not hidden.
+        """
+        while index.isValid():
+            parent = self.model.parent(index)
+            if self.treeView.isRowHidden(index.row(), parent):
+                return False
+            index = parent
+        return True
+
+    def pageIndex(self, name, zone=False):
+        """
+        Return the index of the page name in the tree if it is shown (for
+        a folder of zones, the index of its first zone shown), or None.
+        """
+        for row, column, parent in self.model.itemLocalization(name):
+            index = self.model.index(row, column, parent)
+            if not self.__isShown(index):
+                continue
+            if zone:
+                for r in range(self.model.rowCount(index)):
+                    if not self.treeView.isRowHidden(r, index):
+                        return self.model.index(r, 0, index)
+                continue
+            return index
+        return None
 
     @Slot('QModelIndex')
     def onItemPressed(self, index):
@@ -832,6 +873,7 @@ class BrowserView(QWidget, Ui_BrowserForm):
         p_module = ''
         if case.xmlRootNode().tagName == "NEPTUNE_CFD_GUI":
             p_module = 'neptune_cfd'
+        self.searchWidget.module = p_module or 'code_saturne'
 
         # Precompute some values
         # ----------------------
