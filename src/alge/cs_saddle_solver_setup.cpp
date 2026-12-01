@@ -284,6 +284,7 @@ _gkb_hook(void  *context,
  */
 /*----------------------------------------------------------------------------*/
 
+[[maybe_unused]]
 static void
 _notay_hook(void  *context,
             void  *ksp_struct)
@@ -434,6 +435,7 @@ _notay_hook(void  *context,
  */
 /*----------------------------------------------------------------------------*/
 
+[[maybe_unused]]
 static void
 _petsc_fgmres_hook(void *context,
                    void *ksp_struct)
@@ -711,6 +713,7 @@ _gkb_setup(cs_saddle_solver_t  *solver,
  */
 /*----------------------------------------------------------------------------*/
 
+[[maybe_unused]]
 static void
 _notay_transformation_setup(cs_saddle_solver_t  *solver,
                             cs_param_saddle_t   *saddlep,
