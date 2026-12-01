@@ -3,6 +3,8 @@ Release 9.2.1 (unreleased)
 
 ### Bug fixes:
 
+- Fix potential crash in Interfacial Forces page for neptune_cfd (GUI)
+
 - Fix in atmospheric pressure BCs.
 
 - Fix memory leak in medcoupling remapper calls
