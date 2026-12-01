@@ -132,7 +132,7 @@ QMenu::item:disabled
 QToolBar
 {
 	background-color: #d6e1f0;
-	color: #ffffff;
+	color: #000000;
 	border-color: #000000;
 
 }
@@ -142,7 +142,7 @@ QToolBar
 QToolButton
 {
 	background-color: #d6e1f0;
-	color: #ffffff;
+	color: #000000;
 	border-color: #000000;
 
 }
@@ -151,7 +151,7 @@ QToolButton
 QToolButton::hover
 {
 	background-color: #f0f5f3;
-	color: #ffffff;
+	color: #000000;
 	border: none;
 
 }
@@ -160,7 +160,7 @@ QToolButton::hover
 QToolButton::checked:hover
 {
 	background-color: #5cc4ff;
-	color: #ffffff;
+	color: #000000;
 	border: none;
 
 }
@@ -169,7 +169,7 @@ QToolButton::checked:hover
 QToolButton::pressed
 {
 	background-color: #5cc4ff;
-	color: #ffffff;
+	color: #000000;
 	border: none;
 
 }
@@ -178,10 +178,17 @@ QToolButton::pressed
 QToolButton::checked
 {
 	background-color: #5cc4ff;
-	color: #ffffff;
+	color: #000000;
 	border: none;
 	show-decoration-selected: 0;
 	outline: 0;
+
+}
+
+
+QToolButton::disabled
+{
+	color: #808080;
 
 }
 
