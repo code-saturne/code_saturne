@@ -55,8 +55,14 @@ class VerifyExistenceLabelDialogView(QDialog, Ui_VerifyExistenceLabelDialogForm)
         self.setupUi(self)
 
         self.setWindowTitle(self.tr("New label"))
+        # The current label is given as 'label' or as 'name', and the
+        # result holds both
         self.default = default
-        self.default['list'].remove(self.default['label'])
+        label = default.get('label', default.get('name'))
+        self.default['label'] = label
+        self.default['name'] = label
+        if label in self.default['list']:
+            self.default['list'].remove(label)
         self.result = self.default.copy()
 
         v = RegExpValidator(self.lineEdit, self.default['regexp'])
@@ -78,6 +84,7 @@ class VerifyExistenceLabelDialogView(QDialog, Ui_VerifyExistenceLabelDialogForm)
             else:
                 self.buttonBox.setDisabled(False)
                 self.result['label'] = label
+                self.result['name'] = label
         else:
             self.buttonBox.setDisabled(True)
 
