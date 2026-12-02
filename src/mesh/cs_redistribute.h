@@ -142,7 +142,10 @@ cs_distribute_buffer_allocated(const cs_distributor_t   *db,
                                const T                   send_buf[],
                                T                         recv_buf[])
 {
-  if (recv_buf == nullptr || db == nullptr)
+  /* recv_buf may be null on ranks receiving no element, but the exchange
+     is collective: those ranks must take part in it (they may send). */
+
+  if (db == nullptr)
     return;
 
   T *_send_buf = nullptr;
