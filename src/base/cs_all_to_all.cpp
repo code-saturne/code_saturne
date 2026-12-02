@@ -1894,7 +1894,8 @@ _hybrid_pex_exchange_s(cs_all_to_all_t  *d,
                        bool              reverse,
                        void             *dest_data)
 {
-  size_t elt_size = cs_datatype_size[hc->datatype]*hc->stride;
+  size_t datatype_size = cs_datatype_size[hc->datatype];
+  size_t elt_size = datatype_size*hc->stride;
   unsigned char *_dest_data = static_cast<unsigned char *>(dest_data);
   unsigned char *_recv_data = static_cast<unsigned char *>(dest_data);
 
@@ -1904,8 +1905,10 @@ _hybrid_pex_exchange_s(cs_all_to_all_t  *d,
     CS_MALLOC(_dest_data, hc->recv_size*elt_size, unsigned char);
 
   /* Data buffer for MPI exchange (may merge data and metadata) */
-  if (   hc->dest_id_datatype == CS_LNUM_TYPE || d->recv_id != nullptr
-      || reverse)
+  if (hc->dest_id_datatype == CS_LNUM_TYPE ||
+      d->recv_id != nullptr                ||
+      reverse                              ||
+      hc->comp_size > datatype_size)
     CS_MALLOC(_recv_data, hc->recv_size*hc->comp_size, unsigned char);
   else
     _recv_data = _dest_data;
