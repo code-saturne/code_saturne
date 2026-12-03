@@ -84,6 +84,8 @@ _CONV_RE = re.compile(r"^c  (\S+(?: \S+)*?)\s+[-+]?\d[\d.eE+-]*\s+\d+\s", re.M)
 _FIELDS_HEAD = "  ** Field values on cells\n"
 _END_RE = re.compile(r"^\s+END OF CALCULATION\s*$", re.M)
 _CTRL_NT_RE = re.compile(r"^\s+max_time_step\s+(\d+) \(", re.M)
+# echo of "postprocess_time_step N [writer]": outputs added at step N
+_CTRL_POST_RE = re.compile(r"^\s+postprocess_time_step\s+(\d+)\s+-?\d+\s*$", re.M)
 _CTRL_T_RE = re.compile(r"^\s+max_time_value\s+(%s) \(" % _NUM, re.M)
 # cs_base_warn: "code_saturne: file:line: Warning", message on next lines;
 # banners: "@ @@ WARNING: title"
@@ -328,6 +330,7 @@ class RunInfo(object):
         self.ended = False           # "END OF CALCULATION" logged
         self._ctrl = None            # stop criterion of the control_file,
                                      # ("nt", n) or ("t", t)
+        self.post_step = None        # last output step asked in the control_file
         self._carry = ""
         self.log_warnings = []       # [title, count] from run_solver.log
         self.solved = []             # variables solved, in the log order
@@ -535,6 +538,9 @@ class RunInfo(object):
             + [(m.start(), "t", float(m.group(1))) for m in _CTRL_T_RE.finditer(text)]
         if ctrl:
             self._ctrl = max(ctrl)[1:]           # the last one in the log
+        post = _CTRL_POST_RE.findall(text)
+        if post:
+            self.post_step = int(post[-1])
 
         self._read_log_warnings(text)
         return True

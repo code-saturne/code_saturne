@@ -124,6 +124,19 @@
         </widget>
        </item>
        <item>
+        <widget class="QPushButton" name="pushButtonRefresh">
+         <property name="toolTip">
+          <string>Ask the running solver to write its buffered log and monitoring values (residuals, probes), then refresh the plots</string>
+         </property>
+         <property name="text">
+          <string>Refresh now</string>
+         </property>
+         <property name="default">
+          <bool>true</bool>
+         </property>
+        </widget>
+       </item>
+       <item>
         <widget class="QLabel" name="labelPlots">
          <property name="text">
           <string>Plots</string>
@@ -146,19 +159,6 @@
           <string>Show values</string>
          </property>
          <property name="checked">
-          <bool>true</bool>
-         </property>
-        </widget>
-       </item>
-       <item>
-        <widget class="QPushButton" name="pushButtonRefresh">
-         <property name="toolTip">
-          <string>Ask the running solver to write its results now</string>
-         </property>
-         <property name="text">
-          <string>Force write</string>
-         </property>
-         <property name="default">
           <bool>true</bool>
          </property>
         </widget>
