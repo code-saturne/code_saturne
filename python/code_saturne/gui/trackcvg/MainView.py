@@ -37,7 +37,7 @@ This module defines the following classes:
 # Standard modules
 #-------------------------------------------------------------------------------
 
-import os, sys, signal, logging
+import os, re, sys, signal, logging, importlib
 
 #-------------------------------------------------------------------------------
 # Third-party modules
@@ -62,7 +62,7 @@ except:
     from code_saturne.gui.trackcvg.MainForm import Ui_MainForm
 
 from code_saturne.gui.base.QtPage import getexistingdirectory
-from code_saturne.gui.base.QtPage import DoubleValidator, from_qvariant
+
 
 import numpy
 
@@ -88,6 +88,68 @@ if QT_API == "PYQT6":
 
 logging.basicConfig()
 log = logging.getLogger("MainView")
+
+# Names of the curves: capitalized, except short symbols such as k
+_ABBREV = set(["k", "nut", "nu_tilda", "omega", "phi", "f_bar", "alpha"])
+
+
+def _display_name(name):
+    if name in _ABBREV or len(name) <= 2:
+        return name
+    return name[0].upper() + name[1:]
+
+
+def _file_title(name):
+    """
+    Title of a time plot file: "Residuals" or "Probes · <quantity>".
+    """
+    base = os.path.splitext(os.path.basename(name))[0]
+    if base.startswith("residuals"):
+        return "Residuals"
+    if base.startswith("probes_"):
+        return "Probes · " + base[len("probes_"):]
+    return base
+
+
+# Item data roles used by the curve list delegate
+_ROLE_SHOWN = int(Qt.ItemDataRole.UserRole) + 1
+_ROLE_COLOR = int(Qt.ItemDataRole.UserRole) + 2
+_ROLE_IS_FILE = int(Qt.ItemDataRole.UserRole) + 3
+_ROLE_COORDS = int(Qt.ItemDataRole.UserRole) + 4
+_ROLE_STATE = int(Qt.ItemDataRole.UserRole) + 5
+
+# width of the dot area at the left of the curve list rows (click to show or hide)
+_DOT_AREA = 22
+
+# Choices of the automatic refresh, in seconds (0: no automatic refresh)
+_REFRESH_CHOICES = [0, 1, 2, 5, 10, 30, 60]
+
+# Run states written by the run script (run_status.<state> files), in the
+# order used by cs_case.get_case_state, with the label and color shown
+_RUN_STATES = [("exceeded_time_limit", "Time limit exceeded", "#b42318", "#fdecea"),
+               ("finished", "Finished", "#12407a", "#e3edfa"),
+               ("saving", "Saving", "#1d7a44", "#e3f4ea"),
+               ("running", "Running", "#1d7a44", "#e3f4ea"),
+               ("preprocessing", "Preprocessing", "#1d7a44", "#e3f4ea"),
+               ("interrupted", "Interrupted", "#b42318", "#fdecea"),
+               ("failed", "Failed", "#b42318", "#fdecea")]
+
+
+def _exec_dir(run_dir):
+    """
+    Directory where the solver runs: when it differs from the results
+    directory (separate staging directory), the results directory holds a
+    run_status.exec_dir file giving its path (as cs_case.check_exec_dir_stamp).
+    """
+    p = os.path.join(run_dir, "run_status.exec_dir")
+    try:
+        with open(p) as f:
+            d = f.readline().strip()
+        if os.path.isdir(d):
+            return d
+    except (OSError, IOError):
+        pass
+    return run_dir
 
 #-------------------------------------------------------------------------------
 # item class
@@ -138,28 +200,34 @@ class TreeItem(object):
 
 
     def columnCount(self):
-        return 3
+        return 2
+
+
+    def isFile(self):
+        return self.childItems != [] or (self.parentItem is not None
+                                         and self.parentItem.item is None)
 
 
     def data(self, column, role):
-        if self.item is None:
+        """
+        Column 0: name, column 1: plot number (curves) or number of curves
+        shown (files).
+        """
+        if self.item is None or role != Qt.ItemDataRole.DisplayRole:
+            return None
+        if self.isFile():
             if column == 0:
-                self.header
-            else:
-                return None
-        else:
-            if column == 0 and role == Qt.ItemDataRole.DisplayRole:
-                return self.item.name
-            elif column == 1 and role == Qt.ItemDataRole.CheckStateRole:
-                value = self.item.status
-                if value == 'on':
-                    return Qt.CheckState.Checked
-                elif value == 'onoff':
-                    return Qt.CheckState.PartiallyChecked
-                else:
-                    return Qt.CheckState.Unchecked
-            elif column == 2 and role == Qt.ItemDataRole.DisplayRole:
-                return self.item.subplot_id
+                return _file_title(self.item.name)
+            elif column == 1:
+                n_on = sum(1 for c in self.childItems if c.item.status == "on")
+                return "%d/%d" % (n_on, len(self.childItems))
+            return None
+        if column == 0:
+            if self.parentItem.item.name.startswith("residuals"):
+                return _display_name(self.item.name)
+            return self.item.name
+        elif column == 1:
+            return self.item.subplot_id
         return None
 
 
@@ -171,6 +239,16 @@ class TreeItem(object):
         if self.parentItem:
             return self.parentItem.childItems.index(self)
         return 0
+
+
+def _curve_coords(item):
+    """
+    Coordinates of the probe of a curve item, or None.
+    """
+    src = getattr(item, "source", None)
+    if src is not None and src.coords is not None and item.index < len(src.coords):
+        return tuple(src.coords[item.index])
+    return None
 
 
 #-------------------------------------------------------------------------------
@@ -199,7 +277,7 @@ class CaseStandardItemModel(QAbstractItemModel):
         if parent and parent.isValid():
             return parent.internalPointer().columnCount()
         else:
-            return 3
+            return 2
 
 
     def data(self, index, role):
@@ -208,29 +286,43 @@ class CaseStandardItemModel(QAbstractItemModel):
 
         item = index.internalPointer()
 
-        # ToolTips: probe coordinates
-        if role == Qt.ItemDataRole.ToolTipRole:
-            itm = item.item
-            src = getattr(itm, "source", None)
-            if src is not None and src.coords is not None \
-               and itm.index < len(src.coords):
-                return "x = %g, y = %g, z = %g" % tuple(src.coords[itm.index])
-            return None
-
-        # StatusTips
-        if role == Qt.ItemDataRole.StatusTipRole:
-            if index.column() == 0:
-                return self.tr("File name")
-            elif index.column() == 1:
-                return self.tr("Status")
-            elif index.column() == 2:
-                return self.tr("Subplot")
-
-        # Display
         if role == Qt.ItemDataRole.DisplayRole:
             return item.data(index.column(), role)
-        elif role == Qt.ItemDataRole.CheckStateRole:
-            return item.data(index.column(), role)
+
+        # ToolTips
+        if role == Qt.ItemDataRole.ToolTipRole:
+            if item.isFile():
+                return self.tr("%s\nClick the dot to show or hide all its curves, "
+                               "right-click to choose their plot") % self.lst[index.row()][0]
+            if index.column() == 1:
+                return self.tr("Click to choose the plot of the selected curves")
+            xyz = _curve_coords(item.item)
+            tip = self.tr("Click the dot to show or hide.\n"
+                          "Ctrl+click or Shift+click to select several curves,\n"
+                          "right-click to choose their plot.")
+            if xyz is not None:
+                tip = "x = %g, y = %g, z = %g\n" % xyz + tip
+            return tip
+
+        # data used by the item delegate
+        if role == _ROLE_SHOWN:
+            if item.isFile():
+                return item.item.status != "off"
+            return item.item.status == "on"
+        if role == _ROLE_COLOR:
+            if item.isFile():
+                return None
+            return _curve_color(item.item.index)
+        if role == _ROLE_IS_FILE:
+            return item.isFile()
+        if role == _ROLE_STATE:
+            return item.item.status
+        if role == _ROLE_COORDS:
+            if item.isFile():
+                return None
+            xyz = _curve_coords(item.item)
+            if xyz is not None:
+                return "(%.2f, %.2f, %.2f)" % xyz
 
         return None
 
@@ -238,34 +330,16 @@ class CaseStandardItemModel(QAbstractItemModel):
     def flags(self, index):
         if not index.isValid():
             return Qt.ItemFlag.ItemIsEnabled
-
-        itm = index.internalPointer()
-
-        if itm in self.noderoot.values():
-            # Category handling
-            if index.column() == 0:
-                return Qt.ItemFlag.ItemIsEnabled | Qt.ItemFlag.ItemIsSelectable
-            elif index.column() == 1:
-                return Qt.ItemFlag.ItemIsEnabled | Qt.ItemFlag.ItemIsSelectable | Qt.ItemFlag.ItemIsUserCheckable | Qt.ItemFlag.ItemIsAutoTristate
-            elif index.column() == 2:
-                return Qt.ItemFlag.ItemIsEnabled | Qt.ItemFlag.ItemIsSelectable | Qt.ItemFlag.ItemIsEditable
-        else:
-            if index.column() == 0:
-                return Qt.ItemFlag.ItemIsEnabled | Qt.ItemFlag.ItemIsSelectable
-            elif index.column() == 1:
-                return Qt.ItemFlag.ItemIsEnabled | Qt.ItemFlag.ItemIsSelectable | Qt.ItemFlag.ItemIsUserCheckable
-            elif index.column() == 2:
-                return Qt.ItemFlag.ItemIsEnabled | Qt.ItemFlag.ItemIsSelectable | Qt.ItemFlag.ItemIsEditable
+        return Qt.ItemFlag.ItemIsEnabled | Qt.ItemFlag.ItemIsSelectable
 
 
     def headerData(self, section, orientation, role):
         if orientation == Qt.Orientation.Horizontal and role == Qt.ItemDataRole.DisplayRole:
             if section == 0:
-                return self.tr("File name")
+                return self.tr("CURVES")
             elif section == 1:
-                return self.tr("Status")
-            elif section == 2:
-                return self.tr("Subplot")
+                return self.tr("PLOT")
+            return ""
         return None
 
 
@@ -324,7 +398,6 @@ class CaseStandardItemModel(QAbstractItemModel):
 
         # create subnodes
         for (name, name_long, status, subplot_id, probes_number) in self.lst:
-            ll = []
             for itm in self.lstFileProbes[name]:  # first column is time or iteration
                 parentItem = self.noderoot[name]
                 nameItem = itm.name
@@ -333,9 +406,13 @@ class CaseStandardItemModel(QAbstractItemModel):
 
 
     def setData(self, index, value, role=None):
+        """
+        CheckStateRole: shown (2, checked) or hidden (0); other roles: plot
+        number. On a file row, applies to all its curves.
+        """
         item = index.internalPointer()
 
-        if index.column() == 1:
+        if role == Qt.ItemDataRole.CheckStateRole:
             v = int(value)
             if v == Qt.CheckState.Checked or v == 2:
                 item.item.status = "on"
@@ -370,7 +447,7 @@ class CaseStandardItemModel(QAbstractItemModel):
                                          subplot_id, probes_number)
                     idx = idx + 1
 
-        elif index.column() == 2:
+        else:
             v = int(value)
             item.item.subplot_id = v
             if item in self.noderoot.values():
@@ -381,8 +458,7 @@ class CaseStandardItemModel(QAbstractItemModel):
                 for it in self.lstFileProbes[name]:
                     it.subplot_id = item.item.subplot_id
             else:
-                size = len(item.parentItem.childItems)
-                subplotid = item.parentItem.childItems[0]
+                subplotid = item.parentItem.childItems[0].item.subplot_id
                 for itm in item.parentItem.childItems:
                     if itm.item.subplot_id != subplotid:
                         subplotid = -1
@@ -418,6 +494,156 @@ class CaseStandardItemModel(QAbstractItemModel):
 
 
 #-------------------------------------------------------------------------------
+# Drawing of the curve list
+#-------------------------------------------------------------------------------
+
+class _LeaveFilter(QObject):
+    """
+    Calls a function when the mouse leaves a widget.
+    """
+    def __init__(self, parent, callback):
+        QObject.__init__(self, parent)
+        self.callback = callback
+
+    def eventFilter(self, obj, event):
+        if event.type() == QEvent.Type.Leave:
+            self.callback()
+        return False
+
+
+class _PressTracker(QObject):
+    """
+    Keeps the position of the last mouse press in the curve list (QCursor
+    positions are not reliable on all platforms, Wayland for instance).
+    """
+    def __init__(self, parent):
+        QObject.__init__(self, parent)
+        self.pos = None
+
+    def eventFilter(self, obj, event):
+        if event.type() == QEvent.Type.MouseButtonPress:
+            p = event.position() if hasattr(event, "position") else event.pos()
+            self.pos = QPoint(int(p.x()), int(p.y()))
+        return False
+
+
+class CurveDelegate(QStyledItemDelegate):
+    """
+    Curve list: a dot in the color of the curve (filled when the curve is
+    shown) before its name, probe coordinates in a muted color, and the plot
+    number in a rounded label; file rows show the number of curves shown.
+    """
+
+    def paint(self, painter, option, index):
+        opt = QStyleOptionViewItem(option)
+        self.initStyleOption(opt, index)
+        text = opt.text
+        opt.text = ""
+        style = opt.widget.style() if opt.widget is not None else QApplication.style()
+        style.drawControl(QStyle.ControlElement.CE_ItemViewItem, opt, painter, opt.widget)
+
+        is_file = bool(index.data(_ROLE_IS_FILE))
+        shown = bool(index.data(_ROLE_SHOWN))
+        pal = opt.palette
+        selected = bool(opt.state & QStyle.StateFlag.State_Selected)
+        fg = pal.color(QPalette.ColorRole.HighlightedText if selected
+                       else QPalette.ColorRole.Text)
+        muted = QColor(fg)
+        muted.setAlpha(170 if selected else 120)
+        r = opt.rect
+
+        painter.save()
+        painter.setRenderHint(QPainter.RenderHint.Antialiasing, True)
+        font = QFont(opt.font)
+
+        if index.column() == 0:
+            x = r.left() + 4
+            if not is_file:
+                color = QColor(index.data(_ROLE_COLOR))
+                d = 10
+                dot = QRectF(x, r.center().y() - d / 2 + 0.5, d, d)
+                if shown:
+                    painter.setPen(Qt.PenStyle.NoPen)
+                    painter.setBrush(color)
+                else:
+                    painter.setPen(QPen(muted, 1.2))
+                    painter.setBrush(Qt.BrushStyle.NoBrush)
+                painter.drawEllipse(dot)
+                x += d + 8
+            else:
+                # dot of a file: filled when all its curves are shown, with a
+                # point when some are
+                state = index.data(_ROLE_STATE)
+                d = 10
+                dot = QRectF(x, r.center().y() - d / 2 + 0.5, d, d)
+                painter.setPen(QPen(fg if state != "off" else muted, 1.2))
+                painter.setBrush(fg if state == "on" else Qt.BrushStyle.NoBrush)
+                painter.drawEllipse(dot)
+                if state == "onoff":
+                    painter.setPen(Qt.PenStyle.NoPen)
+                    painter.setBrush(fg)
+                    painter.drawEllipse(dot.adjusted(3, 3, -3, -3))
+                x += d + 8
+                # file rows span both columns: number of curves shown on the
+                # right
+                count = index.sibling(index.row(), 1).data(Qt.ItemDataRole.DisplayRole)
+                painter.setPen(muted)
+                painter.drawText(r.adjusted(0, 0, -8, 0),
+                                 int(Qt.AlignmentFlag.AlignVCenter | Qt.AlignmentFlag.AlignRight),
+                                 str(count))
+                font.setBold(True)
+            painter.setFont(font)
+            painter.setPen(fg if (shown or is_file) else muted)
+            right = r.right() - (40 if is_file else 2)
+            painter.drawText(QRect(x, r.top(), right - x, r.height()),
+                             int(Qt.AlignmentFlag.AlignVCenter | Qt.AlignmentFlag.AlignLeft),
+                             text)
+            # probe coordinates, after the name, in a muted color
+            coords = index.data(_ROLE_COORDS)
+            if coords:
+                x += QFontMetrics(font).horizontalAdvance(text) + 10
+                small = QFont(font)
+                small.setPointSizeF(max(font.pointSizeF() - 1, 6))
+                painter.setFont(small)
+                painter.setPen(muted)
+                painter.drawText(QRect(x, r.top(), right - x, r.height()),
+                                 int(Qt.AlignmentFlag.AlignVCenter | Qt.AlignmentFlag.AlignLeft),
+                                 coords)
+
+        elif index.column() == 1:
+            if is_file:
+                painter.setPen(muted)
+                painter.drawText(r.adjusted(4, 0, -8, 0),
+                                 int(Qt.AlignmentFlag.AlignVCenter | Qt.AlignmentFlag.AlignRight),
+                                 text)
+            elif shown:
+                # on a selected row, the selection color is the background
+                accent = pal.color(QPalette.ColorRole.HighlightedText if selected
+                                   else QPalette.ColorRole.Highlight)
+                bg = QColor(accent)
+                bg.setAlpha(60 if selected else 40)
+                w, h = 26, 18
+                pill = QRectF(r.right() - w - 8, r.center().y() - h / 2 + 0.5, w, h)
+                painter.setPen(Qt.PenStyle.NoPen)
+                painter.setBrush(bg)
+                painter.drawRoundedRect(pill, h / 2, h / 2)
+                font.setBold(True)
+                painter.setFont(font)
+                painter.setPen(accent)
+                painter.drawText(pill, int(Qt.AlignmentFlag.AlignCenter), text)
+
+        painter.restore()
+
+
+    def sizeHint(self, option, index):
+        size = QStyledItemDelegate.sizeHint(self, option, index)
+        size.setHeight(max(size.height(), 26))
+        if index.column() == 0:
+            size.setWidth(size.width() + 22)
+        return size
+
+
+#-------------------------------------------------------------------------------
 # manage figures
 #-------------------------------------------------------------------------------
 
@@ -430,18 +656,52 @@ _CURVE_COLORS = ["#257de0", "#f47230", "#00b894", "#f2a600", "#ee7fac",
 def _curve_color(i):
     if i < len(_CURVE_COLORS):
         return _CURVE_COLORS[i]
-    return pyqtgraph.intColor(i, hues=13)
+    return pyqtgraph.intColor(i, hues=13).name()
+
+
+# Plot colors (white cards)
+_PLOT_COLORS = dict(card="#ffffff", border="#e5e7eb", text="#1f2937",
+                    muted="#6b7280", axis="#9ca3af", axis_text="#374151",
+                    grid=0.45)
+
+# width of the curves, in pixels
+_CURVE_WIDTH = 1.75
+
+# fraction of the rows ignored by the robust vertical scale
+_TRANSIENT = 0.05
+
+
+class _ValueAxis(pyqtgraph.AxisItem):
+    """
+    Vertical axis: on log scales, only 1, 2 and 5 times powers of ten are
+    labelled (the other sub-decades keep their grid lines), as the labels of
+    all sub-decades overlap near the top of each decade.
+    """
+    def logTickStrings(self, values, scale, spacing):
+        strings = pyqtgraph.AxisItem.logTickStrings(self, values, scale, spacing)
+        keep = []
+        for v in values:
+            m = 10 ** (v - numpy.floor(v))          # mantissa, 1 to 10
+            keep.append(any(abs(m - k) < 0.01 * k for k in (1, 2, 5, 10)))
+        if not any(keep):                           # very small range
+            return strings
+        return [st if k else "" for st, k in zip(strings, keep)]
 
 
 class TimePlotCanvas(QWidget):
     """
-    Plots of the time plot curves, drawn with pyqtgraph.
+    Plots of the time plot curves, drawn with pyqtgraph, one card per plot.
 
     Curves are created once and their data replaced when new rows arrive;
     each curve is reduced to the resolution of the screen (peak mode, which
     keeps the minimum and maximum of each pixel column) over the visible
     range only, so that the cost of a refresh does not grow with the length
     of the run.
+
+    Plots of residuals use a log scale. Other plots use a linear scale framed
+    without the first rows of the run (robust scale), so that the initial
+    transient does not flatten the rest; a double click shows all the values,
+    another one comes back to the robust scale.
     """
 
     _LAYOUTS = {1: [(0, 0)],
@@ -451,15 +711,26 @@ class TimePlotCanvas(QWidget):
 
     def __init__(self, parent=None, n_plots=2):
         QWidget.__init__(self, parent)
-        pyqtgraph.setConfigOptions(background="w", foreground="k")
-        self.view = pyqtgraph.GraphicsLayoutWidget(self)
-        layout = QVBoxLayout(self)
-        layout.setContentsMargins(0, 0, 0, 0)
-        layout.addWidget(self.view)
+        self.colors = _PLOT_COLORS
+        c = self.colors
+        self.setObjectName("trackcvgCanvas")
+        self.setStyleSheet("QFrame#trackcvgCard { background-color: %s; "
+                           "border: 1px solid %s; border-radius: 8px; }"
+                           "QFrame#trackcvgCard QLabel { background: transparent; "
+                           "border: none; }" % (c["card"], c["border"]))
+        self.grid = QGridLayout(self)
+        self.grid.setContentsMargins(0, 0, 0, 0)
+        self.grid.setSpacing(10)
         self.setSizePolicy(QSizePolicy.Policy.Expanding,
                            QSizePolicy.Policy.Expanding)
+        self.cards = []
         self.plots = []
-        self.curves = {}       # (file key, column) -> [plot index, item, rows shown]
+        self.curves = {}       # (file key, column) -> [plot index, item, rows shown, y, x]
+        self.proxies = []      # rate limiters of the mouse moves (hover)
+        self.hoverEnabled = True
+        rect = QSettings().value("Plots/RectangleZoom", False)
+        self.rectZoom = str(rect).lower() in ("true", "1")
+        self.exportDir = None   # default directory of the exports
         self.setPlotNumber(n_plots)
 
 
@@ -468,16 +739,141 @@ class TimePlotCanvas(QWidget):
         Rebuild the grid of plots; curves are created again by the next
         call to showCurve.
         """
-        self.view.clear()
+        for card in self.cards:
+            self.grid.removeWidget(card)
+            card.hide()                 # deleted later, by the event loop
+            card.deleteLater()
+        self.cards = []
         self.plots = []
         self.curves = {}
-        for row, col in self._LAYOUTS[n_plots]:
-            plot = self.view.addPlot(row=row, col=col)
-            plot.showGrid(x=True, y=True, alpha=0.25)
-            plot.addLegend(offset=(-10, 10))
+        self.proxies = []
+        for i in range(self.grid.rowCount()):
+            self.grid.setRowStretch(i, 0)
+        for i in range(self.grid.columnCount()):
+            self.grid.setColumnStretch(i, 0)
+
+        c = self.colors
+        for i, (row, col) in enumerate(self._LAYOUTS[n_plots]):
+            card = QFrame(self)
+            card.setObjectName("trackcvgCard")
+            layout = QVBoxLayout(card)
+            layout.setContentsMargins(14, 10, 14, 8)
+            layout.setSpacing(4)
+            header = QHBoxLayout()
+            title = QLabel(card)
+            f = title.font()
+            f.setBold(True)
+            f.setPointSizeF(f.pointSizeF() + 1)
+            title.setFont(f)
+            title.setStyleSheet("color: %s;" % c["text"])
+            hint = QLabel(card)
+            hint.setStyleSheet("color: %s;" % c["muted"])
+            header.addWidget(title)
+            header.addStretch(1)
+            header.addWidget(hint)
+            layout.addLayout(header)
+            # legend above the plot, so that it never hides the curves
+            legend = QLabel(card)
+            legend.setWordWrap(True)
+            legend.setTextFormat(Qt.TextFormat.RichText)
+            legend.setStyleSheet("color: %s;" % c["text"])
+            legend.hide()
+            layout.addWidget(legend)
+
+            widget = pyqtgraph.PlotWidget(card, background=c["card"],
+                                          axisItems={"left": _ValueAxis(orientation="left")})
+            layout.addWidget(widget)
+
+            # same actions as the context menu, at the bottom left
+            footer = QHBoxLayout()
+            footer.setSpacing(2)
+            buttons = {}
+            for key, text, tip, checkable in (
+                    ("all", self.tr("Show all"), self.tr("Frame the plot on all its values"), False),
+                    ("rect", self.tr("Zoom box"), self.tr("Drag the mouse to zoom on a rectangle "
+                                                          "(otherwise, to move the view)"), True),
+                    ("image", self.tr("Export image"), self.tr("Save the plot as a PNG or SVG image"), False),
+                    ("data", self.tr("Export CSV"), self.tr("Save the values of the curves "
+                                                            "in a CSV file"), False)):
+                b = QToolButton(card)
+                b.setText(text)
+                b.setToolTip(tip)
+                b.setAutoRaise(True)
+                b.setCheckable(checkable)
+                b.setStyleSheet("QToolButton { color: %s; padding: 1px 6px; }" % c["muted"])
+                footer.addWidget(b)
+                buttons[key] = b
+            footer.addStretch(1)
+            layout.addLayout(footer)
+            buttons["all"].clicked.connect(lambda checked=False, i=i: self.showAll(i))
+            buttons["rect"].setChecked(self.rectZoom)
+            buttons["rect"].toggled.connect(self.setRectZoom)
+            buttons["image"].clicked.connect(lambda checked=False, i=i: self._askExport(i, "image"))
+            buttons["data"].clicked.connect(lambda checked=False, i=i: self._askExport(i, "data"))
+            for key in ("image", "data"):
+                buttons[key].setEnabled(False)
+            plot = widget.getPlotItem()
+            plot.showGrid(x=True, y=True, alpha=c["grid"])
+            tick_font = QFont(self.font())
+            tick_font.setPointSizeF(tick_font.pointSizeF() + 1)
+            for name in ("left", "bottom"):
+                axis = plot.getAxis(name)
+                axis.setPen(pyqtgraph.mkPen(c["axis"]))
+                axis.setTextPen(pyqtgraph.mkPen(c["axis_text"]))
+                if hasattr(axis, "setTickFont"):
+                    axis.setTickFont(tick_font)
+                else:
+                    axis.setStyle(tickFont=tick_font)
+                # outside ticks; major and minor ticks (and grid lines), not
+                # the third level, which made the grid too dense
+                axis.setStyle(tickLength=5, maxTickLevel=1)
+                axis.enableAutoSIPrefix(False)    # values as written by the solver
+            plot.trackcvg_label_style = {"color": c["axis_text"],
+                                         "font-size": "%gpt" % tick_font.pointSizeF(),
+                                         "font-weight": "600"}
             plot.trackcvg_log = False
             plot.trackcvg_x_label = None
+            plot.trackcvg_y_label = None
+            plot.trackcvg_scale = "robust"     # robust, all or zoomed
+            plot.trackcvg_title = title
+            plot.trackcvg_legend = legend
+            plot.trackcvg_buttons = buttons
+            plot.trackcvg_hint = hint
+            vb = plot.getViewBox()
+            vb.sigRangeChangedManually.connect(lambda *args, i=i: self._zoomed(i))
+            widget.scene().sigMouseClicked.connect(lambda ev, i=i: self._clicked(i, ev))
+            # pyqtgraph menu replaced by a short one (see _plotMenu), and its
+            # auto-range button ("A", shown after a zoom) by Show all
+            plot.setMenuEnabled(False)
+            plot.hideButtons()
+            vb.setMouseMode(pyqtgraph.ViewBox.RectMode if self.rectZoom
+                            else pyqtgraph.ViewBox.PanMode)
+
+            # hover: vertical line, points on the curves and their values,
+            # not taken into account by the automatic ranges
+            vline = pyqtgraph.InfiniteLine(angle=90, movable=False,
+                                           pen=pyqtgraph.mkPen(c["muted"], width=1,
+                                                               style=Qt.PenStyle.DashLine))
+            points = pyqtgraph.ScatterPlotItem(size=8, pen=pyqtgraph.mkPen("w", width=1.5))
+            label = pyqtgraph.TextItem(anchor=(0, 0), border=pyqtgraph.mkPen(c["border"]),
+                                       fill=pyqtgraph.mkBrush(255, 255, 255, 235))
+            # added to the view box, not to the plot: the plot would take the
+            # points for a curve (downsampling, log mapping)
+            for it in (vline, points, label):
+                plot.getViewBox().addItem(it, ignoreBounds=True)
+                it.setZValue(1000)
+                it.hide()
+            plot.trackcvg_hover = (vline, points, label)
+            self.proxies.append(pyqtgraph.SignalProxy(widget.scene().sigMouseMoved, rateLimit=60,
+                                                      slot=lambda evt, i=i: self._hover(i, evt[0])))
+            widget.viewport().installEventFilter(_LeaveFilter(widget, lambda i=i: self._hideHover(i)))
+
+            self.grid.addWidget(card, row, col)
+            self.grid.setRowStretch(row, 1)
+            self.grid.setColumnStretch(col, 1)
+            self.cards.append(card)
             self.plots.append(plot)
+            self._updateHint(i)
 
 
     def plotIndex(self, plot_id):
@@ -496,9 +892,20 @@ class TimePlotCanvas(QWidget):
         if plot.trackcvg_log != log:
             plot.setLogMode(y=log)
             plot.trackcvg_log = log
+            plot.trackcvg_scale = "all" if log else "robust"
+            plot.enableAutoRange()
             for entry in self.curves.values():
                 if entry[0] == plot_index:
                     entry[2] = -1
+            self._updateHint(plot_index)
+
+
+    def setPlotTitle(self, plot_index, title, y_label):
+        plot = self.plots[plot_index]
+        plot.trackcvg_title.setText(title)
+        if plot.trackcvg_y_label != y_label:
+            plot.setLabel("left", y_label, **plot.trackcvg_label_style)
+            plot.trackcvg_y_label = y_label
 
 
     def showCurve(self, key, column, plot_id, name, color, x, y, x_label):
@@ -518,36 +925,330 @@ class TimePlotCanvas(QWidget):
             # antialiased curves: without it, lines are drawn as visible
             # steps, all the more on large windows
             item = pyqtgraph.PlotDataItem(name=name,
-                                          pen=pyqtgraph.mkPen(color, width=1),
+                                          pen=pyqtgraph.mkPen(color, width=_CURVE_WIDTH),
                                           antialias=True)
             plot.addItem(item)
             # must be set after the curves are added to be applied to them
             plot.setDownsampling(ds=True, auto=True, mode="peak")
             plot.setClipToView(True)
-            entry = [plot_index, item, -1]
+            entry = [plot_index, item, -1, None, None]
             self.curves[(key, column)] = entry
+            self._updateLegend(plot_index)
 
         if entry[2] != len(x):
+            y_shown = y
             if plot.trackcvg_log:
                 # zero or negative values cannot be shown on a log scale
-                y = numpy.where(y > 0, y, numpy.nan)
-            entry[1].setData(x, y, connect="finite")
+                y_shown = numpy.where(y > 0, y, numpy.nan)
+            entry[1].setData(x, y_shown, connect="finite")
             entry[2] = len(x)
+            entry[3] = y        # values as read, for the hover and the export
+            entry[4] = x
 
         if plot.trackcvg_x_label != x_label:     # setting it redraws the plot
-            plot.setLabel("bottom", x_label)
+            plot.setLabel("bottom", x_label, **plot.trackcvg_label_style)
             plot.trackcvg_x_label = x_label
+
+
+    def _updateLegend(self, plot_index):
+        """
+        Legend of a plot, in the order of the files and columns: a dot in the
+        color of each curve and its name, wrapped on several lines if needed.
+        """
+        entries = []
+        for k in sorted(k for k, e in self.curves.items() if e[0] == plot_index):
+            item = self.curves[k][1]
+            color = item.opts["pen"].color().name()
+            name = item.name().replace("&", "&amp;").replace("<", "&lt;").replace(" ", "&nbsp;")
+            entries.append("<span style='color:%s'>&#9679;</span>&nbsp;%s" % (color, name))
+        legend = self.plots[plot_index].trackcvg_legend
+        # breakable spaces only between entries
+        legend.setText(" &nbsp;&nbsp; ".join(entries))
+        legend.setVisible(bool(entries))
+        buttons = self.plots[plot_index].trackcvg_buttons
+        for key in ("image", "data"):
+            buttons[key].setEnabled(bool(entries))
 
 
     def hideCurve(self, key, column):
         entry = self.curves.pop((key, column), None)
         if entry is not None:
-            # also removes the curve from the legend
             self.plots[entry[0]].removeItem(entry[1])
+            self._updateLegend(entry[0])
 
 
     def shownCurves(self):
         return list(self.curves.keys())
+
+
+    def applyScales(self):
+        """
+        Frame the plots in robust mode on their values, ignoring the first
+        rows of each curve (the last ones are always included).
+        """
+        for i, plot in enumerate(self.plots):
+            if plot.trackcvg_log or plot.trackcvg_scale != "robust":
+                continue
+            vals = []
+            for entry in self.curves.values():
+                y = entry[3]
+                if entry[0] == i and y is not None and len(y) > 0:
+                    vals.append(y[int(len(y) * _TRANSIENT):])
+            if not vals:
+                continue
+            vals = numpy.concatenate(vals)
+            vals = vals[numpy.isfinite(vals)]
+            if vals.size == 0:
+                continue
+            lo, hi = float(vals.min()), float(vals.max())
+            pad = 0.08 * (hi - lo) if hi > lo else max(abs(hi), 1.0) * 0.05
+            plot.getViewBox().enableAutoRange(x=True)
+            plot.setYRange(lo - pad, hi + pad, padding=0)
+
+
+    def _hover(self, i, pos):
+        """
+        Values of the curves of plot i at the abscissa of the mouse.
+        """
+        if i >= len(self.plots):
+            return
+        plot = self.plots[i]
+        vb = plot.getViewBox()
+        if not self.hoverEnabled or not vb.sceneBoundingRect().contains(pos):
+            self._hideHover(i)
+            return
+        xm = vb.mapSceneToView(pos).x()
+        log = plot.trackcvg_log
+        rows, spots, x_shown = [], [], None
+        for k in sorted(k for k, e in self.curves.items() if e[0] == i):
+            e = self.curves[k]
+            x, y = e[4], e[3]
+            if x is None or len(x) == 0:
+                continue
+            j = int(numpy.searchsorted(x, xm))
+            j = min(max(j, 0), len(x) - 1)
+            if j > 0 and abs(x[j - 1] - xm) < abs(x[j] - xm):
+                j -= 1
+            if x_shown is None:
+                x_shown = x[j]
+            if not numpy.isfinite(y[j]) or (log and y[j] <= 0):
+                continue
+            color = e[1].opts["pen"].color().name()
+            rows.append((e[1].name(), color, y[j]))
+            spots.append({"pos": (x[j], numpy.log10(y[j]) if log else y[j]),
+                          "brush": pyqtgraph.mkBrush(color)})
+        if not rows:
+            self._hideHover(i)
+            return
+        vline, points, label = plot.trackcvg_hover
+        vline.setPos(x_shown)
+        points.setData(spots)
+        if plot.trackcvg_x_label == "Iteration":
+            head = "Iteration %d" % x_shown
+        else:
+            head = "t = %.6g s" % x_shown
+        c = self.colors
+        lines = ["<span style='color:%s'>%s</span>" % (c["muted"], head)]
+        for name, color, v in rows:
+            lines.append("<span style='color:%s'>&#9679;</span> "
+                         "<span style='color:%s'>%s&nbsp;&nbsp;<b>%.6g</b></span>"
+                         % (color, c["text"], name, v))
+        label.setHtml("<div style='font-size:9pt; line-height:130%%'>%s</div>"
+                      % "<br>".join(lines))
+        (x0, x1), (y0, y1) = vb.viewRange()
+        # on the side of the line with more room
+        label.setAnchor((0, 0) if x_shown < 0.5 * (x0 + x1) else (1, 0))
+        label.setPos(x_shown, y1)
+        for it in (vline, points, label):
+            it.show()
+
+
+    def setHoverEnabled(self, enabled):
+        """
+        Show or not the values of the curves under the mouse.
+        """
+        self.hoverEnabled = bool(enabled)
+        if not self.hoverEnabled:
+            for i in range(len(self.plots)):
+                self._hideHover(i)
+
+
+    def _hideHover(self, i):
+        if i < len(self.plots):
+            for it in self.plots[i].trackcvg_hover:
+                it.hide()
+
+
+    def _plotMenu(self, i):
+        """
+        Context menu of plot i.
+        """
+        menu = QMenu(self)
+        act = menu.addAction(self.tr("Show all"))
+        act.triggered.connect(lambda checked=False, i=i: self.showAll(i))
+        act = menu.addAction(self.tr("Zoom with a rectangle"))
+        act.setCheckable(True)
+        act.setChecked(self.rectZoom)
+        act.toggled.connect(self.setRectZoom)
+        menu.addSeparator()
+        act = menu.addAction(self.tr("Export image..."))
+        act.triggered.connect(lambda checked=False, i=i: self._askExport(i, "image"))
+        act = menu.addAction(self.tr("Export data (CSV)..."))
+        act.triggered.connect(lambda checked=False, i=i: self._askExport(i, "data"))
+        empty = not [k for k, e in self.curves.items() if e[0] == i]
+        for a in menu.actions()[-2:]:
+            a.setEnabled(not empty)
+        return menu
+
+
+    def showAll(self, i):
+        """
+        Frame plot i on all its values.
+        """
+        plot = self.plots[i]
+        plot.trackcvg_scale = "all"
+        plot.enableAutoRange()
+        self._updateHint(i)
+
+
+    def setRectZoom(self, enabled):
+        """
+        Mouse drag: zoom on a rectangle (True) or pan (False), for all plots;
+        kept in the preferences.
+        """
+        self.rectZoom = bool(enabled)
+        mode = pyqtgraph.ViewBox.RectMode if self.rectZoom else pyqtgraph.ViewBox.PanMode
+        for plot in self.plots:
+            plot.getViewBox().setMouseMode(mode)
+            b = plot.trackcvg_buttons["rect"]
+            b.blockSignals(True)
+            b.setChecked(self.rectZoom)
+            b.blockSignals(False)
+        QSettings().setValue("Plots/RectangleZoom", self.rectZoom)
+
+
+    def _askExport(self, i, kind):
+        title = self.plots[i].trackcvg_title.text() or "plot"
+        base = re.sub(r"[^\w\[\]\-.]+", "_", title).strip("_")
+        d = self.exportDir or os.getcwd()
+        if kind == "image":
+            filters = self.tr("PNG image (*.png);;SVG image (*.svg)")
+            path = os.path.join(d, base + ".png")
+        else:
+            filters = self.tr("CSV file (*.csv)")
+            path = os.path.join(d, base + ".csv")
+        path, selected = QFileDialog.getSaveFileName(self, self.tr("Export"), path, filters)
+        if not path:
+            return
+        if kind == "image":
+            if not os.path.splitext(path)[1]:
+                path += ".svg" if "svg" in str(selected).lower() else ".png"
+            self.exportImage(i, path)
+        else:
+            if not os.path.splitext(path)[1]:
+                path += ".csv"
+            self.exportData(i, path)
+
+
+    def exportImage(self, i, path):
+        """
+        Image of the card of plot i (title, legend and plot): PNG, or SVG
+        (vector drawing) for a .svg file name.
+        """
+        card = self.cards[i]
+        # the hint about the mouse is of no use in an image
+        hint = self.plots[i].trackcvg_hint
+        hint_text = hint.text()
+        hint.setText("")
+        try:
+            self._renderCard(card, i, path)
+        finally:
+            hint.setText(hint_text)
+
+
+    def _renderCard(self, card, i, path):
+        # title, legend and plot: the buttons below are left out
+        bottom = self.plots[i].trackcvg_buttons["all"].geometry().top() - 2
+        area = QRect(0, 0, card.width(), max(bottom, 1))
+        if path.lower().endswith(".svg"):
+            api = {"PYQT5": "PyQt5", "PYQT6": "PyQt6", "PYSIDE6": "PySide6"}.get(QT_API)
+            QtSvg = importlib.import_module(api + ".QtSvg")
+            gen = QtSvg.QSvgGenerator()
+            gen.setFileName(path)
+            gen.setSize(area.size())
+            gen.setViewBox(area)
+            gen.setTitle(self.plots[i].trackcvg_title.text())
+            painter = QPainter(gen)
+            # offset required by PySide6
+            card.render(painter, QPoint(0, 0), QRegion(area))
+            painter.end()
+        else:
+            card.grab(area).save(path)
+
+
+    def exportData(self, i, path):
+        """
+        Values of the curves of plot i, as read (not reduced to the screen):
+        one column per curve when they share their abscissa, otherwise one
+        line per value (curve, abscissa, value).
+        """
+        keys = sorted(k for k, e in self.curves.items() if e[0] == i)
+        if not keys:
+            return
+        plot = self.plots[i]
+        x_label = plot.trackcvg_x_label or "x"
+        names = [self.curves[k][1].name() for k in keys]
+        xs = [self.curves[k][4] for k in keys]
+        ys = [self.curves[k][3] for k in keys]
+        quote = lambda n: '"%s"' % n.replace('"', "'") if ("," in n or '"' in n) else n
+        with open(path, "w") as f:
+            if all(len(x) == len(xs[0]) and numpy.array_equal(x, xs[0]) for x in xs):
+                f.write(", ".join([quote(x_label)] + [quote(n) for n in names]) + "\n")
+                numpy.savetxt(f, numpy.column_stack([xs[0]] + ys), fmt="%.8g",
+                              delimiter=", ")
+            else:
+                f.write("curve, %s, value\n" % quote(x_label))
+                for n, x, y in zip(names, xs, ys):
+                    for a, b in zip(x, y):
+                        f.write("%s, %.8g, %.8g\n" % (quote(n), a, b))
+
+
+    def _zoomed(self, i):
+        self.plots[i].trackcvg_scale = "zoomed"
+        self._updateHint(i)
+
+
+    def _clicked(self, i, ev):
+        if ev.button() == Qt.MouseButton.RightButton:
+            ev.accept()
+            p = ev.screenPos()
+            menu = self._plotMenu(i)
+            gpos = QPoint(int(p.x()), int(p.y()))
+            menu.exec(gpos) if hasattr(menu, "exec") else menu.exec_(gpos)
+            return
+        if not ev.double():
+            return
+        plot = self.plots[i]
+        if plot.trackcvg_scale == "robust" or plot.trackcvg_log:
+            plot.trackcvg_scale = "all"
+            plot.enableAutoRange()
+        else:
+            plot.trackcvg_scale = "robust"
+            self.applyScales()
+        self._updateHint(i)
+
+
+    def _updateHint(self, i):
+        plot = self.plots[i]
+        if plot.trackcvg_scale == "zoomed":
+            text = "Zoomed · double-click to reset"
+        elif plot.trackcvg_log:
+            text = ""
+        elif plot.trackcvg_scale == "robust":
+            text = "Initial transient clipped · double-click to show all"
+        else:
+            text = "All values · double-click to clip the initial transient"
+        plot.trackcvg_hint.setText(text)
 
 
 #-------------------------------------------------------------------------------
@@ -605,9 +1306,17 @@ class MainView(object):
 
         self.setWindowTitle(self.package.name + " convergence plot" + " - " + self.package.version)
 
-        # Validator
-        validator = DoubleValidator(self.lineEditTime, min=0.0)
-        self.lineEditTime.setValidator(validator)
+        # refresh and number of plots choices
+        self.comboBoxRefresh.blockSignals(True)
+        for t in _REFRESH_CHOICES:
+            self.comboBoxRefresh.addItem(self._refreshLabel(t), t)
+        self.comboBoxRefresh.blockSignals(False)
+        self.setRefreshChoice(self.timeRefresh)
+        self.comboBoxPlots.blockSignals(True)
+        for n in range(1, 5):
+            self.comboBoxPlots.addItem(str(n))
+        self.comboBoxPlots.setCurrentIndex(self.subplotNumber - 1)
+        self.comboBoxPlots.blockSignals(False)
 
         # connections
         self.fileCloseAction.triggered.connect(self.caseClose)
@@ -625,7 +1334,7 @@ class MainView(object):
         self.displayLicenceAction.triggered.connect(self.displayLicence)
 
         self.toolButtonDir.clicked.connect(self.slotOpenCase)
-        self.lineEditTime.textChanged[str].connect(self.slotRefreshTime)
+        self.comboBoxRefresh.currentIndexChanged[int].connect(self.slotRefreshChoice)
         self.pushButtonRefresh.clicked.connect(self.slotRefresh)
 
         # connection for page layout
@@ -673,45 +1382,114 @@ class MainView(object):
                     self.setFont(font)
                     app.setFont(font)
 
-        # Init
-        if self.caseName is None:
-            self.toolButtonDir.setStyleSheet("background-color: red")
-        else:
-            self.openCase(self.caseName)
-        self.lineEditCase.setEnabled(False)
-        self.lineEditTime.setText(str(self.timeRefresh))
+        # curve list: click on a curve to show or hide it, on its plot
+        # number to move it
+        tv = self.treeViewDirectory
+        tv.setItemDelegate(CurveDelegate(tv))
+        tv.setSelectionMode(QAbstractItemView.SelectionMode.ExtendedSelection)
+        tv.setSelectionBehavior(QAbstractItemView.SelectionBehavior.SelectRows)
+        tv.setContextMenuPolicy(Qt.ContextMenuPolicy.CustomContextMenu)
+        tv.customContextMenuRequested.connect(self.slotCurveMenu)
+        self.pressTracker = _PressTracker(tv)
+        tv.viewport().installEventFilter(self.pressTracker)
+        tv.setEditTriggers(QAbstractItemView.EditTrigger.NoEditTriggers)
+        tv.setMouseTracking(True)
+        tv.setUniformRowHeights(True)
+        tv.setDragEnabled(False)
+        tv.clicked.connect(self.slotCurveClicked)
+        self.splitter.setStretchFactor(0, 0)
+        self.splitter.setStretchFactor(1, 1)
+        self.splitter.setSizes([400, 1000])
 
-        # treeViewDirectory
-        self.modelCases = CaseStandardItemModel(self.parent,
-                                                self.fileList,
-                                                self.listFileProbes)
-        self.treeViewDirectory.setModel(self.modelCases)
-        self.treeViewDirectory.setAlternatingRowColors(True)
-        self.treeViewDirectory.setSelectionBehavior(QAbstractItemView.SelectionBehavior.SelectItems)
-        self.treeViewDirectory.setSelectionMode(QAbstractItemView.SelectionMode.ExtendedSelection)
-        self.treeViewDirectory.setEditTriggers(QAbstractItemView.EditTrigger.DoubleClicked)
-        self.treeViewDirectory.expandAll()
-        self.treeViewDirectory.setSelectionBehavior(QAbstractItemView.SelectionBehavior.SelectRows)
-        self.treeViewDirectory.setDragEnabled(False)
-        self.treeViewDirectory.resizeColumnToContents(0)
-        self.treeViewDirectory.resizeColumnToContents(1)
-        self.treeViewDirectory.resizeColumnToContents(2)
-        self.treeViewDirectory.resizeColumnToContents(3)
-        self.modelCases.dataChanged.connect(self.treeViewChanged)
+        # Init
+        self.labelStatus.setVisible(False)
+        if self.caseName is not None:
+            self.openCase(self.caseName)
+
+        self.setTreeModel()
 
         self.timer.timeout.connect(self.updateView)
 
-        self.spinBox.valueChanged[int].connect(self.updateSubplotNumber)
+        self.comboBoxPlots.currentIndexChanged[int].connect(self.updateSubplotNumber)
 
         # Figure management (zoom and pan with the mouse, right click for
         # the plot menu and export)
         l = QVBoxLayout(self.widget)
+        # space between the curve list and the plots
+        l.setContentsMargins(12, 0, 0, 0)
         self.dc = TimePlotCanvas(self.widget, n_plots=self.subplotNumber)
+        self.dc.exportDir = self.caseName
         l.addWidget(self.dc)
+        self.curveListCard()
+        self.toolbarBand()
+
+        # values of the curves under the mouse, as last chosen
+        show_values = settings.value("MainWindow/ShowValues", True)
+        show_values = str(show_values).lower() not in ("false", "0")
+        self.checkBoxHover.setChecked(show_values)
+        self.dc.setHoverEnabled(show_values)
+        self.checkBoxHover.toggled.connect(self.slotShowValues)
 
         self.statusbar.setSizeGripEnabled(False)
         self.statusbar.showMessage(self.tr("Ready"), 5000)
         self.updateView()
+
+
+    def curveListCard(self):
+        """
+        Curve list in a card like the plots (background, border, rounded
+        corners); its header has the background of the card.
+        """
+        c = self.dc.colors
+        tv = self.treeViewDirectory
+        sizes = self.splitter.sizes()
+        card = QFrame(self.splitter)
+        card.setObjectName("trackcvgCurveCard")
+        layout = QVBoxLayout(card)
+        layout.setContentsMargins(6, 6, 6, 6)
+        self.splitter.insertWidget(0, card)
+        layout.addWidget(tv)                    # moved from the splitter
+        card.setMinimumWidth(tv.minimumWidth() + 12)
+        card.setStyleSheet(
+            "QFrame#trackcvgCurveCard { background-color: %(card)s; "
+            "border: 1px solid %(border)s; border-radius: 8px; }"
+            "QTreeView { background-color: %(card)s; border: none; }"
+            "QHeaderView::section { background-color: %(card)s; color: %(muted)s; "
+            "border: none; border-bottom: 1px solid %(border)s; padding: 4px 6px; "
+            "font-weight: 600; }" % c)
+        self.splitter.setStretchFactor(0, 0)
+        self.splitter.setStretchFactor(1, 1)
+        self.splitter.setSizes(sizes)
+
+
+    def toolbarBand(self):
+        """
+        Run, refresh and force write controls in the band of the toolbar
+        buttons, on a line under them, with a gap between this band and the
+        curve list and plots.
+        """
+        tb = self.frameToolbar
+        self.verticalLayoutMain.removeWidget(tb)
+        tb.setStyleSheet("QFrame#frameToolbar { background: transparent; border: none; }")
+        tb.layout().setContentsMargins(4, 2, 8, 6)
+        tb.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Preferred)
+        bar = self.toolBar_4
+        self.insertToolBarBreak(bar)
+        bar.addWidget(tb)
+        # one band: no line between the buttons and the controls (with the
+        # native style, both rows drawn alike)
+        if QApplication.instance().styleSheet():
+            self.toolBar.setStyleSheet("QToolBar { border-bottom: none; }")
+        else:
+            for t in (self.toolBar, bar):
+                t.setStyleSheet("QToolBar { border: none; }")
+        # the controls must stay: no hiding or moving of these toolbars
+        for t in (self.toolBar, bar):
+            t.setMovable(False)
+            t.toggleViewAction().setVisible(False)
+        main = self.verticalLayoutMain
+        main.setContentsMargins(12, 12, 12, 12)
+        main.setSpacing(0)
 
 
     def caseClose(self):
@@ -728,15 +1506,14 @@ class MainView(object):
             if reply == _msgbox_yes():
                 self.SaveState()
 
-        self.toolButtonDir.setStyleSheet("background-color: red")
         self.lineEditCase.setText("")
         self.caseName = None
         self.fileList = []
         self.run = None
+        self.dataDir = None
+        self.fileKeys = {}
         self.listFileProbes = {}
-        self.modelCases = CaseStandardItemModel(self.parent, [], [])
-        self.treeViewDirectory.setModel(self.modelCases)
-        self.modelCases.dataChanged.connect(self.treeViewChanged)
+        self.setTreeModel()
         self.updateView()
 
 
@@ -879,7 +1656,10 @@ class MainView(object):
         """
         Find the time plot files of the run and fill the tree view
         """
-        self.run = RunTimePlots(self.caseName)
+        # time plot files, run state and control_file are in the execution
+        # directory of the solver
+        self.dataDir = _exec_dir(self.caseName)
+        self.run = RunTimePlots(self.dataDir)
         self.fileKeys = {}
         self.run.update()
         self.addNewFiles()
@@ -916,13 +1696,205 @@ class MainView(object):
 
     def setTreeModel(self):
         self.modelCases = CaseStandardItemModel(self.parent, self.fileList, self.listFileProbes)
-        self.treeViewDirectory.setModel(self.modelCases)
-        self.treeViewDirectory.expandAll()
-        self.treeViewDirectory.resizeColumnToContents(0)
-        self.treeViewDirectory.resizeColumnToContents(1)
-        self.treeViewDirectory.resizeColumnToContents(2)
-        self.treeViewDirectory.resizeColumnToContents(3)
+        tv = self.treeViewDirectory
+        tv.setModel(self.modelCases)
+        tv.expandAll()
+        model = self.modelCases
+        root = QModelIndex()
+        for row in range(model.rowCount(root)):
+            # file rows span both columns, their count is drawn on the right
+            tv.setFirstColumnSpanned(row, root, True)
+        header = tv.header()
+        header.setStretchLastSection(False)
+        header.setSectionResizeMode(0, QHeaderView.ResizeMode.Stretch)
+        header.setSectionResizeMode(1, QHeaderView.ResizeMode.Fixed)
+        header.resizeSection(1, 56)
         self.modelCases.dataChanged.connect(self.treeViewChanged)
+
+
+    def slotCurveClicked(self, index):
+        """
+        Click on the dot of a curve (or file) to show or hide it, on the plot
+        number of a shown curve to choose the plot of the selected curves.
+        A click elsewhere only selects (Ctrl and Shift for several rows).
+        """
+        if not index.isValid():
+            return
+        item = index.internalPointer()
+        if index.column() == 1:
+            if item.isFile() or item.item.status != "on":
+                return
+            n = self.askPlot(index)
+            if n:
+                self.setCurves(self.targetRows(index), plot=n)
+            return
+        tv = self.treeViewDirectory
+        pos = self.pressTracker.pos
+        if pos is not None and pos.x() - tv.visualRect(index).left() <= _DOT_AREA:
+            self.toggleCurves([index])
+
+
+    def slotCurveMenu(self, pos):
+        """
+        Context menu of the curve list: show the selected curves (or all the
+        curves of the selected files) in a plot, or hide them.
+        """
+        tv = self.treeViewDirectory
+        index = tv.indexAt(pos)
+        if not index.isValid():
+            return
+        sel = tv.selectionModel()
+        if not sel.isRowSelected(index.row(), index.parent()):
+            sel.select(index, QItemSelectionModel.SelectionFlag.ClearAndSelect
+                       | QItemSelectionModel.SelectionFlag.Rows)
+        targets = self.targetRows(index)
+        n = len(self.curveItems(targets))
+        menu = QMenu(tv)
+        title = menu.addAction(self.tr("%d curve(s)") % n)
+        title.setEnabled(False)
+        menu.addSeparator()
+        for k in range(1, len(self.dc.plots) + 1):
+            act = menu.addAction(self.tr("Show in plot %d") % k)
+            act.setData(k)
+        menu.addSeparator()
+        hide = menu.addAction(self.tr("Hide"))
+        gpos = tv.viewport().mapToGlobal(pos)
+        act = menu.exec(gpos) if hasattr(menu, "exec") else menu.exec_(gpos)
+        if act is None:
+            return
+        if act is hide:
+            self.setCurves(targets, show=False)
+        elif act.data():
+            self.setCurves(targets, show=True, plot=int(act.data()))
+
+
+    def askPlot(self, index):
+        """
+        Menu of the plots under the cell of index; return the chosen plot
+        number or None.
+        """
+        tv = self.treeViewDirectory
+        menu = QMenu(tv)
+        for k in range(1, len(self.dc.plots) + 1):
+            act = menu.addAction(self.tr("Plot %d") % k)
+            act.setData(k)
+        gpos = tv.viewport().mapToGlobal(tv.visualRect(index).bottomLeft())
+        act = menu.exec(gpos) if hasattr(menu, "exec") else menu.exec_(gpos)
+        return int(act.data()) if act is not None else None
+
+
+    def targetRows(self, index):
+        """
+        Rows an action applies to: the selected rows if the row of index is
+        part of the selection, the row of index otherwise.
+        """
+        sel = self.treeViewDirectory.selectionModel()
+        if sel is not None and sel.isRowSelected(index.row(), index.parent()):
+            rows = sel.selectedRows(0)
+            if rows:
+                return rows
+        return [index.sibling(index.row(), 0)]
+
+
+    def curveItems(self, indexes):
+        """
+        Curve items of rows (all the curves of a file row), without
+        duplicates.
+        """
+        items = []
+        for idx in indexes:
+            t = idx.internalPointer()
+            for c in (t.childItems if t.isFile() else [t]):
+                if c.item not in items:
+                    items.append(c.item)
+        return items
+
+
+    def toggleCurves(self, indexes):
+        """
+        Show the curves of rows if some are hidden, hide them otherwise.
+        """
+        items = self.curveItems(indexes)
+        show = not all(itm.status == "on" for itm in items)
+        self.setCurves(indexes, show=show)
+
+
+    def autoPlots(self, files, curves):
+        """
+        Plots of the files whose curves are about to be shown: the plot of
+        their curves already shown, or, for a quantity not shown yet whose
+        plot holds other curves, the first empty plot (if any).
+        Return {file item: plot number} for the files to move.
+        """
+        n_plots = len(self.dc.plots)
+        clamp = lambda k: min(max(int(k), 1), n_plots)
+        occupied = {}                  # plot -> names of the files shown in it
+        for entry in self.fileList:
+            for itm in self.listFileProbes[entry[0]]:
+                if itm.status == "on":
+                    occupied.setdefault(clamp(itm.subplot_id), set()).add(entry[0])
+        targets = {}
+        for f in files:
+            name = self.fileList[f.row()][0]
+            shown = [c for c in f.childItems if c.item.status == "on"]
+            if shown:
+                targets[f] = clamp(shown[0].item.subplot_id)
+                continue
+            new = [c for c in curves if c.parentItem is f]
+            if not new:
+                continue
+            current = clamp(new[0].item.subplot_id)
+            if occupied.get(current, set()) - set([name]):
+                empty = [k for k in range(1, n_plots + 1) if not occupied.get(k)]
+                if empty:
+                    targets[f] = empty[0]
+                    occupied[empty[0]] = set([name])
+                    continue
+            occupied.setdefault(current, set()).add(name)
+        return targets
+
+
+    def setCurves(self, indexes, show=None, plot=None):
+        """
+        Show or hide the curves of rows (all the curves of a file row) and/or
+        move them to a plot, then update the file rows and the plots.
+        """
+        model = self.modelCases
+        files, curves = [], []
+        for idx in indexes:
+            t = idx.internalPointer()
+            for c in (t.childItems if t.isFile() else [t]):
+                if c not in curves:
+                    curves.append(c)
+                if c.parentItem not in files:
+                    files.append(c.parentItem)
+
+        # curves shown without a chosen plot: placed automatically
+        if show and plot is None:
+            targets = self.autoPlots(files, curves)
+        else:
+            targets = {}
+
+        for c in curves:
+            if show is not None:
+                c.item.status = "on" if show else "off"
+            if plot is not None:
+                c.item.subplot_id = plot
+            elif c.parentItem in targets:
+                c.item.subplot_id = targets[c.parentItem]
+
+        for f in files:
+            on = [c.item.status == "on" for c in f.childItems]
+            f.item.status = "on" if all(on) else ("onoff" if any(on) else "off")
+            ids = set(c.item.subplot_id for c in f.childItems)
+            f.item.subplot_id = ids.pop() if len(ids) == 1 else -1
+            row = f.row()
+            entry = self.fileList[row]
+            self.fileList[row] = [entry[0], entry[1], f.item.status,
+                                  f.item.subplot_id, entry[4]]
+        for f in files:
+            model.emitChanged(model.index(f.row(), 0, QModelIndex()))
+        self.syncCurves()
 
 
     def treeViewChanged(self, topLeft, bottomRight):
@@ -935,8 +1907,10 @@ class MainView(object):
     def openCase(self, dirName):
 
         self.caseName = str(dirName)
-        self.toolButtonDir.setStyleSheet("background-color: green")
+        if getattr(self, "dc", None) is not None:
+            self.dc.exportDir = self.caseName
         self.lineEditCase.setText(self.caseName)
+        self.lineEditCase.setToolTip(self.caseName)
         self.loadDirectoryContent()
 
         if len(self.fileList) > 0:
@@ -973,13 +1947,47 @@ class MainView(object):
         self.openCase(dirName)
 
 
-    def slotRefreshTime(self, text):
+    @staticmethod
+    def _refreshLabel(t):
+        if t <= 0:
+            return "Off"
+        if t >= 60 and t % 60 == 0:
+            return "%d min" % (t // 60)
+        return "%g s" % t
+
+
+    def setRefreshChoice(self, t):
+        """
+        Select refresh time t (seconds) in the list, adding it if needed.
+        """
+        combo = self.comboBoxRefresh
+        i = combo.findData(t)
+        if i < 0:
+            values = [combo.itemData(k) for k in range(combo.count())]
+            pos = len([v for v in values if v < t])
+            combo.insertItem(pos, self._refreshLabel(t), t)
+            i = pos
+        combo.setCurrentIndex(i)
+        self.timeRefresh = float(t)
+        self.startRefreshTimer()
+
+
+    def slotShowValues(self, checked):
+        """
+        Show or not the values of the curves under the mouse (kept in the
+        preferences).
+        """
+        self.dc.setHoverEnabled(checked)
+        QSettings().setValue("MainWindow/ShowValues", bool(checked))
+
+
+    def slotRefreshChoice(self, i):
         """
         Private slot.
         """
-        if self.lineEditTime.validator().state == QValidator.State.Acceptable:
-            time = from_qvariant(text, float)
-            self.timeRefresh = time
+        t = self.comboBoxRefresh.itemData(i)
+        if t is not None:
+            self.timeRefresh = float(t)
             self.startRefreshTimer()
 
 
@@ -999,7 +2007,7 @@ class MainView(object):
         Increment, decrement number of subplot
         """
         old_num = self.subplotNumber
-        self.subplotNumber = int(self.spinBox.text())
+        self.subplotNumber = self.comboBoxPlots.currentIndex() + 1
         self.dc.setPlotNumber(self.subplotNumber)
         if self.subplotNumber < old_num:
             for it in self.listFileProbes:
@@ -1020,7 +2028,11 @@ class MainView(object):
             self.run.update()
             if self.addNewFiles():
                 self.setTreeModel()
+            else:
+                # numbers of curves shown in the file rows
+                self.treeViewDirectory.viewport().update()
         self.syncCurves()
+        self.showRunStatus()
         self.showReadStatus()
 
 
@@ -1050,19 +2062,82 @@ class MainView(object):
         for i, kinds in enumerate(content):
             self.dc.setPlotLog(i, kinds == {True})
 
+        files_in_plot = [set() for p in self.dc.plots]
+        for (key, column), plot_id in wanted.items():
+            files_in_plot[self.dc.plotIndex(plot_id)].add(key)
+
         for (key, column), plot_id in wanted.items():
             tp = self.run.files[key]
-            name = tp.names[column]
-            if key.startswith("probes_"):
-                name = key[len("probes_"):] + " · " + name
+            if key == "residuals":
+                name = _display_name(tp.names[column])
+            else:
+                name = tp.names[column]
+                probe_files = [k for k in files_in_plot[self.dc.plotIndex(plot_id)]
+                               if k.startswith("probes_")]
+                if len(probe_files) > 1:
+                    name = key[len("probes_"):] + " · " + name
             # a probe keeps the same color in all its plots
             self.dc.showCurve(key, column, plot_id, name, _curve_color(column),
                               tp.x, tp.values[:, column], tp.x_label)
 
+        # plot titles and vertical axis labels
+        for i, keys in enumerate(files_in_plot):
+            if not keys:
+                title, y_label = "", None
+            elif keys == set(["residuals"]):
+                title, y_label = "Residuals", "Residual"
+            elif len(keys) == 1:
+                key = list(keys)[0]
+                title, y_label = _file_title(key), key[len("probes_"):]
+            elif "residuals" in keys:
+                title, y_label = "Residuals and probes", None
+            else:
+                title, y_label = "Probes", None
+            self.dc.setPlotTitle(i, title, y_label)
+
+        self.dc.applyScales()
+
+
+    def showRunStatus(self):
+        """
+        State of the run (from the run_status.* files written by the run
+        script) and last time or iteration read, in the toolbar.
+        """
+        if self.run is None or self.caseName is None:
+            self.labelStatus.setVisible(False)
+            return
+        state = None
+        dirs = [self.dataDir, self.caseName] if self.dataDir != self.caseName \
+            else [self.caseName]
+        for name, label, fg, bg in _RUN_STATES:
+            if any(os.path.isfile(os.path.join(d, "run_status." + name)) for d in dirs):
+                state = (label, fg, bg)
+                break
+        pos = ""
+        tp = self.run.files.get("residuals")
+        if tp is None and self.run.files:
+            tp = list(self.run.files.values())[0]
+        if tp is not None and tp.n_rows > 0:
+            if tp.x_kind == "iteration":
+                pos = "iteration %s" % format(int(tp.x[-1]), ",")
+            else:
+                pos = "t = %.4g s" % tp.x[-1]
+        if state is None:
+            label, fg, bg = "", self.dc.colors["muted"], self.dc.colors["border"]
+        else:
+            label, fg, bg = state
+        text = "  ·  ".join(t for t in ("\u25CF  " + label if label else "", pos) if t)
+        self.labelStatus.setText(text)
+        self.labelStatus.setStyleSheet("QLabel { color: %s; background-color: %s; "
+                                       "border-radius: 11px; padding: 3px 12px; "
+                                       "font-weight: 600; }" % (fg, bg))
+        self.labelStatus.setVisible(bool(text))
+
 
     def showReadStatus(self):
         """
-        Report the lines skipped because they did not match the header.
+        Time of the last update and files read, or the lines skipped because
+        they did not match the header.
         """
         if self.run is None:
             return
@@ -1075,6 +2150,16 @@ class MainView(object):
         if msgs:
             self.statusbar.showMessage(self.tr("Malformed lines skipped: ")
                                        + ", ".join(msgs))
+            return
+        n_probes = len([k for k in self.run.files if k.startswith("probes_")])
+        files = []
+        if "residuals" in self.run.files:
+            files.append(os.path.basename(self.run.files["residuals"].path))
+        if n_probes:
+            files.append(self.tr("%d probe files") % n_probes)
+        self.statusbar.showMessage(self.tr("Updated at %s  ·  %s read")
+                                   % (QTime.currentTime().toString("HH:mm:ss"),
+                                      " and ".join(files)))
 
 
     def SaveState(self):
@@ -1158,9 +2243,8 @@ class MainView(object):
                     status = "off"
                 self.fileList[i_file] = [entry[0], entry[1], status,
                                          entry[3], entry[4]]
-            self.lineEditTime.setText(str(self.timeRefresh))
-            self.startRefreshTimer()
-            self.spinBox.setValue(int(self.subplotNumber))
+            self.setRefreshChoice(self.timeRefresh)
+            self.comboBoxPlots.setCurrentIndex(int(self.subplotNumber) - 1)
 
 
     def slotRefresh(self):
@@ -1172,7 +2256,8 @@ class MainView(object):
             return
 
         # appended, so that commands not read by the solver yet are kept
-        name = os.path.join(self.caseName, 'control_file')
+        # read by the solver in its execution directory
+        name = os.path.join(getattr(self, "dataDir", None) or self.caseName, 'control_file')
         with open(name, 'a') as f:
             f.write('flush\n')
 
@@ -1233,6 +2318,7 @@ class MainViewSaturne(QMainWindow, Ui_MainForm, MainView):
         self.subplotNumber = 2
         self.fileList = []
         self.run = None
+        self.dataDir = None
         self.fileKeys = {}
         self.listFileProbes = {}
         self.timer = QTimer()
