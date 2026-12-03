@@ -776,7 +776,9 @@ _PLOT_COLORS = dict(card="#ffffff", border="#e5e7eb", text="#1f2937",
                     muted="#6b7280", axis="#9ca3af", axis_text="#374151",
                     grid=0.45)
 
-# width of the curves, in pixels
+# width of the curves, in pixels. They are antialiased and drawn as line
+# segments: drawn as one path, wide antialiased curves are much slower for
+# the raster engine of Qt (seconds per paint for long noisy probe signals)
 _CURVE_WIDTH = 1.75
 
 # fraction of the rows ignored by the robust vertical scale
@@ -1080,9 +1082,10 @@ class TimePlotCanvas(QWidget):
             entry = None
 
         if entry is None:
-            # antialiased curves: without it, lines are drawn as visible
-            # steps, all the more on large windows
+            # antialiased (smooth lines), drawn as line segments (see
+            # _CURVE_WIDTH)
             item = pyqtgraph.PlotDataItem(name=name, antialias=True)
+            item.curve.setSegmentedLineMode("on")
             plot.addItem(item)
             # must be set after the curves are added to be applied to them
             plot.setDownsampling(ds=True, auto=True, mode="peak")
