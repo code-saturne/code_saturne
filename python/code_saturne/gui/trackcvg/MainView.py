@@ -52,8 +52,6 @@ from code_saturne.gui.base.QtWidgets import *
 #-------------------------------------------------------------------------------
 
 from code_saturne.base import cs_info
-from code_saturne.base.cs_exec_environment import \
-    separate_args, update_command_single_value, assemble_args, enquote_arg
 
 try:
     from code_saturne.gui.trackcvg.MainForm import Ui_MainForm
@@ -77,7 +75,6 @@ except ImportError:
 from code_saturne.gui.trackcvg.TimePlotReader import RunTimePlots
 from code_saturne.gui.trackcvg.RunInfoReader import RunInfo, STEADY, CONSTANT, ADAPTIVE, LOCAL
 
-import xml
 from xml.dom.minidom import parse, Document
 
 if QT_API == "PYQT6":
@@ -339,7 +336,6 @@ class CaseStandardItemModel(QAbstractItemModel):
         self.noderoot = {}
 
         self.rootItem = TreeItem(None, "ALL", None)
-        self.parents = {0 : self.rootItem}
 
         self.populateModel()
 
@@ -1449,7 +1445,6 @@ class MainView(object):
     """
     Abstract class
     """
-    NextId = 1
     Instances = set()
 
     def __new__(cls, cmd_package = None, cmd_case = ""):
@@ -2153,7 +2148,7 @@ class MainView(object):
         QApplication.closeAllWindows()
 
 
-    def displayManual(self, pkg, manual, reader = None):
+    def displayManual(self, pkg, manual):
         """
         private method
 
@@ -2191,16 +2186,6 @@ class MainView(object):
         """
         QMessageBox.about(self, self.package.name + ' convergence plot',
                           cs_info.licence_text)
-
-
-    def displayConfig(self):
-        """
-        public slot
-
-        configuration information window
-        """
-        QMessageBox.about(self, self.package.name + ' convergence plot',
-                          "see config.py")
 
 
     def setColor(self):
@@ -2591,7 +2576,6 @@ class MainView(object):
         Show or hide the curves of rows (all the curves of a file row) and/or
         move them to a plot, then update the file rows and the plots.
         """
-        model = self.modelCases
         files, curves = [], []
         for idx in indexes:
             if idx.internalPointer().isGroup():
@@ -2632,6 +2616,16 @@ class MainView(object):
             elif c.parentItem in targets:
                 c.item.subplot_id = targets[c.parentItem]
 
+        self.updateFileRows(files)
+        self.syncCurves()
+
+
+    def updateFileRows(self, files):
+        """
+        State and plot of file rows (TreeItems) from their curves, in the
+        tree and in the file list (saved state).
+        """
+        model = self.modelCases
         for f in files:
             on = [c.item.status == "on" for c in f.childItems]
             f.item.status = "on" if all(on) else ("onoff" if any(on) else "off")
@@ -2643,7 +2637,6 @@ class MainView(object):
                                   f.item.subplot_id, entry[4]]
         for f in files:
             model.emitChanged(model.createIndex(f.row(), 0, f))
-        self.syncCurves()
 
 
     def treeViewChanged(self, topLeft, bottomRight):
@@ -2775,13 +2768,16 @@ class MainView(object):
         self.subplotNumber = self.comboBoxPlots.currentIndex() + 1
         self.dc.setPlotNumber(self.subplotNumber)
         if self.subplotNumber < old_num:
+            # curves of the plots removed: hidden, back to plot 1
             for it in self.listFileProbes:
                 for itt in self.listFileProbes[it]:
                     if itt.subplot_id > self.subplotNumber:
                         itt.subplot_id = 1
                         itt.status = "off"
+            model = getattr(self, "modelCases", None)
+            if model is not None:
+                self.updateFileRows(list(model.noderoot.values()))
         self.syncCurves()
-        # TODO missing update at the file level!!!!!! and NEPTUNE handling
 
 
     def updateView(self):
@@ -3254,14 +3250,6 @@ class MainViewSaturne(QMainWindow, Ui_MainForm, MainView):
         open the theory and programmer's guide
         """
         self.displayManual(self.package, 'theory')
-
-    def displayCSSmgr(self):
-        """
-        public slot
-
-        open the studymanager guide
-        """
-        self.displayManual(self.package, 'studymanager')
 
     def displayCSDoxygen(self):
         """
