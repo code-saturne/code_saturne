@@ -100,6 +100,40 @@ def _display_name(name):
     return name[0].upper() + name[1:]
 
 
+_COMPONENT_RE = re.compile(r"\[[XYZ]{1,2}\]$|\[\d+\]$")
+
+
+def _curve_family(key):
+    """
+    Family of the curves of a time plot file (key without extension):
+    "residuals", "field_extrema" or "probes_<quantity>", the components of
+    a vector or tensor ([X], [YZ]...) being one quantity.
+    """
+    key = os.path.splitext(key)[0] if key.endswith((".csv", ".dat")) else key
+    if key.startswith("probes_"):
+        return _COMPONENT_RE.sub("", key)
+    return key
+
+
+def _family_title(family):
+    """Name of a family of curves, as in the plot titles."""
+    if family.startswith("probes_"):
+        return "Probes · " + family[len("probes_"):]
+    return _file_title(family)
+
+
+def _compact(v):
+    """
+    Value with 3 significant digits and a short exponent ("-1.14e5"
+    instead of "-1.14e+05"), for the narrow columns of the run card.
+    """
+    t = "%.3g" % v
+    if "e" in t:
+        mant, exp = t.split("e")
+        t = "%se%d" % (mant, int(exp))
+    return t
+
+
 def _file_title(name):
     """
     Title of a time plot file: "Residuals" or "Probes · <quantity>".
@@ -576,6 +610,18 @@ class _LeaveFilter(QObject):
     def eventFilter(self, obj, event):
         if event.type() == QEvent.Type.Leave:
             self.callback()
+        return False
+
+
+class _SelectAllOnClick(QObject):
+    """
+    A click in a read-only line edit selects all its text, unless the click
+    made a selection (drag, double-click).
+    """
+
+    def eventFilter(self, obj, event):
+        if event.type() == QEvent.Type.MouseButtonRelease and not obj.hasSelectedText():
+            obj.selectAll()
         return False
 
 
@@ -1392,6 +1438,12 @@ def _msgbox_no():
 def _msgbox_yes_no():
     return _msgbox_yes() | _msgbox_no()
 
+def _msgbox_cancel():
+    try:
+        return QMessageBox.StandardButton.Cancel
+    except AttributeError:
+        return QMessageBox.Cancel
+
 
 class MainView(object):
     """
@@ -1593,8 +1645,15 @@ class MainView(object):
         curve list and plots.
         """
         tb = self.frameToolbar
-        # actions on the running solver, at the end of the row
         row = self.horizontalLayoutToolbar
+        # run directory: all the free width of the row, the whole path
+        # selected by a click (to copy it)
+        le = self.lineEditCase
+        le.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Fixed)
+        row.setStretchFactor(le, 1)
+        self.selectAllFilter = _SelectAllOnClick(le)
+        le.installEventFilter(self.selectAllFilter)
+        # actions on the running solver, at the end of the row
         # Refresh now goes with Refresh every: a gap before Plots
         row.insertSpacing(row.indexOf(self.pushButtonRefresh) + 1, 12)
         sep = QFrame(tb)
@@ -1724,9 +1783,16 @@ class MainView(object):
         self.runAction.setStyleSheet("color: %s;" % rc["accent"])
         self.runAction.setWordWrap(True)
         self.runAction.hide()
+        # files that could not be read (left out until they can)
+        self.runReadErrors = QLabel(card)
+        self.runReadErrors.setWordWrap(True)
+        self.runReadErrors.setStyleSheet("QLabel { color: %(warn_fg)s; background-color: %(warn_bg)s; "
+                                         "border-radius: 4px; padding: 4px 6px; }" % rc)
+        self.runReadErrors.hide()
         layout.addWidget(self.runTime)
         layout.addWidget(self.runUpdated)
         layout.addWidget(self.runAction)
+        layout.addWidget(self.runReadErrors)
         rule()
 
         # run information
@@ -1859,6 +1925,20 @@ class MainView(object):
         return "%d days ago" % (seconds // 86400)
 
 
+    def readErrors(self):
+        """
+        [(file name, reason)] of the files that could not be read at the
+        last update.
+        """
+        errors = []
+        if getattr(self, "run", None) is not None:
+            errors += [(os.path.basename(tp.path), tp.error)
+                       for tp in self.run.files.values() if getattr(tp, "error", None)]
+        if getattr(self, "runInfo", None) is not None:
+            errors += sorted(self.runInfo.errors.items())
+        return errors
+
+
     def runActionText(self, ri, word):
         """
         Where the requests of Write results now and Stop run stand: sent,
@@ -1922,6 +2002,16 @@ class MainView(object):
                                 if mtime else "")
         self.runAction.setText(self.runActionText(ri, word))
         self.runAction.setVisible(bool(self.runAction.text()))
+        errors = self.readErrors()
+        if len(errors) == 1:
+            text = self.tr("\u26a0 %s not readable") % errors[0][0]
+        else:
+            text = self.tr("\u26a0 %d files not readable") % len(errors)
+        self.runReadErrors.setText(text if errors else "")
+        self.runReadErrors.setToolTip(
+            self.tr("Left out until they can be read:") + "\n"
+            + "\n".join("%s: %s" % e for e in errors) if errors else "")
+        self.runReadErrors.setVisible(bool(errors))
 
         f = self.runFields
         dt = dash
@@ -1974,8 +2064,8 @@ class MainView(object):
                     n, a, b = extrema[i]
                     labels[0].setText(n if len(n) <= 24 else n[:21] + "...")
                     labels[0].setToolTip(n)
-                    labels[1].setText("%.3g" % a)
-                    labels[2].setText("%.3g" % b)
+                    labels[1].setText(_compact(a))
+                    labels[2].setText(_compact(b))
         warns = ri.warnings if ri is not None else []
         if not warns:
             self.runWarnings.setText("<span style='color:%s'>%s</span>"
@@ -2004,19 +2094,23 @@ class MainView(object):
             b.setVisible(bool(d) and os.path.isfile(os.path.join(d, name)))
 
 
-    def caseClose(self):
+    def caseClose(self, *args):
         """
         public slot
 
-        try to quit all the current MainWindow
+        Close the current run, after asking whether to save the state of the
+        curves (Cancel keeps the run open). Return True if it was closed.
         """
         if self.caseName != None:
             title = self.tr("Close Case")
             msg   = self.tr("Save current state?")
             reply = QMessageBox.question(self, title, msg,
-                                         _msgbox_yes_no())
+                                         _msgbox_yes_no() | _msgbox_cancel(),
+                                         _msgbox_cancel())
             if reply == _msgbox_yes():
                 self.SaveState()
+            elif reply != _msgbox_no():
+                return False
 
         self.lineEditCase.setText("")
         self.caseName = None
@@ -2028,6 +2122,7 @@ class MainView(object):
         self.listFileProbes = {}
         self.setTreeModel()
         self.updateView()
+        return True
 
 
     def closeEvent(self, event):
@@ -2036,15 +2131,15 @@ class MainView(object):
 
         try to quit all the current MainWindow
         """
-        if self.caseName != None:
-            self.caseClose()
+        if self.caseName != None and not self.caseClose():
+            event.ignore()               # Cancel: the window stays open
+            return
 
         settings = QSettings()
 
+        # size and position only: the toolbars are laid out by toolbarBand
         settings.setValue("MainWindow/Geometry",
                           self.saveGeometry())
-        settings.setValue("MainWindow/State",
-                          self.saveState())
 
         event.accept()
 
@@ -2317,8 +2412,15 @@ class MainView(object):
         title = menu.addAction(self.tr("%d curve(s)") % n)
         title.setEnabled(False)
         menu.addSeparator()
+        closed = self.closedPlots([c for idx in targets
+                                   if not idx.internalPointer().isGroup()
+                                   for c in idx.internalPointer().leaves()])
         for k in range(1, len(self.dc.plots) + 1):
-            act = menu.addAction(self.tr("Show in plot %d") % k)
+            if k in closed:
+                act = menu.addAction(self.tr("Show in plot %d (%s)") % (k, closed[k]))
+                act.setEnabled(False)
+            else:
+                act = menu.addAction(self.tr("Show in plot %d") % k)
             act.setData(k)
         menu.addSeparator()
         hide = menu.addAction(self.tr("Hide"))
@@ -2339,8 +2441,15 @@ class MainView(object):
         """
         tv = self.treeViewDirectory
         menu = QMenu(tv)
+        closed = self.closedPlots([c for idx in self.targetRows(index)
+                                   if not idx.internalPointer().isGroup()
+                                   for c in idx.internalPointer().leaves()])
         for k in range(1, len(self.dc.plots) + 1):
-            act = menu.addAction(self.tr("Plot %d") % k)
+            if k in closed:
+                act = menu.addAction(self.tr("Plot %d (%s)") % (k, closed[k]))
+                act.setEnabled(False)
+            else:
+                act = menu.addAction(self.tr("Plot %d") % k)
             act.setData(k)
         gpos = tv.viewport().mapToGlobal(tv.visualRect(index).bottomLeft())
         act = menu.exec(gpos) if hasattr(menu, "exec") else menu.exec_(gpos)
@@ -2384,12 +2493,58 @@ class MainView(object):
         self.setCurves(indexes, show=show)
 
 
+    def curveFamily(self, file_name):
+        """
+        Curves that may share a plot: the residuals, the field extrema, or
+        the probes of one quantity (the components of a vector or tensor
+        count as one quantity).
+        """
+        return _curve_family(self.fileKeys.get(file_name, file_name))
+
+
+    def plotFamilies(self, moved=()):
+        """
+        {plot number: set of the curve families shown in it}, without the
+        curve items in moved (about to be moved or hidden).
+        """
+        n_plots = len(self.dc.plots)
+        out = {}
+        for entry in self.fileList:
+            fam = self.curveFamily(entry[0])
+            for itm in self.listFileProbes[entry[0]]:
+                if itm.status == "on" and itm not in moved:
+                    k = min(max(int(itm.subplot_id), 1), n_plots)
+                    out.setdefault(k, set()).add(fam)
+        return out
+
+
+    def closedPlots(self, curves):
+        """
+        {plot number: reason} of the plots the curve items (TreeItems) cannot
+        go to: plots holding the other family of curves.
+        """
+        fams = set(self.curveFamily(c.parentItem.header) for c in curves)
+        n_plots = len(self.dc.plots)
+        if len(fams) > 1:
+            reason = self.tr("different kinds of curves")
+            return dict((k, reason) for k in range(1, n_plots + 1))
+        moved = set(c.item for c in curves)
+        closed = {}
+        for k, present in self.plotFamilies(moved).items():
+            other = sorted(present - fams)
+            if other:
+                closed[k] = _family_title(other[0])
+        return closed
+
+
     def autoPlots(self, files, curves):
         """
         Plots of the files whose curves are about to be shown: the plot of
         their curves already shown, or, for a quantity not shown yet whose
-        plot holds other curves, the first empty plot (if any).
-        Return {file item: plot number} for the files to move.
+        plot holds other curves, the first empty plot (if any); never a plot
+        holding the other family of curves (residuals or not).
+        Return ({file item: plot number} for the files to move, [file items
+        that cannot be shown]).
         """
         n_plots = len(self.dc.plots)
         clamp = lambda k: min(max(int(k), 1), n_plots)
@@ -2398,9 +2553,11 @@ class MainView(object):
             for itm in self.listFileProbes[entry[0]]:
                 if itm.status == "on":
                     occupied.setdefault(clamp(itm.subplot_id), set()).add(entry[0])
-        targets = {}
+        families = lambda k: set(self.curveFamily(n) for n in occupied.get(k, ()))
+        targets, refused = {}, []
         for f in files:
             name = f.header
+            fam = self.curveFamily(name)
             shown = [c for c in f.childItems if c.item.status == "on"]
             if shown:
                 targets[f] = clamp(shown[0].item.subplot_id)
@@ -2409,14 +2566,24 @@ class MainView(object):
             if not new:
                 continue
             current = clamp(new[0].item.subplot_id)
-            if occupied.get(current, set()) - set([name]):
+            others = occupied.get(current, set()) - set([name])
+            if others:
                 empty = [k for k in range(1, n_plots + 1) if not occupied.get(k)]
                 if empty:
                     targets[f] = empty[0]
                     occupied[empty[0]] = set([name])
                     continue
+                if families(current) - set([fam]):
+                    # no empty plot: a plot of the same family, if any
+                    same = [k for k in range(1, n_plots + 1)
+                            if occupied.get(k) and families(k) == set([fam])]
+                    if not same:
+                        refused.append(f)
+                        continue
+                    current = same[0]
+                    targets[f] = current
             occupied.setdefault(current, set()).add(name)
-        return targets
+        return targets, refused
 
 
     def setCurves(self, indexes, show=None, plot=None):
@@ -2435,11 +2602,27 @@ class MainView(object):
                 if c.parentItem not in files:
                     files.append(c.parentItem)
 
+        # residuals never share a plot with the other curves
+        if show is not False and plot is not None:
+            closed = self.closedPlots(curves)
+            if plot in closed:
+                self.statusbar.showMessage(
+                    self.tr("Plot %d holds %s: a plot shows the residuals, the field "
+                            "extrema or the probes of one quantity") % (plot, closed[plot]),
+                    8000)
+                return
+
         # curves shown without a chosen plot: placed automatically
+        targets = {}
         if show and plot is None:
-            targets = self.autoPlots(files, curves)
-        else:
-            targets = {}
+            targets, refused = self.autoPlots(files, curves)
+            if refused:
+                curves = [c for c in curves if c.parentItem not in refused]
+                files = [f for f in files if f not in refused]
+                self.statusbar.showMessage(
+                    self.tr("No plot available: a plot shows the residuals, the field "
+                            "extrema or the probes of one quantity (add a plot or "
+                            "hide some curves)"), 8000)
 
         for c in curves:
             if show is not None:
@@ -2492,22 +2675,22 @@ class MainView(object):
 
     def slotOpenCase(self):
 
-        # Save previous case before switching
-
-        if self.caseName != None:
-            self.caseClose()
-
-        # Load new case
-
+        # directory chosen first: nothing changes if the choice is cancelled
         title = self.tr("Choose a result directory")
 
-        path = os.getcwd()
-        dataPath = os.path.join(path, "..", "RESU")
-        if os.path.isdir(dataPath): path = dataPath
+        if self.caseName:
+            path = os.path.dirname(os.path.abspath(self.caseName))   # RESU
+        else:
+            path = os.getcwd()
+            dataPath = os.path.join(path, "..", "RESU")
+            if os.path.isdir(dataPath): path = dataPath
 
         dirName = getexistingdirectory(self, title, path)
         if not dirName:
-            self.caseName = None
+            return
+
+        # then the current run is closed (Cancel keeps it)
+        if self.caseName != None and not self.caseClose():
             return
 
         self.openCase(dirName)
@@ -2705,6 +2888,11 @@ class MainView(object):
                 key = list(keys)[0]
                 title = _file_title(key)
                 y_label = key[len("probes_"):] if key.startswith("probes_") else None
+            elif len(set(_curve_family(k) for k in keys)) == 1 \
+                    and list(keys)[0].startswith("probes_"):
+                # components of one quantity
+                fam = _curve_family(list(keys)[0])
+                title, y_label = _family_title(fam), fam[len("probes_"):]
             elif "residuals" in keys:
                 title, y_label = "Residuals and probes", None
             else:
@@ -2783,6 +2971,11 @@ class MainView(object):
         they did not match the header.
         """
         if self.run is None:
+            return
+        # files that could not be read: left out until they can
+        errors = ["%s (%s)" % e for e in self.readErrors()]
+        if errors:
+            self.statusbar.showMessage(self.tr("Not readable, left out: ") + ", ".join(errors))
             return
         msgs = []
         for key, tp in self.run.files.items():
@@ -2961,6 +3154,10 @@ class MainView(object):
 #-------------------------------------------------------------------------------
 
 class MainViewSaturne(QMainWindow, Ui_MainForm, MainView):
+
+    # QMainWindow comes first in the bases: without this, its closeEvent
+    # would be used and the state never offered for saving
+    closeEvent = MainView.closeEvent
 
     def __new__(cls, cmd_package = None, cmd_case = ""):
         return super(MainViewSaturne, cls). __new__(cls, cmd_package, cmd_case)

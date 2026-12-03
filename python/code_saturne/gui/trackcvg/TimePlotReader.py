@@ -72,12 +72,20 @@ def _split_name_coords(title):
     return title, None
 
 
+def read_error(e):
+    """Short reason of a read error, for the messages."""
+    if isinstance(e, OSError) and e.strerror:
+        return e.strerror
+    return "%s: %s" % (type(e).__name__, e) if str(e) else type(e).__name__
+
+
 def _x_kind(token):
     """
     Abscissa type from the first column title.
     """
-    token = token.strip().lower()
-    if token in ("iteration", "nt"):
+    token = " ".join(token.strip().lower().replace("_", " ").split())
+    if token in ("iteration", "iterations", "iter", "nt", "niter",
+                 "time step", "time steps", "time step number"):
         return ITERATION
     return TIME
 
@@ -101,6 +109,7 @@ class TimePlotFile(object):
         self.path = path
         self.format = "dat" if path.endswith(".dat") else "csv"
         self.n_restarts = 0
+        self.error = None                # reason of the last read failure
         self._reset()
 
 
@@ -110,6 +119,7 @@ class TimePlotFile(object):
         self._identity = None
         self._header_done = False
         self._dat_columns_kind = None
+        self._dat_legend = None          # legend line without "#" (older files)
         self.x_kind = None
         self.names = []
         self.coords = None
@@ -284,12 +294,30 @@ class TimePlotFile(object):
                 self._dat_columns_kind = TIME
             return True
 
+        # a line that is not numbers: legend line written without "#" (older
+        # residuals.dat files), its words are the column titles
+        tokens = s.split()
+        try:
+            [float(t) for t in tokens]
+        except ValueError:
+            if not self.names and self._dat_legend is None:
+                self._dat_legend = tokens
+                return True
+
         # first data line
         if not self.names:
-            # no column titles: number the columns
-            n = len(s.split()) - 1
-            self._set_columns([str(i + 1) for i in range(n)])
-            self.x_kind = self._dat_columns_kind or TIME
+            n = len(tokens) - 1
+            legend = self._dat_legend
+            if legend and len(legend) >= n + 1:
+                # one title per column; the words in excess belong to the
+                # title of the abscissa ("Time step Velocity Pressure")
+                k = len(legend) - n
+                self.x_kind = _x_kind(" ".join(legend[:k]))
+                self._set_columns(legend[k:])
+            else:
+                # no column titles: number the columns
+                self._set_columns([str(i + 1) for i in range(n)])
+                self.x_kind = self._dat_columns_kind or TIME
         self._header_done = True
         return False
 
@@ -371,8 +399,12 @@ class RunTimePlots(object):
                 break
 
         mon_dir = os.path.join(self.run_dir, "monitoring")
-        if os.path.isdir(mon_dir):
-            for f in sorted(os.listdir(mon_dir)):
+        try:
+            mon_files = sorted(os.listdir(mon_dir)) if os.path.isdir(mon_dir) else []
+        except OSError:
+            mon_files = []                 # tried again at the next scan
+        if mon_files:
+            for f in mon_files:
                 base, ext = os.path.splitext(f)
                 if ext not in (".csv", ".dat") or not base.startswith("probes_") \
                    or base.endswith("_coords"):
@@ -396,11 +428,18 @@ class RunTimePlots(object):
         self.scan()
         changed = {}
         for key, tp in self.files.items():
-            n = tp.update()
-            if tp.coords is None and tp.names and key.startswith("probes_"):
-                # retried until found: the file may be written after the probes
-                tp.set_coords_from_file(os.path.join(os.path.dirname(tp.path),
-                                                     "probes_coords.csv"))
+            # a file that cannot be read is left out (its "error" says why)
+            # and read again at the next update, the other files are read
+            try:
+                n = tp.update()
+                if tp.coords is None and tp.names and key.startswith("probes_"):
+                    # retried until found: the file may be written after the probes
+                    tp.set_coords_from_file(os.path.join(os.path.dirname(tp.path),
+                                                         "probes_coords.csv"))
+                tp.error = None
+            except Exception as e:
+                tp.error = read_error(e)
+                continue
             if n > 0:
                 changed[key] = n
         return changed
