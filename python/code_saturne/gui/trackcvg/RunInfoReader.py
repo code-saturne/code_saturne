@@ -49,6 +49,8 @@ import numpy as np
 import os
 import re
 
+from code_saturne.gui.trackcvg.TimePlotReader import read_error
+
 #-------------------------------------------------------------------------------
 # Constants
 #-------------------------------------------------------------------------------
@@ -305,6 +307,7 @@ class RunInfo(object):
         self._clear_setup()
         self._clear_log()
         self.file_warnings = []      # [title, count] from warnings.log
+        self.errors = {}             # file name: reason of the last read failure
 
 
     def _clear_setup(self):
@@ -420,13 +423,20 @@ class RunInfo(object):
     def update(self):
         """
         Read what changed since the previous call. Return True if something
-        changed.
+        changed. A file that cannot be read is left out, the reason is in
+        "errors" ({file name: reason}), and it is read again next time.
         """
         changed = False
+        steps = []
         if not self._setup_done:
-            changed |= self._read_setup()
-        changed |= self._read_log()
-        changed |= self._read_warnings()
+            steps.append(("setup.log", self._read_setup))
+        steps += [("run_solver.log", self._read_log), ("warnings.log", self._read_warnings)]
+        for name, read in steps:
+            try:
+                changed |= bool(read())
+                self.errors.pop(name, None)
+            except Exception as e:
+                self.errors[name] = read_error(e)
         return changed
 
 
