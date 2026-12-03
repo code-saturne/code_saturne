@@ -109,6 +109,8 @@ def _file_title(name):
         return "Residuals"
     if base.startswith("probes_"):
         return "Probes · " + base[len("probes_"):]
+    if base == "field_extrema":
+        return "Field extrema"
     return base
 
 
@@ -721,6 +723,8 @@ class TimePlotCanvas(QWidget):
         QWidget.__init__(self, parent)
         self.colors = _PLOT_COLORS
         c = self.colors
+        # accent of the selectors, darker or lighter with the card color
+        self.accent = "#4c9be8" if QColor(c["card"]).lightness() < 128 else "#1a66c2"
         self.setObjectName("trackcvgCanvas")
         self.setStyleSheet("QFrame#trackcvgCard { background-color: %s; "
                            "border: 1px solid %s; border-radius: 8px; }"
@@ -739,6 +743,10 @@ class TimePlotCanvas(QWidget):
         rect = QSettings().value("Plots/RectangleZoom", False)
         self.rectZoom = str(rect).lower() in ("true", "1")
         self.exportDir = None   # default directory of the exports
+        # field extrema shown in each plot: "min", "max" or "both", and the
+        # function called when it is changed
+        self.extremaModes = {}
+        self.extremaChanged = None
         self.setPlotNumber(n_plots)
 
 
@@ -812,6 +820,30 @@ class TimePlotCanvas(QWidget):
                 footer.addWidget(b)
                 buttons[key] = b
             footer.addStretch(1)
+            # minimum, maximum or both for the field extrema, at the bottom
+            # right, shown only when the plot has some
+            extrema = QWidget(card)
+            ext_row = QHBoxLayout(extrema)
+            ext_row.setContentsMargins(0, 0, 0, 0)
+            ext_row.setSpacing(0)
+            group = QButtonGroup(extrema)
+            for mode, text in (("min", self.tr("Min")), ("max", self.tr("Max")),
+                               ("both", self.tr("Both"))):
+                b = QToolButton(extrema)
+                b.setText(text)
+                b.setToolTip(self.tr("Field extrema: show the minimum, the maximum or both"))
+                b.setCheckable(True)
+                b.setAutoRaise(True)
+                b.setChecked(self.extremaModes.get(i, "both") == mode)
+                b.setStyleSheet("QToolButton { color: %s; padding: 1px 6px; }"
+                                "QToolButton:checked { color: %s; font-weight: 600; "
+                                "background: transparent; border: none; }"
+                                % (c["muted"], self.accent))
+                b.toggled.connect(lambda on, i=i, mode=mode: on and self._setExtremaMode(i, mode))
+                group.addButton(b)
+                ext_row.addWidget(b)
+            extrema.hide()
+            footer.addWidget(extrema)
             layout.addLayout(footer)
             buttons["all"].clicked.connect(lambda checked=False, i=i: self.showAll(i))
             buttons["rect"].setChecked(self.rectZoom)
@@ -847,6 +879,7 @@ class TimePlotCanvas(QWidget):
             plot.trackcvg_legend = legend
             plot.trackcvg_buttons = buttons
             plot.trackcvg_hint = hint
+            plot.trackcvg_extrema = extrema
             vb = plot.getViewBox()
             vb.sigRangeChangedManually.connect(lambda *args, i=i: self._zoomed(i))
             widget.scene().sigMouseClicked.connect(lambda ev, i=i: self._clicked(i, ev))
@@ -884,6 +917,21 @@ class TimePlotCanvas(QWidget):
             self._updateHint(i)
 
 
+    def _setExtremaMode(self, i, mode):
+        if self.extremaModes.get(i, "both") != mode:
+            self.extremaModes[i] = mode
+            if self.extremaChanged is not None:
+                self.extremaChanged()
+
+
+    def extremaMode(self, plot_index):
+        return self.extremaModes.get(plot_index, "both")
+
+
+    def setExtremaSelectorVisible(self, plot_index, visible):
+        self.plots[plot_index].trackcvg_extrema.setVisible(visible)
+
+
     def plotIndex(self, plot_id):
         """
         0-based index of plot plot_id (1-based, as in the tree view).
@@ -916,7 +964,7 @@ class TimePlotCanvas(QWidget):
             plot.trackcvg_y_label = y_label
 
 
-    def showCurve(self, key, column, plot_id, name, color, x, y, x_label):
+    def showCurve(self, key, column, plot_id, name, color, x, y, x_label, dashed=False):
         """
         Show a curve in plot plot_id (1-based), creating it or moving it if
         needed, and give it new data if rows were added since last time.
@@ -932,15 +980,18 @@ class TimePlotCanvas(QWidget):
         if entry is None:
             # antialiased curves: without it, lines are drawn as visible
             # steps, all the more on large windows
-            item = pyqtgraph.PlotDataItem(name=name,
-                                          pen=pyqtgraph.mkPen(color, width=_CURVE_WIDTH),
-                                          antialias=True)
+            item = pyqtgraph.PlotDataItem(name=name, antialias=True)
             plot.addItem(item)
             # must be set after the curves are added to be applied to them
             plot.setDownsampling(ds=True, auto=True, mode="peak")
             plot.setClipToView(True)
             entry = [plot_index, item, -1, None, None, None]
             self.curves[(key, column)] = entry
+
+        style = Qt.PenStyle.DashLine if dashed else Qt.PenStyle.SolidLine
+        pen = entry[1].opts["pen"]
+        if not isinstance(pen, QPen) or pen.style() != style or entry[2] < 0:
+            entry[1].setPen(pyqtgraph.mkPen(color, width=_CURVE_WIDTH, style=style))
             self._updateLegend(plot_index)
 
         if entry[2] != len(x) or entry[5] != x_label:
@@ -1430,6 +1481,7 @@ class MainView(object):
         l.setContentsMargins(12, 0, 12, 0)
         self.dc = TimePlotCanvas(self.widget, n_plots=self.subplotNumber)
         self.dc.exportDir = self.caseName
+        self.dc.extremaChanged = self.syncCurves
         l.addWidget(self.dc)
         self.curveListCard()
         self.toolbarBand()
@@ -2006,9 +2058,20 @@ class MainView(object):
         self.fileKeys = {}
         self.run.update()
         self.runInfo.update()
+        self.addFieldExtrema()
         self.addNewFiles()
         self.LoadState()
         self.setTreeModel()
+
+
+    def addFieldExtrema(self):
+        """
+        Minimum and maximum of the variables solved, read in run_solver.log,
+        listed with the time plot files once the first values are logged.
+        """
+        if self.run is not None and self.runInfo is not None \
+           and self.runInfo.field_plot.names:
+            self.run.files.setdefault("field_extrema", self.runInfo.field_plot)
 
 
     def addNewFiles(self):
@@ -2026,8 +2089,14 @@ class MainView(object):
             is_residual = (key == "residuals")
             status = "on" if is_residual else "off"
             plot_id = 1 if is_residual else 2
-            self.fileList.append([fname, tp.path, status, plot_id,
-                                  len(tp.names) + 1])
+            entry = [fname, tp.path, status, plot_id, len(tp.names) + 1]
+            if key == "field_extrema":
+                # under the residuals, before the probe files
+                pos = len([e for e in self.fileList
+                           if self.fileKeys.get(e[0]) == "residuals"])
+                self.fileList.insert(pos, entry)
+            else:
+                self.fileList.append(entry)
             self.listFileProbes[fname] = [item_class(i, name, status, plot_id,
                                                      strip_ext=False)
                                           for i, name in enumerate(tp.names)]
@@ -2372,6 +2441,7 @@ class MainView(object):
             self.runInfo.update()
         if self.run is not None:
             self.run.update()
+            self.addFieldExtrema()
             if self.addNewFiles():
                 self.setTreeModel()
             else:
@@ -2398,8 +2468,18 @@ class MainView(object):
                     if itm.status == "on":
                         wanted[(key, itm.index)] = itm.subplot_id
 
+        # field extrema: minimum and/or maximum as chosen in their plot
+        curves = {}
+        for (key, column), plot_id in wanted.items():
+            if key == "field_extrema":
+                mode = self.dc.extremaMode(self.dc.plotIndex(plot_id))
+                for part in ("min", "max"):
+                    if mode in (part, "both"):
+                        curves[(key, (column, part))] = plot_id
+            else:
+                curves[(key, column)] = plot_id
         for k in self.dc.shownCurves():
-            if k not in wanted:
+            if k not in curves:
                 self.dc.hideCurve(*k)
 
         # log scale for the plots showing residuals only
@@ -2413,9 +2493,27 @@ class MainView(object):
         for (key, column), plot_id in wanted.items():
             files_in_plot[self.dc.plotIndex(plot_id)].add(key)
 
-        for (key, column), plot_id in wanted.items():
+        for i in range(len(self.dc.plots)):
+            self.dc.setExtremaSelectorVisible(i, "field_extrema" in files_in_plot[i])
+
+        for (key, column), plot_id in curves.items():
             tp = self.run.files[key]
+            part = None
+            if key == "field_extrema":
+                column, part = column
+            if column >= tp.values.shape[1]:
+                continue        # run_solver.log written again, no values yet
             x, x_label = self.curveAbscissa(tp)
+            if part is not None:
+                # same color for the minimum and the maximum, dashed minimum
+                # when both are shown
+                y = tp.minima[:, column] if part == "min" else tp.maxima[:, column]
+                both = self.dc.extremaMode(self.dc.plotIndex(plot_id)) == "both"
+                self.dc.showCurve(key, (column, part), plot_id,
+                                  "%s %s" % (tp.names[column], part),
+                                  _curve_color(column), x, y, x_label,
+                                  dashed=both and part == "min")
+                continue
             if key == "residuals":
                 name = _display_name(tp.names[column])
             else:
@@ -2436,7 +2534,8 @@ class MainView(object):
                 title, y_label = "Residuals", "Residual"
             elif len(keys) == 1:
                 key = list(keys)[0]
-                title, y_label = _file_title(key), key[len("probes_"):]
+                title = _file_title(key)
+                y_label = key[len("probes_"):] if key.startswith("probes_") else None
             elif "residuals" in keys:
                 title, y_label = "Residuals and probes", None
             else:

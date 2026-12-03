@@ -44,6 +44,8 @@ lag behind the time plot files.
 # Library modules import
 #-------------------------------------------------------------------------------
 
+
+import numpy as np
 import os
 import re
 
@@ -192,6 +194,100 @@ def _header_title(rest):
     return ""
 
 
+class FieldExtremaPlot(object):
+    """
+    Minimum and maximum of the variables solved at each listing step of
+    run_solver.log, with the interface of a time plot file
+    (TimePlotReader.TimePlotFile): one column per variable, against the
+    physical time; "values" are the maxima, "minima" and "maxima" give
+    both. Filled by RunInfo.
+    """
+
+    def __init__(self, run_dir):
+        self.path = os.path.join(run_dir, "field_extrema")
+        self.format = "log"
+        self.coords = None
+        self.n_rejected = 0
+        self.last_rejected = None
+        self.n_restarts = 0
+        self.reset()
+
+
+    def reset(self):
+        if getattr(self, "_t", None):
+            self.n_restarts += 1
+        self.x_kind = "time"
+        self.names = []
+        self._keys = []
+        self._t = []
+        self._steps = []
+        self._rows = []
+        self._cache = None
+
+
+    def add(self, t, step, keys, rows):
+        # the curves are those of the first table (the variables solved do
+        # not change along a run)
+        if not self._keys:
+            self._keys = list(keys)
+            self.names = list(keys)
+        nan = (float("nan"), float("nan"))
+        self._t.append(t)
+        self._steps.append(step)
+        self._rows.append([rows.get(k, nan) for k in self._keys])
+        self._cache = None
+
+
+    def update(self):
+        return 0          # read with run_solver.log by RunInfo.update
+
+
+    @property
+    def n_rows(self):
+        return len(self._t)
+
+
+    def _arrays(self):
+        if self._cache is None:
+            v = np.array(self._rows, dtype=float).reshape(len(self._t), len(self.names), 2)
+            self._cache = (np.array(self._t, dtype=float), v[:, :, 0], v[:, :, 1])
+        return self._cache
+
+
+    @property
+    def x(self):
+        return self._arrays()[0]
+
+
+    @property
+    def minima(self):
+        return self._arrays()[1]
+
+
+    @property
+    def maxima(self):
+        return self._arrays()[2]
+
+
+    @property
+    def values(self):
+        return self.maxima
+
+
+    @property
+    def steps(self):
+        return np.array(self._steps, dtype=float)
+
+
+    def column(self, name):
+        return self.values[:, self.names.index(name)]
+
+
+    @property
+    def x_label(self):
+        return "Time (s)"
+
+
 class RunInfo(object):
     """
     Progress and state of a run, from the files of its execution directory.
@@ -201,6 +297,8 @@ class RunInfo(object):
     def __init__(self, run_dir):
         self.run_dir = run_dir
         self._log = _TextTail(os.path.join(run_dir, "run_solver.log"))
+        # min and max of the fields along the run, plotted as a time plot file
+        self.field_plot = FieldExtremaPlot(run_dir)
         self._warn_stat = None
         self._clear_setup()
         self._clear_log()
@@ -235,6 +333,7 @@ class RunInfo(object):
         self.solved = []             # variables solved, in the log order
         self.field_range = {}        # field name: (minimum, maximum)
         self.field_step = None       # step of these values
+        self.field_plot.reset()
         self._fcarry = ""
 
 
@@ -402,7 +501,7 @@ class RunInfo(object):
             self._clear_log()
         if not text:
             return restarted
-        self._read_log_fields(text, self.nt_cur)
+        self._read_log_fields(text, (self.t_cur, self.nt_cur))
         text = self._carry + text
         self._carry = ""
 
@@ -441,61 +540,88 @@ class RunInfo(object):
         return True
 
 
-    def _read_log_fields(self, raw, nt_before):
+    def _read_log_fields(self, raw, step_before):
         """
-        Minimum and maximum of the fields at the last listing step. A table
-        not complete yet is read again with the next lines of the log.
+        Minimum and maximum of the fields at each listing step. A table not
+        complete yet is read again with the next lines of the log.
         """
         text = self._fcarry + raw
         self._fcarry = ""
         for m in _CONV_RE.finditer(text):
             if m.group(1) not in self.solved:
                 self.solved.append(m.group(1))
-        start = text.rfind(_FIELDS_HEAD)
+        steps = [(m.start(), float(m.group(1)), int(m.group(2)))
+                 for m in _STEP_RE.finditer(text)]
+        i_step = 0
+        # (time, step) of the table; values written before the first step
+        # are the initial state, not plotted
+        t, step = step_before if step_before[1] is not None \
+            else (None, self.nt_prev or 0)
+        start = text.find(_FIELDS_HEAD)
         while start >= 0:
-            table = self._field_table(text[start:])
-            if table is not None:
-                steps = _STEP_RE.findall(text, 0, start)
-                self.field_step = int(steps[-1][1]) if steps else nt_before
-                self.field_range = table
-                break
-            if not self._fcarry:
+            table = self._field_table(text, start)
+            if table is None:
                 self._fcarry = text[start:]
-            start = text.rfind(_FIELDS_HEAD, 0, start)
+                break
+            rows, end = table
+            while i_step < len(steps) and steps[i_step][0] < start:
+                t, step = steps[i_step][1:]
+                i_step += 1
+            self.field_step = step
+            self.field_range = rows
+            if t is not None:
+                keys = self._shown_keys(rows)
+                if keys:
+                    self.field_plot.add(t, step, keys, rows)
+            start = text.find(_FIELDS_HEAD, end)
 
 
     @staticmethod
-    def _field_table(block):
-        """Rows of a field table, or None if its end is not written yet."""
+    def _field_table(text, start):
+        """
+        Rows of the field table at start and the position after it, or None
+        if its end is not written yet.
+        """
         rows = {}
-        lines = block.split("\n")
-        for line in lines[1:-1]:           # the last line is not complete
+        pos = text.find("\n", start) + 1
+        while pos > 0:
+            eol = text.find("\n", pos)
+            if eol < 0:
+                return None                # the last line is not complete
+            line = text[pos:eol]
             if line.startswith("v "):
                 words = line[1:].split()
                 try:
-                    vmin, vmax = float(words[-4]), float(words[-3])
+                    rows[" ".join(words[:-4])] = (float(words[-4]), float(words[-3]))
                 except (IndexError, ValueError):
-                    continue
-                rows[" ".join(words[:-4])] = (vmin, vmax)
+                    pass
             elif rows and not line.strip():
-                return rows
+                return rows, eol
+            pos = eol + 1
         return None
 
 
-    @property
-    def field_extrema(self):
+    def _shown_keys(self, rows):
         """
-        [(name, minimum, maximum)] of the variables solved (the norm of a
-        vector), then of the Courant number when the setup logs it.
+        Keys of the variables solved (the norm of a vector), then of the
+        Courant number when the setup logs it.
         """
         out = []
         # the wall distance is solved once, before the time loop
         for name in [n for n in self.solved if n != "Wall distance"] + ["CourantNb"]:
             for key in ("\u01c1%s\u01c1" % name, name):
-                if key in self.field_range:
-                    out.append((key,) + self.field_range[key])
+                if key in rows:
+                    out.append(key)
                     break
         return out
+
+
+    @property
+    def field_extrema(self):
+        """
+        [(name, minimum, maximum)] at the last listing step.
+        """
+        return [(k,) + self.field_range[k] for k in self._shown_keys(self.field_range)]
 
 
     def _read_log_warnings(self, text):
