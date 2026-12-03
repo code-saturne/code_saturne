@@ -376,29 +376,20 @@ _turbulence_ke_cubic_mu_t(int phase_id)
     const cs_real_t wtilde = xttke * sqrt(0.5 * wijwij);
     const cs_real_t eta = cs::max(stilde, wtilde);
 
-    const cs_real_t xfmu = 1.0 - exp(- sqrt(xrey/90)
-                                     - cs_math_pow2(xrey/400));
 
-    // exp(700) = 1.014e+304, nearing themax possible value for double
-    // precision arithmetic, so if exceeding this, we simply consider
-    // xcmu = 0, as its denominator is much higher than its numerator.
-    // This avoids a floating-point exception when trapping overflows.
+    // Revised proposal of Craft et al. (2000) for the cubic model 
+    // with smoothing on cmu and fmu to avoid the numerical
+    // instability and a floating-point error.
+    const cs_real_t xfmu = 0.235 * cs_math_pow2(cs::max(0.0, eta - 3.333)) 
+                                 * exp(-xrey/400);
+
 
     cs_real_t xcmu;
-    if (eta < 700) {
-      xcmu =   (0.3 / (1 + 0.35 * pow(eta, 1.5)))
-             * (1 - exp(-0.36 * exp(0.75*eta)));
-    }
-    else
-      xcmu = 0;
-
-    // FIXME: true in reference version, false in Craft 2000.
-    if (true)
-      xcmu = cs::min(0.09, xcmu);
+    xcmu = 1.2 / (1. + (3.5 * eta) + xfmu);
+    xcmu = cs::min(0.09, xcmu);
 
     // FIXME: avoid division by O in other parts of the code
     // (e.g. wall laws) in a cleaner manner.
-
     visct[c_id] = cs::max(xcmu*xfmu*xmut, 1e-24);
   });
 
@@ -1516,7 +1507,8 @@ cs_turbulence_ke(int              phase_id,
 
       ctx.parallel_for(n_cells, [=] CS_F_HOST_DEVICE (cs_lnum_t c_id) {
 
-        /* Wall distance and length scales needed for the Yap term */
+        /* Wall distance and length scale correction needed following
+         the Yap (1987) proposal  */
         const cs_real_t ydist = cs::max(w_dist[c_id], cs_math_epzero);
 
         /* Turbulence length scale and inverse time scale */
