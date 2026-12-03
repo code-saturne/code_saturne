@@ -1530,7 +1530,7 @@ class MainView(object):
 
         self.setTreeModel()
 
-        self.timer.timeout.connect(self.updateView)
+        self.timer.timeout.connect(self.slotTimer)
 
         self.comboBoxPlots.currentIndexChanged[int].connect(self.updateSubplotNumber)
 
@@ -1588,11 +1588,38 @@ class MainView(object):
 
     def toolbarBand(self):
         """
-        Run, refresh and force write controls in the band of the toolbar
+        Run, refresh and solver controls in the band of the toolbar
         buttons, on a line under them, with a gap between this band and the
         curve list and plots.
         """
         tb = self.frameToolbar
+        # actions on the running solver, at the end of the row
+        row = self.horizontalLayoutToolbar
+        # Refresh now goes with Refresh every: a gap before Plots
+        row.insertSpacing(row.indexOf(self.pushButtonRefresh) + 1, 12)
+        sep = QFrame(tb)
+        sep.setFrameShape(QFrame.Shape.VLine)
+        sep.setFrameShadow(QFrame.Shadow.Sunken)
+        row.addSpacing(4)
+        row.addWidget(sep)
+        row.addSpacing(4)
+        self.pushButtonWriteResults = QPushButton(self.tr("Write results now"), tb)
+        self.pushButtonWriteResults.setToolTip(
+            self.tr("Ask the running solver to write the outputs of all its writers "
+                    "(fields, probes...) at the current time step"))
+        self.pushButtonWriteResults.clicked.connect(self.slotWriteResults)
+        row.addWidget(self.pushButtonWriteResults)
+        self.pushButtonStop = QPushButton(self.tr("Stop run"), tb)
+        self.pushButtonStop.setObjectName("trackcvgStopButton")
+        self.pushButtonStop.setToolTip(
+            self.tr("Stop the run at the current time step: a checkpoint and the "
+                    "final outputs are written, the run can be continued from it"))
+        self.pushButtonStop.setStyleSheet("QPushButton#trackcvgStopButton:enabled "
+                                          "{ color: #b42318; }")
+        self.pushButtonStop.clicked.connect(self.slotStopRun)
+        row.addWidget(self.pushButtonStop)
+        for b in (self.pushButtonWriteResults, self.pushButtonStop):
+            b.setEnabled(False)          # while the run is running only
         self.verticalLayoutMain.removeWidget(tb)
         tb.setStyleSheet("QFrame#frameToolbar { background: transparent; border: none; }")
         tb.layout().setContentsMargins(4, 2, 8, 6)
@@ -1692,8 +1719,14 @@ class MainView(object):
         layout.addWidget(self.runProgress)
         self.runTime = muted()
         self.runUpdated = muted()
+        # answer of the solver to Write results now / Stop run
+        self.runAction = QLabel(card)
+        self.runAction.setStyleSheet("color: %s;" % rc["accent"])
+        self.runAction.setWordWrap(True)
+        self.runAction.hide()
         layout.addWidget(self.runTime)
         layout.addWidget(self.runUpdated)
+        layout.addWidget(self.runAction)
         rule()
 
         # run information
@@ -1826,6 +1859,30 @@ class MainView(object):
         return "%d days ago" % (seconds // 86400)
 
 
+    def runActionText(self, ri, word):
+        """
+        Where the requests of Write results now and Stop run stand: sent,
+        read by the solver (echoed in its log), done.
+        """
+        stop = getattr(self, "stopRequest", None)
+        if stop is not None and ri is not None:
+            if ri._ctrl != stop[0] and ri._ctrl is not None and ri._ctrl[0] == "nt":
+                if ri.ended:
+                    return self.tr("Stopped on request at %s %s") % (word.lower(),
+                                                                      format(ri.nt_max, ","))
+                return self.tr("Stopping at %s %s...") % (word.lower(), format(ri.nt_max, ","))
+            return self.tr("Stop requested, waiting for the solver...")
+        res = getattr(self, "resultsRequest", None)
+        if res is not None and ri is not None:
+            if ri.post_step is not None and ri.post_step != res[0]:
+                n = format(ri.post_step, ",")
+                if ri.nt_cur is not None and ri.nt_cur > ri.post_step:
+                    return self.tr("Results written at %s %s") % (word.lower(), n)
+                return self.tr("Results to be written at %s %s...") % (word.lower(), n)
+            return self.tr("Results requested, waiting for the solver...")
+        return ""
+
+
     def showRunCard(self):
         """Fill the run card from the run information."""
         if not hasattr(self, "runFields"):
@@ -1863,6 +1920,8 @@ class MainView(object):
         mtime = ri.log_mtime if ri is not None else None
         self.runUpdated.setText(self.tr("Log updated %s") % self._ago(time.time() - mtime)
                                 if mtime else "")
+        self.runAction.setText(self.runActionText(ri, word))
+        self.runAction.setVisible(bool(self.runAction.text()))
 
         f = self.runFields
         dt = dash
@@ -2113,6 +2172,7 @@ class MainView(object):
         # time plot files, run state and control_file are in the execution
         # directory of the solver
         self.dataDir = _exec_dir(self.caseName)
+        self.stopRequest = self.resultsRequest = None
         self.run = RunTimePlots(self.dataDir)
         self.runInfo = RunInfo(self.dataDir)
         self.fileKeys = {}
@@ -2497,6 +2557,22 @@ class MainView(object):
             self.startRefreshTimer()
 
 
+    def slotTimer(self):
+        """
+        Automatic refresh. The solver keeps the residuals and probe values in
+        its write buffers (residuals flushed once an hour): while the run is
+        running, ask it to flush them, as Refresh now does, so that the next
+        reading gets them.
+        """
+        if getattr(self, "runRunning", False):
+            control = os.path.join(getattr(self, "dataDir", None) or self.caseName,
+                                   "control_file")
+            # not again while the previous commands are not read
+            if not os.path.exists(control):
+                self.writeControl("flush")
+        self.updateView()
+
+
     def startRefreshTimer(self):
         """
         Refresh every timeRefresh seconds; 0 stops the automatic refresh.
@@ -2668,6 +2744,11 @@ class MainView(object):
         """
         if self.run is None or self.caseName is None:
             self.labelStatus.setVisible(False)
+            self.runRunning = False
+            for b in (getattr(self, "pushButtonWriteResults", None),
+                      getattr(self, "pushButtonStop", None)):
+                if b is not None:
+                    b.setEnabled(False)
             return
         state = None
         dirs = [self.dataDir, self.caseName] if self.dataDir != self.caseName \
@@ -2682,6 +2763,12 @@ class MainView(object):
             label, fg, bg = "", self.dc.colors["muted"], self.dc.colors["border"]
         else:
             label, fg, bg = state
+        running = label == "Running" and not (self.runInfo is not None and self.runInfo.ended)
+        self.runRunning = running
+        for b in (getattr(self, "pushButtonWriteResults", None),
+                  getattr(self, "pushButtonStop", None)):
+            if b is not None:
+                b.setEnabled(running)
         text = "\u25CF  " + label if label else ""
         self.labelStatus.setText(text)
         self.labelStatus.setStyleSheet("QLabel { color: %s; background-color: %s; "
@@ -2803,6 +2890,60 @@ class MainView(object):
             self.comboBoxPlots.setCurrentIndex(int(self.subplotNumber) - 1)
 
 
+    def writeControl(self, command):
+        """
+        Command for the running solver, in the control_file of its execution
+        directory, read (then removed) by the solver at each time step;
+        appended, so that commands not read yet are kept.
+        """
+        name = os.path.join(getattr(self, "dataDir", None) or self.caseName, "control_file")
+        with open(name, "a") as f:
+            f.write(command + "\n")
+        # the solver reads it at its next time step: refresh a bit later
+        # (timer owned by the window, so it dies with it)
+        if getattr(self, "flushTimer", None) is None:
+            self.flushTimer = QTimer(self)
+            self.flushTimer.setSingleShot(True)
+            self.flushTimer.timeout.connect(self.updateView)
+        self.flushTimer.start(3000)
+
+
+    def slotWriteResults(self):
+        """
+        Outputs of all the writers at the current time step (writer 0).
+        """
+        if not self.caseName:
+            return
+        self.writeControl("postprocess_time_step 0")
+        # answer: a new "postprocess_time_step" line in the log
+        ri = self.runInfo
+        self.resultsRequest = (ri.post_step if ri is not None else None,)
+        self.showRunCard()
+
+
+    def slotStopRun(self):
+        """
+        Stop at the current time step: the last time step becomes the current
+        one, so the run ends normally (checkpoint, final outputs).
+        """
+        if not self.caseName:
+            return
+        answer = QMessageBox.question(
+            self, self.tr("Stop run"),
+            self.tr("Stop the run at the current time step?\n\n"
+                    "A checkpoint and the final outputs are written; the run "
+                    "can be continued from this checkpoint."),
+            QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.Cancel,
+            QMessageBox.StandardButton.Cancel)
+        if answer != QMessageBox.StandardButton.Yes:
+            return
+        self.writeControl("max_time_step 0")
+        # answer: a new "max_time_step" line in the log
+        ri = self.runInfo
+        self.stopRequest = (ri._ctrl if ri is not None else None,)
+        self.showRunCard()
+
+
     def slotRefresh(self):
         """
         Ask the running solver to write its buffered logs and time plot
@@ -2811,21 +2952,8 @@ class MainView(object):
         if not self.caseName:
             return
 
-        # appended, so that commands not read by the solver yet are kept
-        # read by the solver in its execution directory
-        name = os.path.join(getattr(self, "dataDir", None) or self.caseName, 'control_file')
-        with open(name, 'a') as f:
-            f.write('flush\n')
-
-        self.statusbar.showMessage(self.tr("Write requested to the solver"), 5000)
-
-        # the solver reads the request at its next time step: refresh a bit
-        # later (timer owned by the window, so it dies with it)
-        if getattr(self, "flushTimer", None) is None:
-            self.flushTimer = QTimer(self)
-            self.flushTimer.setSingleShot(True)
-            self.flushTimer.timeout.connect(self.updateView)
-        self.flushTimer.start(3000)
+        self.writeControl("flush")
+        self.statusbar.showMessage(self.tr("Refresh requested to the solver"), 5000)
 
 
 #-------------------------------------------------------------------------------
