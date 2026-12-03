@@ -120,6 +120,7 @@ _ROLE_COLOR = int(Qt.ItemDataRole.UserRole) + 2
 _ROLE_IS_FILE = int(Qt.ItemDataRole.UserRole) + 3
 _ROLE_COORDS = int(Qt.ItemDataRole.UserRole) + 4
 _ROLE_STATE = int(Qt.ItemDataRole.UserRole) + 5
+_ROLE_IS_GROUP = int(Qt.ItemDataRole.UserRole) + 6
 
 # width of the dot area at the left of the curve list rows (click to show or hide)
 _DOT_AREA = 22
@@ -214,8 +215,28 @@ class TreeItem(object):
 
 
     def isFile(self):
+        """True for the rows that hold curves: files and the probe group."""
         return self.childItems != [] or (self.parentItem is not None
                                          and self.parentItem.item is None)
+
+
+    def isGroup(self):
+        return getattr(self.item, "group", False)
+
+
+    def leaves(self):
+        """Curve rows under this row (itself for a curve)."""
+        if not self.isFile():
+            return [self]
+        return [l for c in self.childItems for l in c.leaves()]
+
+
+    def state(self):
+        """Shown curves: "on" (all), "onoff" (some) or "off"."""
+        if not self.isFile():
+            return self.item.status
+        on = [l.item.status == "on" for l in self.leaves()]
+        return "on" if on and all(on) else ("onoff" if any(on) else "off")
 
 
     def data(self, column, role):
@@ -227,10 +248,16 @@ class TreeItem(object):
             return None
         if self.isFile():
             if column == 0:
-                return _file_title(self.item.name)
+                if self.isGroup():
+                    return "Probes"
+                title = _file_title(self.item.name)
+                if self.parentItem is not None and self.parentItem.isGroup():
+                    title = title[len("Probes · "):]   # quantity, under "Probes"
+                return title
             elif column == 1:
-                n_on = sum(1 for c in self.childItems if c.item.status == "on")
-                return "%d/%d" % (n_on, len(self.childItems))
+                leaves = self.leaves()
+                n_on = sum(1 for c in leaves if c.item.status == "on")
+                return "%d/%d" % (n_on, len(leaves))
             return None
         if column == 0:
             if self.parentItem.item.name.startswith("residuals"):
@@ -301,9 +328,11 @@ class CaseStandardItemModel(QAbstractItemModel):
 
         # ToolTips
         if role == Qt.ItemDataRole.ToolTipRole:
+            if item.isGroup():
+                return self.tr("Probe files: unfold to choose a quantity")
             if item.isFile():
                 return self.tr("%s\nClick the dot to show or hide all its curves, "
-                               "right-click to choose their plot") % self.lst[index.row()][0]
+                               "right-click to choose their plot") % item.header
             if index.column() == 1:
                 return self.tr("Click to choose the plot of the selected curves")
             xyz = _curve_coords(item.item)
@@ -317,7 +346,7 @@ class CaseStandardItemModel(QAbstractItemModel):
         # data used by the item delegate
         if role == _ROLE_SHOWN:
             if item.isFile():
-                return item.item.status != "off"
+                return item.state() != "off"
             return item.item.status == "on"
         if role == _ROLE_COLOR:
             if item.isFile():
@@ -325,8 +354,10 @@ class CaseStandardItemModel(QAbstractItemModel):
             return _curve_color(item.item.index)
         if role == _ROLE_IS_FILE:
             return item.isFile()
+        if role == _ROLE_IS_GROUP:
+            return item.isGroup()
         if role == _ROLE_STATE:
-            return item.item.status
+            return item.state()
         if role == _ROLE_COORDS:
             if item.isFile():
                 return None
@@ -339,6 +370,9 @@ class CaseStandardItemModel(QAbstractItemModel):
 
     def flags(self, index):
         if not index.isValid():
+            return Qt.ItemFlag.ItemIsEnabled
+        if index.internalPointer().isGroup():
+            # the probes of different quantities are not shown all at once
             return Qt.ItemFlag.ItemIsEnabled
         return Qt.ItemFlag.ItemIsEnabled | Qt.ItemFlag.ItemIsSelectable
 
@@ -399,12 +433,23 @@ class CaseStandardItemModel(QAbstractItemModel):
 
     def populateModel(self):
         idx = 0
+        group = None
         for (name, name_long, status, subplot_id, probes_number) in self.lst:
             item = item_class(idx, name, status, subplot_id)
-            newparent = TreeItem(item, name, self.rootItem)
-            self.rootItem.appendChild(newparent)
+            parent = self.rootItem
+            if item.name.startswith("probes_"):
+                # probe files in one row, folded by default
+                if group is None:
+                    g = item_class(-1, "Probes", "off", -1)
+                    g.group = True
+                    group = TreeItem(g, "Probes", self.rootItem)
+                    self.rootItem.appendChild(group)
+                parent = group
+            newparent = TreeItem(item, name, parent)
+            parent.appendChild(newparent)
             self.noderoot[name] = newparent
             idx = idx + 1
+        self.groupItem = group
 
         # create subnodes
         for (name, name_long, status, subplot_id, probes_number) in self.lst:
@@ -429,10 +474,10 @@ class CaseStandardItemModel(QAbstractItemModel):
             else:
                 item.item.status = "off"
             if item in self.noderoot.values():
-                (name, name_long, status,
-                 subplot_id, probes_number) = self.lst[index.row()]
-                self.lst[index.row()] = (name, name_long, item.item.status,
-                                         subplot_id, probes_number)
+                row = self._fileRow(item)
+                (name, name_long, status, subplot_id, probes_number) = self.lst[row]
+                self.lst[row] = (name, name_long, item.item.status,
+                                 subplot_id, probes_number)
                 for it in self.lstFileProbes[name]:
                     it.status = item.item.status
             else:
@@ -461,10 +506,10 @@ class CaseStandardItemModel(QAbstractItemModel):
             v = int(value)
             item.item.subplot_id = v
             if item in self.noderoot.values():
-                (name, name_long, status,
-                 subplot_id, probes_number) = self.lst[index.row()]
-                self.lst[index.row()] = (name, name_long, status,
-                                         item.item.subplot_id, probes_number)
+                row = self._fileRow(item)
+                (name, name_long, status, subplot_id, probes_number) = self.lst[row]
+                self.lst[row] = (name, name_long, status,
+                                 item.item.subplot_id, probes_number)
                 for it in self.lstFileProbes[name]:
                     it.subplot_id = item.item.subplot_id
             else:
@@ -487,20 +532,33 @@ class CaseStandardItemModel(QAbstractItemModel):
         return True
 
 
+    def _fileRow(self, item):
+        """Row of a file item in the file list."""
+        return [e[0] for e in self.lst].index(item.header)
+
+
     def emitChanged(self, index):
         """
-        Signal the change of a check box or plot number: the file row and all
-        its curves may have changed.
+        Signal the change of a check box or plot number: the top-level row of
+        index (file or probe group) and all the rows under it may have
+        changed.
         """
-        file_index = index.parent() if index.parent().isValid() else index
-        file_index = self.index(file_index.row(), 0, QModelIndex())
+        top = index
+        while top.parent().isValid():
+            top = top.parent()
+        top = self.index(top.row(), 0, QModelIndex())
         last = self.columnCount() - 1
-        self.dataChanged.emit(file_index,
-                              self.index(file_index.row(), last, QModelIndex()))
-        n = self.rowCount(file_index)
+        self.dataChanged.emit(top, self.index(top.row(), last, QModelIndex()))
+        self._emitChildren(top, last)
+
+
+    def _emitChildren(self, parent, last):
+        n = self.rowCount(parent)
         if n > 0:
-            self.dataChanged.emit(self.index(0, 0, file_index),
-                                  self.index(n - 1, last, file_index))
+            self.dataChanged.emit(self.index(0, 0, parent),
+                                  self.index(n - 1, last, parent))
+            for r in range(n):
+                self._emitChildren(self.index(r, 0, parent), last)
 
 
 #-------------------------------------------------------------------------------
@@ -582,17 +640,19 @@ class CurveDelegate(QStyledItemDelegate):
                 x += d + 8
             else:
                 # dot of a file: filled when all its curves are shown, with a
-                # point when some are
+                # point when some are; none on the probe group, whose curves
+                # are not shown all at once
                 state = index.data(_ROLE_STATE)
                 d = 10
-                dot = QRectF(x, r.center().y() - d / 2 + 0.5, d, d)
-                painter.setPen(QPen(fg if state != "off" else muted, 1.2))
-                painter.setBrush(fg if state == "on" else Qt.BrushStyle.NoBrush)
-                painter.drawEllipse(dot)
-                if state == "onoff":
-                    painter.setPen(Qt.PenStyle.NoPen)
-                    painter.setBrush(fg)
-                    painter.drawEllipse(dot.adjusted(3, 3, -3, -3))
+                if not index.data(_ROLE_IS_GROUP):
+                    dot = QRectF(x, r.center().y() - d / 2 + 0.5, d, d)
+                    painter.setPen(QPen(fg if state != "off" else muted, 1.2))
+                    painter.setBrush(fg if state == "on" else Qt.BrushStyle.NoBrush)
+                    painter.drawEllipse(dot)
+                    if state == "onoff":
+                        painter.setPen(Qt.PenStyle.NoPen)
+                        painter.setBrush(fg)
+                        painter.drawEllipse(dot.adjusted(3, 3, -3, -3))
                 x += d + 8
                 # file rows span both columns: number of curves shown on the
                 # right
@@ -2108,15 +2168,40 @@ class MainView(object):
 
 
     def setTreeModel(self):
-        self.modelCases = CaseStandardItemModel(self.parent, self.fileList, self.listFileProbes)
         tv = self.treeViewDirectory
+        # rows unfolded by the user, kept when the tree is built again (new
+        # files); the first time, the probes are folded
+        old = getattr(self, "modelCases", None)
+        expanded = None
+        if old is not None and tv.model() is old:
+            expanded = set()
+            def walk(parent):
+                for r in range(old.rowCount(parent)):
+                    i = old.index(r, 0, parent)
+                    if old.rowCount(i) > 0:
+                        if tv.isExpanded(i):
+                            expanded.add(i.internalPointer().header)
+                        walk(i)
+            walk(QModelIndex())
+        self.modelCases = CaseStandardItemModel(self.parent, self.fileList, self.listFileProbes)
         tv.setModel(self.modelCases)
-        tv.expandAll()
         model = self.modelCases
-        root = QModelIndex()
-        for row in range(model.rowCount(root)):
-            # file rows span both columns, their count is drawn on the right
-            tv.setFirstColumnSpanned(row, root, True)
+
+        def setup(parent):
+            for row in range(model.rowCount(parent)):
+                i = model.index(row, 0, parent)
+                t = i.internalPointer()
+                if not t.isFile():
+                    continue
+                # file rows span both columns, their count is drawn on the right
+                tv.setFirstColumnSpanned(row, parent, True)
+                if expanded is not None:
+                    unfold = t.header in expanded
+                else:
+                    unfold = not (t.isGroup() or t.item.name.startswith("probes_"))
+                tv.setExpanded(i, unfold)
+                setup(i)
+        setup(QModelIndex())
         header = tv.header()
         header.setStretchLastSection(False)
         header.setSectionResizeMode(0, QHeaderView.ResizeMode.Stretch)
@@ -2134,6 +2219,12 @@ class MainView(object):
         if not index.isValid():
             return
         item = index.internalPointer()
+        if item.isGroup():
+            # no action on all the probes at once: the click unfolds the row
+            tv = self.treeViewDirectory
+            first = index.sibling(index.row(), 0)
+            tv.setExpanded(first, not tv.isExpanded(first))
+            return
         if index.column() == 1:
             if item.isFile() or item.item.status != "on":
                 return
@@ -2154,7 +2245,7 @@ class MainView(object):
         """
         tv = self.treeViewDirectory
         index = tv.indexAt(pos)
-        if not index.isValid():
+        if not index.isValid() or index.internalPointer().isGroup():
             return
         sel = tv.selectionModel()
         if not sel.isRowSelected(index.row(), index.parent()):
@@ -2216,8 +2307,9 @@ class MainView(object):
         """
         items = []
         for idx in indexes:
-            t = idx.internalPointer()
-            for c in (t.childItems if t.isFile() else [t]):
+            if idx.internalPointer().isGroup():
+                continue
+            for c in idx.internalPointer().leaves():
                 if c.item not in items:
                     items.append(c.item)
         return items
@@ -2248,7 +2340,7 @@ class MainView(object):
                     occupied.setdefault(clamp(itm.subplot_id), set()).add(entry[0])
         targets = {}
         for f in files:
-            name = self.fileList[f.row()][0]
+            name = f.header
             shown = [c for c in f.childItems if c.item.status == "on"]
             if shown:
                 targets[f] = clamp(shown[0].item.subplot_id)
@@ -2275,8 +2367,9 @@ class MainView(object):
         model = self.modelCases
         files, curves = [], []
         for idx in indexes:
-            t = idx.internalPointer()
-            for c in (t.childItems if t.isFile() else [t]):
+            if idx.internalPointer().isGroup():
+                continue
+            for c in idx.internalPointer().leaves():
                 if c not in curves:
                     curves.append(c)
                 if c.parentItem not in files:
@@ -2301,12 +2394,12 @@ class MainView(object):
             f.item.status = "on" if all(on) else ("onoff" if any(on) else "off")
             ids = set(c.item.subplot_id for c in f.childItems)
             f.item.subplot_id = ids.pop() if len(ids) == 1 else -1
-            row = f.row()
+            row = [e[0] for e in self.fileList].index(f.header)
             entry = self.fileList[row]
             self.fileList[row] = [entry[0], entry[1], f.item.status,
                                   f.item.subplot_id, entry[4]]
         for f in files:
-            model.emitChanged(model.index(f.row(), 0, QModelIndex()))
+            model.emitChanged(model.createIndex(f.row(), 0, f))
         self.syncCurves()
 
 
