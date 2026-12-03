@@ -37,7 +37,7 @@ This module defines the following classes:
 # Standard modules
 #-------------------------------------------------------------------------------
 
-import os, re, sys, signal, logging, importlib
+import os, re, sys, signal, logging, importlib, time
 
 #-------------------------------------------------------------------------------
 # Third-party modules
@@ -75,6 +75,7 @@ except ImportError:
                       "Linux distributions).")
 
 from code_saturne.gui.trackcvg.TimePlotReader import RunTimePlots
+from code_saturne.gui.trackcvg.RunInfoReader import RunInfo, STEADY, CONSTANT, ADAPTIVE, LOCAL
 
 import xml
 from xml.dom.minidom import parse, Document
@@ -130,9 +131,16 @@ _RUN_STATES = [("exceeded_time_limit", "Time limit exceeded", "#b42318", "#fdece
                ("finished", "Finished", "#12407a", "#e3edfa"),
                ("saving", "Saving", "#1d7a44", "#e3f4ea"),
                ("running", "Running", "#1d7a44", "#e3f4ea"),
+               ("preparing", "Preparing", "#1d7a44", "#e3f4ea"),
+               ("prepared", "Prepared", "#1d7a44", "#e3f4ea"),
                ("preprocessing", "Preprocessing", "#1d7a44", "#e3f4ea"),
+               ("ready", "Starting", "#1d7a44", "#e3f4ea"),
                ("interrupted", "Interrupted", "#b42318", "#fdecea"),
                ("failed", "Failed", "#b42318", "#fdecea")]
+
+# shown when no run_status file is left: the run script removes it once the
+# results of a calculation that ended normally are saved
+_RUN_ENDED = ("Finished", "#12407a", "#e3edfa")
 
 
 def _exec_dir(run_dir):
@@ -931,11 +939,11 @@ class TimePlotCanvas(QWidget):
             # must be set after the curves are added to be applied to them
             plot.setDownsampling(ds=True, auto=True, mode="peak")
             plot.setClipToView(True)
-            entry = [plot_index, item, -1, None, None]
+            entry = [plot_index, item, -1, None, None, None]
             self.curves[(key, column)] = entry
             self._updateLegend(plot_index)
 
-        if entry[2] != len(x):
+        if entry[2] != len(x) or entry[5] != x_label:
             y_shown = y
             if plot.trackcvg_log:
                 # zero or negative values cannot be shown on a log scale
@@ -944,6 +952,7 @@ class TimePlotCanvas(QWidget):
             entry[2] = len(x)
             entry[3] = y        # values as read, for the hover and the export
             entry[4] = x
+            entry[5] = x_label  # abscissa changed: new data even without new rows
 
         if plot.trackcvg_x_label != x_label:     # setting it redraws the plot
             plot.setLabel("bottom", x_label, **plot.trackcvg_label_style)
@@ -1045,6 +1054,8 @@ class TimePlotCanvas(QWidget):
         points.setData(spots)
         if plot.trackcvg_x_label == "Iteration":
             head = "Iteration %d" % x_shown
+        elif plot.trackcvg_x_label == "Pseudo-time":
+            head = "Pseudo-time %.6g" % x_shown
         else:
             head = "t = %.6g s" % x_shown
         c = self.colors
@@ -1415,13 +1426,14 @@ class MainView(object):
         # Figure management (zoom and pan with the mouse, right click for
         # the plot menu and export)
         l = QVBoxLayout(self.widget)
-        # space between the curve list and the plots
-        l.setContentsMargins(12, 0, 0, 0)
+        # space between the plots and the cards on both sides
+        l.setContentsMargins(12, 0, 12, 0)
         self.dc = TimePlotCanvas(self.widget, n_plots=self.subplotNumber)
         self.dc.exportDir = self.caseName
         l.addWidget(self.dc)
         self.curveListCard()
         self.toolbarBand()
+        self.runCard()
 
         # values of the curves under the mouse, as last chosen
         show_values = settings.value("MainWindow/ShowValues", True)
@@ -1456,7 +1468,7 @@ class MainView(object):
             "QTreeView { background-color: %(card)s; border: none; }"
             "QHeaderView::section { background-color: %(card)s; color: %(muted)s; "
             "border: none; border-bottom: 1px solid %(border)s; padding: 4px 6px; "
-            "font-weight: 600; }" % c)
+            "}" % c)
         self.splitter.setStretchFactor(0, 0)
         self.splitter.setStretchFactor(1, 1)
         self.splitter.setSizes(sizes)
@@ -1492,6 +1504,335 @@ class MainView(object):
         main.setSpacing(0)
 
 
+    def runCard(self):
+        """
+        Run monitor on the right of the plots: state, progress, run
+        information and solver warnings (see RunInfoReader).
+        """
+        c = self.dc.colors
+        dark = QColor(c["card"]).lightness() < 128
+        self.runColors = dict(c, accent="#4c9be8" if dark else "#1a66c2",
+                              warn_fg="#f2c66d" if dark else "#8a5a00",
+                              warn_bg="#3d3420" if dark else "#fff6e0",
+                              accent_bg="#1f3550" if dark else "#e8f0fb")
+        rc = self.runColors
+        card = QFrame(self.splitter)
+        card.setObjectName("trackcvgRunCard")
+        card.setMinimumWidth(240)
+        card.setStyleSheet(
+            "QFrame#trackcvgRunCard { background-color: %(card)s; "
+            "border: 1px solid %(border)s; border-radius: 8px; }"
+            "QFrame#trackcvgRunCard QLabel { background: transparent; border: none; }"
+            "QLabel#runMuted { color: %(muted)s; }"
+            "QFrame#runRule { background-color: %(border)s; border: none; }"
+            "QProgressBar { background-color: %(border)s; border: none; "
+            "border-radius: 3px; }"
+            "QProgressBar::chunk { background-color: %(accent)s; border-radius: 3px; }"
+            "QPushButton#runLogButton { background-color: %(card)s; color: %(accent)s; "
+            "border: 1px solid %(border)s; border-radius: 6px; padding: 6px 10px; "
+            "}"
+            "QPushButton#runLogButton:hover { background-color: %(accent_bg)s; "
+            "color: %(accent)s; border-color: %(accent)s; }"
+            "QPushButton#runLogButton:pressed { background-color: %(border)s; }"
+            % rc)
+        layout = QVBoxLayout(card)
+        layout.setContentsMargins(16, 14, 16, 14)
+        layout.setSpacing(6)
+
+        def muted(text=""):
+            w = QLabel(text, card)
+            w.setObjectName("runMuted")
+            return w
+
+        def rule():
+            w = QFrame(card)
+            w.setObjectName("runRule")
+            w.setFixedHeight(1)
+            layout.addSpacing(8)
+            layout.addWidget(w)
+            layout.addSpacing(8)
+
+        # title and state
+        head = QHBoxLayout()
+        title = QLabel(self.tr("Run"), card)
+        f = title.font()
+        f.setBold(True)
+        f.setPointSizeF(f.pointSizeF() * 1.3)
+        title.setFont(f)
+        head.addWidget(title)
+        head.addStretch(1)
+        head.addWidget(self.labelStatus)     # moved from the toolbar
+        layout.addLayout(head)
+        layout.addSpacing(6)
+
+        # progress
+        row = QHBoxLayout()
+        self.runStep = QLabel(card)
+        self.runPercent = QLabel(card)
+        row.addWidget(self.runStep)
+        row.addStretch(1)
+        row.addWidget(self.runPercent)
+        layout.addLayout(row)
+        self.runProgress = QProgressBar(card)
+        self.runProgress.setRange(0, 1000)
+        self.runProgress.setTextVisible(False)
+        self.runProgress.setFixedHeight(6)
+        layout.addWidget(self.runProgress)
+        self.runTime = muted()
+        self.runUpdated = muted()
+        layout.addWidget(self.runTime)
+        layout.addWidget(self.runUpdated)
+        rule()
+
+        # run information
+        grid = QGridLayout()
+        grid.setHorizontalSpacing(12)
+        grid.setVerticalSpacing(8)
+        # time and steps are in the progress lines above
+        self.runFields = {}
+        for i, (key, label) in enumerate((("dt", self.tr("Time step")),
+                                          ("mesh", self.tr("Mesh")),
+                                          ("version", self.tr("Version")),
+                                          ("files", self.tr("Monitoring")))):
+            grid.addWidget(muted(label), i, 0)
+            value = QLabel(card)
+            value.setAlignment(Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter)
+            value.setTextInteractionFlags(Qt.TextInteractionFlag.TextSelectableByMouse)
+            value.setWordWrap(True)
+            grid.addWidget(value, i, 1)
+            self.runFields[key] = value
+        grid.setColumnStretch(1, 1)
+        layout.addLayout(grid)
+        rule()
+
+        # minimum and maximum of the variables solved, at the last listing step
+        self.runFieldBox = QWidget(card)
+        box = QVBoxLayout(self.runFieldBox)
+        box.setContentsMargins(0, 0, 0, 0)
+        box.setSpacing(6)
+        row = QHBoxLayout()
+        row.addWidget(muted(self.tr("Field values")))
+        row.addStretch(1)
+        self.runFieldStep = muted()
+        row.addWidget(self.runFieldStep)
+        box.addLayout(row)
+        self.runFieldGrid = QGridLayout()
+        self.runFieldGrid.setHorizontalSpacing(10)
+        self.runFieldGrid.setVerticalSpacing(3)
+        self.runFieldGrid.setColumnStretch(0, 1)
+        for col, text in ((1, self.tr("min")), (2, self.tr("max"))):
+            w = muted(text)
+            w.setAlignment(Qt.AlignmentFlag.AlignRight)
+            self.runFieldGrid.addWidget(w, 0, col)
+        self.runFieldRows = []               # [name, min, max] labels
+        box.addLayout(self.runFieldGrid)
+        layout.addWidget(self.runFieldBox)
+        self.runFieldRule = QFrame(card)
+        self.runFieldRule.setObjectName("runRule")
+        self.runFieldRule.setFixedHeight(1)
+        layout.addSpacing(8)
+        layout.addWidget(self.runFieldRule)
+        layout.addSpacing(8)
+
+        # solver warnings
+        layout.addWidget(muted(self.tr("Solver warnings")))
+        self.runWarnings = QLabel(card)
+        self.runWarnings.setWordWrap(True)
+        self.runWarnings.setTextFormat(Qt.TextFormat.RichText)
+        layout.addWidget(self.runWarnings)
+        links = QVBoxLayout()
+        links.setSpacing(6)
+        self.runLogButtons = {}
+        for name in ("run_solver.log", "warnings.log"):
+            b = QPushButton(self.tr("Open %s") % name, card)
+            b.setObjectName("runLogButton")
+            b.setToolTip(self.tr("Open %s in the file viewer") % name)
+            b.setCursor(Qt.CursorShape.PointingHandCursor)
+            b.clicked.connect(lambda checked=False, n=name: self.openRunFile(n))
+            links.addWidget(b)
+            self.runLogButtons[name] = b
+        layout.addSpacing(4)
+        layout.addLayout(links)
+        layout.addStretch(1)
+
+        # the card scrolls when the window is not high enough
+        scroll = QScrollArea(self.splitter)
+        scroll.setWidget(card)
+        scroll.setWidgetResizable(True)
+        scroll.setFrameShape(QFrame.Shape.NoFrame)
+        scroll.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
+        scroll.setMinimumWidth(card.minimumWidth())
+        scroll.setStyleSheet("QScrollArea, QScrollArea > QWidget > QWidget "
+                             "{ background: transparent; }")
+        self.runCardWidget = card
+        sizes = self.splitter.sizes()
+        self.splitter.addWidget(scroll)
+        self.splitter.setStretchFactor(2, 0)
+        self.splitter.setSizes([sizes[0], max(sizes[1] - 300, 400), 300])
+        self.showRunCard()
+
+
+    def openRunFile(self, name):
+        """Open a log file of the run in the file viewer of the GUI."""
+        d = getattr(self, "dataDir", None) or self.caseName
+        if d:
+            from code_saturne.gui.base.QFileEditor import QFileEditor
+            viewer = QFileEditor(parent=self, case_dir=d, readOnly=True,
+                                 noOpen=True, useHighlight=False)
+            path = os.path.join(d, name)
+            viewer.openFile(path)
+            viewer.show()
+
+            # select the file in the explorer once its directory is loaded
+            # (QFileSystemModel reads it in the background)
+            tree = viewer.explorer.explorer
+            model = tree.model()
+
+            def select(loaded=None):
+                index = model.index(path)
+                if not index.isValid():
+                    return
+                tree.setCurrentIndex(index)
+                tree.scrollTo(index)
+                try:
+                    model.directoryLoaded.disconnect(select)
+                except (TypeError, RuntimeError):
+                    pass
+
+            model.directoryLoaded.connect(select)
+            select()
+
+
+    @staticmethod
+    def _ago(seconds):
+        if seconds < 60:
+            return "%d s ago" % max(0, seconds)
+        if seconds < 3600:
+            return "%d min ago" % (seconds // 60)
+        if seconds < 86400:
+            return "%d h ago" % (seconds // 3600)
+        return "%d days ago" % (seconds // 86400)
+
+
+    def showRunCard(self):
+        """Fill the run card from the run information."""
+        if not hasattr(self, "runFields"):
+            return
+        ri = getattr(self, "runInfo", None)
+        dash = "–"
+        fmt_n = lambda n: format(n, ",")
+        fmt_t = lambda t: "%.4g s" % t
+
+        # steady or local time step: no physical time, progress in iterations
+        steady = ri is not None and ri.dt_type in (STEADY, LOCAL)
+        word = self.tr("Iteration") if steady else self.tr("Step")
+        if ri is None or ri.nt_cur is None:
+            self.runStep.setText(word + " " + dash)
+        elif ri.nt_max is not None:
+            self.runStep.setText("%s %s / %s" % (word, fmt_n(ri.nt_cur), fmt_n(ri.nt_max)))
+        else:
+            self.runStep.setText("%s %s" % (word, fmt_n(ri.nt_cur)))
+
+        p = ri.progress if ri is not None else None
+        self.runProgress.setValue(int(round(1000 * p)) if p is not None else 0)
+        self.runPercent.setText("%d %%" % int(100 * p) if p is not None else "")
+
+        parts = []
+        if ri is not None and ri.t_cur is not None and not steady:
+            if ri.t_max is not None:
+                parts.append("t = %.4g / %s" % (ri.t_cur, fmt_t(ri.t_max)))
+            else:
+                parts.append("t = " + fmt_t(ri.t_cur))
+        if ri is not None and ri.nt_max is not None and ri.nt_cur is not None:
+            left = fmt_n(max(0, ri.nt_max - ri.nt_cur))
+            parts.append(self.tr("%s iterations left") % left if steady
+                         else self.tr("%s steps left") % left)
+        self.runTime.setText("  ·  ".join(parts))
+        mtime = ri.log_mtime if ri is not None else None
+        self.runUpdated.setText(self.tr("Log updated %s") % self._ago(time.time() - mtime)
+                                if mtime else "")
+
+        f = self.runFields
+        dt = dash
+        if ri is not None and ri.dt_type is not None:
+            if ri.dt_type == STEADY:
+                dt = self.tr("steady")
+            elif ri.dt_type == CONSTANT and ri.dt_ref is not None:
+                dt = self.tr("%s, constant") % fmt_t(ri.dt_ref)
+            elif ri.dt_type == ADAPTIVE:
+                dt = self.tr("variable")
+                if ri.dt_cur is not None:
+                    dt = self.tr("%s, variable") % fmt_t(ri.dt_cur)
+            else:
+                dt = self.tr("local (pseudo-steady)")
+        f["dt"].setText(dt)
+        f["mesh"].setText(self.tr("%s cells") % fmt_n(ri.n_cells)
+                          if ri is not None and ri.n_cells is not None else dash)
+        f["version"].setText(ri.version if ri is not None and ri.version else dash)
+        files = []
+        if self.run is not None:
+            if "residuals" in self.run.files:
+                files.append(self.tr("residuals"))
+            n = len([k for k in self.run.files if k.startswith("probes_")])
+            if n:
+                files.append(self.tr("%d probe files") % n)
+        f["files"].setText(" + ".join(files) if files else dash)
+
+        rc = self.runColors
+        extrema = ri.field_extrema if ri is not None else []
+        self.runFieldBox.setVisible(bool(extrema))
+        self.runFieldRule.setVisible(bool(extrema))
+        if extrema:
+            self.runFieldStep.setText("%s %s" % (word.lower(), fmt_n(ri.field_step))
+                                      if ri.field_step is not None else "")
+            rows, grid = self.runFieldRows, self.runFieldGrid
+            card = self.runCardWidget
+            while len(rows) < len(extrema):
+                labels = [QLabel(card) for i in range(3)]
+                for col, w in enumerate(labels):
+                    if col:
+                        w.setAlignment(Qt.AlignmentFlag.AlignRight)
+                    w.setTextInteractionFlags(Qt.TextInteractionFlag.TextSelectableByMouse)
+                    grid.addWidget(w, len(rows) + 1, col)
+                rows.append(labels)
+            for i, labels in enumerate(rows):
+                shown = i < len(extrema)
+                for w in labels:
+                    w.setVisible(shown)
+                if shown:
+                    n, a, b = extrema[i]
+                    labels[0].setText(n if len(n) <= 24 else n[:21] + "...")
+                    labels[0].setToolTip(n)
+                    labels[1].setText("%.3g" % a)
+                    labels[2].setText("%.3g" % b)
+        warns = ri.warnings if ri is not None else []
+        if not warns:
+            self.runWarnings.setText("<span style='color:%s'>%s</span>"
+                                     % (rc["muted"], self.tr("No warnings")))
+        else:
+            esc = lambda t: t.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;")
+            items = "".join("<div style='margin-top:4px'>%s%s</div>"
+                            % (esc(t if len(t) <= 70 else t[:67] + "..."),
+                               " <span style='color:%s'>×%d</span>" % (rc["muted"], k)
+                               if k > 1 else "")
+                            for t, k in warns[:6])
+            more = ""
+            if len(warns) > 6:
+                more = "<div style='margin-top:4px; color:%s'>%s</div>" \
+                    % (rc["muted"], self.tr("and %d more") % (len(warns) - 6))
+            n = ri.n_warnings
+            # titles inside the warning box, under its heading
+            self.runWarnings.setText(
+                "<table width='100%%' cellpadding='6' style='background-color:%s;'>"
+                "<tr><td><span style='color:%s'><b>⚠ %s</b></span>%s%s</td></tr></table>"
+                % (rc["warn_bg"], rc["warn_fg"],
+                   self.tr("1 warning") if n == 1 else self.tr("%d warnings") % n,
+                   items, more))
+        d = getattr(self, "dataDir", None) or self.caseName
+        for name, b in self.runLogButtons.items():
+            b.setVisible(bool(d) and os.path.isfile(os.path.join(d, name)))
+
+
     def caseClose(self):
         """
         public slot
@@ -1510,6 +1851,7 @@ class MainView(object):
         self.caseName = None
         self.fileList = []
         self.run = None
+        self.runInfo = None
         self.dataDir = None
         self.fileKeys = {}
         self.listFileProbes = {}
@@ -1660,8 +2002,10 @@ class MainView(object):
         # directory of the solver
         self.dataDir = _exec_dir(self.caseName)
         self.run = RunTimePlots(self.dataDir)
+        self.runInfo = RunInfo(self.dataDir)
         self.fileKeys = {}
         self.run.update()
+        self.runInfo.update()
         self.addNewFiles()
         self.LoadState()
         self.setTreeModel()
@@ -2024,6 +2368,8 @@ class MainView(object):
         Read the lines appended to the time plot files since the previous
         call and update the curves.
         """
+        if self.runInfo is not None:
+            self.runInfo.update()
         if self.run is not None:
             self.run.update()
             if self.addNewFiles():
@@ -2033,6 +2379,7 @@ class MainView(object):
                 self.treeViewDirectory.viewport().update()
         self.syncCurves()
         self.showRunStatus()
+        self.showRunCard()
         self.showReadStatus()
 
 
@@ -2068,6 +2415,7 @@ class MainView(object):
 
         for (key, column), plot_id in wanted.items():
             tp = self.run.files[key]
+            x, x_label = self.curveAbscissa(tp)
             if key == "residuals":
                 name = _display_name(tp.names[column])
             else:
@@ -2078,7 +2426,7 @@ class MainView(object):
                     name = key[len("probes_"):] + " · " + name
             # a probe keeps the same color in all its plots
             self.dc.showCurve(key, column, plot_id, name, _curve_color(column),
-                              tp.x, tp.values[:, column], tp.x_label)
+                              x, tp.values[:, column], x_label)
 
         # plot titles and vertical axis labels
         for i, keys in enumerate(files_in_plot):
@@ -2098,10 +2446,33 @@ class MainView(object):
         self.dc.applyScales()
 
 
+    def curveAbscissa(self, tp):
+        """
+        Abscissa of the curves of a time plot file. The "t" column of the
+        probe files is not a physical time in steady and local time step
+        runs: the time grows by the reference time step at each iteration
+        (forced to 1 for steady runs, so "t" is already the iteration), so
+        iterations are shown, as for the residuals.
+        """
+        ri = self.runInfo
+        if tp.x_kind != "time" or ri is None:
+            return tp.x, tp.x_label
+        if ri.dt_type == STEADY:
+            return tp.x, "Iteration"
+        if ri.dt_type == LOCAL:
+            # t = t_prev + (n - nt_prev) dt_ref (setup.log)
+            if ri.dt_ref and ri.nt_prev is not None and ri.t_prev is not None:
+                return ri.nt_prev + numpy.rint((tp.x - ri.t_prev) / ri.dt_ref), "Iteration"
+            return tp.x, "Pseudo-time"
+        return tp.x, tp.x_label
+
+
     def showRunStatus(self):
         """
-        State of the run (from the run_status.* files written by the run
-        script) and last time or iteration read, in the toolbar.
+        State of the run, in the run card: from the run_status.* files
+        written by the run script (same order as cs_case.get_case_state), or
+        finished if there are none left and the solver logged the end of the
+        calculation.
         """
         if self.run is None or self.caseName is None:
             self.labelStatus.setVisible(False)
@@ -2113,24 +2484,17 @@ class MainView(object):
             if any(os.path.isfile(os.path.join(d, "run_status." + name)) for d in dirs):
                 state = (label, fg, bg)
                 break
-        pos = ""
-        tp = self.run.files.get("residuals")
-        if tp is None and self.run.files:
-            tp = list(self.run.files.values())[0]
-        if tp is not None and tp.n_rows > 0:
-            if tp.x_kind == "iteration":
-                pos = "iteration %s" % format(int(tp.x[-1]), ",")
-            else:
-                pos = "t = %.4g s" % tp.x[-1]
+        if state is None and self.runInfo is not None and self.runInfo.ended:
+            state = _RUN_ENDED
         if state is None:
             label, fg, bg = "", self.dc.colors["muted"], self.dc.colors["border"]
         else:
             label, fg, bg = state
-        text = "  ·  ".join(t for t in ("\u25CF  " + label if label else "", pos) if t)
+        text = "\u25CF  " + label if label else ""
         self.labelStatus.setText(text)
         self.labelStatus.setStyleSheet("QLabel { color: %s; background-color: %s; "
                                        "border-radius: 11px; padding: 3px 12px; "
-                                       "font-weight: 600; }" % (fg, bg))
+                                       "}" % (fg, bg))
         self.labelStatus.setVisible(bool(text))
 
 
@@ -2318,6 +2682,7 @@ class MainViewSaturne(QMainWindow, Ui_MainForm, MainView):
         self.subplotNumber = 2
         self.fileList = []
         self.run = None
+        self.runInfo = None
         self.dataDir = None
         self.fileKeys = {}
         self.listFileProbes = {}
