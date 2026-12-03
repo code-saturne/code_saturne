@@ -230,8 +230,6 @@
     <property name="title">
      <string>&amp;Window</string>
     </property>
-    <addaction name="BrowserAction"/>
-    <addaction name="separator"/>
     <addaction name="backgroundColorAction"/>
     <addaction name="actionFont"/>
     <addaction name="RestoreStyleDefaults"/>
@@ -287,66 +285,6 @@
    </property>
    <property name="shortcut">
     <string>Ctrl+W</string>
-   </property>
-  </action>
-  <action name="openXtermAction">
-   <property name="icon">
-    <iconset resource="resource_base.qrc">
-     <normaloff>:/data/icons/22x22/utilities-terminal.png</normaloff>:/data/icons/22x22/utilities-terminal.png</iconset>
-   </property>
-   <property name="text">
-    <string>&amp;Open shell</string>
-   </property>
-   <property name="statusTip">
-    <string>Open shell</string>
-   </property>
-   <property name="shortcut">
-    <string>Ctrl+T</string>
-   </property>
-  </action>
-  <action name="displayCaseAction">
-   <property name="icon">
-    <iconset resource="resource_base.qrc">
-     <normaloff>:/data/icons/22x22/document-properties.png</normaloff>:/data/icons/22x22/document-properties.png</iconset>
-   </property>
-   <property name="text">
-    <string>&amp;Show current case</string>
-   </property>
-   <property name="statusTip">
-    <string>Show current case.</string>
-   </property>
-   <property name="shortcut">
-    <string>Ctrl+P</string>
-   </property>
-  </action>
-  <action name="reload_modulesAction">
-   <property name="icon">
-    <iconset>
-     <normaloff>:/data/icons/22x22/view-refresh.png</normaloff>:/data/icons/22x22/view-refresh.png</iconset>
-   </property>
-   <property name="text">
-    <string>&amp;Reload all loaded modules</string>
-   </property>
-   <property name="statusTip">
-    <string>Reload all loaded modules.</string>
-   </property>
-   <property name="shortcut">
-    <string>Ctrl+A</string>
-   </property>
-  </action>
-  <action name="reload_pageAction">
-   <property name="icon">
-    <iconset>
-     <normaloff>:/data/icons/22x22/view-refresh.png</normaloff>:/data/icons/22x22/view-refresh.png</iconset>
-   </property>
-   <property name="text">
-    <string>R&amp;eload the loaded page</string>
-   </property>
-   <property name="statusTip">
-    <string>Reload the loaded page.</string>
-   </property>
-   <property name="shortcut">
-    <string>Ctrl+R</string>
    </property>
   </action>
   <action name="displayAboutAction">
@@ -425,40 +363,6 @@
     <string>F6</string>
    </property>
   </action>
-  <action name="IdentityAction">
-   <property name="checkable">
-    <bool>true</bool>
-   </property>
-   <property name="checked">
-    <bool>true</bool>
-   </property>
-   <property name="text">
-    <string>&amp;Identity</string>
-   </property>
-   <property name="statusTip">
-    <string>Show/Hide the identity window.</string>
-   </property>
-   <property name="shortcut">
-    <string>Ctrl+I</string>
-   </property>
-  </action>
-  <action name="BrowserAction">
-   <property name="checkable">
-    <bool>true</bool>
-   </property>
-   <property name="checked">
-    <bool>true</bool>
-   </property>
-   <property name="text">
-    <string>&amp;Browser</string>
-   </property>
-   <property name="statusTip">
-    <string>Show/Hide the browser window.</string>
-   </property>
-   <property name="shortcut">
-    <string>Ctrl+B</string>
-   </property>
-  </action>
   <action name="fileQuitAction">
    <property name="icon">
     <iconset resource="resource_base.qrc">
@@ -490,51 +394,6 @@
    </property>
    <property name="text">
     <string>Font</string>
-   </property>
-  </action>
-  <action name="actionUndo">
-   <property name="checkable">
-    <bool>false</bool>
-   </property>
-   <property name="enabled">
-    <bool>true</bool>
-   </property>
-   <property name="icon">
-    <iconset resource="resource_base.qrc">
-     <normaloff>:/data/icons/22x22/edit-undo.png</normaloff>:/data/icons/22x22/edit-undo.png</iconset>
-   </property>
-   <property name="text">
-    <string>&amp;Undo</string>
-   </property>
-   <property name="shortcut">
-    <string>Ctrl+Z</string>
-   </property>
-  </action>
-  <action name="actionRedo">
-   <property name="icon">
-    <iconset resource="resource_base.qrc">
-     <normaloff>:/data/icons/22x22/edit-redo.png</normaloff>:/data/icons/22x22/edit-redo.png</iconset>
-   </property>
-   <property name="text">
-    <string>&amp;Redo</string>
-   </property>
-   <property name="shortcut">
-    <string>Ctrl+Shift+Z</string>
-   </property>
-  </action>
-  <action name="caseNewAction">
-   <property name="icon">
-    <iconset resource="resource_base.qrc">
-     <normaloff>:/data/icons/22x22/document-new.png</normaloff>:/data/icons/22x22/document-new.png</iconset>
-   </property>
-   <property name="text">
-    <string>&amp;New case</string>
-   </property>
-   <property name="toolTip">
-    <string>New case</string>
-   </property>
-   <property name="statusTip">
-    <string>Open a new case.</string>
    </property>
   </action>
   <action name="RestoreStyleDefaults">
