@@ -65,12 +65,16 @@ from code_saturne.gui.base.QtPage import getexistingdirectory
 from code_saturne.gui.base.QtPage import DoubleValidator, from_qvariant
 
 import numpy
-import matplotlib
-import matplotlib.pyplot
-import matplotlib.backends.backend_qt5agg
-from matplotlib.backends.backend_qt5agg import FigureCanvasQTAgg as FigureCanvas
-from matplotlib.backends.backend_qt5agg import NavigationToolbar2QT as NavigationToolbar
-from matplotlib.figure import Figure
+
+# pyqtgraph uses the Qt binding already imported by code_saturne.gui.base
+try:
+    import pyqtgraph
+except ImportError:
+    raise ImportError("code_saturne trackcvg requires the pyqtgraph Python "
+                      "package (available through pip, conda-forge, and most "
+                      "Linux distributions).")
+
+from code_saturne.gui.trackcvg.TimePlotReader import RunTimePlots
 
 import xml
 from xml.dom.minidom import parse, Document
@@ -93,8 +97,8 @@ class item_class(object):
     '''
     custom data object
     '''
-    def __init__(self, idx, name, status, subplot_id):
-        nm, ext = os.path.splitext(name)
+    def __init__(self, idx, name, status, subplot_id, strip_ext=True):
+        nm = os.path.splitext(name)[0] if strip_ext else name
         self.index      = idx
         self.name       = nm
         self.status     = status
@@ -204,8 +208,13 @@ class CaseStandardItemModel(QAbstractItemModel):
 
         item = index.internalPointer()
 
-        # ToolTips
+        # ToolTips: probe coordinates
         if role == Qt.ItemDataRole.ToolTipRole:
+            itm = item.item
+            src = getattr(itm, "source", None)
+            if src is not None and src.coords is not None \
+               and itm.index < len(src.coords):
+                return "x = %g, y = %g, z = %g" % tuple(src.coords[itm.index])
             return None
 
         # StatusTips
@@ -387,132 +396,158 @@ class CaseStandardItemModel(QAbstractItemModel):
                                          subplotid, probes_number)
                     idx = idx + 1
 
-        self.dataChanged.emit(QModelIndex(), QModelIndex())
+        self.emitChanged(index)
 
         return True
+
+
+    def emitChanged(self, index):
+        """
+        Signal the change of a check box or plot number: the file row and all
+        its curves may have changed.
+        """
+        file_index = index.parent() if index.parent().isValid() else index
+        file_index = self.index(file_index.row(), 0, QModelIndex())
+        last = self.columnCount() - 1
+        self.dataChanged.emit(file_index,
+                              self.index(file_index.row(), last, QModelIndex()))
+        n = self.rowCount(file_index)
+        if n > 0:
+            self.dataChanged.emit(self.index(0, 0, file_index),
+                                  self.index(n - 1, last, file_index))
 
 
 #-------------------------------------------------------------------------------
 # manage figures
 #-------------------------------------------------------------------------------
 
-class MyMplCanvas(FigureCanvas):
-    """Ultimately, this is a QWidget (as well as a FigureCanvasAgg, etc.)."""
-
-    def __init__(self, parent=None, subplotNb=1, width=5, height=4, dpi=100):
-        self.fig = Figure(figsize=(width, height), dpi=dpi)
-        super(MyMplCanvas,self).__init__(self.fig)
-        self.yAxe = numpy.array([0])
-        self.xAxe = numpy.array([0])
-        self.axes = []
-
-        if subplotNb == 1:
-            self.axes.append(self.fig.add_subplot(111))
-        elif subplotNb == 2:
-            self.axes.append(self.fig.add_subplot(211))
-            self.axes.append(self.fig.add_subplot(212))
-        elif subplotNb == 3:
-            self.axes.append(self.fig.add_subplot(221))
-            self.axes.append(self.fig.add_subplot(222))
-            self.axes.append(self.fig.add_subplot(223))
-        elif subplotNb == 4:
-            self.axes.append(self.fig.add_subplot(221))
-            self.axes.append(self.fig.add_subplot(222))
-            self.axes.append(self.fig.add_subplot(223))
-            self.axes.append(self.fig.add_subplot(224))
-
-        #self.axes.autoscale(False)
-        # We want the axes cleared every time plot() is called
-        #self.axes.hold(False)
-
-        self.compute_initial_figure()
-
-        #
-        self.setParent(parent)
-
-        FigureCanvas.setSizePolicy(self,
-                                   QSizePolicy.Policy.Expanding,
-                                   QSizePolicy.Policy.Expanding)
-        FigureCanvas.updateGeometry(self)
+# Curve colors, in a fixed order (validated for color vision deficiencies on
+# a white background); further curves use evenly spaced hues.
+_CURVE_COLORS = ["#257de0", "#f47230", "#00b894", "#f2a600", "#ee7fac",
+                 "#008a17", "#6a4ce2", "#ec4647"]
 
 
-    def compute_initial_figure(self):
-        pass
+def _curve_color(i):
+    if i < len(_CURVE_COLORS):
+        return _CURVE_COLORS[i]
+    return pyqtgraph.intColor(i, hues=13)
 
 
-    def update_figure(self, name, data, nb_probes, lstProbes):
-        self.xAxe = data[0].tolist()
-        for j in range(nb_probes - 1):
-            if (lstProbes[j].status == "on"):
-                self.yAxe = data[j + 1].tolist()
+class TimePlotCanvas(QWidget):
+    """
+    Plots of the time plot curves, drawn with pyqtgraph.
 
-                lbl = name + "_s" + str(j)
+    Curves are created once and their data replaced when new rows arrive;
+    each curve is reduced to the resolution of the screen (peak mode, which
+    keeps the minimum and maximum of each pixel column) over the visible
+    range only, so that the cost of a refresh does not grow with the length
+    of the run.
+    """
 
-                self.axes[lstProbes[j].subplot_id - 1].plot(self.xAxe, self.yAxe,
-                                                            label = lbl)
-                self.axes[lstProbes[j].subplot_id - 1].legend(loc="upper left",
-                                                              bbox_to_anchor=(1.02,1.0),
-                                                              borderaxespad=0.0,
-                                                              ncol=1,
-                                                              fancybox=True,
-                                                              shadow=True,
-                                                              prop={'size':'medium',
-                                                                    'style': 'italic'})
+    _LAYOUTS = {1: [(0, 0)],
+                2: [(0, 0), (1, 0)],
+                3: [(0, 0), (0, 1), (1, 0)],
+                4: [(0, 0), (0, 1), (1, 0), (1, 1)]}
 
-
-    def update_figure_listing(self, name, data, nb_probes, lstProbes):
-        self.xAxe = data[0].tolist()
-        for j in range(nb_probes - 1):
-            if (lstProbes[j].status == "on"):
-                self.yAxe = data[j + 1].tolist()
-
-                lbl = "t res. " + name[j]
-
-                self.axes[lstProbes[j].subplot_id - 1].plot(self.xAxe, self.yAxe,
-                                                            label = lbl)
-                self.axes[lstProbes[j].subplot_id - 1].legend(loc="upper left",
-                                                              bbox_to_anchor=(1.02,1.0),
-                                                              borderaxespad=0.0,
-                                                              ncol=1,
-                                                              fancybox=True,
-                                                              shadow=True,
-                                                              prop={'size':'medium',
-                                                                    'style': 'italic'})
+    def __init__(self, parent=None, n_plots=2):
+        QWidget.__init__(self, parent)
+        pyqtgraph.setConfigOptions(background="w", foreground="k")
+        self.view = pyqtgraph.GraphicsLayoutWidget(self)
+        layout = QVBoxLayout(self)
+        layout.setContentsMargins(0, 0, 0, 0)
+        layout.addWidget(self.view)
+        self.setSizePolicy(QSizePolicy.Policy.Expanding,
+                           QSizePolicy.Policy.Expanding)
+        self.plots = []
+        self.curves = {}       # (file key, column) -> [plot index, item, rows shown]
+        self.setPlotNumber(n_plots)
 
 
+    def setPlotNumber(self, n_plots):
+        """
+        Rebuild the grid of plots; curves are created again by the next
+        call to showCurve.
+        """
+        self.view.clear()
+        self.plots = []
+        self.curves = {}
+        for row, col in self._LAYOUTS[n_plots]:
+            plot = self.view.addPlot(row=row, col=col)
+            plot.showGrid(x=True, y=True, alpha=0.25)
+            plot.addLegend(offset=(-10, 10))
+            plot.trackcvg_log = False
+            plot.trackcvg_x_label = None
+            self.plots.append(plot)
 
-    def drawFigure(self):
-        for it in range(len(self.axes)):
-            self.axes[it].grid(True)
-            self.axes[it].set_xlabel("time (s)")
-        self.axes[0].set_yscale('log')
 
-        self.fig.canvas.draw()
-
-
-    def clear(self):
-        for plt in range(len(self.axes)):
-            self.axes[plt].clear()
+    def plotIndex(self, plot_id):
+        """
+        0-based index of plot plot_id (1-based, as in the tree view).
+        """
+        return min(max(int(plot_id), 1), len(self.plots)) - 1
 
 
-    def setSubplotNumber(self, subplotNb):
-        self.fig.clear()
-        for it in range(len(self.axes)):
-            self.axes.remove(self.axes[0])
-        if subplotNb == 1:
-            self.axes.append(self.fig.add_subplot(111))
-        elif subplotNb == 2:
-            self.axes.append(self.fig.add_subplot(211))
-            self.axes.append(self.fig.add_subplot(212))
-        elif subplotNb == 3:
-            self.axes.append(self.fig.add_subplot(221))
-            self.axes.append(self.fig.add_subplot(222))
-            self.axes.append(self.fig.add_subplot(223))
-        elif subplotNb == 4:
-            self.axes.append(self.fig.add_subplot(221))
-            self.axes.append(self.fig.add_subplot(222))
-            self.axes.append(self.fig.add_subplot(223))
-            self.axes.append(self.fig.add_subplot(224))
+    def setPlotLog(self, plot_index, log):
+        """
+        Log or linear vertical scale; curves of the plot are given their
+        data again by the next call to showCurve.
+        """
+        plot = self.plots[plot_index]
+        if plot.trackcvg_log != log:
+            plot.setLogMode(y=log)
+            plot.trackcvg_log = log
+            for entry in self.curves.values():
+                if entry[0] == plot_index:
+                    entry[2] = -1
+
+
+    def showCurve(self, key, column, plot_id, name, color, x, y, x_label):
+        """
+        Show a curve in plot plot_id (1-based), creating it or moving it if
+        needed, and give it new data if rows were added since last time.
+        """
+        plot_index = self.plotIndex(plot_id)
+        plot = self.plots[plot_index]
+        entry = self.curves.get((key, column))
+
+        if entry is not None and entry[0] != plot_index:
+            self.hideCurve(key, column)
+            entry = None
+
+        if entry is None:
+            # antialiased curves: without it, lines are drawn as visible
+            # steps, all the more on large windows
+            item = pyqtgraph.PlotDataItem(name=name,
+                                          pen=pyqtgraph.mkPen(color, width=1),
+                                          antialias=True)
+            plot.addItem(item)
+            # must be set after the curves are added to be applied to them
+            plot.setDownsampling(ds=True, auto=True, mode="peak")
+            plot.setClipToView(True)
+            entry = [plot_index, item, -1]
+            self.curves[(key, column)] = entry
+
+        if entry[2] != len(x):
+            if plot.trackcvg_log:
+                # zero or negative values cannot be shown on a log scale
+                y = numpy.where(y > 0, y, numpy.nan)
+            entry[1].setData(x, y, connect="finite")
+            entry[2] = len(x)
+
+        if plot.trackcvg_x_label != x_label:     # setting it redraws the plot
+            plot.setLabel("bottom", x_label)
+            plot.trackcvg_x_label = x_label
+
+
+    def hideCurve(self, key, column):
+        entry = self.curves.pop((key, column), None)
+        if entry is not None:
+            # also removes the curve from the legend
+            self.plots[entry[0]].removeItem(entry[1])
+
+
+    def shownCurves(self):
+        return list(self.curves.keys())
 
 
 #-------------------------------------------------------------------------------
@@ -668,16 +703,11 @@ class MainView(object):
 
         self.spinBox.valueChanged[int].connect(self.updateSubplotNumber)
 
-        # Figure management
+        # Figure management (zoom and pan with the mouse, right click for
+        # the plot menu and export)
         l = QVBoxLayout(self.widget)
-        self.dc = MyMplCanvas(self.widget, subplotNb=self.subplotNumber,
-                              width=5, height=4, dpi=50)
+        self.dc = TimePlotCanvas(self.widget, n_plots=self.subplotNumber)
         l.addWidget(self.dc)
-
-        # this is the Navigation widget
-        # it takes the Canvas widget and a parent
-        self.toolbar = NavigationToolbar(self.dc, self.widget)
-        l.addWidget(self.toolbar)
 
         self.statusbar.setSizeGripEnabled(False)
         self.statusbar.showMessage(self.tr("Ready"), 5000)
@@ -702,7 +732,7 @@ class MainView(object):
         self.lineEditCase.setText("")
         self.caseName = None
         self.fileList = []
-        self.listingVariable = []
+        self.run = None
         self.listFileProbes = {}
         self.modelCases = CaseStandardItemModel(self.parent, [], [])
         self.treeViewDirectory.setModel(self.modelCases)
@@ -847,59 +877,44 @@ class MainView(object):
 
     def loadDirectoryContent(self):
         """
-        Load directory content in treeView
+        Find the time plot files of the run and fill the tree view
         """
-        # self.fileList : nom_court, nom_long, status, plotId, probes_number
-        for fl in os.listdir(self.caseName):
-            rep = os.path.abspath(os.path.join(self.caseName, fl))
-            if os.path.isdir(rep):
-                for ffl in os.listdir(rep):
-                    base, ext = os.path.splitext(ffl)
-                    if ext in ['.dat', '.csv']:
-                        # read number of probes
-                        if ext == ".csv" and (base.find("_coords") == -1):
-                            size = self.ReadCsvFileHeader(os.path.abspath(os.path.join(rep, ffl)))
-                            self.fileList.append([ffl, os.path.abspath(os.path.join(rep, ffl)), "off", 2, size])
-                            ll = []
-                            for idx in range(size - 1):
-                                nameItem = "probe_" + str(idx)
-                                item = item_class(idx, nameItem, "off", 2)
-                                ll.append(item)
-                            self.listFileProbes[ffl] = ll
-                        elif ext == ".dat" and (base.find("_coords") == -1):
-                            size = self.ReadDatFileHeader(os.path.abspath(os.path.join(rep, ffl)))
-                            self.fileList.append([ffl, os.path.abspath(os.path.join(rep, ffl)), "off", 2, size])
-                            ll = []
-                            for idx in range(size - 1):
-                                nameItem = "probe_" + str(idx)
-                                item = item_class(idx, nameItem, "off", 2)
-                                ll.append(item)
-                            self.listFileProbes[ffl] = ll
-            else:
-                if fl == 'residuals.csv':
-                    self.listingVariable = self.readResidualsVariableListCSV(rep)
-                    self.fileList.append([fl, rep, "on", 1, len(self.listingVariable) + 1])
-                    # read variable list for Time residual
-                    idx = 0
-                    ll = []
-                    for var in self.listingVariable:
-                        item = item_class(idx, var, "on", 1)
-                        idx = idx + 1
-                        ll.append(item)
-                    self.listFileProbes[fl] = ll
-                elif fl == 'residuals.dat':
-                    self.listingVariable = self.readResidualsVariableListDAT(rep)
-                    self.fileList.append([fl, rep, "on", 1, len(self.listingVariable) + 1])
-                    # read variable list for Time residual
-                    idx = 0
-                    ll = []
-                    for var in self.listingVariable:
-                        item = item_class(idx, var, "on", 1)
-                        idx = idx + 1
-                        ll.append(item)
-                    self.listFileProbes[fl] = ll
+        self.run = RunTimePlots(self.caseName)
+        self.fileKeys = {}
+        self.run.update()
+        self.addNewFiles()
         self.LoadState()
+        self.setTreeModel()
 
+
+    def addNewFiles(self):
+        """
+        Add the time plot files whose header has been read and that are not
+        in the file list yet: residuals shown in plot 1, probes hidden in
+        plot 2. Return True if files were added.
+        """
+        added = False
+        known = set(self.fileKeys.values())
+        for key, tp in self.run.files.items():
+            if key in known or not tp.names:
+                continue
+            fname = os.path.basename(tp.path)
+            is_residual = (key == "residuals")
+            status = "on" if is_residual else "off"
+            plot_id = 1 if is_residual else 2
+            self.fileList.append([fname, tp.path, status, plot_id,
+                                  len(tp.names) + 1])
+            self.listFileProbes[fname] = [item_class(i, name, status, plot_id,
+                                                     strip_ext=False)
+                                          for i, name in enumerate(tp.names)]
+            for itm in self.listFileProbes[fname]:
+                itm.source = tp          # probe coordinates for the tooltips
+            self.fileKeys[fname] = key
+            added = True
+        return added
+
+
+    def setTreeModel(self):
         self.modelCases = CaseStandardItemModel(self.parent, self.fileList, self.listFileProbes)
         self.treeViewDirectory.setModel(self.modelCases)
         self.treeViewDirectory.expandAll()
@@ -912,8 +927,9 @@ class MainView(object):
 
     def treeViewChanged(self, topLeft, bottomRight):
         """
+        Curves selected or moved to another plot: no file is read again.
         """
-        self.updateView()
+        self.syncCurves()
 
 
     def openCase(self, dirName):
@@ -964,10 +980,18 @@ class MainView(object):
         if self.lineEditTime.validator().state == QValidator.State.Acceptable:
             time = from_qvariant(text, float)
             self.timeRefresh = time
-            if self.timeRefresh != 0.:
-                self.timer.start(int(self.timeRefresh * 1000))
-            else:
-                self.timer.start(int(1.e8 * 1000))
+            self.startRefreshTimer()
+
+
+    def startRefreshTimer(self):
+        """
+        Refresh every timeRefresh seconds; 0 stops the automatic refresh.
+        """
+        if self.timeRefresh > 0:
+            # QTimer intervals are 32-bit integers, in milliseconds
+            self.timer.start(int(min(self.timeRefresh * 1000, 2**31 - 1)))
+        else:
+            self.timer.stop()
 
 
     def updateSubplotNumber(self, v):
@@ -976,188 +1000,81 @@ class MainView(object):
         """
         old_num = self.subplotNumber
         self.subplotNumber = int(self.spinBox.text())
-        self.dc.setSubplotNumber(self.subplotNumber)
+        self.dc.setPlotNumber(self.subplotNumber)
         if self.subplotNumber < old_num:
             for it in self.listFileProbes:
                 for itt in self.listFileProbes[it]:
                     if itt.subplot_id > self.subplotNumber:
                         itt.subplot_id = 1
                         itt.status = "off"
-        self.updateView()
+        self.syncCurves()
         # TODO missing update at the file level!!!!!! and NEPTUNE handling
 
 
     def updateView(self):
         """
+        Read the lines appended to the time plot files since the previous
+        call and update the curves.
         """
-        self.dc.clear()
-        for (name, fle, status, subplot_id, probes_number) in self.fileList:
-            if status == "on" or status == "onoff":
-                base, ext = os.path.splitext(fle)
-                if name == 'residuals.csv':
-                    data = self.ReadCsvFile(fle, probes_number)
-                    if status == "on" or status == "onoff":
-                        self.dc.update_figure_listing(self.listingVariable,
-                                                      data,
-                                                      probes_number,
-                                                      self.listFileProbes[name])
-                elif name == 'residuals.dat':
-                    data = self.ReadDatFile(fle, probes_number)
-                    if status == "on" or status == "onoff":
-                        self.dc.update_figure_listing(self.listingVariable,
-                                                      data, probes_number,
-                                                      self.listFileProbes[name])
-                elif ext == ".csv":
-                    data = self.ReadCsvFile(fle, probes_number)
-                    nm, ext = os.path.splitext(name)
-                    nm = nm[7:]
-                    self.dc.update_figure(nm, data, probes_number,
-                                          self.listFileProbes[name])
-                elif ext == ".dat":
-                    data = self.ReadDatFile(fle, probes_number)
-                    nm, ext = os.path.splitext(name)
-                    nm = nm[7:]
-                    self.dc.update_figure(nm, data, probes_number,
-                                          self.listFileProbes[name])
-        self.dc.drawFigure()
+        if self.run is not None:
+            self.run.update()
+            if self.addNewFiles():
+                self.setTreeModel()
+        self.syncCurves()
+        self.showReadStatus()
 
 
-    def ReadCsvFile(self, name, probes_number):
+    def syncCurves(self):
         """
+        Show the selected curves in their plots and hide the other ones.
+        Only curves that received new rows are given new data.
         """
-        data = []
-        comp = 0
-        ficIn= open(name, 'r')
-        typ = 0 # O time / 1 iteration
-        for line in ficIn.readlines():
-            e_id = line.find('\n')
-            if e_id < 0:
-                continue
-            if comp > 0:
-                content = line[:e_id].split(',')
-
-                if comp == 1:
-                    if type(content[0]) == int:
-                        typ = 1
-
-                if typ == 0:
-                    for el in content:
-                        data.append(float(el))
-                else:
-                    data.append(float(content[0]))
-                    for el in content[1:]:
-                        data.append(float(el))
-            comp = comp + 1
-        ficIn.close()
-        A = numpy.array(data)
-        n = A.shape[0]
-        r = n % probes_number
-        if r > 0:
-            n -= r
-            A = numpy.resize(A, n)
-        B = A.reshape(-1, probes_number)
-        C = B.transpose()
-
-        return C
-
-
-    def ReadCsvFileHeader(self, name):
-        """
-        """
-        size = 0
-        ficIn= open(name, 'r')
-        # first line x, y, z
-        line = ficIn.readline()
-        line = line.strip('\n')
-        content = line.split(',')
-        ficIn.close()
-
-        return len(content)
-
-
-    def ReadDatFile(self, name, probes_number):
-        """
-        """
-        data = []
-        ficIn= open(name, 'r')
-        comp = 0
-        typ = 0 # O time / 1 iteration
-        for line in ficIn.readlines():
-            if not line.startswith("#"):
-                comp = comp + 1
-                e_id = line.find('\n')
-                if e_id < 0:
+        wanted = {}
+        if self.run is not None:
+            for entry in self.fileList:
+                key = self.fileKeys.get(entry[0])
+                if key is None:
                     continue
-                line = line[:e_id].lstrip()
-                content = line.split()
+                for itm in self.listFileProbes[entry[0]]:
+                    if itm.status == "on":
+                        wanted[(key, itm.index)] = itm.subplot_id
 
-                if comp == 1:
-                    if type(content[0]) == int:
-                        typ = 1
+        for k in self.dc.shownCurves():
+            if k not in wanted:
+                self.dc.hideCurve(*k)
 
-                if typ == 0:
-                    for el in content:
-                        data.append(float(el))
-                else:
-                    data.append(float(content[0]))
-                    for el in content[1:]:
-                        data.append(float(el))
-        ficIn.close()
-        A = numpy.array(data)
-        n = A.shape[0]
-        r = n % probes_number
-        if r > 0:
-            n -= r
-            A = numpy.resize(A, n)
-        B = A.reshape(-1, probes_number)
-        C = B.transpose()
+        # log scale for the plots showing residuals only
+        content = [set() for p in self.dc.plots]
+        for (key, column), plot_id in wanted.items():
+            content[self.dc.plotIndex(plot_id)].add(key == "residuals")
+        for i, kinds in enumerate(content):
+            self.dc.setPlotLog(i, kinds == {True})
 
-        return C
+        for (key, column), plot_id in wanted.items():
+            tp = self.run.files[key]
+            name = tp.names[column]
+            if key.startswith("probes_"):
+                name = key[len("probes_"):] + " · " + name
+            # a probe keeps the same color in all its plots
+            self.dc.showCurve(key, column, plot_id, name, _curve_color(column),
+                              tp.x, tp.values[:, column], tp.x_label)
 
 
-    def ReadDatFileHeader(self, name):
+    def showReadStatus(self):
         """
+        Report the lines skipped because they did not match the header.
         """
-        size = 0
-        ficIn= open(name, 'r')
-        for line in ficIn.readlines():
-            if not line.startswith("#"):
-                line = line.lstrip()
-                content = line.split()
-                lst = []
-                size = len(content)
-        ficIn.close()
-
-        return size
-
-
-    def readResidualsVariableListCSV(self, name):
-        """
-        """
-        ficIn= open(name, 'r')
-        lst = []
-        line  = ficIn.readline()
-        line = line.strip('\n')
-        line = line.lstrip()
-        content = line.split(',')
-        for el in content[1:]:
-            lst.append(el)
-        ficIn.close()
-        return lst
-
-
-    def readResidualsVariableListDAT(self, name):
-        """
-        """
-        ficIn= open(name, 'r')
-        lst = []
-        line  = ficIn.readline()
-        line = line.lstrip()
-        content = line.split()
-        for el in content[1:]:
-            lst.append(el)
-        ficIn.close()
-        return lst
+        if self.run is None:
+            return
+        msgs = []
+        for key, tp in self.run.files.items():
+            if tp.n_rejected > 0:
+                msgs.append("%s: %d (last at line %d)"
+                            % (os.path.basename(tp.path), tp.n_rejected,
+                               tp.last_rejected))
+        if msgs:
+            self.statusbar.showMessage(self.tr("Malformed lines skipped: ")
+                                       + ", ".join(msgs))
 
 
     def SaveState(self):
@@ -1209,33 +1126,65 @@ class MainView(object):
             dom = parse(name)
             self.timeRefresh = float(dom.getElementsByTagName('timeRefresh')[0].getAttribute('value'))
             self.subplotNumber = int(dom.getElementsByTagName('subplotNumber')[0].getAttribute('value'))
-            for (name, fle, status, subplot_id, probes_number) in self.fileList:
-                lst = dom.getElementsByTagName('file')
+            for i_file, entry in enumerate(self.fileList):
+                name = entry[0]
                 fl = None
-                for node in lst:
+                for node in dom.getElementsByTagName('file'):
                     if node.getAttribute('name') == name:
                         fl = node
-                if fl != None:
-                    for itt in self.listFileProbes[name]:
-                        nn = fl.getElementsByTagName('probe')[itt.index]
-                        itt.name       = nn.getAttribute('name')
-                        itt.status     = nn.getAttribute('status')
-                        itt.subplot_id = int(nn.getAttribute('subplot_id'))
+                if fl is None:
+                    continue
+                nodes = fl.getElementsByTagName('probe')
+                by_name = dict((nn.getAttribute('name'), nn) for nn in nodes)
+                items = self.listFileProbes[name]
+                for itt in items:
+                    nn = by_name.get(itt.name)
+                    if nn is None and len(nodes) == len(items) \
+                       and nodes[itt.index].getAttribute('name') == "probe_%d" % itt.index:
+                        # state saved by older versions, with generic names
+                        nn = nodes[itt.index]
+                    if nn is None:
+                        continue
+                    itt.status     = nn.getAttribute('status')
+                    itt.subplot_id = int(nn.getAttribute('subplot_id'))
+                # file level check box (entries may be tuples once the tree
+                # view has been edited, so the entry is replaced)
+                on = [itt.status == "on" for itt in items]
+                if all(on):
+                    status = "on"
+                elif any(on):
+                    status = "onoff"
+                else:
+                    status = "off"
+                self.fileList[i_file] = [entry[0], entry[1], status,
+                                         entry[3], entry[4]]
             self.lineEditTime.setText(str(self.timeRefresh))
-            self.timer.start(int(self.timeRefresh * 1000))
+            self.startRefreshTimer()
             self.spinBox.setValue(int(self.subplotNumber))
 
 
     def slotRefresh(self):
         """
+        Ask the running solver to write its buffered logs and time plot
+        values now, through the control_file read at each time step.
         """
         if not self.caseName:
             return
 
+        # appended, so that commands not read by the solver yet are kept
         name = os.path.join(self.caseName, 'control_file')
-        ficIn= open(name, 'w')
-        ficIn.write('flush\n')
-        ficIn.close()
+        with open(name, 'a') as f:
+            f.write('flush\n')
+
+        self.statusbar.showMessage(self.tr("Write requested to the solver"), 5000)
+
+        # the solver reads the request at its next time step: refresh a bit
+        # later (timer owned by the window, so it dies with it)
+        if getattr(self, "flushTimer", None) is None:
+            self.flushTimer = QTimer(self)
+            self.flushTimer.setSingleShot(True)
+            self.flushTimer.timeout.connect(self.updateView)
+        self.flushTimer.start(3000)
 
 
 #-------------------------------------------------------------------------------
@@ -1283,10 +1232,11 @@ class MainViewSaturne(QMainWindow, Ui_MainForm, MainView):
         self.timeRefresh = 10.
         self.subplotNumber = 2
         self.fileList = []
-        self.listingVariable = []
+        self.run = None
+        self.fileKeys = {}
         self.listFileProbes = {}
         self.timer = QTimer()
-        self.timer.start(int(self.timeRefresh * 1000))
+        self.startRefreshTimer()
 
         self.ui_initialize()
 
