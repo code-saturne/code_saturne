@@ -143,6 +143,11 @@ cs_rad_transfer_options(void)
   else if (rt_params->imoadf == 2)
     rt_params->nwsgg = 50;
 
+  if (rt_params->immadfs > 0) {
+    rt_params->nwsgg = 40;
+    rt_params->nrphas += 2; /* Total & Vapor + Droplets */
+  }
+
   if (rt_params->imfsck == 1)
     rt_params->nwsgg = 7;
 
@@ -221,6 +226,12 @@ cs_rad_transfer_options(void)
                                 _("in Radiative module"),
                                 "cs_glob_rad_transfer_params->imrcfsk",
                                 cs_glob_rad_transfer_params->imrcfsk,
+                                0, 2);
+
+  cs_parameters_is_in_range_int(CS_ABORT_DELAYED,
+                                _("in Radiative module"),
+                                "cs_glob_rad_transfer_params->immadfs",
+                                cs_glob_rad_transfer_params->immadfs,
                                 0, 2);
 
   /* Verifications */
@@ -360,6 +371,10 @@ cs_rad_transfer_log_setup(void)
     = {N_("0 (no RCFSK model)"),
        N_("1 (RCFSK model activated)")};
 
+  const char *immadfs_value_str[]
+    = {N_("0 (no MMADF model)"),
+       N_("1 (MMADF model activated)")};
+
   const char *idiver_value_str[]
     = {N_("-1 (no renormalization)"),
        N_("0 (semi-analytic radiative S.T. calculation;\n"
@@ -409,6 +424,10 @@ cs_rad_transfer_log_setup(void)
   cs_log_printf(CS_LOG_SETUP,
                 _("    imrcfsk:       %s\n"),
                 _(imrcfsk_value_str[cs_glob_rad_transfer_params->imrcfsk]));
+
+  cs_log_printf(CS_LOG_SETUP,
+                _("    immadfs:       %s\n"),
+                _(immadfs_value_str[cs_glob_rad_transfer_params->immadfs]));
 
   if (cs_glob_rad_transfer_params->atmo_model) {
 

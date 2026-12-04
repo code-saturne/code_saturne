@@ -111,5 +111,31 @@ void
 cs_rad_transfer_absorption_check_p1(const cs_real_t  cpro_cak[]);
 
 /*----------------------------------------------------------------------------*/
+/*!
+ * \brief Compute absorption coefficient for gas mix and particles for
+ *        pulverized coal or other specific physical models.
+ *
+ * For the P-1 model, this function also checks whether the medium's optical
+ * length is at least of the order of unity.
+ *
+ * \param[in]   tempk      gas phase temperature at cells (in Kelvin)
+ * \param[out]  cpro_cak0  medium (gas) Absorption coefficient
+ * \param[out]  kgas       radiation coefficients of the gray gases at cells
+ *                         (per gas)
+ * \param[out]  agas       weights of the gray gases at cells (per gas)
+ * \param[out]  agasb      weights of the gray gases at boundary faces (per gas)
+ */
+/*----------------------------------------------------------------------------*/
+
+void
+cs_rad_transfer_mmadfs_absorption(const cs_real_t  tempk[],
+                           cs_real_t        cpro_cak0[],
+                           cs_real_t        kgas[],
+                           cs_real_t        kdrop[],
+                           cs_real_t        agas[],
+                           cs_real_t        adrop[],
+                           cs_real_t        agasb[]);
+
+/*----------------------------------------------------------------------------*/
 
 #endif /* CS_RAD_TRANSFER_ABSORPTION_H */

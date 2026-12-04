@@ -137,7 +137,7 @@ cs_rad_transfer_write(void)
 
   /* Boundary values */
 
-  cs_field_t *f_btemp = CS_F_(t_b);
+  cs_field_t *f_btemp = cs_field(cs::rad::get_b_temp_id());
 
   if (cs_glob_thermal_model->temperature_scale == CS_TEMPERATURE_SCALE_KELVIN)
     cs_restart_write_field_vals(rp, f_btemp->id, 0);
@@ -246,7 +246,7 @@ cs_rad_transfer_read(void)
 
   /* Boundary faces    */
   {
-    cs_field_t *f_btemp = CS_F_(t_b);
+    cs_field_t *f_btemp = cs_field(cs::rad::get_b_temp_id());
     char rubriq[64];
     snprintf(rubriq, 63, "boundary_temperature::vals::0");
     rubriq[63] = '\0';

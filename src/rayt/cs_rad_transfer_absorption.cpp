@@ -146,7 +146,7 @@ cs_rad_transfer_absorption
     w3.reshape(n_cells_ext);
   }
 
-  cs_real_t *crom = CS_F_(rho)->val;
+  auto crom = cs_field(cs::rad::get_rho_id())->get_val_s();
 
   /* Absorption coefficient of gas mix (m-1)
      --------------------------------------- */
@@ -181,11 +181,7 @@ cs_rad_transfer_absorption
         cvar_fsm = CS_F_(fsm)->val;
 
       // If we are in multiphase, we get the first temperature field
-      const cs_real_t *cpro_temp;
-      if (CS_F_(t) != nullptr)
-        cpro_temp = CS_F_(t)->val;
-      else
-        cpro_temp = CS_FI_(t, 0)->val;
+      const auto cpro_temp = cs_field(cs::rad::get_temp_id())->get_val_s();
 
       const cs_real_t *cpro_ym1 = cs_field("ym_fuel")->val;
       const cs_real_t *cpro_ym2 = cs_field("ym_oxyd")->val;
@@ -244,9 +240,9 @@ cs_rad_transfer_absorption
 
     cs_coal_model_t  *cm = cs_glob_coal_model;
 
-    cs_real_t *cpro_temp = cs_field("temperature")->val;
-    cs_real_t *cpro_yco2 = cs_field("ym_co2")->val;
-    cs_real_t *cpro_yh2o = cs_field("ym_h2o")->val;
+    cs_real_t *cpro_temp = cs_field(cs::rad::get_temp_id())->val;
+    cs_real_t *cpro_yco2 = cs_field(cs::rad::get_co2_id())->val;
+    cs_real_t *cpro_yh2o = cs_field(cs::rad::get_h2o_id())->val;
     cs_real_t *cpro_mmel = cs_field("xm")->val;
 
     const double *restrict wmole = cm->wmole;
@@ -426,7 +422,7 @@ cs_rad_transfer_rcfsk_absorption
   cs_array<cs_real_t> w2(n_cells_ext);
   cs_array<cs_real_t> w3(n_cells_ext);
 
-  cs_real_t *crom = CS_F_(rho)->val;
+  auto crom = cs_field(cs::rad::get_rho_id())->get_val_s();
 
   const cs_real_t xsoot  = cm->xsoot;
   const cs_real_t rosoot = cm->rosoot;
@@ -476,6 +472,72 @@ cs_rad_transfer_rcfsk_absorption
     cs_rad_transfer_rcfsk(w1, w2, w3, tempk, kgas, agas, agasb);
 
   }
+
+}
+
+/*----------------------------------------------------------------------------*/
+/*!
+ * \brief Compute absorption coefficient for the case of the MMADFS model.
+ */
+/*----------------------------------------------------------------------------*/
+
+void
+cs_rad_transfer_mmadfs_absorption
+(
+  const cs_real_t  tempk[],     /*!<[in] gaseous temperature */
+  cs_real_t        cpro_cak0[], /*!<[in] */
+  cs_real_t        kgas[],      /*!<[in] Radiation coefficients of the different
+                                         vapor gases */
+  cs_real_t        kdrop[],     /*!<[in] Radiation coefficients of the different
+                                         droplets gases */
+  cs_real_t        agas[],      /*!<[in] weights of the different vapor gases
+                                         in cells */
+  cs_real_t        adrop[],     /*!<[in] weights of the different droplets gases
+                                         in cells */
+  cs_real_t        agasb[]      /*!<[in] weights of the different gases at boundaries*/
+)
+{
+  cs_rad_transfer_params_t *rt_params = cs_glob_rad_transfer_params;
+
+  /* If MMADFS model not activated, exit */
+  if (rt_params->immadfs == 0)
+    return;
+
+  const cs_mesh_t *m = cs_glob_mesh;
+  const int n_cells = m->n_cells;
+  const int n_cells_ext = m->n_cells_with_ghosts;
+  const int *pm_flag = cs_glob_physical_model_flag;
+
+
+  /* Initialization */
+  cs_array<cs_real_t> w4(n_cells_ext);
+  cs_array<cs_real_t> w5(n_cells_ext);
+  cs_array<cs_real_t> w6(n_cells_ext);
+
+  auto crom = cs_field(cs::rad::get_rho_id())->get_val_s();
+
+  /* Absorption coefficient of gas mix (m-1)
+     --------------------------------------- */
+
+  // TODO::CK : dynamic pointers for better modularity
+
+  auto cpro_temp = cs_field(cs::rad::get_temp_id())->get_val_s();
+
+  auto cpro_tempd = cs_field(cs::rad::get_drop_temp_id())->get_val_s();
+  auto cpro_rad   = cs_field(cs::rad::get_drop_diam_id())->get_val_s();
+  auto cpro_fd    = cs_field(cs::rad::get_drop_frac_id())->get_val_s();
+
+  for (cs_lnum_t cell_id = 0; cell_id < n_cells; cell_id++) {
+    /* CO2 volume concentration */
+    /* H2O volume concentration */
+    /* soot volume fraction */
+
+    w4[cell_id] = cpro_tempd[cell_id];
+    w5[cell_id] = cpro_rad[cell_id];
+    w6[cell_id] = cpro_fd[cell_id];
+  }
+
+  cs_rad_transfer_mmadfs(tempk, w4, w5, w6, kgas, kdrop, agas, adrop, agasb);
 
 }
 

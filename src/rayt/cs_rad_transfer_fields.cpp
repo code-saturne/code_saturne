@@ -574,6 +574,7 @@ cs_rad_transfer_add_property_fields(void)
   }
 
   if (   rt_params->imoadf >= 1
+      || rt_params->immadfs >= 1
       || rt_params->imfsck >= 1
       || rt_params->imrcfsk >= 1
       || rt_params->atmo_model != CS_RAD_ATMO_3D_NONE) {
@@ -656,4 +657,33 @@ cs_rad_transfer_add_property_fields(void)
   cs_gui_radiative_transfer_postprocess();
 }
 
+/*--------------------------------------------------------------------------*/
+/*!
+ * \brief Set default values for field ids which are needed in the rad transfer
+ * solver.
+ */
+/*--------------------------------------------------------------------------*/
+
+void
+cs_rad_transfer_set_default_ids(void)
+{
+  /* Default initialization of external fields' ids which may be needed */
+  if (CS_F_(t) != nullptr)
+    cs::rad::set_temp_id(CS_F_(t)->id);
+
+  cs_field_t *f = nullptr;
+  f = cs_field_try("ym_co2");
+  if (f != nullptr)
+    cs::rad::set_co2_id(f->id);
+
+  f = cs_field_try("ym_h2o");
+  if (f != nullptr)
+    cs::rad::set_h2o_id(f->id);
+
+  if (CS_F_(t_b) != nullptr)
+    cs::rad::set_b_temp_id(CS_F_(t_b)->id);
+
+  if (CS_F_(rho) != nullptr)
+    cs::rad::set_rho_id(CS_F_(rho)->id);
+}
 /*----------------------------------------------------------------------------*/

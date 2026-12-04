@@ -2917,6 +2917,11 @@ _init_user(void)
   if (cs_glob_param_cdo_mode != CS_PARAM_CDO_MODE_ONLY)
     _create_property_fields();
 
+
+  /* If rad solver is active, set default id's of external fields */
+  if (cs::rad::is_active())
+    cs_rad_transfer_set_default_ids();
+
   /* Initialization of additional user parameters */
   cs_gui_checkpoint_parameters();
 

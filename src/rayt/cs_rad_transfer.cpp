@@ -58,6 +58,8 @@
 #include "alge/cs_sles_it.h"
 #include "base/cs_timer.h"
 
+#include "rayt/cs_rad_transfer_adf_models.h"
+
 /*----------------------------------------------------------------------------
  *  Header for the current file
  *----------------------------------------------------------------------------*/
@@ -199,6 +201,41 @@
  * Local type definitions
  *============================================================================*/
 
+/*=============================================================================
+ * Local static variables
+ *============================================================================*/
+
+namespace cs {
+namespace rad {
+
+/* ids used for modular definition of fields needed in the radiation solver */
+
+/*! temperature field id */
+static int _temp_f_id = -1;
+
+/*! boundary temperature field id */
+static int _b_temp_f_id = -1;
+
+/*! water vapor field id */
+static int _h2o_f_id = -1;
+
+/*! CO2 field id */
+static int _co2_f_id = -1;
+
+/*! gaseous density field id */
+static int _rho_f_id = -1;
+
+/*! droplets temperature field id */
+static int _droplets_temp_f_id = -1;
+
+/*! droplets diameter field id */
+static int _droplets_diam_f_id = -1;
+
+/*! droplets fraction field id */
+static int _droplets_frac_f_id = -1;
+}
+}
+
 /*============================================================================
  * Global variables
  *============================================================================*/
@@ -231,6 +268,7 @@ cs_rad_transfer_params_t _rt_params = {
   .iwrp1t = 0,
   .imfsck = 0,
   .imrcfsk = 0,
+  .immadfs = 0,
   .xnp1mx = 10.,
   .idiver = -1,
   .i_quadrature = 1,
@@ -302,6 +340,9 @@ cs_rad_transfer_finalize(void)
   CS_FREE(_rt_params.vect_s);
   CS_FREE(_rt_params.angsol);
   CS_FREE(_rt_params.wq);
+
+  /* Ensure ADF arrays are freed*/
+  cs_rad_transfer_adf_finalize();
 }
 
 /*----------------------------------------------------------------------------*/
@@ -320,4 +361,258 @@ cs_rad_time_is_active(void)
   return cs_time_control_is_active(&(rt_params->time_control), ts);
 }
 
+/*----------------------------------------------------------------------------*/
+/*----------------------------------------------------------------------------*/
+
+namespace cs {
+namespace rad {
+
+/*--------------------------------------------------------------------------*/
+/*!
+ * \brief Is the radiation solver module activated ?
+ *
+ * \return true if activated, false otherwise
+ */
+/*--------------------------------------------------------------------------*/
+
+bool
+is_active()
+{
+  return (_rt_params.type > CS_RAD_TRANSFER_NONE);
+}
+
+/*--------------------------------------------------------------------------*/
+/*!
+ * \brief Getter function for gaseous temperature field id
+ *
+ * \return gaseous temperature field id
+ */
+/*--------------------------------------------------------------------------*/
+
+int
+get_temp_id()
+{
+  return _temp_f_id;
+}
+
+/*--------------------------------------------------------------------------*/
+/*!
+ * \brief Setter function for gaseous temperature field id
+ */
+/*--------------------------------------------------------------------------*/
+
+void
+set_temp_id
+(
+  int new_id /*!<[in] field id value */
+)
+{
+  _temp_f_id = new_id;
+}
+
+/*--------------------------------------------------------------------------*/
+/*!
+ * \brief Getter function for boundary temperature field id
+ *
+ * \return boundary temperature field id
+ */
+/*--------------------------------------------------------------------------*/
+
+int
+get_b_temp_id()
+{
+  return _b_temp_f_id;
+}
+
+/*--------------------------------------------------------------------------*/
+/*!
+ * \brief Setter function for boundary temperature field id
+ */
+/*--------------------------------------------------------------------------*/
+
+void
+set_b_temp_id
+(
+  int new_id /*!<[in] field id value */
+)
+{
+  _b_temp_f_id = new_id;
+}
+
+/*--------------------------------------------------------------------------*/
+/*!
+ * \brief Getter function for water vapor (H2O) field id
+ *
+ * \return water vapor (H2O) field id
+ */
+/*--------------------------------------------------------------------------*/
+
+int
+get_h2o_id()
+{
+  return _h2o_f_id;
+}
+
+/*--------------------------------------------------------------------------*/
+/*!
+ * \brief Setter function for water vapor (H2O) field id
+ */
+/*--------------------------------------------------------------------------*/
+
+void
+set_h2o_id
+(
+  int new_id /*!<[in] field id value */
+)
+{
+  _h2o_f_id = new_id;
+}
+
+/*--------------------------------------------------------------------------*/
+/*!
+ * \brief Getter function for CO2 field id
+ *
+ * \return CO2 field id
+ */
+/*--------------------------------------------------------------------------*/
+
+int
+get_co2_id()
+{
+  return _co2_f_id;
+}
+
+/*--------------------------------------------------------------------------*/
+/*!
+ * \brief Setter function for CO2 field id
+ */
+/*--------------------------------------------------------------------------*/
+
+void
+set_co2_id
+(
+  int new_id /*!<[in] field id value */
+)
+{
+  _co2_f_id = new_id;
+}
+
+/*--------------------------------------------------------------------------*/
+/*!
+ * \brief Getter function for gaseous density field id
+ *
+ * \return gaseous density field id
+ */
+/*--------------------------------------------------------------------------*/
+
+int
+get_rho_id()
+{
+  return _rho_f_id;
+}
+
+/*--------------------------------------------------------------------------*/
+/*!
+ * \brief Setter function for gaseous density field id
+ */
+/*--------------------------------------------------------------------------*/
+
+void
+set_rho_id
+(
+  int new_id /*!<[in] field id value */
+)
+{
+  _rho_f_id = new_id;
+}
+
+/*--------------------------------------------------------------------------*/
+/*!
+ * \brief Getter function for droplets temperature field id
+ *
+ * \return droplets temperature field id
+ */
+/*--------------------------------------------------------------------------*/
+
+int
+get_drop_temp_id()
+{
+  return _droplets_temp_f_id;
+}
+
+/*--------------------------------------------------------------------------*/
+/*!
+ * \brief Setter function for droplets temperature field id
+ */
+/*--------------------------------------------------------------------------*/
+
+void
+set_drop_temp_id
+(
+  int new_id /*!<[in] field id value */
+)
+{
+  _droplets_temp_f_id = new_id;
+}
+
+/*--------------------------------------------------------------------------*/
+/*!
+ * \brief Getter function for droplets fraction field id
+ *
+ * \return droplets fraction field id
+ */
+/*--------------------------------------------------------------------------*/
+
+int
+get_drop_frac_id()
+{
+  return _droplets_frac_f_id;
+}
+
+/*--------------------------------------------------------------------------*/
+/*!
+ * \brief Setter function for droplets fraction field id
+ */
+/*--------------------------------------------------------------------------*/
+
+void
+set_drop_frac_id
+(
+  int new_id /*!<[in] field id value */
+)
+{
+  _droplets_frac_f_id = new_id;
+}
+
+/*--------------------------------------------------------------------------*/
+/*!
+ * \brief Getter function for droplets diameter field id
+ *
+ * \return droplets diameter field id
+ */
+/*--------------------------------------------------------------------------*/
+
+int
+get_drop_diam_id()
+{
+  return _droplets_diam_f_id;
+}
+
+/*--------------------------------------------------------------------------*/
+/*!
+ * \brief Setter function for droplets diameter field id
+ */
+/*--------------------------------------------------------------------------*/
+
+void
+set_drop_diam_id
+(
+  int new_id /*!<[in] field id value */
+)
+{
+  _droplets_diam_f_id = new_id;
+}
+
+} /* namespace rad */
+} /* namespace cs */
 /*----------------------------------------------------------------------------*/

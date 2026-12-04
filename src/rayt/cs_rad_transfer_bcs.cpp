@@ -254,7 +254,7 @@ cs_rad_transfer_bcs(int bc_type[])
   cs_array<cs_real_t> twall(n_b_faces);
 
   /* Map field arrays */
-  cs_field_t *f_tempb = CS_F_(t_b);
+  cs_field_t *f_tempb = cs_field(cs::rad::get_b_temp_id());
   cs_field_t *f_qinci = CS_F_(qinci);
   cs_field_t *f_bxlam  = cs_field_try("wall_thermal_conductivity");
   cs_field_t *f_bepa   = cs_field_try("wall_thickness");
@@ -392,7 +392,7 @@ cs_rad_transfer_bcs(int bc_type[])
 
     for (cs_lnum_t face_id = 0; face_id < n_b_faces; face_id++) {
       if (cs::any_eq(bc_type[face_id], CS_SMOOTHWALL, CS_ROUGHWALL) ) {
-        f_qinci->val[face_id] = stephn * cs_math_pow4(twall[face_id]);
+        f_qinci->val[face_id] = stephn * cs::pow4(twall[face_id]);
       }
       else {
         f_qinci->val[face_id] = 0.0;
@@ -895,7 +895,7 @@ cs_rad_transfer_bcs(int bc_type[])
 
   if (thermal_variable == CS_THERMAL_MODEL_TEMPERATURE) {
 
-    cs_field_t *f_temp = CS_F_(t);
+    cs_field_t *f_temp = cs_field(cs::rad::get_temp_id());
     if (f_temp == nullptr)
       f_temp = CS_FI_(t, 0);
 
@@ -1185,7 +1185,7 @@ cs_rad_transfer_bc_coeffs_dom(int                   bc_type[],
   cs_field_t *f_eps = cs_field("emissivity");
 
   /* Wall temperature */
-  cs_field_t *f_tempb = CS_F_(t_b);
+  cs_field_t *f_tempb = cs_field(cs::rad::get_b_temp_id());
   cs_real_t xmtk = 0;
   if (cs_glob_thermal_model->temperature_scale == CS_TEMPERATURE_SCALE_CELSIUS)
     xmtk = cs_physical_constants_celsius_to_kelvin;
@@ -1312,7 +1312,7 @@ cs_rad_transfer_bc_coeffs_dom(int                   bc_type[],
            models of code_saturne, w_gg=1  */
         cs_real_t pimp;
         if (bpro_eps != nullptr)
-          pimp = bpro_eps[face_id] * stephn * cs_math_pow4(twall)
+          pimp = bpro_eps[face_id] * stephn * cs::pow4(twall)
                  * onedpi * w_gg[face_id + gg_id * n_b_faces]
                + (1.0 - bpro_eps[face_id]) * qpatmp * onedpi;
         /* For solar radiation,
@@ -1401,7 +1401,7 @@ cs_rad_transfer_bc_coeffs_p1(int                   bc_type[],
   /* Initialization */
 
   /* Wall temperature */
-  cs_field_t *f_tempb = CS_F_(t_b);
+  cs_field_t *f_tempb = cs_field(cs::rad::get_b_temp_id());
   cs_real_t xmtk = 0;
   if (cs_glob_thermal_model->temperature_scale == CS_TEMPERATURE_SCALE_CELSIUS)
     xmtk = cs_physical_constants_celsius_to_kelvin;
@@ -1458,7 +1458,7 @@ cs_rad_transfer_bc_coeffs_p1(int                   bc_type[],
         cs_real_t xit = 1.5 * distbf * ckmix[iel]
                             * (2.0 / (2.0 - bpro_eps[face_id]) - 1.0);
         cs_real_t cfl = 1.0 / xit;
-        cs_real_t pimp =   cs_math_pow4(twall)
+        cs_real_t pimp =   cs::pow4(twall)
           * w_gg[face_id + gg_id * n_b_faces];
         cs_boundary_conditions_set_convective_outlet_scalar(coefap[face_id],
                                                             cofafp[face_id],

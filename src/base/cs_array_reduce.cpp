@@ -2504,7 +2504,7 @@ _cs_real_sstats_nd_w(cs_lnum_t         n,
                      double            wsum[])
 {
   // Maximal allowed dimension (limited by GPU shared memory)
-  static constexpr int _max_dim = 10;
+  static constexpr int _max_dim = 50;
 
   assert(dim <= _max_dim);
 

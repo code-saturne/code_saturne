@@ -95,6 +95,17 @@ static int        nxh2osto = 0;
 static cs_array<cs_real_t> xh2osto;
 static cs_array_2d<cs_real_t> ksto1;
 
+/* MMADFS specifics */
+static int  nrsto = 0;
+static cs_array<cs_real_t> rsto;
+static cs_array_2d<cs_real_t> mmadfs_ksto1;
+static cs_array_2d<cs_real_t> mmadfs_ksto2;
+static cs_array_3d<cs_real_t> avsto;
+static cs_array_3d<cs_real_t> adsto;
+static cs_array_4d<cs_real_t> awsto;
+
+static std::string adf_file_str;
+
 /*----------------------------------------------------------------------------*/
 /*!
  * \brief Convert a line of values in a file into an array of cs_real_t and
@@ -137,6 +148,399 @@ _line_to_array(FILE      *radfile,
   *nvalues = index;
 }
 
+/*--------------------------------------------------------------------------*/
+/*!
+ * \brief Private function to read lines in MMADFS data file
+ *
+ * \param[] values[]
+ * \param[] nvalues
+ * \param[] line
+ */
+/*--------------------------------------------------------------------------*/
+
+static inline void
+_line_to_array_mmadfs
+(
+  char       *line,     /*!<[in] line to parse */
+  cs_real_t   values[], /*!<[in,out] array for values storage */
+  int        *nvalues   /*!<[in] number of values read */
+)
+{
+
+  char *ptr = line;
+  char *endptr;
+  int index = 0;
+  while (index <= 256) {
+    cs_real_t val = strtod(ptr, &endptr);
+    if (ptr == endptr){
+      break;
+    }
+    values[index++] = val;
+    ptr = endptr;
+    if (index == 256){
+      bft_printf(line);
+      bft_printf("BOUCLE INFINIE");
+    }
+  }
+  *nvalues = index;
+}
+
+/*! (DOXYGEN_SHOULD_SKIP_THIS) \endcond */
+
+/*=============================================================================
+ * Public function definitions
+ *============================================================================*/
+
+/*--------------------------------------------------------------------------*/
+/*!
+ * \brief set MMADFS data file
+ */
+/*--------------------------------------------------------------------------*/
+
+void
+cs_rad_transfer_set_mmadfs_file
+(
+  const std::string& file_name
+)
+{
+  adf_file_str = file_name;
+}
+
+/*--------------------------------------------------------------------------*/
+/*!
+ * \brief Determine the radiation coefficients of the MMADFS (multiphase ADF)
+ *        model, as well as the corresponding weights.
+ */
+/*--------------------------------------------------------------------------*/
+
+void
+cs_rad_transfer_mmadfs
+(
+  const cs_real_t  tvloc[], /*!<[in] Vapor temperature */
+  const cs_real_t  tdloc[], /*!<[in] Droplets temperature */
+  const cs_real_t  rdloc[], /*!<[in] Droplets diameter */
+  const cs_real_t  fdloc[], /*!<[in] Droplets fraction */
+  cs_real_t        kvloc[], /*!<[in] Radiation coefficients of the different
+                                     vapor gases. */
+  cs_real_t        kdloc[], /*!<[in] Radiation coefficients of the different
+                                     droplets gases */
+  cs_real_t        avloc[], /*!<[in] weights of the different vapor gases in
+                                     cells */
+  cs_real_t        adloc[], /*!<[in] weights of the different droplets gases
+                                     in cells */
+  cs_real_t        awloc[]  /*!<[in] weights of the different gases at boundaries */
+)
+{
+  /* droplets temperature is currently neglected (since < 100°C) but could
+   * be taken into account in a future version of the tables.
+   */
+  CS_UNUSED(tdloc);
+
+  cs_lnum_t nfabor = cs_glob_mesh->n_b_faces;
+  cs_lnum_t ncells = cs_glob_mesh->n_cells;
+
+  int nwsgg = cs_glob_rad_transfer_params->nwsgg;
+
+  /* if fdloc == nullprt alors nwsgg = 10*/
+
+  cs_real_t  tkelvi = 273.15;
+
+  cs_real_t  rt, rx;
+
+  /* Memory allocation and initialization */
+
+  cs_span<cs_real_t> tpaadf;
+  cs_array<cs_real_t> _tpaadf;
+
+  cs_field_t *f_b_temp = cs_field(cs::rad::get_b_temp_id());
+
+  if (cs_glob_thermal_model->temperature_scale == CS_TEMPERATURE_SCALE_CELSIUS) {
+
+    _tpaadf = cs_array<cs_real_t>(nfabor);
+    tpaadf = _tpaadf.view_1d();
+
+    auto cpro_t_b = f_b_temp->get_val_s();
+
+    for (cs_lnum_t ifac = 0; ifac < nfabor; ifac++)
+      tpaadf[ifac] = cpro_t_b[ifac] + tkelvi;
+  }
+  else
+    tpaadf = f_b_temp->get_val_s();
+
+  /* Absorption coefficient of gas mix (m-1)
+     --------------------------------------- */
+
+  ipass++;
+
+  /* The ADF data base is read only once during the very first iteration */
+
+  if (ipass == 1) {
+
+    FILE *radfile = nullptr;
+
+    if (!adf_file_str.empty()) {
+      radfile = fopen(adf_file_str.c_str(), "r");
+    }
+    else {
+      // Default value
+      const char *pathdatadir = cs_base_get_pkgdatadir();
+      char filepath[256];
+      snprintf(filepath, 256, "%s/data/thch/Table_saturne_MMADFS.dat", pathdatadir);
+      radfile = fopen(pathdatadir, "r");
+    }
+
+    char line[256];
+    fgets(line, 256, radfile);
+    fgets(line, 256, radfile);
+    fgets(line, 256, radfile);
+    fgets(line, 256, radfile);
+    cs_real_t tempn[2];
+    int nvalues;
+    _line_to_array_mmadfs(line, tempn, &nvalues);
+    ntsto = int(tempn[0]);
+    nrsto = int(tempn[1]);
+
+    /* Number of tabulated gas phase temperatures */
+    tsto = cs_array<cs_real_t>(ntsto);
+
+    fgets(line, 256, radfile);
+
+    /* Tabulated gas phase temperatures    */
+
+    cs_array<cs_real_t> temp(ntsto);
+    cs_array<cs_real_t> temp2(nrsto);
+
+    fgets(line, 256, radfile);
+    _line_to_array_mmadfs(line, temp, &nvalues);
+    for (int i = 0; i < nvalues; i++) {
+      tsto[i] = temp[i];
+    }
+
+    rsto = cs_array<cs_real_t>(nrsto);
+
+    fgets(line, 256, radfile);
+    /* Tabulated ratios ph2o/pco2     */
+    fgets(line, 256, radfile);
+    _line_to_array_mmadfs(line, temp2, &nvalues);
+    for (int i = 0; i < nvalues; i++) {
+      rsto[i] = temp2[i];
+    }
+
+    fgets(line, 256, radfile);
+
+    /* Reference temperature */
+    cs_real_t tempref;
+
+    _line_to_array_mmadfs(line, &tempref, &nvalues);
+    fgets(line, 256, radfile);
+    avsto = cs_array_3d<cs_real_t>(nrsto, ntsto, nwsgg);
+    adsto = cs_array_3d<cs_real_t>(nrsto, ntsto, nwsgg);
+    awsto = cs_array_4d<cs_real_t>(nrsto, ntsto, ntsto, nwsgg);
+
+    //CK ?? PK ntsto au carré ?
+    mmadfs_ksto1 = cs_array_2d<cs_real_t>(ntsto, nwsgg);
+    mmadfs_ksto2 = cs_array_2d<cs_real_t>(nrsto, nwsgg);
+
+
+    /*    READING THE PARAMETERS */
+    fgets(line, 256, radfile);
+    for (int i = 0; i < nwsgg; i++) {
+      // Read gaz header
+      fgets(line, 256, radfile);
+
+      // kg
+      fgets(line, 256, radfile);
+      _line_to_array_mmadfs(line, temp, &nvalues);
+      for (int k = 0; k < ntsto; k++){
+        mmadfs_ksto1(k, i) = temp[k];
+      }
+
+      // kd
+      fgets(line, 256, radfile);
+      _line_to_array_mmadfs(line, temp2, &nvalues);
+      for (int k = 0; k < nrsto; k++){
+        mmadfs_ksto2(k, i) = temp2[k];
+      }
+
+      // aijg
+      for (int j = 0; j < nrsto; j++){
+        fgets(line, 256, radfile);
+        _line_to_array_mmadfs(line, temp, &nvalues);
+        for (int k = 0; k < ntsto; k++){
+          avsto(j, k, i) = temp[k];
+        }
+      }
+
+      // aijw
+      for (int jr = 0; jr < nrsto; jr++){
+        for (int jt = 0; jt < ntsto; jt++){
+          fgets(line, 256, radfile);
+          _line_to_array_mmadfs(line, temp, &nvalues);
+          for (int k = 0; k < ntsto; k++){
+            awsto(jr, jt, k, i) = temp[k];
+          }
+        }
+      }
+
+      // aijd
+      for (int j = 0; j < nrsto; j++){
+        fgets(line, 256, radfile);
+        _line_to_array_mmadfs(line, temp, &nvalues);
+        for (int k = 0; k < ntsto; k++){
+          adsto(j, k, i) = temp[k];
+        }
+      }
+    }
+    fclose(radfile);
+  }
+
+  int it, ix, l;
+
+  for (cs_lnum_t iel = 0; iel < ncells; iel++) {
+
+    /* Interpolation temperature */
+    if (tvloc[iel] <= tsto[0]) {
+      rt = 0.0;
+      it = 0;
+    }
+    else if (tvloc[iel] >= tsto[ntsto - 1]) {
+      rt = 1.0;
+      it = ntsto - 2;
+    }
+    else {
+      l = 0;
+      while (tvloc[iel] > tsto[l])
+        l++;
+      it = l - 1;
+      rt = (tvloc[iel] - tsto[it]) / (tsto[it + 1] - tsto[it]);
+    }
+
+    /* Interpolation H2O-molefraction */
+    const cs_real_t drop_rad = 0.5*rdloc[iel];
+    if (drop_rad <= rsto[0]) {
+      rx = 0.0;
+      ix = 0;
+    }
+    else if (drop_rad >= rsto[nrsto - 1]) {
+      rx = 1.0;
+      ix = nrsto - 2;
+    }
+    else {
+      l = 0;
+      while (drop_rad > rsto[l])
+        l++;
+      ix = l - 1;
+      rx = (drop_rad - rsto[ix]) / (rsto[ix + 1] - rsto[ix]);
+    }
+
+    /* Absortion Coefficient */
+    for (int i = 0; i < nwsgg; i++) {
+      cs_real_t kvloct = mmadfs_ksto1(it, i)
+                       + rt * ( mmadfs_ksto1(it + 1, i) - mmadfs_ksto1(it, i));
+      cs_real_t kdloct = mmadfs_ksto2(ix, i)
+                       + rx * (mmadfs_ksto2(ix + 1, i) - mmadfs_ksto2(ix, i));
+      avloc[iel + i * ncells] = (1.0 - rt) * (1.0 - rx)
+                              * avsto(ix, it, i)
+                              +  (1.0 - rt) * rx
+                              * avsto(ix+1, it, i)
+                              +  rt * (1.0 - rx)
+                              * avsto(ix, it+1, i)
+                              +  rt * rx
+                              * avsto(ix+1, it+1, i);
+      adloc[iel + i * ncells] = (1.0 - rt) * (1.0 - rx)
+                              * adsto(ix, it, i)
+                              +  (1.0 - rt) * rx
+                              * adsto(ix+1, it, i)
+                              +  rt * (1.0 - rx)
+                              * adsto(ix, it+1, i)
+                              +  rt * rx
+                              * adsto(ix+1, it+1, i);
+
+      kvloc[iel + i * ncells] =  kvloct;
+      kdloc[iel + i * ncells] =  kdloct * fdloc[iel] * 0.75;
+    }
+
+  }
+
+  for (cs_lnum_t ifac = 0; ifac < nfabor; ifac++) {
+    cs_lnum_t iel = cs_glob_mesh->b_face_cells[ifac];
+
+    /* Interpolation temperature */
+    int itw;
+    cs_real_t rtw;
+    if (tpaadf[ifac] <= tsto[0]) {
+      rtw = 0.0;
+      itw = 0;
+    }
+    else if (tpaadf[ifac] >= tsto[ntsto - 1]) {
+      rtw = 1.0;
+      itw = ntsto - 2;
+    }
+    else {
+      l = 0;
+      while (tpaadf[ifac] > tsto[l])
+        l++;
+      itw = l - 1;
+      rtw = (tpaadf[ifac] - tsto[itw]) / (tsto[itw + 1] - tsto[itw]);
+    }
+
+    /* Interpolation temperature */
+    if (tvloc[iel] <= tsto[0]) {
+      rt = 0.0;
+      it = 0;
+    }
+    else if (tvloc[iel] >= tsto[ntsto - 1]) {
+      rt = 1.0;
+      it = ntsto - 2;
+    }
+    else {
+      l = 0;
+      while (tvloc[iel] > tsto[l])
+        l++;
+      it = l - 1;
+      rt = (tvloc[iel] - tsto[it]) / (tsto[it + 1] - tsto[it]);
+    }
+
+    /* Interpolation H2O-molefraction */
+    const cs_real_t drop_rad = 0.5*rdloc[iel];
+    if (drop_rad <= rsto[0]) {
+      rx = 0.0;
+      ix = 0;
+    }
+    else if (drop_rad >= rsto[nrsto - 1]) {
+      rx = 1.0;
+      ix = nrsto - 2;
+    }
+    else {
+      l = 0;
+      while (drop_rad > rsto[l])
+        l++;
+      ix = l - 1;
+      rx = (drop_rad - rsto[ix]) / (rsto[ix + 1] - rsto[ix]);
+    }
+
+    for (int i = 0; i < nwsgg; i++) {
+      awloc[ifac + i * nfabor] = (1.0 - rt) * (1.0 - rx) * (1.0 - rtw)
+                                * awsto(ix, itw, it, i)
+                               +  (1.0 - rt) * rx * (1.0 - rtw)
+                                * awsto(ix+1, itw, it, i)
+                               +  rt * (1.0 - rx) * (1.0 - rtw)
+                                * awsto(ix, itw, it+1, i)
+                               +  rt * rx * (1.0 - rtw)
+                                * awsto(ix+1, itw, it+1, i)
+                               + (1.0 - rt) * (1.0 - rx) * rtw
+                                * awsto(ix, itw+1, it, i)
+                               +  (1.0 - rt) * rx * rtw
+                                * awsto(ix+1, itw+1, it, i)
+                               +  rt * (1.0 - rx) * rtw
+                                * awsto(ix, itw+1, it+1, i)
+                               +  rt * rx * rtw
+                                * awsto(ix+1, itw+1, it+1, i);
+    }
+  }
+
+}
+
 /*----------------------------------------------------------------------------*/
 /*!
  * \brief Determine the radiation coefficients of the ADF 08 model
@@ -172,7 +576,7 @@ cs_rad_transfer_adf08
 
   /* Memory allocation and initialization */
 
-  cs_field_t *f_b_temp = cs_field_by_name_try("boundary_temperature");
+  cs_field_t *f_b_temp = cs_field(cs::rad::get_b_temp_id());
 
   cs_array<cs_real_t> tpaadf;
   cs_array<cs_real_t> y(cs_glob_mesh->n_cells_with_ghosts);
@@ -398,12 +802,6 @@ cs_rad_transfer_adf08
 
 }
 
-/*! (DOXYGEN_SHOULD_SKIP_THIS) \endcond */
-
-/*=============================================================================
- * Public function definitions
- *============================================================================*/
-
 /*----------------------------------------------------------------------------*/
 /*!
  * \brief Determine the radiation coefficients of the ADF 50 model
@@ -440,7 +838,7 @@ cs_rad_transfer_adf50
   /* Memory allocation and initialization */
 
   cs_array<cs_real_t> tpaadf;
-  cs_field_t *f_b_temp = cs_field_by_name_try("boundary_temperature");
+  cs_field_t *f_b_temp = cs_field(cs::rad::get_b_temp_id());
 
   if (cs_glob_thermal_model->temperature_scale == CS_TEMPERATURE_SCALE_CELSIUS) {
 
@@ -659,6 +1057,42 @@ cs_rad_transfer_adf50
     }
   }
 
+}
+
+/*--------------------------------------------------------------------------*/
+/*!
+ * \brief Finalize and free in allocated memory in ADF models
+ */
+/*--------------------------------------------------------------------------*/
+
+void
+cs_rad_transfer_adf_finalize(void)
+{
+  /* Common */
+  ntsto = 0;
+  ipass = 0;
+  tsto.clear();
+  asto.clear();
+  ksto2.clear();
+
+  /* ADF08 */
+  nysto = 0;
+  ysto.clear();
+
+  /* ADF50 */
+  nxh2osto = 0;
+  xh2osto.clear();
+  ksto1.clear();
+
+  /* MMADFS */
+  nrsto = 0;
+  rsto.clear();
+  mmadfs_ksto1.clear();
+  mmadfs_ksto2.clear();
+  avsto.clear();
+  adsto.clear();
+  awsto.clear();
+  std::string().swap(adf_file_str); /* clear string */
 }
 
 /*----------------------------------------------------------------------------*/

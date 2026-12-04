@@ -517,6 +517,7 @@ _cs_rad_transfer_sol(int                        gg_id,
   /* Pointer to the spectral flux density field */
   cs_field_t *f_qinspe = nullptr;
   if (   rt_params->imoadf  >= 1
+      || rt_params->immadfs > 0
       || rt_params->imfsck  == 1
       || rt_params->imrcfsk == 1
       || rt_params->atmo_model != CS_RAD_ATMO_3D_NONE)
@@ -703,7 +704,7 @@ _cs_rad_transfer_sol(int                        gg_id,
               /* Emission in Infra red */
               if (gg_id == atmo_ir_id)
                 rhs[cell_id] =   ck_u_d[cell_id] * cell_vol[cell_id]
-                             * c_stefan * cs_math_pow4(tempk[cell_id]) * onedpi;
+                             * c_stefan * cs::pow4(tempk[cell_id]) * onedpi;
 
               /* For atmospheric flow, solar diffuse band has emission
                * from direct solar absorption
@@ -841,11 +842,11 @@ _cs_rad_transfer_sol(int                        gg_id,
                 /* Emmission */
                 int_emi[cell_id] -=   ck_u_d[cell_id]
                                     * c_stefan * domegat * onedpi
-                                    * cs_math_pow4(tempk[cell_id]);
+                                    * cs::pow4(tempk[cell_id]);
 
                 int_rad_ist[cell_id] -= 4.0 * dcp[cell_id] * ck_u_d[cell_id]
                                             * c_stefan * domegat * onedpi
-                                            * cs_math_pow3(tempk[cell_id]);
+                                            * cs::pow3(tempk[cell_id]);
               }
 
               q[cell_id][0] += aa * vect_s[0];
@@ -950,13 +951,13 @@ _cs_rad_transfer_sol(int                        gg_id,
                                        int_emi, int_rad_ist);
     }
     else if (   cs_glob_physical_model_flag[CS_COMBUSTION_3PT] == -1
-             && cs_glob_physical_model_flag[CS_COMBUSTION_EBU] == -1) {
+             && cs_glob_physical_model_flag[CS_COMBUSTION_EBU] == -1 ) {
       ctx.parallel_for(n_cells, [=] CS_F_HOST_DEVICE (cs_lnum_t cell_id) {
         int_emi[cell_id] -=   ckg[cell_id] * 4.0 * c_stefan
-                            * cs_math_pow4(tempk[cell_id]);
+                            * cs::pow4(tempk[cell_id]);
 
         int_rad_ist[cell_id] -=   16.0 * dcp[cell_id] * ckg[cell_id]
-                                * c_stefan * cs_math_pow3(tempk[cell_id]);
+                                * c_stefan * cs::pow3(tempk[cell_id]);
       });
     }
     else {
@@ -991,6 +992,7 @@ _cs_rad_transfer_sol(int                        gg_id,
                  cell_id, f_down->val[cell_id]);
   }
 #endif
+
 }
 
 /*----------------------------------------------------------------------------*/
@@ -1051,7 +1053,7 @@ _compute_net_flux(cs_dispatch_context  &ctx,
     /* Wall faces */
     if (cs::any_eq(bc_type[ifac], CS_SMOOTHWALL, CS_ROUGHWALL) )
       net_flux[ifac] = eps[ifac] * (  qincid[ifac]
-                                    - c_stefan * cs_math_pow4(twall[ifac]));
+                                    - c_stefan * cs::pow4(twall[ifac]));
 
     /* Symmetry   */
     else if (bc_type[ifac] == CS_SYMMETRY || coefap == nullptr)
@@ -1212,6 +1214,8 @@ _rad_transfer_solve(int bc_type[])
   cs_array<cs_real_t> rhs(n_cells_ext);
   cs_array<cs_real_t> rovsdt(n_cells_ext);
 
+  cs_array_real_fill_zero(n_cells_ext, rhs);
+
   /* Allocate specific arrays for the radiative transfer module */
   cs_array_2d<cs_real_t> tempk(rt_params->nrphas, n_cells);
   cs_array<cs_real_t> flurds(n_i_faces);
@@ -1223,7 +1227,7 @@ _rad_transfer_solve(int bc_type[])
   cs_array<cs_real_t> ckmix(n_cells_ext);
 
   /* Map field arrays */
-  cs_field_t *f_tempb = CS_F_(t_b);
+  cs_field_t *f_tempb = cs_field(cs::rad::get_b_temp_id());
   cs_field_t *f_qinci = CS_F_(qinci);
   cs_field_t *f_xlam  = CS_F_(xlam);
   cs_field_t *f_epa   = CS_F_(epa);
@@ -1234,7 +1238,8 @@ _rad_transfer_solve(int bc_type[])
   /* Irradiating spectral flux density */
   cs_field_t *f_qinsp = nullptr;
   if (   rt_params->imoadf >= 1
-      || rt_params->imfsck == 1)
+      || rt_params->imfsck == 1
+      || rt_params->immadfs > 0)
     f_qinsp = cs_field("spectral_rad_incident_flux");
 
   /* Radiation coefficient kgi and corresponding weight agi
@@ -1242,6 +1247,13 @@ _rad_transfer_solve(int bc_type[])
      (the sum over the grey gases is  CS_FI_(rad_cak, 0)->val) */
   cs_array_2d<cs_real_t> kgi(nwsgg, n_cells);
   cs_array_2d<cs_real_t> agi(nwsgg, n_cells);
+
+  cs_array_2d<cs_real_t> kdi;
+  cs_array_2d<cs_real_t> adi;
+  if (rt_params->immadfs > 0) {
+    kdi = cs_array_2d<cs_real_t>(nwsgg, n_cells);
+    adi = cs_array_2d<cs_real_t>(nwsgg, n_cells);
+  }
 
   cs_array<cs_real_t> int_rad_domega(n_cells_ext);
 
@@ -1557,6 +1569,9 @@ _rad_transfer_solve(int bc_type[])
      Loop over all gray gases. In case of the basic radiation models
      of code_saturne, nwsgg=1 */
 
+  if (rt_params->immadfs > 0)
+    cs_rad_transfer_mmadfs_absorption(tempk, ckg, kgi, kdi, agi, adi, w_gg);
+
   for (int gg_id = 0; gg_id < nwsgg; gg_id++) {
 
     /* Copy Gaussian quadrature weight for lambda capture on GPU */
@@ -1585,7 +1600,11 @@ _rad_transfer_solve(int bc_type[])
       ctx.parallel_for(n_cells, [=] CS_F_HOST_DEVICE (cs_lnum_t cell_id) {
         ckg[cell_id] = kgi(gg_id, cell_id);
       });
-
+    }
+    else if (rt_params->immadfs > 0) {
+      ctx.parallel_for(n_cells, CS_LAMBDA (cs_lnum_t cell_id) {
+        ckg[cell_id] = kgi(gg_id, cell_id) + kdi(gg_id, cell_id);
+      });
     }
     else if (rt_params->atmo_model == CS_RAD_ATMO_3D_NONE) {
 
@@ -1675,7 +1694,7 @@ _rad_transfer_solve(int bc_type[])
 
       ctx.parallel_for(n_cells, [=] CS_F_HOST_DEVICE (cs_lnum_t cell_id) {
         rhs[cell_id] =  3.0 * ckg[cell_id]
-                            * cs_math_pow4(tempk(0, cell_id))
+                            * cs::pow4(tempk(0, cell_id))
                             * agi(gg_id, cell_id)
                             * cell_vol[cell_id];
       });
@@ -1691,7 +1710,7 @@ _rad_transfer_solve(int bc_type[])
         cs_lnum_t class_num = class_id + 1;
         ctx.parallel_for(n_cells, [=] CS_F_HOST_DEVICE (cs_lnum_t cell_id) {
           rhs[cell_id] +=  3.0 * x2[cell_id] * cpro_cak[cell_id]
-                               * cs_math_pow4(tempk(class_num, cell_id))
+                               * cs::pow4(tempk(class_num, cell_id))
                                * agi(gg_id, cell_id)
                                * cell_vol[cell_id];
         });
@@ -1795,11 +1814,11 @@ _rad_transfer_solve(int bc_type[])
           && pm_flag[CS_COMBUSTION_EBU] == -1) {
         ctx.parallel_for(n_cells, [=] CS_F_HOST_DEVICE (cs_lnum_t cell_id) {
           int_emi[cell_id] =   -4.0 * ckg[cell_id]
-                             * c_stefan * cs_math_pow4(tempk(0, cell_id));
+                             * c_stefan * cs::pow4(tempk(0, cell_id));
 
           int_rad_ist[cell_id] =  -16.0 * dcp[cell_id] * ckg[cell_id]
                                  * c_stefan
-                                 * cs_math_pow3(tempk(0, cell_id));
+                                 * cs::pow3(tempk(0, cell_id));
         });
       }
       else {
@@ -1861,11 +1880,27 @@ _rad_transfer_solve(int bc_type[])
         });
 
       }
+      else if (rt_params->immadfs > 0) {
+        // Droplets temperature if needed with MMAFDS
+        auto cvar_drop_temp = cs_field(cs::rad::get_drop_temp_id())->get_val_s();
+        const cs_real_t c_stefan_onedpi = c_stefan * onedpi;
+        ctx.parallel_for(n_cells, CS_LAMBDA (cs_lnum_t cell_id) {
+          // Loop on n_cells, no race condition, hence usage of simple addition
+          // instead of cs::op::sum (or direct atomic)
+          rhs[cell_id] = ( agi(gg_id, cell_id)
+                            * kgi(gg_id, cell_id)
+                            * cs::pow4(tempk(0, cell_id))
+                          + adi(gg_id, cell_id)
+                            * kdi(gg_id, cell_id)
+                            * cs::pow4(cvar_drop_temp[cell_id])
+                           )* cell_vol[cell_id] * c_stefan_onedpi;
+        });
+      }
       else if (   pm_flag[CS_COMBUSTION_3PT] == -1
                && pm_flag[CS_COMBUSTION_EBU] == -1) {
         ctx.parallel_for(n_cells, [=] CS_F_HOST_DEVICE (cs_lnum_t cell_id) {
           rhs[cell_id] = c_stefan * ckg[cell_id]
-                                  * cs_math_pow4(tempk(0, cell_id))
+                                  * cs::pow4(tempk(0, cell_id))
                                   * agi(gg_id, cell_id)
                                   * cell_vol[cell_id]
                                   * onedpi;
@@ -1898,7 +1933,7 @@ _rad_transfer_solve(int bc_type[])
                           * agi(gg_id, cell_id)
                           * c_stefan
                           * cpro_cak[cell_id]
-                          * cs_math_pow4(tempk(class_num, cell_id))
+                          * cs::pow4(tempk(class_num, cell_id))
                           * cell_vol[cell_id]
                           * onedpi;
         });
@@ -1986,7 +2021,35 @@ _rad_transfer_solve(int bc_type[])
      * -------- */
 
     /* (gas phase, precomputed)  */
-    if (pm_flag[CS_COMBUSTION_SLFM] == -1) {
+    if (rt_params->immadfs > 0) {
+      /* MMADF : Compute total and vapor/droplets parts */
+      auto cpro_emi_vap = CS_FI_(rad_emi, 1)->get_val_s();
+      auto cpro_emi_drp = CS_FI_(rad_emi, 2)->get_val_s();
+
+      auto cpro_abs_vap = CS_FI_(rad_abs, 1)->get_val_s();
+      auto cpro_abs_drp = CS_FI_(rad_abs, 2)->get_val_s();
+
+      auto cvar_drop_temp = cs_field(cs::rad::get_drop_temp_id())->get_val_s();
+      ctx.parallel_for(n_cells, [=] CS_F_HOST_DEVICE (cs_lnum_t cell_id) {
+        cs_real_t emi_vap = kgi(gg_id, cell_id) * 4.0 * c_stefan
+                          * cs::pow4(tempk(0, cell_id)) * agi(gg_id, cell_id)
+                          * wq_gg;
+
+        cs_real_t emi_drop = kdi(gg_id, cell_id) * 4.0 * c_stefan
+                           * cs::pow4(cvar_drop_temp[cell_id])
+                           * adi(gg_id, cell_id)
+                           * wq_gg;
+
+        cpro_emi_vap[cell_id] -= emi_vap;
+        cpro_emi_drp[cell_id] -= emi_drop;
+        emim[cell_id] -= (emi_vap + emi_drop);
+
+        /* absom computed here-above, allready OK! */
+        cpro_abs_vap[cell_id] += kgi(gg_id, cell_id) * int_rad_domega[cell_id] * wq_gg;
+        cpro_abs_vap[cell_id] += kdi(gg_id, cell_id) * int_rad_domega[cell_id] * wq_gg;
+      });
+    }
+    else if (pm_flag[CS_COMBUSTION_SLFM] == -1) {
 
       ctx.parallel_for(n_cells, [=] CS_F_HOST_DEVICE (cs_lnum_t cell_id) {
         emim[cell_id] +=   int_emi[cell_id]
@@ -2027,13 +2090,13 @@ _rad_transfer_solve(int bc_type[])
 
         cs_real_t sig_ck_t4
           = 4. * c_stefan * cpro_cak[cell_id]
-               * cs_math_pow4(tempk(class_num, cell_id))
+               * cs::pow4(tempk(class_num, cell_id))
                * agi(gg_id, cell_id)
                * wq_gg;
 
         cs_real_t sig_ck_t3dcp2
           = 16. * c_stefan * cpro_cak[cell_id]
-                * cs_math_pow3(tempk(class_num, cell_id))
+                * cs::pow3(tempk(class_num, cell_id))
                 * agi(gg_id, cell_id)
                 * wq_gg / cp2;
 
@@ -2071,7 +2134,7 @@ _rad_transfer_solve(int bc_type[])
     /* If the ADF model is activated we have to sum
        the spectral flux densities */
 
-    if (rt_params->imoadf >= 1 || rt_params->imfsck == 1) {
+    if (rt_params->imoadf >= 1 || rt_params->imfsck == 1 || rt_params->immadfs > 0) {
       const cs_real_t *qinsp = f_qinsp->val;
       ctx.parallel_for(n_b_faces, [=] CS_F_HOST_DEVICE (cs_lnum_t ifac) {
         iqpato[ifac] += qinsp[gg_id + ifac * nwsgg] * wq_gg;
@@ -2085,7 +2148,7 @@ _rad_transfer_solve(int bc_type[])
   /* The total radiative flux is copied in qinci
    * a) for post-processing reasons and
    * b) in order to calculate bfnet */
-  if (rt_params->imoadf >= 1 || rt_params->imfsck == 1) {
+  if (rt_params->imoadf >= 1 || rt_params->imfsck == 1 || rt_params->immadfs > 0) {
     cs_array_real_copy(n_b_faces, iqpato, f_qinci->val);
   }
 
@@ -2214,6 +2277,21 @@ _rad_transfer_solve(int bc_type[])
 
     }
 
+    /* if MMADF update phase related values */
+    if (rt_params->immadfs > 0) {
+      auto cpro_emi_vap = CS_FI_(rad_emi, 1)->get_val_s();
+      auto cpro_abs_vap = CS_FI_(rad_abs, 1)->get_val_s();
+      auto cpro_tsre_vap = CS_FI_(rad_est, 1)->get_val_s();
+
+      auto cpro_emi_drp  = CS_FI_(rad_emi, 2)->get_val_s();
+      auto cpro_abs_drp  = CS_FI_(rad_abs, 2)->get_val_s();
+      auto cpro_tsre_drp = CS_FI_(rad_est, 2)->get_val_s();
+      ctx.parallel_for(n_cells, [=] CS_F_HOST_DEVICE (cs_lnum_t cell_id) {
+        cpro_tsre_vap[cell_id] = cpro_abs_vap[cell_id] + cpro_emi_vap[cell_id];
+        cpro_tsre_drp[cell_id] = cpro_abs_drp[cell_id] + cpro_emi_drp[cell_id];
+      });
+    }
+
   }
   else {
 
@@ -2311,9 +2389,9 @@ _rad_transfer_solve(int bc_type[])
     for (cs_lnum_t cell_id = 0; cell_id < n_cells; cell_id++)
       s[1] += (absom[cell_id] + emim[cell_id]) * cell_vol[cell_id];
 
-    cs_parall_sum(2, CS_REAL_TYPE, s);
+    cs::parall::sum<2>(s);
 
-    s[0] /= s[1];
+    s[0] /= cs::max(s[1], 1.e-20);
 
     /* Correction of the semi-analytical source term
        by the conservative source term  */
@@ -2366,6 +2444,7 @@ _rad_transfer_solve(int bc_type[])
 
   if (verbosity > 0)
     cs_log_separator(CS_LOG_DEFAULT);
+
 }
 
 /*----------------------------------------------------------------------------*/
@@ -2422,7 +2501,7 @@ _rad_transfer_rcfsk_solve(int  bc_type[])
   cs_array<cs_real_t> flurdb(n_b_faces);
 
   /* Map field arrays */
-  cs_field_t *f_tempb = CS_F_(t_b);
+  cs_field_t *f_tempb = cs_field(cs::rad::get_b_temp_id());
   cs_field_t *f_qinci = CS_F_(qinci);
   cs_field_t *f_xlam  = CS_F_(xlam);
   cs_field_t *f_epa   = CS_F_(epa);
@@ -2432,7 +2511,7 @@ _rad_transfer_rcfsk_solve(int  bc_type[])
   /* ADF model parameters */
   /* Irradiating spectral flux density */
   cs_field_t *f_qinsp = cs_field("spectral_rad_incident_flux");
-  cs_real_t *tempk = cs_field("temperature")->val;
+  auto tempk = cs_field(cs::rad::get_temp_id())->get_val_s();
 
   /* Radiation coefficient kgi and corresponding weight agi
      of the i-th grey gas
@@ -2620,7 +2699,7 @@ _rad_transfer_rcfsk_solve(int  bc_type[])
     }
     else if (pm_flag[CS_COMBUSTION_3PT] == -1) {
       for (cs_lnum_t cell_id = 0; cell_id < n_cells; cell_id++)
-        rhs[cell_id] = c_stefan * ckg[cell_id] * cs_math_pow4(tempk[cell_id])
+        rhs[cell_id] = c_stefan * ckg[cell_id] * cs::pow4(tempk[cell_id])
                        * agi(gg_id, cell_id) * cell_vol[cell_id]
                        * onedpi;
     }

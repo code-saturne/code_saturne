@@ -51,6 +51,43 @@
  * Public function prototypes
  *============================================================================*/
 
+/*--------------------------------------------------------------------------*/
+/*!
+ * \brief set MMADFS data file
+ */
+/*--------------------------------------------------------------------------*/
+
+void
+cs_rad_transfer_set_mmadfs_file
+(
+  const std::string& file_name
+);
+
+/*--------------------------------------------------------------------------*/
+/*!
+ * \brief Determine the radiation coefficients of the MMADFS (multiphase ADF)
+ *        model, as well as the corresponding weights.
+ */
+/*--------------------------------------------------------------------------*/
+
+void
+cs_rad_transfer_mmadfs
+(
+  const cs_real_t  tvloc[], /*!<[in] Vapor temperature */
+  const cs_real_t  tdloc[], /*!<[in] Droplets temperature */
+  const cs_real_t  rdloc[], /*!<[in] Droplets diameter */
+  const cs_real_t  fdloc[], /*!<[in] Droplets fraction */
+  cs_real_t        kvloc[], /*!<[in] Radiation coefficients of the different
+                                     vapor gases. */
+  cs_real_t        kdloc[], /*!<[in] Radiation coefficients of the different
+                                     droplets gases */
+  cs_real_t        avloc[], /*!<[in] weights of the different vapor gases in
+                                     cells */
+  cs_real_t        adloc[], /*!<[in] weights of the different droplets gases
+                                     in cells */
+  cs_real_t        awloc[]  /*!<[in] weights of the different gases at boundaries */
+);
+
 /*----------------------------------------------------------------------------*/
 /*!
  * \brief Determine the radiation coefficients of the ADF 08 model
@@ -100,6 +137,15 @@ cs_rad_transfer_adf50
   cs_span_2d<cs_real_t>& aloc,
   cs_span_2d<cs_real_t>& alocb
 );
+
+/*--------------------------------------------------------------------------*/
+/*!
+ * \brief Finalize and free in allocated memory in ADF models
+ */
+/*--------------------------------------------------------------------------*/
+
+void
+cs_rad_transfer_adf_finalize(void);
 
 /*----------------------------------------------------------------------------*/
 

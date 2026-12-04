@@ -300,10 +300,10 @@ cs_rad_transfer_pun(int                          iband,
         f_qinspe->val[iband + ifac * f_qinspe->dim] =
             stephn * (  (2.0 * theta4[cell_id])
                       + (  abo[ifac + (iband) * n_b_faces]
-                         * f_eps->val[ifac] * cs_math_pow4(twall[ifac])))
+                         * f_eps->val[ifac] * cs::pow4(twall[ifac])))
           / (2.0 - f_eps->val[ifac]);
       } else {
-        cs_real_t tw4 = cs_math_pow4(twall[ifac]);
+        cs_real_t tw4 = cs::pow4(twall[ifac]);
         cs_real_t aaa = 1.5*b_dist[ifac]/ckmel[cell_id]
                         * ( 2. /(2.-f_eps->val[ifac])-1.);
         aa = (aaa*tw4+theta4[cell_id])/(1.+aaa);

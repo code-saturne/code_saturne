@@ -69,6 +69,16 @@ cs_rad_transfer_add_variable_fields(void);
 void
 cs_rad_transfer_add_property_fields(void);
 
+/*--------------------------------------------------------------------------*/
+/*!
+ * \brief Set default values for field ids which are needed in the rad transfer
+ * solver.
+ */
+/*--------------------------------------------------------------------------*/
+
+void
+cs_rad_transfer_set_default_ids(void);
+
 /*----------------------------------------------------------------------------*/
 
 #endif /* CS_RAD_TRANSFER_FIELDS__ */

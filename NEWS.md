@@ -42,6 +42,10 @@
 
 ### Architectural changes:
 
+- Modularization work conducted for the radiation solver. Work now allows to
+  dynamically define basic field ids, hence allowing simplification in the
+  future of the structure of the solver.
+
 - Replaced `cs_debug_wrapper.py` debugger wrapper with `debug_wrapper` shell
   script version, to avoid some environment-related issues with some terminals.
 
@@ -111,6 +115,10 @@
 - The report figures file is now stored in the POST folder
 
 ### Phyiscal modeling
+
+- Add the Multiphase Mixture ADF (MMADF) radiation model for vapor+droplets
+  mixtures, where both gas and droplets are participating media and are made
+  of the same molecules (example: steam and water droplets)
 
 - Add a dedicated combustion model for H2. This is still partly experimental,
   and requires the usage of user functions.
