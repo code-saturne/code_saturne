@@ -936,7 +936,7 @@ Check the setup file and some utilities presence.
             if hdf5.install_dir:
                 config_opts = config_opts + " --with-hdf5=" + hdf5.install_dir
                 med.config_opts += " --with-hdf5=" + hdf5.install_dir
-                cgns.config_opts += " -DCGNS_ENABLE_HDF5=ON -DHD5_DIR=" \
+                cgns.config_opts += " -DCGNS_ENABLE_HDF5=ON -DHDF5_DIR=" \
                     + os.path.join(hdf5.install_dir, "cmake")
                 if os.path.isfile(os.path.join(hdf5.install_dir, 'bin', 'h5pcc')):
                     cgns.config_opts += " -DHDF5_NEED_MPI=TRUE"
