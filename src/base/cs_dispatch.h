@@ -834,27 +834,6 @@ public:
     return true;
   }
 
-  //! Try to launch on the GPU and return false if not available
-  template <class M, class F, class... Args>
-  bool
-  parallel_for_i_faces(const M* m, F&& f, Args&&... args) {
-    const cs_lnum_t n = m->n_i_faces;
-    if (device_ < 0 || use_gpu_ == false) {
-      return false;
-    }
-
-    long l_grid_size = grid_size_;
-    if (l_grid_size < 1) {
-      l_grid_size = (n % block_size_) ? n/block_size_ + 1 : n/block_size_;
-    }
-
-    if (n > 0)
-      cs_cuda_kernel_parallel_for<<<l_grid_size, block_size_, 0, stream_>>>
-        (n, static_cast<F&&>(f), static_cast<Args&&>(args)...);
-
-    return true;
-  }
-
   //! Launch kernel on the GPU with simple sum reduction
   //! The reduction involves an implicit wait().
   template <class T, class F, class... Args>
