@@ -1436,6 +1436,114 @@ _slope_test_gradient_strided_d
   });
 }
 
+/*----------------------------------------------------------------------------*/
+/*!
+ * \brief Compute the upwind gradient used in the pure SOLU schemes
+ *        (observed in the litterature).
+ *
+ * \param[in]     ctx          Reference to dispatch context
+ * \param[in]     inc          Not an increment flag
+ * \param[in]     halo_type    halo type
+ * \param[in]     bc_coeffs    boundary condition structure for the variable
+ * \param[in]     i_massflux   mass flux at interior faces
+ * \param[in]     b_massflux   mass flux at boundary faces
+ * \param[in]     pvar         values
+ * \param[out]    grdpa        upwind gradient
+ */
+/*----------------------------------------------------------------------------*/
+
+template <typename T>
+static void
+_upwind_gradient_d(cs_dispatch_context          &ctx,
+                   const int                     inc,
+                   const cs_halo_type_t          halo_type,
+                   const cs_field_bc_coeffs_t   *bc_coeffs,
+                   const cs_real_t               i_massflux[],
+                   const cs_real_t               b_massflux[],
+                   const cs_real_t     *restrict pvar,
+                   T                  (*restrict grdpa)[3])
+{
+  cs_real_t *coefap = bc_coeffs->a;
+  cs_real_t *coefbp = bc_coeffs->b;
+
+  const cs_mesh_t  *m = cs_glob_mesh;
+  const cs_halo_t  *halo = m->halo;
+  cs_mesh_quantities_t  *fvq = cs_glob_mesh_quantities;
+
+  const cs_lnum_t n_cells = m->n_cells;
+
+  const cs_lnum_2_t *restrict i_face_cells = m->i_face_cells;
+  const cs_lnum_t *restrict b_face_cells = m->b_face_cells;
+  const cs_real_t *restrict cell_vol = fvq->cell_vol;
+  const cs_real_t *restrict i_face_surf = fvq->i_face_surf;
+  const cs_real_t *restrict b_face_surf = fvq->b_face_surf;
+  const cs_nreal_3_t *restrict i_face_u_normal = fvq->i_face_u_normal;
+  const cs_nreal_3_t *restrict b_face_u_normal = fvq->b_face_u_normal;
+  const int *restrict c_disable_flag = (fvq->has_disable_flag) ?
+                                        fvq->c_disable_flag : nullptr;
+
+  /* Parallel or device dispatch */
+  cs_dispatch_sum_type_t i_sum_type = ctx.get_parallel_for_i_faces_sum_type(m);
+  cs_dispatch_sum_type_t b_sum_type = ctx.get_parallel_for_b_faces_sum_type(m);
+
+  cs_device_context &d_ctx = static_cast<cs_device_context&>(ctx);
+
+  d_ctx.parallel_for_i_faces(m, [=] CS_F_HOST_DEVICE (cs_lnum_t  face_id) {
+
+    cs_lnum_t c_id0 = i_face_cells[face_id][0];
+    cs_lnum_t c_id1 = i_face_cells[face_id][1];
+
+    cs_real_t pif = pvar[c_id0];
+    cs_real_t pjf = pvar[c_id1];
+
+    cs_real_t pfac = (i_massflux[face_id] > 0.) ? pif : pjf;
+    pfac *= i_face_surf[face_id];
+
+    T vfac_i[3], vfac_j[3];
+    const T _pfac = static_cast<T>(pfac);
+    for (cs_lnum_t k = 0; k < 3; k++) {
+      vfac_i[k] = _pfac*i_face_u_normal[face_id][k];
+      vfac_j[k] = - vfac_i[k];
+    }
+
+    cs_dispatch_sum<3>(grdpa[c_id0], vfac_i, i_sum_type);
+    cs_dispatch_sum<3>(grdpa[c_id1], vfac_j, i_sum_type);
+
+  });
+
+  d_ctx.parallel_for_b_faces(m, [=] CS_F_HOST_DEVICE (cs_lnum_t  face_id) {
+    cs_lnum_t c_id = b_face_cells[face_id];
+
+    cs_real_t pfac = (b_massflux[face_id] < 0) ?
+                      inc*coefap[face_id] + coefbp[face_id] * pvar[c_id] :
+                      pvar[c_id];
+
+    T vfac[3];
+    const T _pfac = static_cast<T>(pfac * b_face_surf[face_id]);
+    for (cs_lnum_t k = 0; k < 3; k++)
+      vfac[k] = _pfac * b_face_u_normal[face_id][k];
+
+    cs_dispatch_sum<3>(grdpa[c_id], vfac, b_sum_type);
+  });
+
+  d_ctx.parallel_for(n_cells, [=] CS_F_HOST_DEVICE (cs_lnum_t c_id) {
+
+    T unsvol = cs_mq_cell_vol_inv(c_id, c_disable_flag, cell_vol);
+
+    grdpa[c_id][0] *= unsvol;
+    grdpa[c_id][1] *= unsvol;
+    grdpa[c_id][2] *= unsvol;
+
+  });
+
+  ctx.wait();
+
+  /* Synchronization for parallelism or periodicity */
+
+  if (halo != nullptr)
+    cs_halo_sync_r(halo, halo_type, ctx.use_gpu(), grdpa);
+}
+
 #endif /* defined(HAVE_ACCEL) */
 
 /*----------------------------------------------------------------------------
@@ -10255,6 +10363,22 @@ cs_upwind_gradient(cs_dispatch_context          &ctx,
 {
   CS_PROFILE_FUNC_RANGE();
 
+#if defined(HAVE_ACCEL)
+
+  if (ctx.use_gpu()) {
+    _upwind_gradient_d(ctx,
+                       inc,
+                       halo_type,
+                       bc_coeffs,
+                       i_massflux,
+                       b_massflux,
+                       pvar,
+                       grdpa);
+    return;
+  }
+
+#endif // defined(HAVE_ACCEL)
+
   cs_real_t *coefap = bc_coeffs->a;
   cs_real_t *coefbp = bc_coeffs->b;
 
@@ -10278,7 +10402,9 @@ cs_upwind_gradient(cs_dispatch_context          &ctx,
   cs_dispatch_sum_type_t i_sum_type = ctx.get_parallel_for_i_faces_sum_type(m);
   cs_dispatch_sum_type_t b_sum_type = ctx.get_parallel_for_b_faces_sum_type(m);
 
-  ctx.parallel_for_i_faces(m, [=] CS_F_HOST_DEVICE (cs_lnum_t  face_id) {
+  cs_host_context &h_ctx = static_cast<cs_host_context&>(ctx);
+
+  h_ctx.parallel_for_i_faces(m, [=] CS_F_HOST_DEVICE (cs_lnum_t  face_id) {
 
     cs_lnum_t c_id0 = i_face_cells[face_id][0];
     cs_lnum_t c_id1 = i_face_cells[face_id][1];
@@ -10301,7 +10427,7 @@ cs_upwind_gradient(cs_dispatch_context          &ctx,
 
   });
 
-  ctx.parallel_for_b_faces(m, [=] CS_F_HOST_DEVICE (cs_lnum_t  face_id) {
+  h_ctx.parallel_for_b_faces(m, [=] CS_F_HOST_DEVICE (cs_lnum_t  face_id) {
     cs_lnum_t c_id = b_face_cells[face_id];
 
     cs_real_t pfac = (b_massflux[face_id] < 0) ?
@@ -10316,7 +10442,7 @@ cs_upwind_gradient(cs_dispatch_context          &ctx,
     cs_dispatch_sum<3>(grdpa[c_id], vfac, b_sum_type);
   });
 
-  ctx.parallel_for(n_cells, [=] CS_F_HOST_DEVICE (cs_lnum_t c_id) {
+  h_ctx.parallel_for(n_cells, [=] CS_F_HOST_DEVICE (cs_lnum_t c_id) {
 
     T unsvol = cs_mq_cell_vol_inv(c_id, c_disable_flag, cell_vol);
 

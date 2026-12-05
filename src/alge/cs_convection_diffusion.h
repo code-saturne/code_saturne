@@ -445,7 +445,7 @@ cs_upwind_gradient(cs_dispatch_context          &ctx,
                    const cs_field_bc_coeffs_t   *bc_coeffs,
                    const cs_real_t               i_massflux[],
                    const cs_real_t               b_massflux[],
-                   const cs_real_t              *pvar,
+                   const cs_real_t     *restrict pvar,
                    T                           (*grdpa)[3]);
 
 /*----------------------------------------------------------------------------
