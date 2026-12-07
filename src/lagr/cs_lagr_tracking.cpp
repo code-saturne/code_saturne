@@ -969,6 +969,44 @@ _integ_particle_quantities(cs_lagr_particle_set_t          &p_set,
                   br_gaus,
                   n_new_particles);
 
+    /* Molecular diffusion of particle positions (first order scheme only),
+     * S.B. Pope, Turbulent Flows (2000), section 12.7.2, Eq. (12.275):
+     *   dX = ... + sqrt(2 Gamma) dW',  Gamma = nu / sc_molecular,
+     * with dW' independent of the turbulent increments. Following
+     * Eq. (12.277), the same displacement shifts the velocity seen by
+     * grad<U>.dX' when the fluid velocity gradient is available
+     * (see also T.D. Dreeben and S.B. Pope, J. Fluid Mech. 357, 1998).
+     * TODO: Eq. (12.277) also requires a 2 nu Lap<U> drift, whereas
+     * viscous_terms only adds nu Lap<U> to the mean drift. */
+    if (   lagr_model->molecular_diffusion_position
+        && nor == 1
+        && !p_set.flag(p_id, CS_LAGR_PART_IMPOSED_MOTION)) {
+
+      const cs_lnum_t cell_id = p_set.attr_lnum(p_id, CS_LAGR_CELL_ID);
+      const cs_real_t nu = extra->viscl->val[cell_id]
+                         / extra->cromf->val[cell_id];
+      const cs_real_t c_diff
+        = sqrt(2. * nu / lagr_model->sc_molecular * dt_part);
+
+      cs_real_t xi[3];
+      cs_random_normal(3, xi);
+
+      cs_real_t *part_coords = p_set.attr_real_ptr(p_id, CS_LAGR_COORDS);
+      cs_real_t dx_m[3];
+      for (int i = 0; i < 3; i++) {
+        dx_m[i] = c_diff * xi[i];
+        part_coords[i] += dx_m[i];
+      }
+
+      if (extra->grad_vel != nullptr) {
+        cs_real_t *part_vel_seen
+          = p_set.attr_real_ptr(p_id, CS_LAGR_VELOCITY_SEEN);
+        for (int i = 0; i < 3; i++)
+          for (int j = 0; j < 3; j++)
+            part_vel_seen[i] += extra->grad_vel[cell_id][i][j] * dx_m[j];
+      }
+    }
+
     /* Integration of SDEs for orientation of spheroids without inertia */
     int iprev;
     if (nor == 1)

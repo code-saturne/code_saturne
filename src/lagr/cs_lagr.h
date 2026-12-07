@@ -382,6 +382,20 @@ typedef struct {
   /*! Take viscous terms into account */
   bool viscous_terms;
 
+  /*! Molecular diffusion of particle positions (tracer limit):
+      dX = U_p dt + sqrt(2 Gamma) dW', with Gamma = nu / sc_molecular
+      and dW' independent of the turbulent Wiener increments.
+      The particle position then models the position of a molecule (or of a
+      marker such as heat) diffusing with coefficient Gamma, see
+      S.B. Pope, Turbulent Flows, Cambridge University Press (2000),
+      section 12.7.2, Eqs. (12.275)-(12.277), and T.D. Dreeben and
+      S.B. Pope, J. Fluid Mech. 357, 141-166 (1998). */
+  bool molecular_diffusion_position;
+
+  /*! Molecular Schmidt (or Prandtl) number used for the molecular
+      diffusivity of particle positions (Gamma = nu / sc_molecular) */
+  cs_real_t sc_molecular;
+
   /*! Failsafe mode:
       - 0: continue calculation with warning if tracking error occurs
       - 1: stop calculation if tracking error occurs */

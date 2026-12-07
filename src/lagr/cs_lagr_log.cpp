@@ -523,6 +523,17 @@ cs_lagr_log_setup(void)
      _("\n  Take mean viscous term into account: %s\n"),
      _status_b(cs_glob_lagr_model->viscous_terms));
 
+  if (cs_glob_lagr_model->molecular_diffusion_position)
+    cs_log_printf
+      (CS_LOG_SETUP,
+       _("  Molecular diffusion of particle positions: on\n"
+         "    Gamma = nu / sc_molecular, sc_molecular: %14.5e\n"),
+       cs_glob_lagr_model->sc_molecular);
+  else
+    cs_log_printf
+      (CS_LOG_SETUP,
+       _("  Molecular diffusion of particle positions: off\n"));
+
   const char *deposition_value_str[]
     = {N_("none"),
        N_("standard near-wall model")};

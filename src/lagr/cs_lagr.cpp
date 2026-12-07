@@ -195,6 +195,8 @@ static cs_lagr_model_t  _lagr_model
      .n_user_variables = 0,
      .transport_GLM_rotated = false,
      .viscous_terms = false,
+     .molecular_diffusion_position = false,
+     .sc_molecular = 1.0,
      .failsafe_mode = 0,
      .verbosity = 0};
 

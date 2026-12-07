@@ -869,6 +869,23 @@ cs_lagr_options_definition(int         is_restart,
            "with the second order scheme (%s)."),
          "cs_glob_lagr_time_scheme->t_order == 2");
 
+  /* Molecular diffusion of particle positions */
+  if (lagr_model->molecular_diffusion_position) {
+    if (lagr_time_scheme->t_order == 2)
+      cs_parameters_error
+        (CS_ABORT_IMMEDIATE,
+         _("in Lagrangian module"),
+         _("The molecular diffusion of particle positions is not implemented\n"
+           "with the second order scheme (%s)."),
+         "cs_glob_lagr_time_scheme->t_order == 2");
+    if (!(lagr_model->sc_molecular > 0.))
+      cs_parameters_error
+        (CS_ABORT_IMMEDIATE,
+         _("in Lagrangian module"),
+         _("cs_glob_lagr_model->sc_molecular must be > 0 (here %g)."),
+         lagr_model->sc_molecular);
+  }
+
   /* Mass: associated to pressure equation  */
   if (cs_glob_lagr_source_terms->has_twoway_mass == 1)
     _define_st_field("lagr_st_pressure", 1, false);
