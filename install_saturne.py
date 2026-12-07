@@ -554,7 +554,7 @@ class Setup:
                     archive="scotch_7.0.4.tar.gz",
                     url="https://gitlab.inria.fr/scotch/scotch/-/archive/v7.0.4/%s")
         p = self.packages['scotch']
-        p.config_opts = "-DBUILD_LIBSCOTCHMETIS=OFF"
+        p.config_opts = "-DBUILD_LIBSCOTCHMETIS=OFF  -DCMAKE_C_FLAGS=-std=gnu17"
         if self.shared:
             p.config_opts += " -DBUILD_SHARED_LIBS=ON"
 
