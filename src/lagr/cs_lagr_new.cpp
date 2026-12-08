@@ -862,6 +862,8 @@ cs_lagr_new_particle_init(const cs_lnum_t                 particle_range[2],
         eig_vec(phase_id, cell_id, 2, 1) = 0;
         eig_vec(phase_id, cell_id, 2, 2) = 1;
 
+        /* eigenvectors are stored in columns: eig_vec(.., i, k) is
+           component i of eigenvector k */
         cs_math_33_eig_val_vec(sym_rij,
                                tol_err,
                                eig_val.sub_array(phase_id, cell_id),
@@ -878,7 +880,7 @@ cs_lagr_new_particle_init(const cs_lnum_t                 particle_range[2],
           for (int i = 0; i < 3; i++) {
             for (int j = 0; j < 3; j++)
               vel_fluct_coef[i][j] =
-                sqrt(eig_val(0, cell_id, j)) * eig_vec(0, cell_id, j, i);
+                sqrt(eig_val(0, cell_id, j)) * eig_vec(0, cell_id, i, j);
           }
 
           cs_real_33_t inv_vel_fluct_coef;
@@ -1019,11 +1021,11 @@ cs_lagr_new_particle_init(const cs_lnum_t                 particle_range[2],
       for (cs_lnum_t i = 0; i < 3; i++) {
         vel_seen[phase_id*3 + i] = loc_fluid_vel[phase_id][i]
           + vagaus(phase_id, l_id, 0) * sqrt(eig_val(phase_id, c_id, 0))
-            * eig_vec(phase_id, c_id, 0, i)
+            * eig_vec(phase_id, c_id, i, 0)
           + vagaus(phase_id, l_id, 1) * sqrt(eig_val(phase_id, c_id, 1))
-            * eig_vec(phase_id, c_id, 1, i)
+            * eig_vec(phase_id, c_id, i, 1)
           + vagaus(phase_id, l_id, 2) * sqrt(eig_val(phase_id, c_id, 2))
-            * eig_vec(phase_id, c_id, 2, i);
+            * eig_vec(phase_id, c_id, i, 2);
       }
       for (cs_lnum_t ij = 0; ij < 9; ij++) {
         vel_seen_vel_cov[phase_id*9 + ij] = 0.;
