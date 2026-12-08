@@ -728,15 +728,23 @@ _sde_vels_pos_1_st_order_time_integ_mp(cs_lagr_particle_set_t         &p_set,
                                        0, -1);
   }
 
-  cs_array<cs_real_t> lambda(n_phases);
-  cs_array_2d<cs_real_t> loc_fluid_vel(n_phases, 3);
-  cs_array_2d<cs_real_t> part_vel_seen_r(n_phases, 3);
-  cs_array_2d<cs_real_t> old_part_vel_seen_r(n_phases, 3);
-  cs_array_2d<cs_real_t> fluid_vel_r(n_phases, 3);
-  /* already in the local reference frame */
-  auto tlag_r = tlag.get_deep_copy();
-  auto piil_r = piil.get_deep_copy();
-  cs_array_2d<cs_real_t> taup_r(n_phases, 3);
+  /* Local arrays on the stack (no allocation in this per-particle
+     function); tlag is already in the local reference frame */
+  assert(n_phases <= CS_LAGR_MAX_CARRIER_PHASES);
+  cs_real_t lambda[CS_LAGR_MAX_CARRIER_PHASES] = {};
+  cs_real_t loc_fluid_vel[CS_LAGR_MAX_CARRIER_PHASES][3] = {};
+  cs_real_t part_vel_seen_r[CS_LAGR_MAX_CARRIER_PHASES][3] = {};
+  cs_real_t old_part_vel_seen_r[CS_LAGR_MAX_CARRIER_PHASES][3] = {};
+  cs_real_t fluid_vel_r[CS_LAGR_MAX_CARRIER_PHASES][3] = {};
+  cs_real_t tlag_r[CS_LAGR_MAX_CARRIER_PHASES][3];
+  cs_real_t piil_r[CS_LAGR_MAX_CARRIER_PHASES][3];
+  cs_real_t taup_r[CS_LAGR_MAX_CARRIER_PHASES][3] = {};
+  for (int k = 0; k < n_phases; k++) {
+    for (int a = 0; a < 3; a++) {
+      tlag_r[k][a] = tlag(k, a);
+      piil_r[k][a] = piil(k, a);
+    }
+  }
 
   /* Integrate SDE's over particles
    * Note: new particles will be integrated at the next time step, otherwise
@@ -812,22 +820,22 @@ _sde_vels_pos_1_st_order_time_integ_mp(cs_lagr_particle_set_t         &p_set,
     if (   cs_glob_lagr_time_scheme->interpol_field == CS_LAGR_INTERPOL_P1
         || cs_glob_lagr_time_scheme->interpol_field == CS_LAGR_INTERPOL_RT0) {
       for (int i = 0; i < 3; i++) {
-        loc_fluid_vel(phase_id, i) = cvar_vel[phase_id][cell_id][i];
+        loc_fluid_vel[phase_id][i] = cvar_vel[phase_id][cell_id][i];
         for (int j = 0; j < 3; j++)
-          loc_fluid_vel(phase_id, i) += extra_i[phase_id].grad_vel[cell_id][i][j]
+          loc_fluid_vel[phase_id][i] += extra_i[phase_id].grad_vel[cell_id][i][j]
                             * (part_coords[j] - cell_cen[j]);
         if (cs_glob_lagr_time_scheme->interpol_field_limiter
             == CS_LAGR_INTERPOL_LIMITER_LOCAL
             && extra_i[phase_id].cell_vel_min != nullptr) {
-          loc_fluid_vel(phase_id, i)
-            = cs::clamp(loc_fluid_vel(phase_id, i),
+          loc_fluid_vel[phase_id][i]
+            = cs::clamp(loc_fluid_vel[phase_id][i],
                         extra_i[phase_id].cell_vel_min[cell_id][i],
                         extra_i[phase_id].cell_vel_max[cell_id][i]);
         }
         else if (cs_glob_lagr_time_scheme->interpol_field_limiter
                  == CS_LAGR_INTERPOL_LIMITER_GLOBAL) {
-          loc_fluid_vel(phase_id, i)
-            = cs::clamp(loc_fluid_vel(phase_id, i),
+          loc_fluid_vel[phase_id][i]
+            = cs::clamp(loc_fluid_vel[phase_id][i],
                         extra_i[phase_id].vel_min[i],
                         extra_i[phase_id].vel_max[i]);
         }
@@ -835,19 +843,19 @@ _sde_vels_pos_1_st_order_time_integ_mp(cs_lagr_particle_set_t         &p_set,
     }
     else {
       for (int i = 0; i < 3; i++) {
-        loc_fluid_vel(phase_id, i) = cvar_vel[phase_id][cell_id][i];
+        loc_fluid_vel[phase_id][i] = cvar_vel[phase_id][cell_id][i];
       }
     }
 
     for (int i = 0; i < 3; i++) {
-      part_vel_seen_r(phase_id, i) = part_vel_seen[phase_id * 3 + i];
-      old_part_vel_seen_r(phase_id, i) = old_part_vel_seen[phase_id * 3 + i];
-      fluid_vel_r(phase_id, i) = loc_fluid_vel(phase_id, i);
+      part_vel_seen_r[phase_id][i] = part_vel_seen[phase_id * 3 + i];
+      old_part_vel_seen_r[phase_id][i] = old_part_vel_seen[phase_id * 3 + i];
+      fluid_vel_r[phase_id][i] = loc_fluid_vel[phase_id][i];
     }
 
     for (int i = 0; i < 3; i ++) {
-      taup_r(phase_id, i) = taup(phase_id);
-      taup_rm[i] += lambda[phase_id] / taup_r(phase_id, i);
+      taup_r[phase_id][i] = taup(phase_id);
+      taup_rm[i] += lambda[phase_id] / taup_r[phase_id][i];
     }
   }
 
@@ -977,7 +985,7 @@ _sde_vels_pos_1_st_order_time_integ_mp(cs_lagr_particle_set_t         &p_set,
     for (int phase_id = 0; phase_id < n_phases; phase_id++)
       cs_math_33_3_product(trans_m,
           old_part_vel_seen + 3*phase_id,
-          old_part_vel_seen_r.sub_array(phase_id));
+          old_part_vel_seen_r[phase_id]);
 
     /* 1.3 Particle force: - pressure gradient/romp + external force + g */
 
@@ -987,12 +995,12 @@ _sde_vels_pos_1_st_order_time_integ_mp(cs_lagr_particle_set_t         &p_set,
       /* 1.4 - flow velocity  (current and previous) */
 
       cs_math_33_3_product(trans_m,
-                           loc_fluid_vel.sub_array(phase_id),
-                           fluid_vel_r.sub_array(phase_id));
+                           loc_fluid_vel[phase_id],
+                           fluid_vel_r[phase_id]);
 
       /* 1.5 - "piil" term    */
 
-      cs_math_33_3_product(trans_m, piil.sub_array(phase_id), piil_r.sub_array(phase_id));
+      cs_math_33_3_product(trans_m, piil.sub_array(phase_id), piil_r[phase_id]);
 
     }
 
@@ -1009,7 +1017,7 @@ _sde_vels_pos_1_st_order_time_integ_mp(cs_lagr_particle_set_t         &p_set,
 
       for (int phase_id = 0; phase_id < n_phases; phase_id ++) {
         for (int i = 0; i < 3; i++) {
-          taup_r(phase_id, i) = 3.0 / 8.0 * taup[phase_id]
+          taup_r[phase_id][i] = 3.0 / 8.0 * taup[phase_id]
             * (radii[i] * radii[i] * s_p[i] + s_p[3])
             / pow(radii[0] * radii[1] * radii[2], 2.0 / 3.0);
         }
@@ -1053,38 +1061,38 @@ _sde_vels_pos_1_st_order_time_integ_mp(cs_lagr_particle_set_t         &p_set,
     aux10 = 0.5 * taup_rm[id] * (1.0 - aux1m * aux1m);
 
     for (int phase_id = 0; phase_id < n_phases; phase_id ++) {
-      tci = piil_r(phase_id, id) * tlag_r(phase_id, id);
+      tci = piil_r[phase_id][id] * tlag_r[phase_id][id];
       if (cs_glob_lagr_model->cs_used == 1)
-        tci += fluid_vel_r(phase_id, id);
+        tci += fluid_vel_r[phase_id][id];
 
-      cs_real_t multiphase_coef = lambda[phase_id] * taup_rm[id] / taup_r(phase_id, id);
+      cs_real_t multiphase_coef = lambda[phase_id] * taup_rm[id] / taup_r[phase_id][id];
       cs_real_t multiphase_coef2 = cs_math_pow2(multiphase_coef);
 
       /* Compute deterministic coefficients/terms
       ---------------------------------------- */
 
-      cs_real_t taup_ddt = taup_r(phase_id, id) / dt_part;
-      cs_real_t tlag_ddt = tlag_r(phase_id, id) / dt_part;
-      aux1 = exp(-dt_part / taup_r(phase_id, id));
-      aux2 = exp(-dt_part / tlag_r(phase_id, id));
-      aux3 = tlag_r(phase_id, id)
-        / (tlag_r(phase_id, id) - taup_r(phase_id, id));
-      aux3m = tlag_r(phase_id, id)
-        / (tlag_r(phase_id, id) - taup_rm[id]);
-      aux4 = tlag_r(phase_id, id)
-        / (tlag_r(phase_id, id) + taup_r(phase_id, id));
-      aux44 = taup_rm[id] / (tlag_r(phase_id, id) + taup_rm[id]);
+      cs_real_t taup_ddt = taup_r[phase_id][id] / dt_part;
+      cs_real_t tlag_ddt = tlag_r[phase_id][id] / dt_part;
+      aux1 = exp(-dt_part / taup_r[phase_id][id]);
+      aux2 = exp(-dt_part / tlag_r[phase_id][id]);
+      aux3 = tlag_r[phase_id][id]
+        / (tlag_r[phase_id][id] - taup_r[phase_id][id]);
+      aux3m = tlag_r[phase_id][id]
+        / (tlag_r[phase_id][id] - taup_rm[id]);
+      aux4 = tlag_r[phase_id][id]
+        / (tlag_r[phase_id][id] + taup_r[phase_id][id]);
+      aux44 = taup_rm[id] / (tlag_r[phase_id][id] + taup_rm[id]);
 
-      aux5 = tlag_r(phase_id, id) * (1.0 - aux2);
+      aux5 = tlag_r[phase_id][id] * (1.0 - aux2);
       aux6 = cs_math_pow2(bx(phase_id, id, nor-1))
-        * tlag_r(phase_id, id);
-      aux7 = tlag_r(phase_id, id) - taup_r(phase_id, id);
+        * tlag_r[phase_id][id];
+      aux7 = tlag_r[phase_id][id] - taup_r[phase_id][id];
       aux8 = cs_math_pow2(bx(phase_id, id, nor-1))
         * cs_math_pow2(aux3m);
       /* --> trajectory terms */
-      bb = tlag_r(phase_id, id) * _secant_ter2x(taup_ddt, tlag_ddt);
+      bb = tlag_r[phase_id][id] * _secant_ter2x(taup_ddt, tlag_ddt);
       cc = dt_part - aa - bb;
-      ff = lambda[phase_id] / taup_r(phase_id, id) * taup_rm[id];
+      ff = lambda[phase_id] / taup_r[phase_id][id] * taup_rm[id];
 
       ter2f[phase_id] = tci * (1.0 - aux2);
 
@@ -1099,71 +1107,71 @@ _sde_vels_pos_1_st_order_time_integ_mp(cs_lagr_particle_set_t         &p_set,
       ter3p[phase_id] = tci * ff * (ee - dd);
 
       /* Integral for the particles velocity */
-      aux9 = 0.5 * tlag_r(phase_id, id) * (1.0 - aux2 * aux2);
-      aux11 =   taup_rm[id] * tlag_r(phase_id, id)
+      aux9 = 0.5 * tlag_r[phase_id][id] * (1.0 - aux2 * aux2);
+      aux11 =   taup_rm[id] * tlag_r[phase_id][id]
               * (1.0 - aux1m * aux2)
-              / (taup_rm[id] + tlag_r(phase_id, id));
+              / (taup_rm[id] + tlag_r[phase_id][id]);
 
-      ter6p[phase_id] = lambda[phase_id] / taup_r(phase_id, id)
-        * aa * fluid_vel_r(phase_id, id);
+      ter6p[phase_id] = lambda[phase_id] / taup_r[phase_id][id]
+        * aa * fluid_vel_r[phase_id][id];
 
-      ter6x[phase_id] = ff * (dt_part - aa) * fluid_vel_r(phase_id, id);
+      ter6x[phase_id] = ff * (dt_part - aa) * fluid_vel_r[phase_id][id];
 
       ter3x[phase_id] = ff * cc * tci;
 
       if (cs_glob_lagr_model->cs_used == 1) {
         /* Flow-seen velocity terms */
-        ter1f[phase_id] = old_part_vel_seen_r(phase_id, id) * aux2;
+        ter1f[phase_id] = old_part_vel_seen_r[phase_id][id] * aux2;
 
         /* Terms for particle velocity */
-        ter2p[phase_id] = old_part_vel_seen_r(phase_id, id) * dd;
+        ter2p[phase_id] = old_part_vel_seen_r[phase_id][id] * dd;
         ter6p[phase_id] = 0.0;
         ter6x[phase_id] = 0.0;
 
         /* Terms for particle position */
-        ter2x[phase_id] = bb * old_part_vel_seen_r(phase_id, id);
+        ter2x[phase_id] = bb * old_part_vel_seen_r[phase_id][id];
 
         /* Compute the other terms for the covariance matrix of the Gauss vector */
         gam_gagam[phase_id] = (aux9 - aux11) * (aux8 / aux3);
 
         gagam2 = (aux9 - 2.0 * aux11 + aux10) * aux8;
 
-        gam_ome[phase_id] = ( (tlag_r(phase_id, id) - taup_r(phase_id, id))
+        gam_ome[phase_id] = ( (tlag_r[phase_id][id] - taup_r[phase_id][id])
             * (aux5 - aa)
-              - tlag_r(phase_id, id) * aux9
-              - taup_r(phase_id, id) * aux10
-              + (tlag_r(phase_id, id) + taup_r(phase_id, id)) * aux11)
+              - tlag_r[phase_id][id] * aux9
+              - taup_r[phase_id][id] * aux10
+              + (tlag_r[phase_id][id] + taup_r[phase_id][id]) * aux11)
               * aux8;
 
-        gagam_ome = aux3 * (  (tlag_r(phase_id, id) - taup_r(phase_id, id))
+        gagam_ome = aux3 * (  (tlag_r[phase_id][id] - taup_r[phase_id][id])
             * (1.0 - aux2)
-                     - 0.5 * tlag_r(phase_id, id) * (1.0 - aux2 * aux2)
-                     + cs_math_pow2(taup_r(phase_id, id))
-                     / (tlag_r(phase_id, id) + taup_r(phase_id, id))
+                     - 0.5 * tlag_r[phase_id][id] * (1.0 - aux2 * aux2)
+                     + cs_math_pow2(taup_r[phase_id][id])
+                     / (tlag_r[phase_id][id] + taup_r[phase_id][id])
                      * (1.0 - aux1 * aux2)) * aux6;
 
         ome2 = aux7 * (aux7 * dt_part - 2.0
-              * (tlag_r(phase_id, id) * aux5 - taup_r(phase_id, id) * aa))
-             + 0.5 * tlag_r(phase_id, id) * tlag_r(phase_id, id) * aux5
+              * (tlag_r[phase_id][id] * aux5 - taup_r[phase_id][id] * aa))
+             + 0.5 * tlag_r[phase_id][id] * tlag_r[phase_id][id] * aux5
              * (1.0 + aux2)
-             + 0.5 * taup_r(phase_id, id) * taup_r(phase_id, id) * aa * (1.0 + aux1)
-             - 2.0 * aux4 * tlag_r(phase_id, id)
-             * taup_r(phase_id, id) * taup_r(phase_id, id)
+             + 0.5 * taup_r[phase_id][id] * taup_r[phase_id][id] * aa * (1.0 + aux1)
+             - 2.0 * aux4 * tlag_r[phase_id][id]
+             * taup_r[phase_id][id] * taup_r[phase_id][id]
                    * (1.0 - aux1 * aux2);
         ome2 = ome2 * aux8;
       } else {
         /* Flow-seen velocity terms */
-        ter1f[phase_id] = (old_part_vel_seen_r(phase_id, id)
-                          - fluid_vel_r(phase_id, id)) * aux2;
+        ter1f[phase_id] = (old_part_vel_seen_r[phase_id][id]
+                          - fluid_vel_r[phase_id][id]) * aux2;
 
         /* Terms for particle velocity */
-        ter2p[phase_id] = (old_part_vel_seen_r(phase_id, id)
-            - fluid_vel_r(phase_id, id))
+        ter2p[phase_id] = (old_part_vel_seen_r[phase_id][id]
+            - fluid_vel_r[phase_id][id])
           * dd * ff;
 
         /* Terms for particle position */
         ter2x[phase_id] = ff * bb
-          * (old_part_vel_seen_r(phase_id, id) - fluid_vel_r(phase_id, id));
+          * (old_part_vel_seen_r[phase_id][id] - fluid_vel_r[phase_id][id]);
 
         /* Compute the other terms for the covariance matrix of the Gauss vector */
         gam_gagam[phase_id] = aux6 * multiphase_coef * aux3m
@@ -1173,30 +1181,30 @@ _sde_vels_pos_1_st_order_time_integ_mp(cs_lagr_particle_set_t         &p_set,
         gagam2 += multiphase_coef2 * cs_math_pow2(aux3m) * aux6
                 * (0.5 * (1. - aux2 * aux2)
                 - 2 * aux44 * (1. - aux2 * aux1m)
-                + 0.5 * taup_rm[id] / tlag_r(phase_id, id) * (1. - aux1m * aux1m));
+                + 0.5 * taup_rm[id] / tlag_r[phase_id][id] * (1. - aux1m * aux1m));
 
         gam_ome[phase_id] = multiphase_coef * aux6 * aux3m *
-              (- 0.5 * tlag_r(phase_id, id) * (1. - aux2 * aux2)
-               + tlag_r(phase_id, id) * (1. - aux2)
+              (- 0.5 * tlag_r[phase_id][id] * (1. - aux2 * aux2)
+               + tlag_r[phase_id][id] * (1. - aux2)
                + taup_rm[id] * aux44 * (1. - aux2 * aux1m)
                - taup_rm[id] * (1. - aux2));
 
         gagam_ome += multiphase_coef2 * cs_math_pow2(aux3m)
-          * aux6 / tlag_r(phase_id, id)
-               *((tlag_r(phase_id, id) - taup_rm[id]) * (aux5 - aa)
-               - 0.5*cs_math_pow2(tlag_r(phase_id, id)) * (1. - aux2 * aux2)
+          * aux6 / tlag_r[phase_id][id]
+               *((tlag_r[phase_id][id] - taup_rm[id]) * (aux5 - aa)
+               - 0.5*cs_math_pow2(tlag_r[phase_id][id]) * (1. - aux2 * aux2)
                - 0.5*cs_math_pow2(taup_rm[id]) * (1. - aux1m * aux1m)
-               + tlag_r(phase_id, id) * taup_rm[id]*(1. - aux1m * aux2 ));
+               + tlag_r[phase_id][id] * taup_rm[id]*(1. - aux1m * aux2 ));
 
         ome2 += multiphase_coef2 * cs_math_pow2(aux3m)
-          * aux6 / tlag_r(phase_id, id)
-               *((tlag_r(phase_id, id) - taup_rm[id])
-                   * ((tlag_r(phase_id, id) - taup_rm[id]) * dt_part
-                     - 2.*(tlag_r(phase_id, id)*aux5 - taup_rm[id]*aa))
-               +0.5*cs_math_pow2(tlag_r(phase_id, id)) * aux5 * (1 + aux2)
+          * aux6 / tlag_r[phase_id][id]
+               *((tlag_r[phase_id][id] - taup_rm[id])
+                   * ((tlag_r[phase_id][id] - taup_rm[id]) * dt_part
+                     - 2.*(tlag_r[phase_id][id]*aux5 - taup_rm[id]*aa))
+               +0.5*cs_math_pow2(tlag_r[phase_id][id]) * aux5 * (1 + aux2)
                +0.5*cs_math_pow2(taup_rm[id]) * aa * (1 + aux1m)
-               -2.*tlag_r(phase_id, id) * tlag_r(phase_id, id) * taup_rm[id] * taup_rm[id]
-                        /(tlag_r(phase_id, id) + taup_rm[id]) * (1 - aux1m * aux2));
+               -2.*tlag_r[phase_id][id] * tlag_r[phase_id][id] * taup_rm[id] * taup_rm[id]
+                        /(tlag_r[phase_id][id] + taup_rm[id]) * (1 - aux1m * aux2));
 
       }
     }
@@ -1204,37 +1212,37 @@ _sde_vels_pos_1_st_order_time_integ_mp(cs_lagr_particle_set_t         &p_set,
     /* Additional terms when gradient of Tl is not negligible
      * Only valid in the single phase model.
      * */
-    cs_real_t taup_ddt = taup_r(0, id) / dt_part;
-    cs_real_t tlag_ddt = tlag_r(0, id) / dt_part;
+    cs_real_t taup_ddt = taup_r[0][id] / dt_part;
+    cs_real_t tlag_ddt = tlag_r[0][id] / dt_part;
     /* particle positions term */
-    cs_real_t aux5b = taup_r(0, id) * (1.0 - aux1);
+    cs_real_t aux5b = taup_r[0][id] * (1.0 - aux1);
     ter7x = beta[id] * (
-        aux4 * cs_math_pow2(taup_r(0, id)) * dt_part
-      + cs_math_pow2(tlag_r(0, id)) * dt_part * aux2
-      - cs_math_pow3(tlag_r(0, id))*(1. - aux2)
-      + 0.5 * tlag_r(0, id) * (tlag_r(0, id) - 2. * taup_r(0, id))
-            * (dt_part - taup_r(0, id) * (1. - aux2))
-      + aux3 * taup_r(0, id) * (2. * tlag_r(0, id) - taup_r(0, id)) * (aux5 - aux5b)
-      - 0.25 * cs_math_pow3(tlag_r(0, id))
+        aux4 * cs_math_pow2(taup_r[0][id]) * dt_part
+      + cs_math_pow2(tlag_r[0][id]) * dt_part * aux2
+      - cs_math_pow3(tlag_r[0][id])*(1. - aux2)
+      + 0.5 * tlag_r[0][id] * (tlag_r[0][id] - 2. * taup_r[0][id])
+            * (dt_part - taup_r[0][id] * (1. - aux2))
+      + aux3 * taup_r[0][id] * (2. * tlag_r[0][id] - taup_r[0][id]) * (aux5 - aux5b)
+      - 0.25 * cs_math_pow3(tlag_r[0][id])
              * _secant_ter7x(taup_ddt, 0.5*tlag_ddt)
-      - cs_math_pow2(aux4) * cs_math_pow3(taup_r(0, id)) * (1. - aux1*aux2)
+      - cs_math_pow2(aux4) * cs_math_pow3(taup_r[0][id]) * (1. - aux1*aux2)
       );
 
     /* particle velocity term */
     ter7p = beta[id] * (
-      cs_math_pow2(taup_r(0, id)) * aux4 * (1. - aux1 * aux2)
-      - tlag_r(0, id) * dt_part * aux2
-      + 0.5 * tlag_r(0, id) * (tlag_r(0, id) - 2. * taup_r(0, id)) * (1. - aux1)
-      + taup_r(0, id) * aux3 * (2. * tlag_r(0, id) - taup_r(0, id)) * (aux2 - aux1)
-      - 0.25 * cs_math_pow3(tlag_r(0, id)) / dt_part
+      cs_math_pow2(taup_r[0][id]) * aux4 * (1. - aux1 * aux2)
+      - tlag_r[0][id] * dt_part * aux2
+      + 0.5 * tlag_r[0][id] * (tlag_r[0][id] - 2. * taup_r[0][id]) * (1. - aux1)
+      + taup_r[0][id] * aux3 * (2. * tlag_r[0][id] - taup_r[0][id]) * (aux2 - aux1)
+      - 0.25 * cs_math_pow3(tlag_r[0][id]) / dt_part
              * _secant_ter7p(taup_ddt, 0.5*tlag_ddt)
       );
 
     /* velocity seen by the particle */
     ter7f = beta[id] * (
-        tlag_r(0, id) * aux7 * (1. - (1. + dt_part / tlag_r(0, id)) * aux2)
+        tlag_r[0][id] * aux7 * (1. - (1. + dt_part / tlag_r[0][id]) * aux2)
         - 0.5 *cs_math_pow2(aux5)
-        + cs_math_pow2(taup_r(0, id)) / (tlag_r(0, id) + taup_r(0, id))
+        + cs_math_pow2(taup_r[0][id]) / (tlag_r[0][id] + taup_r[0][id])
           * (aux5 - aux2 * aux5b)
         );
 
@@ -1273,15 +1281,15 @@ _sde_vels_pos_1_st_order_time_integ_mp(cs_lagr_particle_set_t         &p_set,
 
       cs_real_t p_mass = p_set.attr_real(p_id, CS_LAGR_MASS);
 
-      cs_real_t ddbr = sqrt(2.0 * _k_boltz * tempf / (p_mass * taup_r(0, id)));
+      cs_real_t ddbr = sqrt(2.0 * _k_boltz * tempf / (p_mass * taup_r[0][id]));
 
-      cs_real_t tix2 =   cs_math_pow2((taup_r(0, id) * ddbr))
-        * (dt_part - taup_r(0, id) * (1.0 - aux1) * (3.0 - aux1) / 2.0);
-      cs_real_t tiu2 =   ddbr * ddbr * taup_r(0, id)
-                       * (1.0 - exp(-2.0 * dt_part / taup_r(0, id))) / 2.0;
+      cs_real_t tix2 =   cs_math_pow2((taup_r[0][id] * ddbr))
+        * (dt_part - taup_r[0][id] * (1.0 - aux1) * (3.0 - aux1) / 2.0);
+      cs_real_t tiu2 =   ddbr * ddbr * taup_r[0][id]
+                       * (1.0 - exp(-2.0 * dt_part / taup_r[0][id])) / 2.0;
 
       cs_real_t tixiu  =
-        cs_math_pow2((ddbr * taup_r(0, id) * (1.0 - aux1))) / 2.0;
+        cs_math_pow2((ddbr * taup_r[0][id] * (1.0 - aux1))) / 2.0;
 
       tbrix2 = tix2 - (tixiu * tixiu) / tiu2;
 
@@ -1328,10 +1336,10 @@ _sde_vels_pos_1_st_order_time_integ_mp(cs_lagr_particle_set_t         &p_set,
       displ_r[id] += ter2x[phase_id] + ter3x[phase_id] + ter6x[phase_id];
 
       /* flow-seen velocity */
-      part_vel_seen_r(phase_id, id)
+      part_vel_seen_r[phase_id][id]
         = ter1f[phase_id] + ter2f[phase_id] + ter3f[phase_id] + ter7f;
       if (cs_glob_lagr_model->cs_used == 0)
-        part_vel_seen_r(phase_id, id) += fluid_vel_r(phase_id, id);
+        part_vel_seen_r[phase_id][id] += fluid_vel_r[phase_id][id];
 
       /* particles velocity */
       part_vel_r[id] += ter2p[phase_id] + ter3p[phase_id] + ter6p[phase_id];
@@ -1357,7 +1365,7 @@ _sde_vels_pos_1_st_order_time_integ_mp(cs_lagr_particle_set_t         &p_set,
     for (int phase_id = 0; phase_id < n_phases; phase_id++) {
       cs_real_t part_vel_seen_p[3] = {0., 0., 0.};
       cs_math_33t_3_product(trans_m,
-                            part_vel_seen_r.sub_array(phase_id),
+                            part_vel_seen_r[phase_id],
                             part_vel_seen_p);
       for (int id = 0; id < 3; id++) {
         if (lambda[phase_id] < 1.e-8) {
@@ -1377,7 +1385,7 @@ _sde_vels_pos_1_st_order_time_integ_mp(cs_lagr_particle_set_t         &p_set,
         if (lambda[phase_id] < 1.0e-8) {
           part_vel_seen[phase_id * 3 + id] = cvar_vel[phase_id][cell_id][id];
         } else {
-          part_vel_seen[phase_id * 3 + id] = part_vel_seen_r(phase_id, id);
+          part_vel_seen[phase_id * 3 + id] = part_vel_seen_r[phase_id][id];
         }
       }
     }
@@ -1548,9 +1556,19 @@ _sde_vels_pos_1_st_order_kernel(cs_lagr_particle_set_t        &p_set,
   cs_real_3_t part_vel_seen_r;
   cs_real_3_t old_part_vel_seen_r;
   cs_real_3_t fluid_vel_r;
-  auto piil_r = piil.get_deep_copy();
-  /* already in the local reference frame */
-  auto tlag_r = tlag.get_deep_copy();
+  /* Local copies on the stack (no allocation in this per-particle kernel);
+     piil_r is filled in the local reference frame below,
+     tlag is already in the local reference frame */
+  const cs_lnum_t n_phases_r = tlag.extent(0);
+  assert(n_phases_r <= CS_LAGR_MAX_CARRIER_PHASES);
+  cs_real_t piil_r[CS_LAGR_MAX_CARRIER_PHASES][3];
+  cs_real_t tlag_r[CS_LAGR_MAX_CARRIER_PHASES][3];
+  for (cs_lnum_t k = 0; k < n_phases_r; k++) {
+    for (int a = 0; a < 3; a++) {
+      piil_r[k][a] = piil(k, a);
+      tlag_r[k][a] = tlag(k, a);
+    }
+  }
   cs_real_3_t taup_r;
 
   /* Integrate SDE's over particles
@@ -1685,7 +1703,7 @@ _sde_vels_pos_1_st_order_kernel(cs_lagr_particle_set_t        &p_set,
         const cs_real_t cr_ratio = (1. + 1.5 * c0 * b2_loc / b2)
                                  / (1. + 1.5 * c0);
         for (int a = 0; a < 3; a++)
-          tlag_r(phase_id, a) /= cr_ratio;
+          tlag_r[phase_id][a] /= cr_ratio;
       }
       for (int a = 0; a < 3; a++)
         q_val[a] += b2_loc;
@@ -1701,7 +1719,7 @@ _sde_vels_pos_1_st_order_kernel(cs_lagr_particle_set_t        &p_set,
       if (   cs_glob_lagr_time_scheme->extended_t_scheme != 0
           && extra->grad_lagr_time != nullptr) {
         const cs_real_t *grad_tl = extra->grad_lagr_time[cell_id];
-        const cs_real_t tl = tlag_r(phase_id, 0);
+        const cs_real_t tl = tlag_r[phase_id][0];
         const cs_real_t diff_t = tl - taup[phase_id];
         for (int a = 0; a < 3; a++) {
           beta_r[a] = 0.;
@@ -1859,7 +1877,7 @@ _sde_vels_pos_1_st_order_kernel(cs_lagr_particle_set_t        &p_set,
 
     /* 1.5 - "piil" term    */
 
-    cs_math_33_3_product(trans_m, piil.sub_array(phase_id), piil_r.sub_array(phase_id));
+    cs_math_33_3_product(trans_m, piil.sub_array(phase_id), piil_r[phase_id]);
 
     /* 1.6 - taup  */
 
@@ -1898,12 +1916,12 @@ _sde_vels_pos_1_st_order_kernel(cs_lagr_particle_set_t        &p_set,
     cs_lagr_sde_step_coeffs_t c;
     _lagr_sde_compute_step_coeffs(dt_part,
                                   taup_r[id],
-                                  tlag_r(phase_id, id),
+                                  tlag_r[phase_id][id],
                                   bx_r[id],
                                   &c);
 
     /* Carrier fluid velocity seen mean drift */
-    cs_real_t tci = piil_r(phase_id, id) * tlag_r(phase_id, id) + fluid_vel_r[id];
+    cs_real_t tci = piil_r[phase_id][id] * tlag_r[phase_id][id] + fluid_vel_r[id];
 
     /* Flow-seen velocity terms (Table 4) */
     ter1f = old_part_vel_seen_r[id] * c.exp_tlag;
@@ -1926,38 +1944,38 @@ _sde_vels_pos_1_st_order_kernel(cs_lagr_particle_set_t        &p_set,
     /* Additional drift terms when gradient of Tl is not negligible */
     if (extra->itytur == 3 && cs::abs(beta_r[id]) > cs_math_epzero) {
       const cs_real_t taup_ddt = taup_r[id] / dt_part;
-      const cs_real_t tlag_ddt = tlag_r(0, id) / dt_part;
-      const cs_real_t theta    = tlag_r(0, id) / (tlag_r(0, id) - taup_r[id]);
-      const cs_real_t harm_tl  = tlag_r(0, id) / (tlag_r(0, id) + taup_r[id]);
-      const cs_real_t aux5     = tlag_r(0, id) * (1.0 - c.exp_tlag);
+      const cs_real_t tlag_ddt = tlag_r[0][id] / dt_part;
+      const cs_real_t theta    = tlag_r[0][id] / (tlag_r[0][id] - taup_r[id]);
+      const cs_real_t harm_tl  = tlag_r[0][id] / (tlag_r[0][id] + taup_r[id]);
+      const cs_real_t aux5     = tlag_r[0][id] * (1.0 - c.exp_tlag);
       const cs_real_t aux5b    = c.a1;
-      const cs_real_t diff_t   = tlag_r(0, id) - taup_r[id];
+      const cs_real_t diff_t   = tlag_r[0][id] - taup_r[id];
 
       ter7x = beta_r[id] * (
           harm_tl * cs_math_pow2(taup_r[id]) * dt_part
-        + cs_math_pow2(tlag_r(0, id)) * dt_part * c.exp_tlag
-        - cs_math_pow3(tlag_r(0, id)) * (1.0 - c.exp_tlag)
-        + 0.5 * tlag_r(0, id) * (tlag_r(0, id) - 2.0 * taup_r[id])
+        + cs_math_pow2(tlag_r[0][id]) * dt_part * c.exp_tlag
+        - cs_math_pow3(tlag_r[0][id]) * (1.0 - c.exp_tlag)
+        + 0.5 * tlag_r[0][id] * (tlag_r[0][id] - 2.0 * taup_r[id])
               * (dt_part - taup_r[id] * (1.0 - c.exp_tlag))
-        + theta * taup_r[id] * (2.0 * tlag_r(0, id) - taup_r[id]) * (aux5 - aux5b)
-        - 0.25 * cs_math_pow3(tlag_r(0, id))
+        + theta * taup_r[id] * (2.0 * tlag_r[0][id] - taup_r[id]) * (aux5 - aux5b)
+        - 0.25 * cs_math_pow3(tlag_r[0][id])
                * _secant_ter7x(taup_ddt, 0.5 * tlag_ddt)
         - cs_math_pow2(harm_tl) * cs_math_pow3(taup_r[id]) * (1.0 - c.exp_taup * c.exp_tlag)
       );
 
       ter7p = beta_r[id] * (
         cs_math_pow2(taup_r[id]) * harm_tl * (1.0 - c.exp_taup * c.exp_tlag)
-        - tlag_r(0, id) * dt_part * c.exp_tlag
-        + 0.5 * tlag_r(0, id) * (tlag_r(0, id) - 2.0 * taup_r[id]) * (1.0 - c.exp_taup)
-        + taup_r[id] * theta * (2.0 * tlag_r(0, id) - taup_r[id]) * (c.exp_tlag - c.exp_taup)
-        - 0.25 * cs_math_pow3(tlag_r(0, id)) / dt_part
+        - tlag_r[0][id] * dt_part * c.exp_tlag
+        + 0.5 * tlag_r[0][id] * (tlag_r[0][id] - 2.0 * taup_r[id]) * (1.0 - c.exp_taup)
+        + taup_r[id] * theta * (2.0 * tlag_r[0][id] - taup_r[id]) * (c.exp_tlag - c.exp_taup)
+        - 0.25 * cs_math_pow3(tlag_r[0][id]) / dt_part
                * _secant_ter7p(taup_ddt, 0.5 * tlag_ddt)
       );
 
       ter7f = beta_r[id] * (
-          tlag_r(0, id) * diff_t * (1.0 - (1.0 + dt_part / tlag_r(0, id)) * c.exp_tlag)
+          tlag_r[0][id] * diff_t * (1.0 - (1.0 + dt_part / tlag_r[0][id]) * c.exp_tlag)
           - 0.5 * cs_math_pow2(aux5)
-          + cs_math_pow2(taup_r[id]) / (tlag_r(0, id) + taup_r[id])
+          + cs_math_pow2(taup_r[id]) / (tlag_r[0][id] + taup_r[id])
             * (aux5 - c.exp_tlag * aux5b)
       );
     } else {
@@ -2195,8 +2213,10 @@ cs_lagr_sde_predict_virtual_partner(const cs_lagr_particle_set_t    &p_set,
   CS_PROFILE_FUNC_RANGE();
 
   static const cs_real_6_t zero_brgaus = {0., 0., 0., 0., 0., 0.};
-  cs_array_2d<cs_real_t> zero_vagaus(taup.size() + 2, 3);
-  zero_vagaus.zero();
+  /* Non-owning view on a stack buffer (no per-particle allocation) */
+  assert(taup.size() <= CS_LAGR_MAX_CARRIER_PHASES);
+  cs_real_t zero_vagaus_buf[(CS_LAGR_MAX_CARRIER_PHASES + 2) * 3] = {0};
+  cs_array_2d<cs_real_t> zero_vagaus(zero_vagaus_buf, taup.size() + 2, 3);
 
   cs_real_3_t dummy_vel, dummy_vel_seen;
 
