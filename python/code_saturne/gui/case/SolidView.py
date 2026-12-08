@@ -143,7 +143,7 @@ class SolidView(QWidget, Ui_Solid):
         self.comboBoxFriction.activated[int].connect(self.slotFriction)
         self.comboBoxGranular.activated[int].connect(self.slotGranular)
         self.comboBoxKinetic.activated[int].connect(self.slotKinetic)
-        self.checkBoxCoupling.clicked.connect(self.slotCoupling)
+        self.checkBoxCoupling.toggled.connect(self.slotCoupling)
 
         # Show / hide polydispersed parameter
         has_qp_qfp = False
@@ -226,13 +226,11 @@ class SolidView(QWidget, Ui_Solid):
         self.modelKinetic.setItem(str_model = model)
 
 
-    @Slot()
+    @Slot(bool)
     def slotCoupling(self, checked):
         """
         check box for polydispersed coupling
         """
-        status = 'off'
-        if checked:
-            status = 'on'
+        status = 'on' if checked else 'off'
         self.mdl.setCouplingStatus(status)
 
