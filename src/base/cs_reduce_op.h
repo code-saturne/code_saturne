@@ -2,7 +2,7 @@
 #define CS_REDUCE_OP_H
 
 /*============================================================================
- * Reduce operatiosn (sum, min, max) using various runtimes (OpenMP, CUDA, ...)
+ * Reduce operations (sum, min, max) using various runtimes (OpenMP, CUDA, ...)
  *============================================================================*/
 
 /*
@@ -511,7 +511,7 @@ min
 
 /*----------------------------------------------------------------------------*/
 /*!
- * \brief  Minimum of values using a chosen dispatch max type.
+ * \brief  Maximum of values using a chosen dispatch max type.
  *
  * This allows calling a unique function for assembly in lambda functions
  * called by a dispatch context for interior or boundary faces.
@@ -539,7 +539,7 @@ max
     cs::atomic::fetch_max(dest, src);
   }
   else if (max_type == CS_OP_SIMPLE) {
-    if (src < *dest)
+    if (src > *dest)
       *dest = src;
   }
 }
@@ -556,7 +556,7 @@ max
 )
 {
   if (max_type == CS_OP_SIMPLE) {
-    if (src < *dest)
+    if (src > *dest)
       *dest = src;
   }
   else if (max_type == CS_OP_ATOMIC) {
@@ -576,7 +576,7 @@ max
 )
 {
   if (max_type == CS_OP_SIMPLE) {
-    if (src < *dest)
+    if (src > *dest)
       *dest = src;
   }
   else if (max_type == CS_OP_ATOMIC) {
@@ -588,7 +588,7 @@ max
 
 /*----------------------------------------------------------------------------*/
 /*!
- * \brief  Minimum of strided array values using a chosen dispatch max type.
+ * \brief  Maximum of strided array values using a chosen dispatch max type.
  *
  * \tparam  dim       array stride
  * \tparam  T         array type
@@ -612,7 +612,7 @@ max
 {
   if (max_type == CS_OP_SIMPLE) {
     for (size_t i = 0; i < dim; i++) {
-      if (src[i] < dest[i])
+      if (src[i] > dest[i])
         dest[i] = src[i];
     }
   }
@@ -636,7 +636,7 @@ max
 {
   if (max_type == CS_OP_SIMPLE) {
     for (size_t i = 0; i < dim; i++) {
-      if (src[i] < dest[i])
+      if (src[i] > dest[i])
         dest[i] = src[i];
     }
   }
@@ -660,7 +660,7 @@ max
 {
   if (max_type == CS_OP_SIMPLE) {
     for (size_t i = 0; i < dim; i++) {
-      if (src[i] < dest[i])
+      if (src[i] > dest[i])
         dest[i] = src[i];
     }
   }
