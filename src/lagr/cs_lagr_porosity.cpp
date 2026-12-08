@@ -56,6 +56,7 @@
 #include "mesh/cs_mesh_quantities.h"
 #include "base/cs_parall.h"
 #include "base/cs_porous_model.h"
+#include "base/cs_profiling.h"
 
 #include "lagr/cs_lagr.h"
 #include "lagr/cs_lagr_particle.h"
@@ -105,6 +106,8 @@
 void
 cs_lagr_porosity(void)
 {
+  CS_PROFILE_FUNC_RANGE();
+
   const cs_mesh_t *mesh = cs_glob_mesh;
   const cs_mesh_quantities_t  *fvq = cs_glob_mesh_quantities;
   const cs_mesh_quantities_t  *mq_g = cs_glob_mesh_quantities_g;

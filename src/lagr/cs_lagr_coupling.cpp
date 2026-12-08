@@ -56,6 +56,7 @@
 #include "base/cs_math.h"
 #include "base/cs_mem.h"
 #include "base/cs_physical_constants.h"
+#include "base/cs_profiling.h"
 #include "base/cs_time_step.h"
 
 #include "mesh/cs_mesh.h"
@@ -105,6 +106,8 @@ static const cs_lnum_t _jv2t[6] = {0, 1, 2, 1, 2, 2};
 void
 cs_lagr_coupling_initialize(void)
 {
+  CS_PROFILE_FUNC_RANGE();
+
   cs_lnum_t n_cells_ext = cs_glob_mesh->n_cells_with_ghosts;
   cs_lagr_extra_module_t *extra = cs_glob_lagr_extra_module;
   cs_lagr_source_terms_t *lag_st = cs_glob_lagr_source_terms;
@@ -469,6 +472,8 @@ cs_lagr_coupling_increment_part_contrib(cs_lagr_particle_set_t       &p_set,
 void
 cs_lagr_coupling_finalize(void)
 {
+  CS_PROFILE_FUNC_RANGE();
+
   cs_lagr_extra_module_t *extra = cs_glob_lagr_extra_module;
   cs_lnum_t n_cells = cs_glob_mesh->n_cells;
 

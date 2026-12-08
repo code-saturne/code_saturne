@@ -67,6 +67,7 @@
 #include "base/cs_parameters.h"
 #include "base/cs_prototypes.h"
 #include "base/cs_time_step.h"
+#include "base/cs_timer_stats.h"
 #include "base/cs_physical_constants.h"
 #include "base/cs_thermal_model.h"
 #include "turb/cs_turbulence_model.h"
@@ -127,6 +128,33 @@
 /*============================================================================
  * Local structure definitions
  *============================================================================*/
+
+/*----------------------------------------------------------------------------
+ * Scoped Lagrangian sub-stage: switches the timer statistics to the given
+ * stage (if defined) for the lifetime of the object, then back.
+ * Combine with CS_PROFILE_RANGE for the matching profiler range.
+ *----------------------------------------------------------------------------*/
+
+class _lagr_stage_timer {
+
+public:
+
+  _lagr_stage_timer(const char  *stage_name)
+  {
+    _t_top_id = cs_timer_stats_switch(cs_timer_stats_id_by_name(stage_name));
+  }
+
+  ~_lagr_stage_timer()
+  {
+    if (_t_top_id > -1)
+      cs_timer_stats_switch(_t_top_id);
+  }
+
+private:
+
+  int  _t_top_id;
+
+};
 
 /*=============================================================================
  * Local Enumeration definitions
@@ -2256,7 +2284,11 @@ cs_lagr_solve_time_step(const int         itypfb[],
   if (cs_field_by_name_try("velocity_1") != nullptr)
     iprev = 0;
 
-  cs_lagr_injection(iprev, itypfb, vislen);
+  {
+    CS_PROFILE_RANGE("lagr_injection");
+    _lagr_stage_timer stage("lagr_injection_stage");
+    cs_lagr_injection(iprev, itypfb, vislen);
+  }
 
   /* Initialization for the agglomeration/fragmentation models
      --------------------------------------------------------- */
@@ -2358,6 +2390,10 @@ cs_lagr_solve_time_step(const int         itypfb[],
        Maybe can be replaced with
        extra_i[phase_id].cvar_rij->n_time_vals > 1) ? 1 : 0; */
     const int prev_exist = cs_glob_lagr_model->cs_used;
+
+    /* Timer stage closed after the loop on phases (no early exit) */
+    int t_fluid_top_id = cs_timer_stats_switch
+                           (cs_timer_stats_id_by_name("lagr_fluid_stage"));
 
     for (int phase_id = 0; phase_id < n_phases; phase_id ++) {
       if (extra_i[phase_id].cvar_rij != nullptr) {
@@ -2523,6 +2559,9 @@ cs_lagr_solve_time_step(const int         itypfb[],
       }
     }
 
+    if (t_fluid_top_id > -1)
+      cs_timer_stats_switch(t_fluid_top_id);
+
     /* Particles progression
        --------------------- */
 
@@ -2677,8 +2716,10 @@ cs_lagr_solve_time_step(const int         itypfb[],
        -------------------------------------- */
 
     if (   cs_glob_lagr_time_scheme->iilagr == CS_LAGR_TWOWAY_COUPLING
-        && cs_glob_lagr_time_scheme->cell_wise_integ == 1)
+        && cs_glob_lagr_time_scheme->cell_wise_integ == 1) {
+      _lagr_stage_timer stage("lagr_coupling_stage");
       cs_lagr_coupling_initialize();
+    }
 
     /* Location of particles - boundary conditions for particle positions
        ------------------------------------------------------------------ */
@@ -2725,8 +2766,10 @@ cs_lagr_solve_time_step(const int         itypfb[],
 
     cs_lagr_sde_model_vapour_budget_finalize();
 
-    if (cs_glob_lagr_time_scheme->iilagr == CS_LAGR_TWOWAY_COUPLING)
+    if (cs_glob_lagr_time_scheme->iilagr == CS_LAGR_TWOWAY_COUPLING) {
+      _lagr_stage_timer stage("lagr_coupling_stage");
       cs_lagr_coupling_finalize();
+    }
 
     /* Update residence time */
 

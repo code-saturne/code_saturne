@@ -73,6 +73,9 @@
 /// Adds a mark in a profile that corresponds to the current file and line.
 #define CS_PROFILE_MARK_LINE()
 
+/// Annotates the enclosing scope with a given name (string literal).
+#define CS_PROFILE_RANGE(name)
+
 /*----------------------------------------------------------------------------
  * Profiling with NVIDIA NVTX3
  *----------------------------------------------------------------------------*/
@@ -81,20 +84,65 @@
 
 #include <cuda_profiler_api.h>
 
+/* The C++ NVTX3 wrapper is not shipped with older CUDA toolkits;
+   fall back to the (header-only) NVTX3 C API in that case. */
+
+#if defined(__has_include)
+#  if __has_include(<nvtx3/nvtx3.hpp>)
+#    define CS_PROFILING_HAVE_NVTX3_HPP
+#  endif
+#endif
+
+#if defined(CS_PROFILING_HAVE_NVTX3_HPP)
+
 #include <nvtx3/nvtx3.hpp>
-// #include <nvToolsExt.h>
-
-// Start profiling, when activated by code.
-#define CS_PROFILE_START() {cudaProfilerStart();}
-
-// Stop profiling, when activated by code.
-#define CS_PROFILE_STOP() {cudaProfilerStop();}
 
 /// Annotates a whole function.
 #define CS_PROFILE_FUNC_RANGE() NVTX3_FUNC_RANGE()
 
 /// Adds a mark in a profile that corresponds to the current file and line.
 #define CS_PROFILE_MARK_LINE() nvtx3::mark(__FILE__ ":" CS_STRINGIFY(__LINE__))
+
+/// Annotates the enclosing scope with a given name (string literal).
+#define CS_PROFILE_RANGE(name) \
+  nvtx3::scoped_range CS_COMBINE(_cs_psr_, __LINE__){name};
+
+#else
+
+#include <nvtx3/nvToolsExt.h>
+
+/* Helper class for scoped range
+ *------------------------------*/
+
+class cs_profiling_scoped_range {
+public:
+  // Constructor
+  cs_profiling_scoped_range(const char *descr)
+  { nvtxRangePushA(descr); }
+
+  // Destructor
+  ~cs_profiling_scoped_range()
+  { nvtxRangePop(); }
+};
+
+/// Annotates a whole function.
+#define CS_PROFILE_FUNC_RANGE() \
+  cs_profiling_scoped_range _cs_psr = cs_profiling_scoped_range(__func__);
+
+/// Adds a mark in a profile that corresponds to the current file and line.
+#define CS_PROFILE_MARK_LINE() nvtxMarkA(__FILE__ ":" CS_STRINGIFY(__LINE__))
+
+/// Annotates the enclosing scope with a given name (string literal).
+#define CS_PROFILE_RANGE(name) \
+  cs_profiling_scoped_range CS_COMBINE(_cs_psr_, __LINE__)(name);
+
+#endif
+
+// Start profiling, when activated by code.
+#define CS_PROFILE_START() {cudaProfilerStart();}
+
+// Stop profiling, when activated by code.
+#define CS_PROFILE_STOP() {cudaProfilerStop();}
 
 /*----------------------------------------------------------------------------
  * Profiling with AMD ROCTX
@@ -131,6 +179,10 @@ public:
 
 /// Adds a mark in a profile that corresponds to the current file and line.
 #define CS_PROFILE_MARK_LINE() roctxMarkA(__FILE__ ":" CS_STRINGIFY(__LINE__))
+
+/// Annotates the enclosing scope with a given name (string literal).
+#define CS_PROFILE_RANGE(name) \
+  cs_profiling_scoped_range CS_COMBINE(_cs_psr_, __LINE__)(name);
 
 /*----------------------------------------------------------------------------*/
 

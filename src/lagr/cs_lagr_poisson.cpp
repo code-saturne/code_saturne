@@ -56,6 +56,7 @@
 #include "mesh/cs_mesh.h"
 #include "mesh/cs_mesh_quantities.h"
 #include "base/cs_parameters.h"
+#include "base/cs_profiling.h"
 #include "alge/cs_gradient.h"
 #include "alge/cs_face_viscosity.h"
 
@@ -377,6 +378,8 @@ _lageqp(cs_real_t   *velocityl,
 void
 cs_lagr_poisson(const int  itypfb[])
 {
+  CS_PROFILE_FUNC_RANGE();
+
   cs_lnum_t n_cells   = cs_glob_mesh->n_cells;
   cs_lnum_t n_cells_ext = cs_glob_mesh->n_cells_with_ghosts;
   cs_lnum_t n_b_faces = cs_glob_mesh->n_b_faces;

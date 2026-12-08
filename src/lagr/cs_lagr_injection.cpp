@@ -52,6 +52,7 @@
 #include "base/cs_mem.h"
 
 #include "base/cs_boundary_zone.h"
+#include "base/cs_profiling.h"
 #include "base/cs_volume_zone.h"
 
 #include "comb/cs_coal.h"
@@ -834,6 +835,8 @@ cs_lagr_injection(int        time_id,
                   const int  itypfb[],
                   cs_real_t  visc_length[])
 {
+  CS_PROFILE_FUNC_RANGE();
+
   CS_UNUSED(itypfb);
 
   /* We may be mapped to an auxiliary field with no previous time id */

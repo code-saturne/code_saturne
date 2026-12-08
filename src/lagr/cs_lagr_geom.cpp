@@ -47,6 +47,7 @@
 
 #include "base/cs_math.h"
 #include "base/cs_mem.h"
+#include "base/cs_profiling.h"
 #include "mesh/cs_mesh.h"
 #include "mesh/cs_mesh_quantities.h"
 #include "lagr/cs_lagr.h"
@@ -101,6 +102,8 @@
 void
 cs_lagr_geom(void)
 {
+  CS_PROFILE_FUNC_RANGE();
+
   cs_mesh_t            *mesh = cs_glob_mesh;
 
   const cs_nreal_3_t *restrict b_face_u_normal

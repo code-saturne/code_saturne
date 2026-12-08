@@ -189,8 +189,20 @@ cs_time_stepping(void)
                                           "lagrangian_stage",
                                           "Lagrangian Module");
     cs_timer_stats_create("lagrangian_stage",
+                          "lagr_injection_stage",
+                          "particle injection");
+    cs_timer_stats_create("lagrangian_stage",
+                          "lagr_fluid_stage",
+                          "carrier fluid quantities");
+    cs_timer_stats_create("lagrangian_stage",
                           "particle_displacement_stage",
                           "particle displacement");
+    cs_timer_stats_create("lagrangian_stage",
+                          "lagr_coupling_stage",
+                          "two-way coupling");
+    cs_timer_stats_create("lagrangian_stage",
+                          "lagr_statistics_stage",
+                          "particle statistics");
   }
 
   /* End of modules initialization

@@ -57,6 +57,7 @@
 #include "bft/bft_error.h"
 
 #include "base/cs_physical_constants.h"
+#include "base/cs_profiling.h"
 #include "base/cs_prototypes.h"
 #include "base/cs_random.h"
 #include "base/cs_thermal_model.h"
@@ -277,6 +278,8 @@ cs_lagr_resuspension_init_deposited(void)
 void
 cs_lagr_resuspension(void)
 {
+  CS_PROFILE_FUNC_RANGE();
+
   cs_lagr_particle_set_t& p_set = cs_lagr_get_particle_set_ref();
 
   cs_lagr_boundary_interactions_t *lag_bi = cs_glob_lagr_boundary_interactions;

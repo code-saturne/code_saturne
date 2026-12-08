@@ -60,6 +60,7 @@
 #include "base/cs_order.h"
 #include "base/cs_parall.h"
 #include "base/cs_restart_default.h"
+#include "base/cs_profiling.h"
 #include "base/cs_timer_stats.h"
 #include "base/cs_time_step.h"
 
@@ -4830,6 +4831,11 @@ cs_lagr_stat_prepare(void)
 void
 cs_lagr_stat_update(void)
 {
+  CS_PROFILE_FUNC_RANGE();
+
+  int t_top_id
+    = cs_timer_stats_switch(cs_timer_stats_id_by_name("lagr_statistics_stage"));
+
   /* Update statistics for events first */
 
   cs_lagr_event_set_t *bi_events = cs_lagr_event_set_boundary_interaction();
@@ -4900,6 +4906,9 @@ cs_lagr_stat_update(void)
 
   _cs_lagr_stat_set_active_event_time(CS_LAGR_STAT_GROUP_TRACKING_EVENT,
                                       ts->nt_cur-1);
+
+  if (t_top_id > -1)
+    cs_timer_stats_switch(t_top_id);
 }
 
 /*----------------------------------------------------------------------------*/
