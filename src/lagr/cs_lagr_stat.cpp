@@ -505,17 +505,17 @@ _vol_fraction(const void                 *input,
 
     for (cs_lnum_t p_id = 0; p_id < p_set.n_particles; p_id++) {
 
-      cs_real_t diam = p_set.attr_real(p_id, CS_LAGR_DIAMETER);
+      cs_real_t diam = p_set.diameter(p_id);
 
       /* Increment statistic in the ending cell when a single subiter is made
        * and the starting cell when a cell-wise-integration is considered */
       cs_lnum_t cell_id;
       if (cs_glob_lagr_time_scheme->cell_wise_integ == 0)
-        cell_id = p_set.attr_lnum(p_id, CS_LAGR_CELL_ID);
+        cell_id = p_set.cell_id(p_id);
       else
-        cell_id = p_set.attr_n_lnum(p_id, 1, CS_LAGR_CELL_ID);
+        cell_id = p_set.cell_id_prev(p_id);
 
-      cs_real_t p_weight = p_set.attr_real(p_id, CS_LAGR_STAT_WEIGHT);
+      cs_real_t p_weight = p_set.stat_weight(p_id);
 
       if (cell_id < 0 || cell_id >= n_elts)
         continue;
@@ -537,17 +537,17 @@ _vol_fraction(const void                 *input,
       int p_class = p_set.attr_lnum(p_id, CS_LAGR_STAT_CLASS);
 
       if (p_class == class_id) {
-        cs_real_t diam = p_set.attr_real(p_id, CS_LAGR_DIAMETER);
+        cs_real_t diam = p_set.diameter(p_id);
 
         /* Increment statistic in the ending cell when a single subiter is made
          * and the starting cell when a cell-wie-integration is considered */
         cs_lnum_t cell_id;
         if (cs_glob_lagr_time_scheme->cell_wise_integ == 0)
-          cell_id = p_set.attr_lnum(p_id, CS_LAGR_CELL_ID);
+          cell_id = p_set.cell_id(p_id);
         else
-          cell_id = p_set.attr_n_lnum(p_id, 1, CS_LAGR_CELL_ID);
+          cell_id = p_set.cell_id_prev(p_id);
 
-        cs_real_t p_weight = p_set.attr_real(p_id, CS_LAGR_STAT_WEIGHT);
+        cs_real_t p_weight = p_set.stat_weight(p_id);
 
         if (cell_id < 0 || cell_id >= n_elts)
           continue;

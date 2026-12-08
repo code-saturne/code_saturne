@@ -1555,7 +1555,7 @@ cs_lagr_new_particle_init(const cs_lnum_t                 particle_range[2],
         user_attr[i] = 0.0;
     }
 
-    cs_lagr_particles_current_to_previous(p_set, p_id);
+    p_set.current_to_previous(p_id);
 
   } /* End loop over new particles */
 
