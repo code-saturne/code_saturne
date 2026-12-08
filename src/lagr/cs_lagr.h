@@ -170,6 +170,17 @@ typedef enum {
   CS_LAGR_INTERPOL_LIMITER_LOCAL       = 4  /*!< Local neighborhood clamp */
 } cs_lagr_interpol_limiter_t;
 
+/*! Viscous diffusion of the Reynolds stresses in the velocity seen SDE */
+/*----------------------------------------------------------------------*/
+
+typedef enum {
+  CS_LAGR_VISCOUS_RIJ_OFF   = 0, /*!< Not taken into account */
+  CS_LAGR_VISCOUS_RIJ_NOISE = 1  /*!< Whole \f$ \tens{D}^\nu \f$ in the
+                                      diffusion: \f$ \tens{B}\tens{B}^T =
+                                      \frac{2}{3}(C_R-1) \varepsilon
+                                      \tens{I} + \tens{D}^\nu \f$ */
+} cs_lagr_viscous_rij_t;
+
 /*! Fixed maximum sizes */
 /*----------------------*/
 
@@ -381,6 +392,20 @@ typedef struct {
 
   /*! Take viscous terms into account */
   bool viscous_terms;
+
+  /*! Viscous diffusion of the Reynolds stresses
+      \f$ D^\nu_{ij} = \partial_k (\nu \partial_k R_{ij}) \f$
+      in the velocity seen SDE (second order turbulence models, fluid
+      particles, first order time scheme). With
+      \ref CS_LAGR_VISCOUS_RIJ_NOISE, the diffusion tensor of the velocity
+      seen is \f$ \tens{B}\tens{B}^T = \frac{2}{3}(C_R-1) \varepsilon
+      \tens{I} + \tens{D}^\nu \f$, the Rotta constant
+      \f$ C_R = 1 + \frac{3}{2}C_0 \f$ (and the drift \f$ 1/T_L \f$)
+      being raised locally to
+      \f$ 1 - \frac{3}{2\varepsilon} \lambda_{\min}(\tens{D}^\nu) \f$
+      when needed for \f$ \tens{B}\tens{B}^T \f$ to be positive
+      semi-definite. */
+  cs_lagr_viscous_rij_t viscous_rij;
 
   /*! Molecular diffusion of particle positions (tracer limit):
       dX = U_p dt + sqrt(2 Gamma) dW', with Gamma = nu / sc_molecular
@@ -1153,6 +1178,10 @@ typedef struct {
 
   /* Lagrangian time field */
   cs_field_t *lagr_time;
+
+  /* (if viscous_rij) diffusion tensor of the velocity seen including the
+     viscous diffusion of the Reynolds stresses (post-processing) */
+  cs_field_t *rij_visc_noise;
 
   /* (if extended_t_scheme) gradient of Lagrangien time */
   cs_real_3_t *grad_lagr_time;

@@ -886,6 +886,43 @@ cs_lagr_options_definition(int         is_restart,
          lagr_model->sc_molecular);
   }
 
+  /* Viscous diffusion of the Reynolds stresses */
+  if (lagr_model->viscous_rij != CS_LAGR_VISCOUS_RIJ_OFF) {
+    if (   lagr_model->viscous_rij != CS_LAGR_VISCOUS_RIJ_NOISE
+        || lagr_time_scheme->t_order == 2
+        || lagr_model->cs_used != 1
+        || lagr_model->idistu != 1
+        || cs_glob_turb_model->order != CS_TURB_SECOND_ORDER)
+      cs_parameters_error
+        (CS_ABORT_IMMEDIATE,
+         _("in Lagrangian module"),
+         _("The viscous diffusion of the Reynolds stresses in the velocity\n"
+           "seen SDE (cs_glob_lagr_model->viscous_rij = %d) requires:\n"
+           "  - viscous_rij = CS_LAGR_VISCOUS_RIJ_NOISE;\n"
+           "  - the first order time scheme (t_order = 1, here %d);\n"
+           "  - code_saturne as carrier phase solver;\n"
+           "  - the turbulent dispersion model (idistu = 1, here %d);\n"
+           "  - a second order turbulence model (Rij or tau-SGS)."),
+         (int)lagr_model->viscous_rij,
+         lagr_time_scheme->t_order,
+         lagr_model->idistu);
+
+    /* The anisotropic diffusion is integrated in the eigenbasis of B.B^T,
+       which requires an isotropic drift in the global frame */
+    if (   lagr_model->modcpl != 0
+        || lagr_model->shape != CS_LAGR_SHAPE_SPHERE_MODEL
+        || lagr_model->deposition != 0)
+      cs_parameters_error
+        (CS_ABORT_IMMEDIATE,
+         _("in Lagrangian module"),
+         _("viscous_rij = CS_LAGR_VISCOUS_RIJ_NOISE requires fluid particles\n"
+           "(modcpl = 0, here %d), spherical particles (shape = 0, here %d)\n"
+           "and no deposition model (deposition = 0, here %d)."),
+         lagr_model->modcpl,
+         lagr_model->shape,
+         lagr_model->deposition);
+  }
+
   /* Mass: associated to pressure equation  */
   if (cs_glob_lagr_source_terms->has_twoway_mass == 1)
     _define_st_field("lagr_st_pressure", 1, false);

@@ -195,6 +195,7 @@ static cs_lagr_model_t  _lagr_model
      .n_user_variables = 0,
      .transport_GLM_rotated = false,
      .viscous_terms = false,
+     .viscous_rij = CS_LAGR_VISCOUS_RIJ_OFF,
      .molecular_diffusion_position = false,
      .sc_molecular = 1.0,
      .failsafe_mode = 0,
@@ -378,6 +379,7 @@ static void _lagr_map_field_initialize(cs_lnum_t n_phases)
     _lagr_extra_module[phase_id].grad_vel = nullptr;
     _lagr_extra_module[phase_id].grad_tempf = nullptr;
     _lagr_extra_module[phase_id].lagr_time = nullptr;
+    _lagr_extra_module[phase_id].rij_visc_noise = nullptr;
     _lagr_extra_module[phase_id].grad_lagr_time = nullptr;
     _lagr_extra_module[phase_id].anisotropic_lagr_time = nullptr;
     _lagr_extra_module[phase_id].anisotropic_bx = nullptr;
@@ -600,6 +602,9 @@ _lagr_map_fields_default(void)
 
       _lagr_extra_module[phase_id].lagr_time
         = cs_field_by_name_try("lagr_time");
+
+      _lagr_extra_module[phase_id].rij_visc_noise
+        = cs_field_by_name_try("lagr_rij_viscous_noise");
 
       _lagr_extra_module[phase_id].cpro_cp
         = cs_field_by_name_try("specific_heat");
@@ -1079,6 +1084,23 @@ cs_lagr_add_fields(void)
 
   f->set_key_int(k_log, 1);
   f->set_key_int(k_vis, 1);
+
+  /* Viscous diffusion of the Reynolds stresses D^nu, and diffusion tensor
+     of the velocity seen including it */
+
+  if (cs_glob_lagr_model->viscous_rij != CS_LAGR_VISCOUS_RIJ_OFF) {
+    const char *f_names[] = {"lagr_rij_viscous_diffusion",
+                             "lagr_rij_viscous_noise"};
+    for (int i = 0; i < 2; i++) {
+      f = cs_field_create(f_names[i],
+                          CS_FIELD_INTENSIVE | CS_FIELD_PROPERTY,
+                          CS_MESH_LOCATION_CELLS,
+                          6,
+                          false);
+      f->set_key_int(k_log, 1);
+      f->set_key_int(k_vis, 1);
+    }
+  }
 
   /* Add TKE for DRSM and LES models */
 
@@ -2153,7 +2175,7 @@ cs_lagr_solve_time_step(const int         itypfb[],
     const int prev_exist = cs_glob_lagr_model->cs_used;
 
     for (int phase_id = 0; phase_id < n_phases; phase_id ++) {
-      if (extra_i[phase_id].itytur == 3) {
+      if (extra_i[phase_id].cvar_rij != nullptr) {
         /* save previous value for the kinetic energy */
         cs_real_t *v_k = extra_i[phase_id].cvar_k->val;
         cs_real_t *v_rij = extra_i[phase_id].cvar_rij->vals[prev_exist];

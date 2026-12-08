@@ -167,6 +167,7 @@ _x_expm1_p(double x)
   return -expm1(-invx) - e * invx;
 }
 
+
 // secant slope (f(b)-f(a)) / (b-a), numerically stable
 static inline double
 _secant_ter2p(double a,
@@ -1504,6 +1505,26 @@ _sde_vels_pos_1_st_order_kernel(cs_lagr_particle_set_t        &p_set,
       && cs_glob_lagr_model->modcpl == 0)
     local_reference_frame = false;
 
+  /* Diffusion coefficients and Tl gradient drift, in the local frame */
+
+  cs_real_t bx_r[3], beta_r[3];
+  for (int i = 0; i < 3; i++) {
+    bx_r[i] = bx(phase_id, i, nor-1);
+    beta_r[i] = beta[i];
+  }
+
+  /* Whole viscous diffusion of the Reynolds stresses in the noise:
+     B.B^T = (C_R - 1) 2/3 eps I + D^nu = b^2 I + D^nu, with the Rotta
+     constant C_R raised locally to 1 - 3/(2 eps) lambda_min(D^nu) when
+     needed for B.B^T to be positive semi-definite; the drift 1/Tl, which
+     scales as C_R, follows. The drift being isotropic, the SDEs are
+     integrated exactly in the eigenbasis of B.B^T */
+
+  const bool visc_noise
+    = (cs_glob_lagr_model->viscous_rij == CS_LAGR_VISCOUS_RIJ_NOISE);
+  if (visc_noise)
+    local_reference_frame = true;
+
   /* Obtain the mean particle velocity for each cell, if present */
 
   cs_field_t *stat_vel = nullptr;
@@ -1641,7 +1662,57 @@ _sde_vels_pos_1_st_order_kernel(cs_lagr_particle_set_t        &p_set,
     /* Global reference frame --> local reference frame depending on model
        =================================================================== */
 
-    switch (cs_glob_lagr_model->shape) {
+    if (visc_noise) {
+      const cs_real_t *d_nu
+        = cs_field_by_name("lagr_rij_viscous_diffusion")->val + 6*cell_id;
+      const cs_real_t d_mat[3][3] = {{d_nu[0], d_nu[3], d_nu[5]},
+                                     {d_nu[3], d_nu[1], d_nu[4]},
+                                     {d_nu[5], d_nu[4], d_nu[2]}};
+      cs_real_t d_norm = 0.;
+      for (int i = 0; i < 3; i++)
+        for (int j = 0; j < 3; j++)
+          d_norm += cs_math_pow2(d_mat[i][j]);
+
+      cs_real_t q_val[3], q_vec[3][3];
+      cs_math_33_eig_val_vec(d_mat, 1.e-14 * sqrt(d_norm), q_val, q_vec);
+
+      /* Local Rotta constant: C_R* / C_R = (1 + 3/2 C0 b*^2/b^2)
+         / (1 + 3/2 C0), with b*^2 = max(b^2, -lambda_min(D^nu)) */
+      const cs_real_t b2 = cs_math_pow2(bx(phase_id, 0, nor-1));
+      const cs_real_t b2_loc = cs::max(b2, -q_val[0]);
+      if (b2_loc > b2 && b2 > 0.) {
+        const cs_real_t c0 = cs_turb_crij_c0;
+        const cs_real_t cr_ratio = (1. + 1.5 * c0 * b2_loc / b2)
+                                 / (1. + 1.5 * c0);
+        for (int a = 0; a < 3; a++)
+          tlag_r(phase_id, a) /= cr_ratio;
+      }
+      for (int a = 0; a < 3; a++)
+        q_val[a] += b2_loc;
+
+      /* Rows of trans_m are the eigenvectors of B.B^T */
+      for (int a = 0; a < 3; a++) {
+        bx_r[a] = sqrt(cs::max(q_val[a], 0.));
+        for (int i = 0; i < 3; i++)
+          trans_m[a][i] = q_vec[i][a];
+      }
+
+      /* Tl gradient drift: B.B^T grad(Tl) / (Tl - taup) */
+      if (   cs_glob_lagr_time_scheme->extended_t_scheme != 0
+          && extra->grad_lagr_time != nullptr) {
+        const cs_real_t *grad_tl = extra->grad_lagr_time[cell_id];
+        const cs_real_t tl = tlag_r(phase_id, 0);
+        const cs_real_t diff_t = tl - taup[phase_id];
+        for (int a = 0; a < 3; a++) {
+          beta_r[a] = 0.;
+          if (cs::abs(diff_t) >= cs_math_epzero * taup[phase_id])
+            beta_r[a] = q_val[a] * cs_math_3_dot_product(trans_m[a], grad_tl)
+                      / diff_t;
+        }
+      }
+    }
+
+    else switch (cs_glob_lagr_model->shape) {
 
     case CS_LAGR_SHAPE_SPHERE_MODEL:
       {
@@ -1828,7 +1899,7 @@ _sde_vels_pos_1_st_order_kernel(cs_lagr_particle_set_t        &p_set,
     _lagr_sde_compute_step_coeffs(dt_part,
                                   taup_r[id],
                                   tlag_r(phase_id, id),
-                                  bx(phase_id, id, nor-1),
+                                  bx_r[id],
                                   &c);
 
     /* Carrier fluid velocity seen mean drift */
@@ -1853,7 +1924,7 @@ _sde_vels_pos_1_st_order_kernel(cs_lagr_particle_set_t        &p_set,
     ter4x = (dt_part - c.a1) * v_lim;
 
     /* Additional drift terms when gradient of Tl is not negligible */
-    if (extra->itytur == 3 && cs::abs(beta[id]) > cs_math_epzero) {
+    if (extra->itytur == 3 && cs::abs(beta_r[id]) > cs_math_epzero) {
       const cs_real_t taup_ddt = taup_r[id] / dt_part;
       const cs_real_t tlag_ddt = tlag_r(0, id) / dt_part;
       const cs_real_t theta    = tlag_r(0, id) / (tlag_r(0, id) - taup_r[id]);
@@ -1862,7 +1933,7 @@ _sde_vels_pos_1_st_order_kernel(cs_lagr_particle_set_t        &p_set,
       const cs_real_t aux5b    = c.a1;
       const cs_real_t diff_t   = tlag_r(0, id) - taup_r[id];
 
-      ter7x = beta[id] * (
+      ter7x = beta_r[id] * (
           harm_tl * cs_math_pow2(taup_r[id]) * dt_part
         + cs_math_pow2(tlag_r(0, id)) * dt_part * c.exp_tlag
         - cs_math_pow3(tlag_r(0, id)) * (1.0 - c.exp_tlag)
@@ -1874,7 +1945,7 @@ _sde_vels_pos_1_st_order_kernel(cs_lagr_particle_set_t        &p_set,
         - cs_math_pow2(harm_tl) * cs_math_pow3(taup_r[id]) * (1.0 - c.exp_taup * c.exp_tlag)
       );
 
-      ter7p = beta[id] * (
+      ter7p = beta_r[id] * (
         cs_math_pow2(taup_r[id]) * harm_tl * (1.0 - c.exp_taup * c.exp_tlag)
         - tlag_r(0, id) * dt_part * c.exp_tlag
         + 0.5 * tlag_r(0, id) * (tlag_r(0, id) - 2.0 * taup_r[id]) * (1.0 - c.exp_taup)
@@ -1883,7 +1954,7 @@ _sde_vels_pos_1_st_order_kernel(cs_lagr_particle_set_t        &p_set,
                * _secant_ter7p(taup_ddt, 0.5 * tlag_ddt)
       );
 
-      ter7f = beta[id] * (
+      ter7f = beta_r[id] * (
           tlag_r(0, id) * diff_t * (1.0 - (1.0 + dt_part / tlag_r(0, id)) * c.exp_tlag)
           - 0.5 * cs_math_pow2(aux5)
           + cs_math_pow2(taup_r[id]) / (tlag_r(0, id) + taup_r[id])
@@ -4075,6 +4146,7 @@ cs_lagr_sde(cs_lagr_particle_set_t          &p_set,
                                         beta);
   }
 }
+
 
 /*----------------------------------------------------------------------------*/
 /*!

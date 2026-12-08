@@ -523,6 +523,15 @@ cs_lagr_log_setup(void)
      _("\n  Take mean viscous term into account: %s\n"),
      _status_b(cs_glob_lagr_model->viscous_terms));
 
+  const char *viscous_rij_value_str[]
+    = {N_("off"),
+       N_("whole D in noise (B.B^T = 2/3 (C_R-1) eps I + D)")};
+
+  cs_log_printf
+    (CS_LOG_SETUP,
+     _("  Viscous diffusion of Rij in the velocity seen: %s\n"),
+     _(viscous_rij_value_str[cs_glob_lagr_model->viscous_rij]));
+
   if (cs_glob_lagr_model->molecular_diffusion_position)
     cs_log_printf
       (CS_LOG_SETUP,

@@ -57,9 +57,11 @@
 #include "base/cs_field_default.h"
 #include "base/cs_field_operator.h"
 #include "base/cs_field_pointer.h"
+#include "base/cs_log.h"
 #include "base/cs_math.h"
 #include "base/cs_profiling.h"
 #include "base/cs_mem.h"
+#include "base/cs_parall.h"
 #include "lagr/cs_lagr.h"
 #include "lagr/cs_lagr_tracking.h"
 #include "lagr/cs_lagr_stat.h"
@@ -121,6 +123,151 @@ _field_name_aux(const char *field_radical, const int index)
     sprintf(field_name, "%s", field_radical);
   }
   return field_name;
+}
+
+/*----------------------------------------------------------------------------*/
+/*!
+ * \brief Eigen decomposition of a symmetric tensor stored as
+ *        (xx, yy, zz, xy, yz, xz).
+ *
+ * \param[in]   s        symmetric tensor
+ * \param[out]  eig_val  eigenvalues (ascending order)
+ * \param[out]  eig_vec  eigenvectors, eig_vec[i][k] is component i of
+ *                       eigenvector k
+ */
+/*----------------------------------------------------------------------------*/
+
+static void
+_sym_33_eig(const cs_real_t  s[6],
+            cs_real_t        eig_val[3],
+            cs_real_t        eig_vec[3][3])
+{
+  const cs_real_t m[3][3] = {{s[0], s[3], s[5]},
+                             {s[3], s[1], s[4]},
+                             {s[5], s[4], s[2]}};
+
+  cs_real_t s_norm = 0.;
+  for (int i = 0; i < 6; i++)
+    s_norm += cs_math_pow2(s[i]);
+
+  cs_math_33_eig_val_vec(m, 1.e-14 * sqrt(s_norm), eig_val, eig_vec);
+}
+
+/*----------------------------------------------------------------------------*/
+/*!
+ * \brief Compute the viscous diffusion of the Reynolds stresses
+ *        \f$ \tens{D}^\nu = \divs (\nu \grad \tens{R}) \f$ and the
+ *        diffusion tensor of the velocity seen.
+ *
+ * The whole \f$ \tens{D}^\nu \f$ is put in the diffusion tensor,
+ * \f$ \tens{B}\tens{B}^T = \frac{2}{3}(C_R-1)\varepsilon \tens{I}
+ * + \tens{D}^\nu \f$, the Rotta constant being raised locally to
+ * \f$ 1 - \frac{3}{2\varepsilon}\lambda_{\min}(\tens{D}^\nu) \f$ where
+ * needed for \f$ \tens{B}\tens{B}^T \f$ to be positive semi-definite.
+ * The diffusion tensor is stored for post-processing only: the particle
+ * integration rebuilds it with the diffusion coefficient actually used.
+ *
+ * \param[in]  phase_id  carrier phase id
+ */
+/*----------------------------------------------------------------------------*/
+
+static void
+_compute_viscous_rij(int  phase_id)
+{
+  const cs_mesh_t *m = cs_glob_mesh;
+  cs_mesh_quantities_t *mq = cs_glob_mesh_quantities;
+  const cs_lnum_t n_cells = m->n_cells;
+  const cs_lnum_t n_cells_ext = m->n_cells_with_ghosts;
+
+  cs_lagr_extra_module_t *extra = cs_glob_lagr_extra_module + phase_id;
+
+  cs_field_t *f_rij = extra->cvar_rij;
+  assert(f_rij != nullptr);
+
+  cs_real_6_t *d_nu = (cs_real_6_t *)
+    cs_field_by_name("lagr_rij_viscous_diffusion")->val;
+  cs_real_6_t *d_nu_b = (cs_real_6_t *)extra->rij_visc_noise->val;
+
+  /* Molecular diffusion only, with a scalar viscosity */
+
+  cs_equation_param_t eqp_loc = *cs_field_get_equation_param_const(f_rij);
+  eqp_loc.iconv = 0;
+  eqp_loc.idiff = 1;
+  eqp_loc.idifft = 0;
+  eqp_loc.idften = CS_ISOTROPIC_DIFFUSION;
+
+  cs_array<cs_real_t> i_visc(m->n_i_faces);
+  cs_array<cs_real_t> b_visc(m->n_b_faces);
+
+  cs_face_viscosity(m,
+                    mq,
+                    eqp_loc.imvisf,
+                    extra->viscl->val,
+                    i_visc.data(),
+                    b_visc.data());
+
+  cs_array_2d<cs_real_t> rhs(n_cells_ext, 6);
+  cs_array_real_fill_zero(6*n_cells_ext, rhs.data());
+
+  /* rhs = div(mu grad R) integrated over the cell */
+  cs_balance_tensor(cs_glob_time_step_options->idtvar,
+                    f_rij->id,
+                    0, /* imasac */
+                    1, /* inc */
+                    &eqp_loc,
+                    (cs_real_6_t *)f_rij->val,
+                    (const cs_real_6_t *)f_rij->val_pre,
+                    f_rij->bc_coeffs,
+                    nullptr, /* i_massflux */
+                    nullptr, /* b_massflux */
+                    i_visc.data(),
+                    b_visc.data(),
+                    nullptr, /* viscel */
+                    nullptr, /* weighf */
+                    nullptr, /* weighb */
+                    nullptr, /* icvfli */
+                    rhs.data<cs_real_6_t>());
+
+  const cs_real_t *crom = extra->cromf->val;
+  const cs_real_t *cell_vol = mq->cell_vol;
+  const int *c_disable_flag = (mq->has_disable_flag) ?
+                               mq->c_disable_flag : nullptr;
+
+  const cs_real_t c0 = cs_turb_crij_c0;
+  const cs_real_t *cvar_ep = extra->cvar_ep->val;
+
+  cs_gnum_t n_cr_raised = 0;
+
+  /* Host loop: the Jacobi eigen solver is not available on device */
+
+# pragma omp parallel for reduction(+:n_cr_raised) if (n_cells > CS_THR_MIN)
+  for (cs_lnum_t c_id = 0; c_id < n_cells; c_id++) {
+
+    const cs_real_t dvol
+      = cs_mq_cell_vol_inv(c_id, c_disable_flag, cell_vol) / crom[c_id];
+    for (int i = 0; i < 6; i++)
+      d_nu[c_id][i] = rhs(c_id, i) * dvol;
+
+    /* B.B^T = 2/3 (C_R - 1) eps I + D^nu = b^2 I + D^nu, with
+       b^2 = max(C0 eps, -lambda_min(D^nu)) */
+
+    cs_real_t d_val[3], d_vec[3][3];
+    _sym_33_eig(d_nu[c_id], d_val, d_vec);
+
+    const cs_real_t b2 = cs::max(c0 * cvar_ep[c_id], -d_val[0]);
+    if (b2 > c0 * cvar_ep[c_id])
+      n_cr_raised += 1;
+
+    for (int i = 0; i < 6; i++)
+      d_nu_b[c_id][i] = d_nu[c_id][i] + ((i < 3) ? b2 : 0.);
+  }
+
+  cs_parall_counter(&n_cr_raised, 1);
+  if (n_cr_raised > 0)
+    cs_log_printf(CS_LOG_DEFAULT,
+                  _("  Lagrangian viscous Rij: Rotta constant raised to\n"
+                    "    1 - 3/(2 eps) lambda_min(D^nu) in %llu cells\n"),
+                  (unsigned long long)n_cr_raised);
 }
 
 /*============================================================================
@@ -284,7 +431,7 @@ compute_anisotropic_prop(int            iprev,
   cs_real_t *dissip = extra_i[phase_id].cvar_ep->val;
 
   // Add cases where the turbulence model is based on Rij or K-Omega
-  if (extra_i[phase_id].itytur == 3) {
+  if (extra_i[phase_id].cvar_rij != nullptr) {
     for (cs_lnum_t cell_id = 0; cell_id < cs_glob_mesh->n_cells; cell_id++)
       energi[cell_id] = 0.5 * (  extra_i[phase_id].cvar_rij->val[6*cell_id]
           + extra_i[phase_id].cvar_rij->val[6*cell_id+1]
@@ -370,7 +517,7 @@ compute_anisotropic_prop(int            iprev,
 
         /* Compute k_tilde in each cell */
         cs_real_t ktil = 0;
-        if (extra_i[phase_id].itytur == 3) {
+        if (extra_i[phase_id].cvar_rij != nullptr) {
           cs_real_t *rij = &(extra_i[phase_id].cvar_rij->vals[iprev][6*cell_id]);
           /* Note that n.R.n = R : n(x)n */
           cs_real_t rnn = cs_math_3_sym_33_3_dot_product(dir, rij, dir);
@@ -869,6 +1016,14 @@ cs_lagr_aux_mean_fluid_quantities(int            iprev, // FIXME compute at curr
 
     }
 
+    /* Viscous diffusion of the Reynolds stresses
+     * ========================================== */
+
+    if (cs_glob_lagr_model->viscous_rij != CS_LAGR_VISCOUS_RIJ_OFF) {
+      ctx.wait();
+      _compute_viscous_rij(phase_id);
+    }
+
     /* Compute carrier velocity bounds for interpolation limiting */
     if (extra_i[phase_id].vel != nullptr) {
       const cs_real_3_t *cvar_vel
@@ -1008,7 +1163,7 @@ cs_lagr_aux_mean_fluid_quantities(int            iprev, // FIXME compute at curr
     cs_real_t *energi = extra_i[phase_id].cvar_k->val;
     cs_real_t *dissip = extra_i[phase_id].cvar_ep->val;
 
-    if (extra_i[phase_id].itytur == 3) {
+    if (extra_i[phase_id].cvar_rij != nullptr) {
       cs_real_t *v_rij = extra_i[phase_id].cvar_rij->val;
       ctx.parallel_for(n_cells, [=] CS_F_HOST_DEVICE (cs_lnum_t c_id) {
         energi[c_id] = 0.5 * (  v_rij[6*c_id]

@@ -12,6 +12,14 @@
 - Improved handling of SIGINT and SIGTERM signals: when first received,
   set current time step as last; if received again, abort.
 
+- Lagrangian module: add the viscous diffusion of the Reynolds stresses
+  D = div(nu grad R) to the velocity seen SDE of fluid particles for Rij
+  and tau-SGS models (`cs_glob_lagr_model->viscous_rij =
+  CS_LAGR_VISCOUS_RIJ_NOISE`): the whole D is put in the diffusion tensor,
+  B.B^T = 2/3 (C_R - 1) eps I + D, the Rotta constant (noise and drift)
+  being raised locally to 1 - 3/(2 eps) lambda_min(D) when needed; the
+  SDEs are integrated exactly in the eigenbasis of B.B^T.
+
 - Introduce dedicated math functions in `cs` namespace to ease use and improve
   performances: qdrt (quadratic root), pow3ov2 (x^{3/2}), pow3ov4 (x^{3/4})
   and pow2ov3 (x^{2/3}).
