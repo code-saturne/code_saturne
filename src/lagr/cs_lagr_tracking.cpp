@@ -55,6 +55,7 @@
 
 #include "base/cs_base.h"
 #include "base/cs_boundary_zone.h"
+#include "base/cs_dispatch.h"
 #include "base/cs_physical_constants.h"
 #include "mesh/cs_geom.h"
 #include "base/cs_halo.h"
@@ -261,7 +262,7 @@ _get_tracking_info(cs_lagr_particle_set_t   &p_set,
  *   v            <-> vector
  *----------------------------------------------------------------------------*/
 
-inline static void
+CS_F_HOST_DEVICE inline static void
 _apply_vector_transfo(const cs_real_t  matrix[3][4],
                       cs_real_t        v[])
 {
@@ -806,6 +807,9 @@ _manage_error(cs_lnum_t                       failsafe_mode,
  * \param[in]  n_vagaus            current step id (for 2nd order scheme)
  * \param[out] vagaus              gaussian random variables
  * \param[out] br_gaus             gaussian random variables
+ * \param[in]  rv_pre              pre-drawn values for this particle
+ *                                 (vagaus then br_gaus), or nullptr to
+ *                                 draw them here
  *
  */
 /*----------------------------------------------------------------------------*/
@@ -819,13 +823,19 @@ _lagr_compute_rv_gaussian(cs_lagr_particle_set_t     &p_set,
                           bool                        compute_vagaus,
                           cs_array_2d<cs_real_t>&     vagaus,
                           bool                        compute_br_gaus,
-                          cs_real_6_t                 br_gaus)
+                          cs_real_6_t                 br_gaus,
+                          const cs_real_t            *rv_pre = nullptr)
 {
 
   if (compute_vagaus) {
     /* -> Stochastic draws are made for all phase */
     if(nor == 1) {
-      cs_random_normal(3 * (n_vagaus), vagaus.data());
+      if (rv_pre != nullptr) {
+        for (cs_lnum_t i = 0; i < 3 * n_vagaus; i++)
+          vagaus.data()[i] = rv_pre[i];
+      }
+      else
+        cs_random_normal(3 * (n_vagaus), vagaus.data());
       if (cs_glob_lagr_time_scheme->t_order== 2) {
         /* save vagaus */
         cs_real_t *_v_gaus =
@@ -857,7 +867,14 @@ _lagr_compute_rv_gaussian(cs_lagr_particle_set_t     &p_set,
 
     /* -> Stochastic draws */
     if (nor == 1) {
-      cs_random_normal(6, (cs_real_t*)br_gaus);
+      if (rv_pre != nullptr) {
+        const cs_real_t *_rv_br
+          = rv_pre + ((compute_vagaus) ? 3 * n_vagaus : 0);
+        for (cs_lnum_t id = 0; id < 6; id++)
+          br_gaus[id] = _rv_br[id];
+      }
+      else
+        cs_random_normal(6, (cs_real_t*)br_gaus);
       if (cs_glob_lagr_time_scheme->t_order== 2) {
         /* Save br_gaus */
         cs_real_t *_br_gaus = p_set.attr_real_ptr(p_id, CS_LAGR_BR_GAUSS);
@@ -3763,81 +3780,82 @@ _initialize_displacement(cs_lagr_particle_set_t  &p_set,
   }
 
   /* Prepare tracking info */
-  for (cs_lnum_t p_id = particle_range[0]; p_id < particle_range[1]; p_id++) {
 
-    cs_lnum_t cur_part_cell_id
-      = p_set.attr_lnum(p_id, CS_LAGR_CELL_ID);
-    cs_real_t r_truncate
-      = p_set.attr_real(p_id, CS_LAGR_TR_TRUNCATE);
+  const int cell_wise_integ = cs_glob_lagr_time_scheme->cell_wise_integ;
+  const int resuspension = cs_glob_lagr_model->resuspension;
+  const cs_lagr_track_step_t tracking_step_id
+    = (cell_wise_integ == 1 && resol_sde) ?
+      CS_LAGR_TRACK_STEP_VIRTUAL_PARTNER : CS_LAGR_TRACK_STEP_STOCHASTIC_FINAL;
 
-    int p_flag = p_set.attr_lnum(p_id, CS_LAGR_P_FLAG);
+  const cs_lnum_t p_s_id = particle_range[0];
+  const cs_lnum_t n_p = particle_range[1] - particle_range[0];
+  const cs::lagr::particle_view pv = p_set.view();
 
-    if (p_flag & CS_LAGR_PART_TO_DELETE) {
-      _tracking_info(p_set, p_id)->state = CS_LAGR_PART_OUT;
-    }
+  /* Rotor-stator rotation matrices are host arrays */
+  cs_dispatch_context ctx;
+  ctx.set_use_gpu(   cs_glob_lagr_time_scheme->particles_on_device > 0
+                  && cell_rotor_num == nullptr);
+  const cs_real_34_t *_rot_m = rot_m;
+
+  ctx.parallel_for(n_p, [=] CS_F_HOST_DEVICE (cs_lnum_t i) {
+
+    const cs_lnum_t p_id = p_s_id + i;
+
+    cs_lagr_tracking_info_t *p_info
+      = reinterpret_cast<cs_lagr_tracking_info_t *>(pv.data(p_id));
+
+    const int p_flag = pv.attr_lnum(p_id, CS_LAGR_P_FLAG);
+
+    if (p_flag & CS_LAGR_PART_TO_DELETE)
+      p_info->state = CS_LAGR_PART_OUT;
 
     else if (p_flag & CS_LAGR_PART_FIXED) {
-      cs_real_t particle_weight
-        = p_set.attr_real(p_id, CS_LAGR_STAT_WEIGHT);
-      if (particle_weight <= 0.) /* == 0, use <= to avoid warning */
-        _tracking_info(p_set, p_id)->state = CS_LAGR_PART_MERGED;
+      if (pv.stat_weight(p_id) <= 0.) /* == 0, use <= to avoid warning */
+        p_info->state = CS_LAGR_PART_MERGED;
       else
-        _tracking_info(p_set, p_id)->state = CS_LAGR_PART_STUCK;
+        p_info->state = CS_LAGR_PART_STUCK;
     }
 
-    else if (r_truncate > 1.9) { /* from previous displacement */
-      _tracking_info(p_set, p_id)->state = CS_LAGR_PART_ERR;
-    }
+    else if (pv.tr_truncate(p_id) > 1.9) /* from previous displacement */
+      p_info->state = CS_LAGR_PART_ERR;
+
     else {
-      _tracking_info(p_set, p_id)->state = CS_LAGR_PART_TO_SYNC;
+      p_info->state = CS_LAGR_PART_TO_SYNC;
       int depo_flag = p_flag & CS_LAGR_PART_DEPOSITION_FLAGS;
       /* deposited and no resuspension: no other flag */
-      if (depo_flag == CS_LAGR_PART_DEPOSITED
-          && cs_glob_lagr_model->resuspension == 0)
-        _tracking_info(p_set, p_id)->state = CS_LAGR_PART_TREATED;
+      if (depo_flag == CS_LAGR_PART_DEPOSITED && resuspension == 0)
+        p_info->state = CS_LAGR_PART_TREATED;
     }
-    if (   cs_glob_lagr_time_scheme->cell_wise_integ == 1
-        && _tracking_info(p_set, p_id)->state != CS_LAGR_PART_TO_SYNC)
-      p_set.attr_real(p_id, CS_LAGR_REMAINING_INTEG_TIME) = -1;
 
-    _tracking_info(p_set, p_id)->last_face_id = -1;
+    if (cell_wise_integ == 1 && p_info->state != CS_LAGR_PART_TO_SYNC)
+      pv.remaining_integ_time(p_id) = -1;
+
+    p_info->last_face_id = -1;
 
     /* Coordinates of the particle */
 
-    cs_real_t *prv_part_coord
-      = p_set.attr_n_real_ptr(p_id, 1, CS_LAGR_COORDS);
-    _tracking_info(p_set, p_id)->start_coords[0] = prv_part_coord[0];
-    _tracking_info(p_set, p_id)->start_coords[1] = prv_part_coord[1];
-    _tracking_info(p_set, p_id)->start_coords[2] = prv_part_coord[2];
-
+    const cs_real_t *prv_part_coord = pv.coords_prev(p_id);
+    for (int k = 0; k < 3; k++)
+      p_info->start_coords[k] = prv_part_coord[k];
 
     if (cell_rotor_num != nullptr) {
-      int r_num = cell_rotor_num[cur_part_cell_id];
-      if (r_num > 0) {
-        _apply_vector_transfo((const cs_real_t (*)[4])rot_m[r_num],
-                              _tracking_info(p_set, p_id)->start_coords);
-      }
+      int r_num = cell_rotor_num[pv.cell_id(p_id)];
+      if (r_num > 0)
+        _apply_vector_transfo((const cs_real_t (*)[4])_rot_m[r_num],
+                              p_info->start_coords);
     }
 
-    p_set.attr_real(p_id, CS_LAGR_TR_TRUNCATE) = 0;
-    p_set.attr_lnum(p_id, CS_LAGR_TR_REPOSITION) = 0;
+    pv.tr_truncate(p_id) = 0;
+    pv.tr_reposition(p_id) = 0;
 
-  }
+    /* Track either the deterministic virtual partner (cell-wise
+       integration) or directly the stochastic particle */
+    p_info->tracking_step_id = tracking_step_id;
 
+  });
 
-  if (cs_glob_lagr_time_scheme->cell_wise_integ == 1 && resol_sde)
-  {
-    /* track ghost trajectory associated to deterministic virtual partner */
-    for (cs_lnum_t p_id = particle_range[0]; p_id < particle_range[1]; p_id++)
-      _tracking_info(p_set, p_id)->tracking_step_id
-        = CS_LAGR_TRACK_STEP_VIRTUAL_PARTNER;
-  }
-  else {
-    /* track trajectory associated directly to the stochastic particle */
-    for (cs_lnum_t p_id = particle_range[0]; p_id < particle_range[1]; p_id++)
-      _tracking_info(p_set, p_id)->tracking_step_id
-        = CS_LAGR_TRACK_STEP_STOCHASTIC_FINAL;
-  }
+  ctx.wait();
+
   CS_FREE(rot_m);
 
   if (cs_glob_lagr_model->verbosity >= 2) {
@@ -4066,6 +4084,33 @@ cs_lagr_integ_track_particles(const cs_real_t  visc_length[],
       CS_MALLOC(list_force_p, p_set.n_particles, cs_real_3_t);
       CS_MALLOC(list_tempct, p_set.n_particles, cs_real_2_t);
     }
+
+    /* Pre-draw the Gaussian variables of all particles, in particle order
+       and with the same calls as on-the-fly draws (same sequence when no
+       other draw occurs in the loop), so that the integration below does
+       not depend on the global random generator state. */
+
+    const bool draw_vagaus = (cs_glob_lagr_model->idistu == 1);
+    const bool draw_br_gaus = (cs_glob_lagr_brownian->lamvbr == 1);
+    const int n_vagaus = n_phases + 2;
+    const cs_lnum_t n_rv =   ((draw_vagaus) ? 3 * n_vagaus : 0)
+                           + ((draw_br_gaus) ? 6 : 0);
+    const cs_lnum_t n_rv_particles = p_set.n_particles;
+    cs_real_t *rv_pre = nullptr;
+
+    if (n_rv > 0) {
+      CS_MALLOC_HD(rv_pre, n_rv * n_rv_particles, cs_real_t, cs_alloc_mode);
+      for (cs_lnum_t p_id = 0; p_id < n_rv_particles; p_id++) {
+        if (p_set.flag(p_id, CS_LAGR_PART_FIXED))
+          continue;
+        cs_real_t *_rv = rv_pre + n_rv * p_id;
+        if (draw_vagaus)
+          cs_random_normal(3 * n_vagaus, _rv);
+        if (draw_br_gaus)
+          cs_random_normal(6, _rv + ((draw_vagaus) ? 3 * n_vagaus : 0));
+      }
+    }
+
     for (cs_lnum_t p_id = 0; p_id < p_set.n_particles; p_id++) {
       cs_lagr_tracking_info_t *p_info = _tracking_info(p_set, p_id);
 
@@ -4099,13 +4144,13 @@ cs_lagr_integ_track_particles(const cs_real_t  visc_length[],
 
       /* compute random Gaussian variables */
       _lagr_compute_rv_gaussian(p_set, p_id, nor,
-                                n_phases + 2, /* size of vagaus */
-                                /* compute vagaus? */
-                                (cs_glob_lagr_model->idistu == 1),
+                                n_vagaus,
+                                draw_vagaus,
                                 vagaus,
-                                /* compute vagaus? */
-                                (cs_glob_lagr_brownian->lamvbr == 1),
-                                br_gaus);
+                                draw_br_gaus,
+                                br_gaus,
+                                (rv_pre != nullptr && p_id < n_rv_particles) ?
+                                  rv_pre + n_rv * p_id : nullptr);
 
       cs_lagr_get_force_p(dtp, p_set, p_id, taup, tlag, piil, bx, tsfext, force_p);
 
@@ -4163,6 +4208,9 @@ cs_lagr_integ_track_particles(const cs_real_t  visc_length[],
         p_info->state = CS_LAGR_PART_TREATED;
       }
     }
+
+    CS_FREE(rv_pre);
+
     if (   cs_glob_lagr_time_scheme->iilagr == CS_LAGR_TWOWAY_COUPLING
         && cs_glob_lagr_time_scheme->t_order == 1) {
       cs_lagr_coupling_initialize();

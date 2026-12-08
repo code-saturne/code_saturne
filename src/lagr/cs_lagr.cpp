@@ -196,7 +196,8 @@ static cs_lagr_time_scheme_t _lagr_time_scheme
      .added_mass_const = 0,
      .cell_wise_integ = 1,
      .max_track_propagation_loops = 100,
-     .max_perio_or_rank_crossed = 100
+     .max_perio_or_rank_crossed = 100,
+     .particles_on_device = 0
   };
 
 /* Main Lagrangian physical model parameters */
@@ -2773,11 +2774,18 @@ cs_lagr_solve_time_step(const int         itypfb[],
 
     /* Update residence time */
 
-    for (cs_lnum_t npt = 0; npt < p_set.n_particles; npt++) {
+    {
+      const cs_real_t dtp = cs_glob_lagr_time_step->dtp;
+      const cs::lagr::particle_view pv = p_set.view();
 
-      if (p_set.cell_id(npt) >= 0)
-        p_set.residence_time(npt) += cs_glob_lagr_time_step->dtp;
+      cs_dispatch_context p_ctx;
+      p_ctx.set_use_gpu(cs_glob_lagr_time_scheme->particles_on_device > 0);
 
+      p_ctx.parallel_for(pv.n_particles, [=] CS_F_HOST_DEVICE (cs_lnum_t p_id) {
+        if (pv.cell_id(p_id) >= 0)
+          pv.residence_time(p_id) += dtp;
+      });
+      p_ctx.wait();
     }
 
     /* Compute adhesion for reentrainement model

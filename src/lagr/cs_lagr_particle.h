@@ -318,6 +318,217 @@ private:
 #endif
 } cs_lagr_attribute_map_t;
 
+#if defined(__cplusplus)
+
+namespace cs::lagr {
+
+/*----------------------------------------------------------------------------*/
+/*!
+ * \brief Non-owning view of particle data, capturable by value in
+ *        cs_dispatch lambdas (host or device).
+ *
+ * The view only holds raw pointers (to device-accessible memory when the
+ * particle set is allocated in a shared or device mode) and sizes; it is
+ * obtained with cs_lagr_particle_set_t::view() and remains valid as long
+ * as the particle set is not resized.
+ *
+ * Accessors mirror those of cs_lagr_particle_set_t, so that the storage
+ * layout (currently AoS) can change without modifying calling code.
+ */
+/*----------------------------------------------------------------------------*/
+
+struct particle_view {
+
+  unsigned char    *buffer;       /*!< particles data buffer */
+  size_t            extents;      /*!< size (in bytes) of a particle */
+  cs_lnum_t         n_particles;  /*!< number of particles */
+
+  /*! displacement (in bytes) of attributes, per time id */
+  const ptrdiff_t (*displ)[CS_LAGR_N_ATTRIBUTES];
+
+  /*! number of values of attributes, per time id */
+  const int       (*count)[CS_LAGR_N_ATTRIBUTES];
+
+  /* Generic accessors */
+  /*-------------------*/
+
+  /*! Pointer to start of a particle's data (tracking header) */
+
+  CS_F_HOST_DEVICE
+  inline unsigned char *
+  data(cs_lnum_t  p_id) const
+  {
+    return buffer + extents*p_id;
+  }
+
+  /*! Pointer to attribute values at a given time id */
+
+  template <typename T>
+  CS_F_HOST_DEVICE
+  inline T *
+  attr_n_ptr(cs_lnum_t            p_id,
+             int                  time_id,
+             cs_lagr_attribute_t  attr) const
+  {
+    assert(count[time_id][attr] > 0);
+    return reinterpret_cast<T *>(  buffer + extents*p_id
+                                 + displ[time_id][attr]);
+  }
+
+  /*! Pointer to attribute values at current time */
+
+  template <typename T>
+  CS_F_HOST_DEVICE
+  inline T *
+  attr_ptr(cs_lnum_t            p_id,
+           cs_lagr_attribute_t  attr) const
+  {
+    return attr_n_ptr<T>(p_id, 0, attr);
+  }
+
+  /*! Reference to (first) attribute value at current time */
+
+  template <typename T>
+  CS_F_HOST_DEVICE
+  inline T &
+  attr(cs_lnum_t            p_id,
+       cs_lagr_attribute_t  attr) const
+  {
+    return attr_n_ptr<T>(p_id, 0, attr)[0];
+  }
+
+  /*! Reference to (first) attribute value at a given time id */
+
+  template <typename T>
+  CS_F_HOST_DEVICE
+  inline T &
+  attr_n(cs_lnum_t            p_id,
+         int                  time_id,
+         cs_lagr_attribute_t  attr) const
+  {
+    return attr_n_ptr<T>(p_id, time_id, attr)[0];
+  }
+
+  /*! Return true if an attribute is present at a given time id */
+
+  CS_F_HOST_DEVICE
+  inline bool
+  has_attr(cs_lagr_attribute_t  attr,
+           int                  time_id = 0) const
+  {
+    return (count[time_id][attr] > 0);
+  }
+
+  /* Typed shortcuts */
+  /*-----------------*/
+
+  CS_F_HOST_DEVICE inline cs_real_t &
+  attr_real(cs_lnum_t p_id, cs_lagr_attribute_t a) const
+  { return attr<cs_real_t>(p_id, a); }
+
+  CS_F_HOST_DEVICE inline cs_lnum_t &
+  attr_lnum(cs_lnum_t p_id, cs_lagr_attribute_t a) const
+  { return attr<cs_lnum_t>(p_id, a); }
+
+  CS_F_HOST_DEVICE inline cs_real_t *
+  attr_real_ptr(cs_lnum_t p_id, cs_lagr_attribute_t a) const
+  { return attr_ptr<cs_real_t>(p_id, a); }
+
+  CS_F_HOST_DEVICE inline cs_real_t &
+  attr_n_real(cs_lnum_t p_id, int t_id, cs_lagr_attribute_t a) const
+  { return attr_n<cs_real_t>(p_id, t_id, a); }
+
+  CS_F_HOST_DEVICE inline cs_lnum_t &
+  attr_n_lnum(cs_lnum_t p_id, int t_id, cs_lagr_attribute_t a) const
+  { return attr_n<cs_lnum_t>(p_id, t_id, a); }
+
+  CS_F_HOST_DEVICE inline cs_real_t *
+  attr_n_real_ptr(cs_lnum_t p_id, int t_id, cs_lagr_attribute_t a) const
+  { return attr_n_ptr<cs_real_t>(p_id, t_id, a); }
+
+  /* Semantic accessors */
+  /*--------------------*/
+
+  CS_F_HOST_DEVICE inline cs_real_t *
+  coords(cs_lnum_t p_id) const
+  { return attr_real_ptr(p_id, CS_LAGR_COORDS); }
+
+  CS_F_HOST_DEVICE inline cs_real_t *
+  velocity(cs_lnum_t p_id) const
+  { return attr_real_ptr(p_id, CS_LAGR_VELOCITY); }
+
+  CS_F_HOST_DEVICE inline cs_real_t *
+  velocity_seen(cs_lnum_t p_id) const
+  { return attr_real_ptr(p_id, CS_LAGR_VELOCITY_SEEN); }
+
+  CS_F_HOST_DEVICE inline cs_real_t &
+  mass(cs_lnum_t p_id) const
+  { return attr_real(p_id, CS_LAGR_MASS); }
+
+  CS_F_HOST_DEVICE inline cs_real_t &
+  diameter(cs_lnum_t p_id) const
+  { return attr_real(p_id, CS_LAGR_DIAMETER); }
+
+  CS_F_HOST_DEVICE inline cs_real_t &
+  stat_weight(cs_lnum_t p_id) const
+  { return attr_real(p_id, CS_LAGR_STAT_WEIGHT); }
+
+  CS_F_HOST_DEVICE inline cs_lnum_t &
+  cell_id(cs_lnum_t p_id) const
+  { return attr_lnum(p_id, CS_LAGR_CELL_ID); }
+
+  CS_F_HOST_DEVICE inline cs_real_t &
+  residence_time(cs_lnum_t p_id) const
+  { return attr_real(p_id, CS_LAGR_RESIDENCE_TIME); }
+
+  CS_F_HOST_DEVICE inline cs_real_t &
+  remaining_integ_time(cs_lnum_t p_id) const
+  { return attr_real(p_id, CS_LAGR_REMAINING_INTEG_TIME); }
+
+  CS_F_HOST_DEVICE inline cs_real_t &
+  tr_truncate(cs_lnum_t p_id) const
+  { return attr_real(p_id, CS_LAGR_TR_TRUNCATE); }
+
+  CS_F_HOST_DEVICE inline cs_lnum_t &
+  tr_reposition(cs_lnum_t p_id) const
+  { return attr_lnum(p_id, CS_LAGR_TR_REPOSITION); }
+
+  CS_F_HOST_DEVICE inline cs_real_t *
+  coords_prev(cs_lnum_t p_id) const
+  { return attr_n_real_ptr(p_id, 1, CS_LAGR_COORDS); }
+
+  CS_F_HOST_DEVICE inline cs_lnum_t &
+  cell_id_prev(cs_lnum_t p_id) const
+  { return attr_n_lnum(p_id, 1, CS_LAGR_CELL_ID); }
+
+  CS_F_HOST_DEVICE inline cs_real_t *
+  velocity_prev(cs_lnum_t p_id) const
+  { return attr_n_real_ptr(p_id, 1, CS_LAGR_VELOCITY); }
+
+  CS_F_HOST_DEVICE inline cs_real_t *
+  velocity_seen_prev(cs_lnum_t p_id) const
+  { return attr_n_real_ptr(p_id, 1, CS_LAGR_VELOCITY_SEEN); }
+
+  /* Flags */
+  /*-------*/
+
+  CS_F_HOST_DEVICE inline int
+  flag(cs_lnum_t p_id, int mask) const
+  { return (attr_lnum(p_id, CS_LAGR_P_FLAG) & mask); }
+
+  CS_F_HOST_DEVICE inline void
+  set_flag(cs_lnum_t p_id, int mask) const
+  { attr_lnum(p_id, CS_LAGR_P_FLAG) |= mask; }
+
+  CS_F_HOST_DEVICE inline void
+  unset_flag(cs_lnum_t p_id, int mask) const
+  { attr_lnum(p_id, CS_LAGR_P_FLAG) &= ~mask; }
+
+};
+
+} // namespace cs::lagr
+
+#endif /* defined(__cplusplus) */
 
 /* Particle set */
 /* ------------ */
@@ -1177,6 +1388,28 @@ typedef struct cs_lagr_particle_set_t {
   velocity_seen_prev(cs_lnum_t p_id) const
   {
     return attr_n_real_const_ptr(p_id, 1, CS_LAGR_VELOCITY_SEEN);
+  }
+
+  /*--------------------------------------------------------------------------*/
+  /*!
+   * \brief Non-owning view of the particle data, for cs_dispatch lambdas.
+   *
+   * \return particle view (valid until the particle set is resized)
+   */
+  /*--------------------------------------------------------------------------*/
+
+  CS_F_HOST
+  inline
+  cs::lagr::particle_view
+  view()
+  {
+    cs::lagr::particle_view v;
+    v.buffer = _p_buffer.data();
+    v.extents = _p_am.extents;
+    v.n_particles = n_particles;
+    v.displ = _p_am.displ;
+    v.count = _p_am.count;
+    return v;
   }
 
   /* Utility operations */

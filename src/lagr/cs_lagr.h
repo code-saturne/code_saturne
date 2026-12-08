@@ -298,6 +298,11 @@ typedef struct {
   /* maximum number of change of rank or periodicity crossing over a time step*/
   int max_perio_or_rank_crossed;
 
+  /*! 1: run ported particle loops on the accelerator (if available);
+   *  0 (default): keep them on host, avoiding unified-memory migrations of
+   *  the particle buffer while parts of the displacement stage run on host */
+  int particles_on_device;
+
 } cs_lagr_time_scheme_t;
 
 /*! Main physical model parameters for the Lagrangian module */
