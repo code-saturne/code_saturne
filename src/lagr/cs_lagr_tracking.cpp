@@ -74,6 +74,7 @@
 #include "base/cs_timer_stats.h"
 #include "base/cs_turbomachinery.h"
 #include "turb/cs_turbulence_model.h"
+#include "base/cs_wall_functions.h"
 
 #include "base/cs_field.h"
 #include "base/cs_field_pointer.h"
@@ -1886,8 +1887,17 @@ _boundary_treatment(cs_lagr_particle_set_t    &p_set,
       tmp = 2. * cs_math_3_dot_product(particle_velocity_seen + 3 * phase_id,
                                        face_norm);
 
+      /* Wall-resolved computation: R.n / R_nn is singular at the wall
+         (R_tn ~ z^3, R_nn ~ z^4), and the transmitted shear vanishes:
+         specular reflection of the velocity seen */
+      if (   extra_i[phase_id].cvar_rij != nullptr
+          && cs_glob_wall_functions->iwallf == CS_WALL_F_DISABLED) {
+        for (int k = 0; k < 3; k++)
+          particle_velocity_seen[3 * phase_id + k] -= tmp * face_norm[k];
+      }
+
       /* Wall function */
-      if (extra_i[phase_id].cvar_rij != nullptr) {
+      else if (extra_i[phase_id].cvar_rij != nullptr) {
         /* Reynolds stress tensor (current value) */
         cs_real_t *r_ij = &(extra_i[phase_id].cvar_rij->vals[0][6*cell_id]);
         /* Component Rnn = ni Rij nj */
