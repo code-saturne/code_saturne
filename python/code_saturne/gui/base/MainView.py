@@ -349,6 +349,41 @@ class NewCaseDialogView(QDialog, Ui_NewCaseDialogForm):
 
 
 #-------------------------------------------------------------------------------
+# About dialog
+#-------------------------------------------------------------------------------
+
+class AboutDialog(QDialog):
+    """
+    Custom About dialog window displaying application information and logo.
+    """
+    def __init__(self, parent=None, title="", msg="", pixmap=None):
+        super().__init__(parent)
+        self.setWindowTitle(title)
+        if pixmap and not pixmap.isNull():
+            self.setWindowIcon(QIcon(pixmap))
+
+        layout = QVBoxLayout(self)
+
+        if pixmap and not pixmap.isNull():
+            icon_label = QLabel(self)
+            icon_label.setPixmap(pixmap)
+            icon_label.setAlignment(Qt.AlignmentFlag.AlignCenter)
+            layout.addWidget(icon_label)
+            layout.addSpacing(10)
+
+        text_label = QLabel(msg, self)
+        text_label.setTextFormat(Qt.TextFormat.RichText)
+        text_label.setOpenExternalLinks(True)
+        text_label.setTextInteractionFlags(Qt.TextInteractionFlag.TextBrowserInteraction)
+        layout.addWidget(text_label)
+
+        buttons = getattr(QDialogButtonBox, 'StandardButton', QDialogButtonBox)
+        button_box = QDialogButtonBox(buttons.Ok, self)
+        button_box.accepted.connect(self.accept)
+        layout.addWidget(button_box)
+
+
+#-------------------------------------------------------------------------------
 # Base Main Window
 #-------------------------------------------------------------------------------
 
@@ -1589,7 +1624,7 @@ class MainView(object):
         return state
 
 
-    def displayAbout(self):
+    def displayAbout(self, icon_path=None):
         """
         public slot
 
@@ -1634,7 +1669,29 @@ class MainView(object):
         msg += "</table>\n" + \
                "</body></html>"
 
-        QMessageBox.about(self, self.package.name, msg)
+        # Resolve logo icon
+        pixmap = QPixmap()
+        if icon_path and os.path.isfile(icon_path):
+            pixmap = QPixmap(icon_path)
+
+        if pixmap.isNull():
+            #base_dir = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+            #candidates = [
+            #    os.path.join(base_dir, "gui", "data", "icons", "code_saturne_logo.png"),
+            #]
+            if hasattr(self, 'package') and self.package:
+                p = os.path.join(self.package.get_dir("pkgdatadir"),
+                                 "images",
+                                 "code_saturne_logo.png")
+                if os.path.isfile(p):
+                    pixmap = QPixmap(p)
+
+        if pixmap.isNull():
+            pixmap = QPixmap(":/data/icons/code_saturne_logo.png")
+
+        title = self.tr("About ") + self.package.name
+        dialog = AboutDialog(self, title=title, msg=msg, pixmap=pixmap)
+        dialog.exec()
 
 
     def displayLicence(self):
