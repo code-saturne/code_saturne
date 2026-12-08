@@ -829,7 +829,7 @@ cs_lagr_aux_mean_fluid_quantities(int            iprev, // FIXME compute at curr
       cs_array_real_fill_zero(3*n_cells_with_ghosts,
                               (cs_real_t *)div_mu_gradvel);
 
-      /* Compute - div(mu_gradu) */
+      /* Compute div(mu grad u), integrated over the cells */
       cs_balance_vector(cs_glob_time_step_options->idtvar,
                         f_vel->id,
                         0,//imasac,
@@ -860,8 +860,9 @@ cs_lagr_aux_mean_fluid_quantities(int            iprev, // FIXME compute at curr
       ctx.parallel_for(n_cells, [=] CS_F_HOST_DEVICE (cs_lnum_t c_id) {
         cs_real_t dvol = cs_mq_cell_vol_inv(c_id, c_disable_flag, cell_f_vol);
         for (cs_lnum_t i = 0; i < 3; i++) {
-          /* mind that div_mu_gradvel contains -div(mu gradvel) */
-          div_mu_gradvel[c_id][i] *= -dvol;
+          /* the balance contains +div(mu grad u) (fluxes subtracted),
+             so that the mean viscous force is added to -grad(p) */
+          div_mu_gradvel[c_id][i] *= dvol;
           grad_pr[c_id][i] -= div_mu_gradvel[c_id][i];
         }
       });
