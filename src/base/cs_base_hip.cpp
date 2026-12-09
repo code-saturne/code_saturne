@@ -292,7 +292,7 @@ _initialize_nccl(int  n_devices,
  */
 /*----------------------------------------------------------------------------*/
 
-extern "C" void
+void
 cs_hip_copy_h2d(void        *dst,
                  const void  *src,
                  size_t       size)
@@ -317,7 +317,7 @@ cs_hip_copy_h2d(void        *dst,
  */
 /*----------------------------------------------------------------------------*/
 
-extern "C" void
+void
 cs_hip_copy_h2d_async(void        *dst,
                        const void  *src,
                        size_t       size)
@@ -342,7 +342,7 @@ cs_hip_copy_h2d_async(void        *dst,
  */
 /*----------------------------------------------------------------------------*/
 
-extern "C" void
+void
 cs_hip_copy_d2h(void        *dst,
                  const void  *src,
                  size_t       size)
@@ -366,7 +366,7 @@ cs_hip_copy_d2h(void        *dst,
  */
 /*----------------------------------------------------------------------------*/
 
-extern "C" void
+void
 cs_hip_copy_d2h_async(void        *dst,
                        const void  *src,
                        size_t       size)
@@ -389,7 +389,7 @@ cs_hip_copy_d2h_async(void        *dst,
  */
 /*----------------------------------------------------------------------------*/
 
-extern "C" void
+void
 cs_hip_copy_d2d(void        *dst,
                  const void  *src,
                  size_t       size)
@@ -415,7 +415,7 @@ cs_hip_copy_d2d(void        *dst,
  */
 /*----------------------------------------------------------------------------*/
 
-extern "C" void *
+void *
 cs_hip_get_host_ptr(const void  *ptr)
 {
   hipPointerAttribute_t attributes;

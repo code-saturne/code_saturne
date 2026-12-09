@@ -188,7 +188,7 @@ _gather_full_strided_hip(cs_lnum_t         n,
  */
 /*----------------------------------------------------------------------------*/
 
-extern "C" void
+void
 cs_halo_hip_pack_send_buffer(const cs_halo_t   *halo,
                               hipStream_t       stream,
                               cs_halo_type_t     sync_mode,
