@@ -1323,16 +1323,21 @@ if test "x$HIPCC" != "x" ; then
 
   case "$cs_hipcc_hc" in
     gcc)
-      hipccflags_default="-Xcompiler -Wall,-Wshadow,-Wpointer-arith,-Wcast-qual,-Wcast-align,-Wwrite-strings,-Wunused,-Wfloat-equal"
+      hipccflags_default="-Wall -Wshadow -Wpointer-arith -Wcast-qual -Wcast-align -Wwrite-strings -Wunused -Wfloat-equal"
       hipccflags_default_cpp_omp=""
       ;;
     clang)
-      hipccflags_default="-Xcompiler -Wall,-Wshadow,-Wpointer-arith,-Wmissing-prototypes,-Wuninitialized -Wunused"
+      hipccflags_default="-Wall -Wshadow -Wpointer-arith -Wmissing-prototypes -Wuninitialized -Wunused"
       hipccflags_default_cpp_omp=""
       ;;
     *)
       ;;
   esac
+
+  # Strip any OpenMP flags from HIPCCFLAGS to avoid dual-runtime collisions
+  if test "x$HIPCCFLAGS" != "x" ; then
+    HIPCCFLAGS=$(echo " $HIPCCFLAGS " | sed -e 's/ -fopenmp[[=a-zA-Z0-9_-]]* / /g' -e 's/ -qopenmp / /g' -e 's/^ *//' -e 's/ *$//')
+  fi
 
 fi
 
