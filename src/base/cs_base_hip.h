@@ -72,7 +72,7 @@
 
 /* Test for CDNA family (device only) */
 #if defined(__HIP_DEVICE_COMPILE__)
-#if defined(__GFX8__) || defined(__GFX9__) ||\
+#if defined(__GFX8__) || defined(__GFX9__) || \
     defined(__gfx908__) || defined(__gfx90a__) || \
     defined(__gfx940__) || defined(__gfx941__) || defined(__gfx942__) || \
     defined(__gfx950__)
@@ -82,30 +82,27 @@
 #endif
 #endif
 
-/* For all current compute capabilities, the warp size is 32; If it ever
-   changes, it can be obtained through hipDeviceProp_t, so we could then
-   replace this macro with a global variable */
-#if defined(__AMDGCN_WAVEFRONT_SIZE)
-#if __AMDGCN_WAVEFRONT_SIZE == 64
-
-#define CS_HIP_WARP_SIZE 64
-using cs_hip_mask_t = uint64_t;
-#else
-#define CS_HIP_WARP_SIZE 64
-using cs_hip_mask_t = uint32_t;
-
-#endif
-
-#else
-
-#if defined(CS_HIP_TARGET_IS_CDNA) && CS_HIP_TARGET_IS_CDNA == 1
-  || \
+/* Warp size and lane mask definitions */
+#if defined(__AMDGCN__)
+  #if defined(__AMDGCN_WAVEFRONT_SIZE) && (__AMDGCN_WAVEFRONT_SIZE == 64)
+    #define CS_HIP_WARP_SIZE 64
+    using cs_hip_mask_t = uint64_t;
+  #elif defined(__AMDGCN_WAVEFRONT_SIZE) && (__AMDGCN_WAVEFRONT_SIZE == 32)
+    #define CS_HIP_WARP_SIZE 32
+    using cs_hip_mask_t = uint32_t;
+  #elif defined(CS_HIP_TARGET_IS_CDNA) && (CS_HIP_TARGET_IS_CDNA == 1)
+    #define CS_HIP_WARP_SIZE 64
+    using cs_hip_mask_t = uint64_t;
+  #else
+    #define CS_HIP_WARP_SIZE 32
+    using cs_hip_mask_t = uint32_t;
+  #endif
+#elif defined(CS_HIP_TARGET_IS_CDNA) && (CS_HIP_TARGET_IS_CDNA == 1)
   #define CS_HIP_WARP_SIZE 64
-using cs_hip_mask_t = uint64_t;
+  using cs_hip_mask_t = uint64_t;
 #else
   #define CS_HIP_WARP_SIZE 32
-using cs_hip_mask_t = uint32_t;
-#endif
+  using cs_hip_mask_t = uint32_t;
 #endif
 
 /*============================================================================
@@ -430,7 +427,7 @@ cs_hip_get_2_stage_reduce_buffers(int            stream_id,
                                    void*         &r_reduce,
                                    void*         &r_host);
 
-#endif /* defined(__NVCC__) */
+#endif /* defined(__HIPCC__) */
 
 /*----------------------------------------------------------------------------*/
 /*
