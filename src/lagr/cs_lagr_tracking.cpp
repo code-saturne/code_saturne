@@ -2314,6 +2314,10 @@ _boundary_treatment(cs_lagr_particle_set_t    &p_set,
  *   visc_length              <-- viscous layer thickness
  *   resol_sde                <--  true  the sdes will be resolved
  *                                 false only the trajectography is done
+ *   car_ctx_prev             <-- characteristics context (fields at
+ *                                previous time step)
+ *   car_ctx_cur              <-- characteristics context (fields at
+ *                                current time step)
  *   taup                     <-- dynamic characteristic time
  *   tlag                     <-- fluid characteristic time
  *   piil                     <-- term in integration of U-P SDEs
@@ -2334,6 +2338,8 @@ _local_propagation(cs_lagr_particle_set_t         &p_set,
                    const int                       b_face_zone_id[],
                    const cs_real_t                 visc_length[],
                    const bool                      resol_sde,
+                   const cs_lagr_car_context_t    &car_ctx_prev,
+                   const cs_lagr_car_context_t    &car_ctx_cur,
                    cs_array<cs_real_t>&            taup,
                    cs_array_2d<cs_real_t>&         tlag,
                    cs_array_2d<cs_real_t>&         piil,
@@ -2470,7 +2476,7 @@ _local_propagation(cs_lagr_particle_set_t         &p_set,
       dt_part =   cs_glob_lagr_time_step->dtp
                 * p_set.attr_real(p_id, CS_LAGR_REMAINING_INTEG_TIME);
       for (int phase_id = 0; phase_id < n_phases; phase_id ++)
-        cs_lagr_car(1, /* iprev = 1: Use fields at previous time step    */
+        cs_lagr_car(car_ctx_prev, /* fields at previous time step */
                     phase_id,
                     p_set,
                     p_id,
@@ -3022,7 +3028,7 @@ _local_propagation(cs_lagr_particle_set_t         &p_set,
           nor = 2;
 
           for (int phase_id =0; phase_id < n_phases; phase_id++)
-            cs_lagr_car(0, /* iprev = 0: Use fields at current time step    */
+            cs_lagr_car(car_ctx_cur, /* fields at current time step */
                         phase_id,
                         p_set,
                         p_id,
@@ -4081,6 +4087,11 @@ cs_lagr_integ_track_particles(const cs_real_t  visc_length[],
 
   _initialize_displacement(p_set, particle_range, resol_sde);
 
+  /* Contexts for the particle characteristics, with carrier fields at the
+     previous and current time steps */
+  const cs_lagr_car_context_t car_ctx_prev = cs_lagr_car_context(1);
+  const cs_lagr_car_context_t car_ctx_cur = cs_lagr_car_context(0);
+
   int n_new_particles = 0;
 
   const cs_real_t  *cell_vol = cs_glob_mesh_quantities->cell_vol;
@@ -4149,7 +4160,7 @@ cs_lagr_integ_track_particles(const cs_real_t  visc_length[],
         continue;
       }
       for (int phase_id = 0; phase_id < n_phases; phase_id ++) {
-        cs_lagr_car(1, /* iprev = 1: Use fields at previous time step    */
+        cs_lagr_car(car_ctx_prev, /* fields at previous time step */
                     phase_id,
                     p_set,
                     p_id,
@@ -4290,6 +4301,8 @@ cs_lagr_integ_track_particles(const cs_real_t  visc_length[],
                                             b_face_zone_id,
                                             visc_length,
                                             resol_sde,
+                                            car_ctx_prev,
+                                            car_ctx_cur,
                                             taup,
                                             tlag,
                                             piil,
@@ -4393,7 +4406,7 @@ cs_lagr_integ_track_particles(const cs_real_t  visc_length[],
         for (cs_lnum_t i = 0; i < 3; i++)
           bx(phase_id, i, 0) = jbx1[3 * phase_id + i];
 
-        cs_lagr_car(0, /* iprev = 0: Use fields at current time step    */
+        cs_lagr_car(car_ctx_cur, /* fields at current time step */
                     phase_id,
                     p_set,
                     p_id,

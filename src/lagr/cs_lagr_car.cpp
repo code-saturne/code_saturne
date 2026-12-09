@@ -104,12 +104,186 @@
 
 /*----------------------------------------------------------------------------*/
 /*!
- * \brief Compute particle characteristics (except force_p): Tp, TL and PI
- * as well as covariance and variance tensors for the stochastic model
+ * \brief Build the context used to compute particle characteristics
+ *        (to be called once per time step, before the particle loops).
  *
- * \param[in] iprev                time step indicator for fields
- *                                   0: use fields at current time step
- *                                   1: use fields at previous time step
+ * \param[in] iprev  time step indicator for fields
+ *                     0: use fields at current time step
+ *                     1: use fields at previous time step
+ *
+ * \return characteristics context
+ */
+/*----------------------------------------------------------------------------*/
+
+cs_lagr_car_context_t
+cs_lagr_car_context(int  iprev)
+{
+  cs_lagr_car_context_t c = {};
+
+  const cs_lagr_extra_module_t *extra = cs_get_lagr_extra_module();
+  const cs_lagr_model_t *lagr_model = cs_glob_lagr_model;
+  const cs_lagr_time_scheme_t *time_scheme = cs_glob_lagr_time_scheme;
+  const cs_time_step_t *ts = cs_glob_time_step;
+  const cs_lnum_t n_cells = cs_glob_mesh->n_cells;
+  const int cell_wise_integ = time_scheme->cell_wise_integ;
+
+  c.carrier = cs_lagr_get_carrier_bundle_view(extra, iprev);
+
+  /* Model constants */
+
+  c.c0 = cs_turb_crij_c0;
+  c.cl = 1.0 / (0.5 + 0.75 * c.c0);
+  for (int i = 0; i < 3; i++)
+    c.grav[i] = cs_glob_physical_constants->gravity[i];
+
+  c.diftl0 = -1;
+  if (   cs_glob_physical_model_flag[CS_COMBUSTION_EBU] == 0
+      || cs_glob_physical_model_flag[CS_COMBUSTION_EBU] == 2)
+    c.diftl0 = cs_field_by_name("enthalpy")->get_key_double("diffusivity_ref");
+
+  c.added_mass_const = time_scheme->added_mass_const;
+  c.cp0 = cs_glob_fluid_properties->cp0;
+
+  /* Options */
+
+  c.iadded_mass = time_scheme->iadded_mass;
+  c.idistu = lagr_model->idistu;
+  c.idiffl = lagr_model->idiffl;
+  c.extended_t_scheme = time_scheme->extended_t_scheme;
+  c.cs_used = lagr_model->cs_used;
+
+  c.turb_disp_model = (   lagr_model->modcpl > 0
+                       && ts->nt_cur > lagr_model->modcpl
+                       && ts->nt_cur > cs_glob_lagr_stat_options->idstnt);
+
+  c.solve_thermal
+    = (   (   lagr_model->physical_model == CS_LAGR_PHYS_HEAT
+           && cs_glob_lagr_specific_physics->solve_temperature == 1)
+       || lagr_model->physical_model == CS_LAGR_PHYS_COAL
+       || lagr_model->physical_model == CS_LAGR_PHYS_CTWR);
+
+  c.has_variable_cp = (extra->icp > 0);
+
+  /* The anisotropic model with NEPTUNE_CFD (Arcen & Tanière, 2009) is only
+     available for some turbulence models */
+
+  if (c.turb_disp_model && c.cs_used == 0) {
+    for (int phase_id = 0; phase_id < c.carrier.n_phases; phase_id++) {
+      const int iturb = c.carrier.phase[phase_id].iturb;
+      if (   iturb != CS_TURB_RIJ_EPSILON_SSG
+          && iturb != CS_TURB_K_EPSILON)
+        bft_error
+          (__FILE__, __LINE__, 0,
+           _("Lagrangian turbulent dispersion is not compatible with\n"
+             "the selected turbulence model.\n"
+             "\n"
+             "Turbulent dispersion is taken into account with idistu = %d\n"
+             " Activated turbulence model is %d, when only k-eps, LES,"
+             " Rij-eps,\n"
+             " V2f or k-omega are handled."),
+           (int)lagr_model->idistu, iturb);
+    }
+  }
+
+  /* The remaining terms are only used with code_saturne models */
+
+  if (c.cs_used == 0)
+    return c;
+
+  /* Particle statistics for grad(<Vf>).(<Up> - <Us>) */
+
+  if (c.turb_disp_model) {
+    const cs_field_t *stat_w = cs_lagr_stat_get_stat_weight(0);
+    c.stat_weight = cs_span<cs_real_t>(stat_w->vals[cell_wise_integ], n_cells);
+    c.stat_threshold = cs_glob_lagr_stat_options->threshold;
+
+    int stat_type = cs_lagr_stat_type_from_attr_id(CS_LAGR_VELOCITY);
+    const cs_field_t *stat_vel
+      = cs_lagr_stat_get_moment(stat_type,
+                                CS_LAGR_STAT_GROUP_PARTICLE,
+                                CS_LAGR_MOMENT_MEAN,
+                                0,
+                                -1);
+
+    stat_type = cs_lagr_stat_type_from_attr_id(CS_LAGR_VELOCITY_SEEN);
+    const cs_field_t *stat_vel_s
+      = cs_lagr_stat_get_moment(stat_type,
+                                CS_LAGR_STAT_GROUP_PARTICLE,
+                                CS_LAGR_MOMENT_MEAN,
+                                0,
+                                -1);
+
+    c.stat_vel
+      = cs_span_2d<cs_real_t>(stat_vel->vals[cell_wise_integ], n_cells, 3);
+    c.stat_vel_seen
+      = cs_span_2d<cs_real_t>(stat_vel_s->vals[cell_wise_integ], n_cells, 3);
+  }
+
+  /* Buoyancy effects based on the Boussinesq approximation */
+
+  const cs_field_t *f_beta = cs_field_by_name_try("thermal_expansion");
+
+  if (   cs_glob_lagr_specific_physics->solve_temperature_seen == 1
+      && f_beta != nullptr
+      && cs_glob_velocity_pressure_model->idilat == 0) {
+
+    const cs_fluid_properties_t *phys_pro = cs_get_glob_fluid_properties();
+    const cs_real_t _tkelvi = cs_physical_constants_celsius_to_kelvin;
+
+    c.buoyancy = true;
+    c.thermal_expansion = cs_span<cs_real_t>(f_beta->val, n_cells);
+
+    c.temp_ref = phys_pro->t0;
+    if (cs_glob_physical_model_flag[CS_ATMOSPHERIC] > -1) {
+      /* potential temp at ref */
+      cs_real_t pref = cs_glob_atmo_constants->ps;
+      cs_real_t rair = phys_pro->r_pg_cnst;
+      cs_real_t cp0 = phys_pro->cp0;
+      cs_real_t rscp = rair/cp0;
+      c.temp_ref = cs_glob_atmo_option->meteo_t0 *
+        pow(pref/ cs_glob_atmo_option->meteo_psea, rscp) - _tkelvi;
+    }
+    else if (   cs_glob_thermal_model->temperature_scale
+             == CS_TEMPERATURE_SCALE_KELVIN)
+      c.temp_ref -= _tkelvi;
+
+    c.buoyancy_interp = (   time_scheme->interpol_field != CS_LAGR_INTERPOL_NONE
+                         && extra->grad_tempf != nullptr);
+    c.cell_cen
+      = cs_span_2d<cs_real_t>((cs_real_t *)cs_glob_mesh_quantities->cell_cen,
+                              n_cells, 3);
+  }
+
+  /* Coriolis effect */
+
+  c.coriolis = (cs_glob_rotation->omega > cs_math_epzero);
+  c.rotation = *cs_glob_rotation;
+
+  /* Particle back effect seen by the mean fluid velocity (two-way coupling) */
+
+  c.twoway_dyn = (   cs_glob_lagr_source_terms->has_twoway_dyn == 1
+                  && time_scheme->iilagr == CS_LAGR_TWOWAY_COUPLING
+                  && ts->nt_cur > ts->nt_prev);
+
+  if (c.twoway_dyn)
+    c.lagr_st_vel
+      = cs_span_2d<cs_real_t>
+          (cs_field_by_name("lagr_st_velocity")->vals[cell_wise_integ],
+           n_cells, 3);
+
+  return c;
+}
+
+/*----------------------------------------------------------------------------*/
+/*!
+ * \brief Compute particle characteristics (except force_p): Tp, TL and PI
+ * as well as covariance and variance tensors for the stochastic model,
+ * including user modifications (host only).
+ *
+ * Values of the output arrays not concerned by the active models are left
+ * unchanged.
+ *
+ * \param[in]  car_ctx             characteristics context
  * \param[in]  phase_id            carrier phase id
  * \param[in]  p_set               reference to particle set
  * \param[in]  p_id                particle id in set
@@ -121,430 +295,70 @@
  * \param[out] bx                  turbulence characteristics
  * \param[out] tempct              thermal characteristic time
  * \param[out] beta                for the extended scheme
- *
  */
 /*----------------------------------------------------------------------------*/
 
 void
-cs_lagr_car(int                         iprev,
-            int                         phase_id,
-            cs_lagr_particle_set_t     &p_set,
-            cs_lnum_t                   p_id,
-            int                         nor,
-            const cs_real_t             dt_part,
-            cs_real_t                  *taup,
-            cs_real_3_t                 tlag,
-            cs_real_3_t                 piil,
-            cs_real_33_t                bx,
-            cs_real_2_t                 tempct,
-            cs_real_3_t                 beta)
+cs_lagr_car(const cs_lagr_car_context_t  &car_ctx,
+            int                           phase_id,
+            cs_lagr_particle_set_t       &p_set,
+            cs_lnum_t                     p_id,
+            int                           nor,
+            const cs_real_t               dt_part,
+            cs_real_t                    *taup,
+            cs_real_3_t                   tlag,
+            cs_real_3_t                   piil,
+            cs_real_33_t                  bx,
+            cs_real_2_t                   tempct,
+            cs_real_3_t                   beta)
 {
-
-  CS_PROFILE_FUNC_RANGE();
-
-  /* Particles management */
-
-  int cell_wise_integ = cs_glob_lagr_time_scheme->cell_wise_integ;
-
-  /* FIXME we may still need to do computations here */
   if (p_set.flag(p_id, CS_LAGR_PART_FIXED))
     return;
 
-  cs_lagr_extra_module_t *extra_i = cs_get_lagr_extra_module();
-  cs_lagr_extra_module_t *extra = extra_i;
+  const cs::lagr::particle_view pv = p_set.view();
 
-  iprev = cs::min(iprev, extra->vel->n_time_vals -1);
+  /* Start from the current values: entries not set by the active models
+     are left unchanged */
 
-  /* Initialization
-     ---------------*/
-
-  bool turb_disp_model = false;
-  if (   cs_glob_lagr_model->modcpl > 0
-      && cs_glob_time_step->nt_cur > cs_glob_lagr_model->modcpl
-      && cs_glob_time_step->nt_cur > cs_glob_lagr_stat_options->idstnt)
-    turb_disp_model = true;
-
-  cs_real_t rec    = 1000.0;
-  cs_real_t c0     = cs_turb_crij_c0;
-  cs_real_t cl     = 1.0 / (0.5 + 0.75 * c0);
-  cs_real_t cb     = 0.8;
-  cs_real_t d6spi  = 6.0 / cs_math_pi;
-
-  const cs_real_t *grav = cs_glob_physical_constants->gravity;
-
-  cs_real_t diftl0 = -1;
-  if (   cs_glob_physical_model_flag[CS_COMBUSTION_EBU] == 0
-      || cs_glob_physical_model_flag[CS_COMBUSTION_EBU] == 2)
-    diftl0 = cs_field_by_name("enthalpy")->get_key_double("diffusivity_ref");
-
-  /* Compute Tp and Tc in case of thermal model
-     -------------------------------------------*/
-
-  cs_real_t p_diam   = p_set.attr_real(p_id, CS_LAGR_DIAMETER);
-  cs_lnum_t cell_id  = p_set.attr_lnum(p_id, CS_LAGR_CELL_ID);
-
-  cs_real_t p_mass = p_set.attr_real(p_id, CS_LAGR_MASS);
-  cs_real_t p_rom  = p_mass * d6spi / cs_math_pow3(p_diam);
-
-  cs_real_t rel_vel_norm = 0.;
-  cs_real_t romf = extra_i[phase_id].cromf->val[cell_id];
-  cs_real_t mu_f = extra_i[phase_id].viscl->val[cell_id];
-  cs_real_t xnul = mu_f / romf;
-  cs_real_t *part_vel_seen = p_set.attr_real_ptr(p_id, CS_LAGR_VELOCITY_SEEN);
-  cs_real_t *part_vel      = p_set.attr_real_ptr(p_id, CS_LAGR_VELOCITY);
-
+  cs::lagr::car_result r;
+  r.taup = *taup;
   for (int i = 0; i < 3; i++) {
-    rel_vel_norm += (part_vel_seen[3*phase_id + i] - part_vel[i])
-                  * (part_vel_seen[3*phase_id + i] - part_vel[i]);
+    r.tlag[i] = tlag[i];
+    r.piil[i] = piil[i];
+    r.beta[i] = beta[i];
+    for (int j = 0; j < 3; j++)
+      r.bx[i][j] = bx[i][j];
+  }
+  r.tempct[0] = tempct[0];
+  r.tempct[1] = tempct[1];
+
+  cs::lagr::car_relaxation_times(car_ctx, pv, p_id, phase_id, r);
+
+  /* User modification of the characteristic times */
+
+  cs_user_lagr_rt(phase_id, p_set, p_id, r.re_p, r.rel_vel_norm,
+                  r.rho_f, r.rho_p, r.nu_f, &(r.taup), dt_part);
+
+  if (car_ctx.solve_thermal && phase_id == 0) {
+    /* the implicit thermal coupling time is not user-modified */
+    const cs_real_t tempct_imp = r.tempct[1];
+    cs_user_lagr_rt_t(p_set, p_id, r.re_p, r.rel_vel_norm, r.rho_f, r.rho_p,
+                      r.nu_f, r.cp_f, r.diff_f/r.rho_f, r.tempct, dt_part);
+    r.tempct[1] = tempct_imp;
   }
 
-  rel_vel_norm = sqrt(rel_vel_norm);
+  cs::lagr::car_fluid_seen(car_ctx, pv, p_id, phase_id, nor, r);
 
-  /* Compute the local Reynolds number */
-  cs_real_t rep = rel_vel_norm * p_diam / xnul; /* local Reynolds number */
-
-  cs_real_t d2 = cs_math_sq(p_diam); /* drag coefficient */
-
-  cs_real_t fdr;
-  if (rep <= rec)
-    fdr = 18.0 * xnul * (1.0 + 0.15 * pow (rep, 0.687)) / d2;
-  else
-    fdr = 0.44 * 3.0 / 4.0 * rel_vel_norm / p_diam;
-
-  /* Tp computation */
-  *taup = p_rom / romf / fdr;
-
-  /* Added-mass term? */
-  if (cs_glob_lagr_time_scheme->iadded_mass == 1)
-    *taup *= (  1.0
-                 + 0.5 * cs_glob_lagr_time_scheme->added_mass_const
-                       * romf / p_rom);
-
-  /* Tp user computation */
-
-  cs_user_lagr_rt(phase_id, p_set, p_id, rep, rel_vel_norm,
-                  romf, p_rom, xnul, taup, dt_part);
-
-  /* Tc computation  computed only at the first phase*/
-
-  if (   (   (   cs_glob_lagr_model->physical_model == CS_LAGR_PHYS_HEAT
-              && cs_glob_lagr_specific_physics->solve_temperature == 1)
-         || cs_glob_lagr_model->physical_model == CS_LAGR_PHYS_COAL
-         || cs_glob_lagr_model->physical_model == CS_LAGR_PHYS_CTWR)
-      && phase_id == 0) {
-
-    /* Fluid Cp */
-    cs_real_t xcp;
-    if (extra->icp > 0)
-      xcp = extra->cpro_cp->val[0];
-    else
-      xcp = cs_glob_fluid_properties->cp0;
-
-    /* Local Nu computation */
-    /* a priori in gas or pulverized coal combustion,
-       diffusivity is always constant */
-    cs_real_t diff_f; /* Dynamic diffusivity */
-    cs_real_t lambda_f; /* fluid conductivity */
-    if (diftl0 >= 0) {
-      diff_f = diftl0;
-      lambda_f = diff_f * xcp;
-    }
-    else if (extra->cpro_viscls != nullptr) {
-      lambda_f = extra->cpro_viscls->val[cell_id];
-      diff_f = extra->cpro_viscls->val[cell_id] / (xcp);
-    }
-    else {
-      lambda_f = extra->visls0;
-      diff_f = extra->visls0 / (xcp);
-    }
-
-    cs_real_t prt  = mu_f / diff_f;
-    cs_real_t fnus = 2.0 + 0.55 * sqrt(rep) * cbrt(prt);
-
-    cs_real_t p_cp = p_set.attr_real(p_id, CS_LAGR_CP);
-
-    /* Thermal characteristic time Tc computation */
-    tempct[0] = d2 * p_rom * p_cp / (fnus * 6.0 * lambda_f);
-
-    /* User computation for Tc */
-    cs_user_lagr_rt_t(p_set, p_id, rep, rel_vel_norm, romf, p_rom,
-                      xnul, xcp, diff_f/romf, tempct, dt_part);
-
-    /* Implicit source term for return thermal coupling */
-    tempct[1] = p_rom * p_cp * d2 /(6. * fnus *  lambda_f);
+  *taup = r.taup;
+  for (int i = 0; i < 3; i++) {
+    tlag[i] = r.tlag[i];
+    piil[i] = r.piil[i];
+    beta[i] = r.beta[i];
+    for (int j = 0; j < 3; j++)
+      bx[i][j] = r.bx[i][j];
   }
-
-  /* Compute TL
-     ---------- */
-
-  /* Compute turbulent relaxation time and diffusion term associated to the
-   * particle and based on turbulence model */
-
-
-  if (cs_glob_lagr_model->idistu == 1) {
-    /* Calculation of TL BX and potentially beta */
-    cs_real_t energi = extra_i[phase_id].cvar_k->val[cell_id];
-    if (   extra_i[phase_id].lagr_time->val[cell_id] > cs_math_epzero
-        && energi > cs_math_epzero) {
-      if (turb_disp_model) {
-
-        for (cs_lnum_t id = 0; id < 3; id++) {
-          tlag[id]  =
-            cs::max(extra_i[phase_id].anisotropic_lagr_time[cell_id][id],
-                    cs_math_epzero);
-          cs_real_t bxi = extra_i[phase_id].anisotropic_bx[cell_id][id];
-          if (bxi > 0.0)
-            bx[id][nor-1] = sqrt(bxi);
-          else
-            bx[id][nor-1] = 0.0;
-        }
-        /* Compute beta_i in the local referential in the first phase
-         *
-         * Note: the extended time scheme should
-         * compute grad(Tl*_i) = grad(Tl)/b_i - Tl grad(b_i)/b_i^2
-         *
-         * In the following, only the first term is kept
-         * to avoid computing grad(b_i) where no particles are present.
-         *
-         * The other possibility would be to compute b_i everywhere
-         * (taking <u_pi> from the statistic "correctly" initialized)
-         *
-         */
-        if (cs_glob_lagr_time_scheme->extended_t_scheme !=0 && phase_id == 0) {
-          for (cs_lnum_t id = 0; id < 3; id++) {
-            if (cs::abs(tlag[id] - *taup)
-                < cs_math_epzero * *taup)
-              beta[id] = 0.;
-            else
-              beta[id] = extra_i[phase_id].grad_lagr_time_r_et[cell_id][id]
-                           * cs_math_pow2(bx[id][nor-1])
-                           / (tlag[id]-*taup);
-          }
-        }
-      }
-      else { // fluid particles
-        tlag[0] = extra_i[phase_id].lagr_time->val[cell_id];
-        tlag[0] = cs::max(tlag[0], cs_math_epzero);
-
-        if (cs_glob_lagr_model->idiffl == 0) {
-          cs_real_t uvwdif = 0.;
-          for (int id =0; id < 3; id++)
-            uvwdif += cs_math_sq(part_vel_seen[id] - part_vel[id]);
-          uvwdif = sqrt((3.0 * uvwdif) / (2.0 * energi));
-          tlag[0] /= (1.0 + cb * uvwdif);
-        }
-
-        tlag[1] = tlag[0];
-        tlag[2] = tlag[0];
-
-        bx[0][nor-1] = sqrt (c0 * cl * energi / tlag[0]);
-        bx[1][nor-1] = bx[0][nor-1];
-        bx[2][nor-1] = bx[0][nor-1];
-        /* Compute beta_i in the global referential */
-        if (cs_glob_lagr_time_scheme->extended_t_scheme !=0 && phase_id == 0) {
-          for (cs_lnum_t id = 0; id < 3; id++) {
-            if (cs::abs(tlag[id] - *taup)
-                < cs_math_epzero * *taup)
-              beta[id] = 0.;
-            else
-              beta[id] = extra->grad_lagr_time[cell_id][id]
-                           * cs_math_pow2(bx[id][nor-1])
-                           / (tlag[id]-*taup);
-          }
-        }
-      }
-    }
-    else {
-
-      /* FIXME we may still need to do computations here */
-      if (p_set.flag(p_id, CS_LAGR_PART_FIXED))
-        return;
-
-      for (int id = 0; id < 3; id++) {
-        tlag[id] = cs_math_epzero;
-        bx[id][nor-1] = 0.0;
-      }
-      if (extra->grad_lagr_time_r_et != nullptr && phase_id == 0) {
-        for (int id = 0; id < 3; id++)
-          beta[id] = 0.;
-      }
-    }
-  } // end if idistu == 1
-  else {
-    if (extra->grad_lagr_time_r_et != nullptr) {
-      for (int id = 0; id < 3; id++)
-        beta[id] = 0.;
-    }
-    for (cs_lnum_t id = 0; id < 3; id++ ) {
-      tlag[id] = cs_math_epzero;
-      bx[id][nor-1] = 0.0;
-    }
-  }
-
-  /* Compute Pii
-     ----------- */
-
-  if (turb_disp_model && cs_glob_lagr_model->cs_used == 0) {
-    /* Initialize piil to 0. */
-    for (cs_lnum_t id = 0; id < 3; id++)
-      piil[id] = 0.;
-
-    if (   extra_i[phase_id].iturb == CS_TURB_RIJ_EPSILON_SSG
-        || extra_i[phase_id].iturb == CS_TURB_K_EPSILON) {
-
-      /* Modèle Arcen & Tanière (2009) */
-      for (cs_lnum_t id = 0; id < 3; id++) {
-        for (int j = 0; j < 3; j++) {
-          piil[id] += extra_i[phase_id].grad_cov_skp[3 * id + j][cell_id][j];
-        }
-      }
-
-    }
-    else {
-      bft_error
-        (__FILE__, __LINE__, 0,
-        _("Lagrangian turbulent dispersion is not compatible with\n"
-        "the selected turbulence model.\n"
-        "\n"
-        "Turbulent dispersion is taken into account with idistu = %d\n"
-        " Activated turbulence model is %d, when only k-eps, LES, Rij-eps,\n"
-        " V2f or k-omega are handled."),
-        (int)cs_glob_lagr_model->idistu,
-        (int)extra_i[phase_id].iturb);
-    }
-    for (int id = 0; id < 3; id++) {
-      for (int j = 0; j < 3; j++) {
-        /* Instantaneous velocity model */
-        piil[id] -= (part_vel_seen[3 * phase_id + j]
-            - extra_i[phase_id].vel->vals[iprev][3 * cell_id + j])
-          * extra_i[phase_id].grad_vel[cell_id][id][j];
-      }
-    }
-  }
-  else if (cs_glob_lagr_model->cs_used == 0) {
-    for (cs_lnum_t id = 0; id < 3; id++) {
-      piil[id] = - extra_i[phase_id].grad_pr[cell_id][id] / romf + grav[id];
-      for (int j = 0; j < 3; j++) {
-        piil[id]
-          -= (part_vel_seen[3 * phase_id + j]
-              - extra_i[phase_id].vel->vals[iprev][3 * cell_id + j])
-          * extra_i[phase_id].grad_vel[cell_id][id][j];
-      }
-    }
-  }
-
-  /* Compute Pii for code_saturne models
-     ----------- */
-  else {
-    /* Compute: II = ( -grad(P)/Rom(f) + g) */
-
-    for (int id = 0; id < 3; id++)
-      piil[id] = - extra->grad_pr[cell_id][id] / romf + grav[id];
-
-    if (turb_disp_model) {
-      cs_field_t *stat_w = cs_lagr_stat_get_stat_weight(0);
-
-      /* Compute: II = ( -grad(P)/Rom(f)+grad(<Vf>)*(<Up>-<Us>) + g ) */
-      if (stat_w->vals[cell_wise_integ][cell_id] >
-            cs_glob_lagr_stat_options->threshold) {
-        /* add grad(<Vf>)*(<Up>-<Us>) if there is enough particles */
-
-        int stat_type = cs_lagr_stat_type_from_attr_id(CS_LAGR_VELOCITY);
-
-        cs_field_t *stat_vel
-          = cs_lagr_stat_get_moment(stat_type,
-                                    CS_LAGR_STAT_GROUP_PARTICLE,
-                                    CS_LAGR_MOMENT_MEAN,
-                                    0,
-                                    -1);
-
-        stat_type = cs_lagr_stat_type_from_attr_id(CS_LAGR_VELOCITY_SEEN);
-
-        cs_field_t *stat_vel_s
-          = cs_lagr_stat_get_moment(stat_type,
-                                    CS_LAGR_STAT_GROUP_PARTICLE,
-                                    CS_LAGR_MOMENT_MEAN,
-                                    0,
-                                    -1);
-
-        for (int id = 0; id < 3; id++) {
-
-          for (cs_lnum_t i = 0; i < 3; i++) {
-            cs_real_t vpm = stat_vel->vals[cell_wise_integ][cell_id*3 + i];
-            cs_real_t vsm = stat_vel_s->vals[cell_wise_integ][cell_id*3 + i];
-            piil[id] += extra->grad_vel[cell_id][id][i] * (vpm - vsm);
-          }
-        }
-      }
-    }
-
-    /* Add buoyancy effects based on Boussinesq approximation */
-    if (cs_glob_lagr_specific_physics->solve_temperature_seen == 1
-         && cs_field_by_name_try("thermal_expansion") != nullptr
-         && cs_glob_velocity_pressure_model->idilat == 0) {
-
-      const cs_fluid_properties_t *phys_pro = cs_get_glob_fluid_properties();
-      cs_real_t temp_ref = phys_pro->t0;
-      cs_real_t temp_s   = p_set.attr_real(p_id, CS_LAGR_TEMPERATURE_SEEN);
-
-      cs_real_t expansion_coef
-        = cs_field_by_name("thermal_expansion")->val[cell_id];
-
-      cs_real_t  _tkelvi = cs_physical_constants_celsius_to_kelvin;
-      if (cs_glob_physical_model_flag[CS_ATMOSPHERIC] > -1) {
-        /* potential temp at ref */
-        cs_real_t pref = cs_glob_atmo_constants->ps;
-        cs_real_t rair = phys_pro->r_pg_cnst;
-        cs_real_t cp0 = phys_pro->cp0;
-        cs_real_t rscp = rair/cp0;
-        temp_ref = cs_glob_atmo_option->meteo_t0 *
-          pow(pref/ cs_glob_atmo_option->meteo_psea, rscp) - _tkelvi;
-      }
-      else if (   cs_glob_thermal_model->temperature_scale
-               == CS_TEMPERATURE_SCALE_KELVIN)
-        temp_ref -= _tkelvi;
-
-      cs_real_t buoyancy_fac = - expansion_coef * (temp_s - temp_ref);
-
-      for (int id = 0; id < 3; id++)
-        piil[id] += buoyancy_fac * grav[id];
-
-      if (   cs_glob_lagr_time_scheme->interpol_field != CS_LAGR_INTERPOL_NONE
-          && extra->grad_tempf != nullptr) {
-        /* Interpolate the local hydrostatic pressure gradient so its is in
-         * equilibrium with the interpolated temperature at the position of the
-         * particle and not in the center of the cell */
-        cs_real_t *part_coord = p_set.attr_real_ptr(p_id, CS_LAGR_COORDS);
-        cs_real_t *cell_cen = cs_glob_mesh_quantities->cell_cen[cell_id];
-        for (int id = 0; id < 3; id++) {
-          for (int i = 0; i < 3; i++)
-            piil[id] += expansion_coef * grav[id] * extra->grad_tempf[cell_id][i]
-                      * (part_coord[i] - cell_cen[i]);
-        }
-      }
-    }
-
-    /* Add Coriolis effect */
-    /* FIXME Is mean Coriolis effects partially stored in grad_pr ? */
-    if (cs_glob_rotation->omega > cs_math_epzero)
-      cs_rotation_add_coriolis_v(cs_glob_rotation, -2., part_vel_seen,
-                                 piil);
-
-    /* Add particle back effect seen by mean fluid velocity
-     * (two way coupling terms)
-     * ==================================================== */
-    if (   cs_glob_lagr_source_terms->has_twoway_dyn == 1
-        && cs_glob_lagr_time_scheme->iilagr == CS_LAGR_TWOWAY_COUPLING
-        && cs_glob_time_step->nt_cur > cs_glob_time_step->nt_prev) {
-
-        /* Add: II =  -alpha_p rho_p <(U_s -U_p)/tau_p> / (alpha_f rho_f)  */
-      const cs_real_3_t *lagr_st_vel = (const cs_real_3_t *)
-        cs_field_by_name("lagr_st_velocity")->vals[cell_wise_integ];
-
-      for (int id = 0; id < 3; id++)
-        piil[id] += lagr_st_vel[cell_id][id] / romf;
-    }
-  }
+  tempct[0] = r.tempct[0];
+  tempct[1] = r.tempct[1];
 
   /* Note that force_p is computed in cs_lagr_get_force_p as user may modify
    * it based on quantities associated to any phase */

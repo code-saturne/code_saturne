@@ -1851,6 +1851,36 @@ cs_lagr_get_carrier_view(const cs_lagr_extra_module_t *extra,
   if (p_extra->alpha != nullptr && p_extra->alpha->val != nullptr)
     view.alpha = cs_span<cs_real_t>(p_extra->alpha->val, n_cells);
 
+  if (p_extra->lagr_time != nullptr && p_extra->lagr_time->val != nullptr)
+    view.lagr_time = cs_span<cs_real_t>(p_extra->lagr_time->val, n_cells);
+
+  if (p_extra->grad_lagr_time != nullptr)
+    view.grad_lagr_time
+      = cs_span_2d<cs_real_t>((cs_real_t *)p_extra->grad_lagr_time,
+                              n_cells, 3);
+
+  if (p_extra->grad_lagr_time_r_et != nullptr)
+    view.grad_lagr_time_r_et
+      = cs_span_2d<cs_real_t>((cs_real_t *)p_extra->grad_lagr_time_r_et,
+                              n_cells, 3);
+
+  if (p_extra->anisotropic_lagr_time != nullptr)
+    view.anisotropic_lagr_time
+      = cs_span_2d<cs_real_t>((cs_real_t *)p_extra->anisotropic_lagr_time,
+                              n_cells, 3);
+
+  if (p_extra->anisotropic_bx != nullptr)
+    view.anisotropic_bx
+      = cs_span_2d<cs_real_t>((cs_real_t *)p_extra->anisotropic_bx,
+                              n_cells, 3);
+
+  for (int i = 0; i < 9; i++) {
+    if (p_extra->grad_cov_skp[i] != nullptr)
+      view.grad_cov_skp[i]
+        = cs_span_2d<cs_real_t>((cs_real_t *)p_extra->grad_cov_skp[i],
+                                n_cells, 3);
+  }
+
   view.vel_min[0] = p_extra->vel_min[0];
   view.vel_min[1] = p_extra->vel_min[1];
   view.vel_min[2] = p_extra->vel_min[2];
@@ -1869,6 +1899,7 @@ cs_lagr_get_carrier_view(const cs_lagr_extra_module_t *extra,
   view.phase_id = phase_id;
   view.time_id = time_id;
 
+  view.iturb = p_extra->iturb;
   view.turb_model = p_extra->turb_model;
   view.n_phases = p_extra->n_phases;
   view.radiative_model = p_extra->radiative_model;

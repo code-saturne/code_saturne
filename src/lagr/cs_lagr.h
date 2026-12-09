@@ -1276,6 +1276,16 @@ struct carrier_view {
   /* Two-phase fraction */
   cs_span<cs_real_t>     alpha;
 
+  /* Lagrangian time scale and associated quantities */
+  cs_span<cs_real_t>     lagr_time;
+  cs_span_2d<cs_real_t>  grad_lagr_time;
+  cs_span_2d<cs_real_t>  grad_lagr_time_r_et;   /* local frame */
+  cs_span_2d<cs_real_t>  anisotropic_lagr_time;
+  cs_span_2d<cs_real_t>  anisotropic_bx;
+
+  /* Gradients of the fluid-particle covariances (grad_cov_skp[3*i + j]) */
+  cs_span_2d<cs_real_t>  grad_cov_skp[9];
+
   /* Velocity bounds */
   cs_real_3_t            vel_min;
   cs_real_3_t            vel_max;
@@ -1287,6 +1297,7 @@ struct carrier_view {
   int                    time_id;
 
   /* Scalar parameters */
+  int                    iturb;
   int                    turb_model;
   int                    n_phases;
   int                    radiative_model;
