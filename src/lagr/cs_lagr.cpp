@@ -2809,8 +2809,10 @@ cs_lagr_solve_time_step(const int         itypfb[],
       const cs_real_t dtp = cs_glob_lagr_time_step->dtp;
       const cs::lagr::particle_view pv = p_set.view();
 
+      /* Kept on host while the tracking runs on host, which avoids
+         transferring the particle data for this loop only */
       cs_dispatch_context p_ctx;
-      p_ctx.set_use_gpu(cs_glob_lagr_time_scheme->particles_on_device > 0);
+      p_ctx.set_use_gpu(false);
 
       p_ctx.parallel_for(pv.n_particles, [=] CS_F_HOST_DEVICE (cs_lnum_t p_id) {
         if (pv.cell_id(p_id) >= 0)

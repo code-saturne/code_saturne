@@ -43,6 +43,7 @@
 #include <ctype.h>
 #include <float.h>
 #include <assert.h>
+#include <new>
 
 /*----------------------------------------------------------------------------
  *  Local headers
@@ -95,6 +96,7 @@
 #include "lagr/cs_lagr_resuspension.h"
 #include "lagr/cs_lagr_roughness.h"
 #include "lagr/cs_lagr_sde.h"
+#include "lagr/cs_lagr_sde_priv.h"
 #include "lagr/cs_lagr_sde_model.h"
 #include "lagr/cs_lagr_stat.h"
 
@@ -4005,6 +4007,222 @@ _finalize_displacement(cs_lagr_particle_set_t &p_set)
     _particle_track_builder = _destroy_track_builder(_particle_track_builder);
 }
 
+/*----------------------------------------------------------------------------
+ * Check whether the particle SDEs of the non cell-wise scheme can be
+ * integrated with device-callable functions only.
+ *
+ * This requires the particle loops on device option, and excludes the
+ * user per-particle functions (characteristic times, external forces,
+ * SDEs of user variables), the physical models, deposition, non-spherical
+ * particles, molecular diffusion, the 2nd order scheme and NEPTUNE_CFD.
+ *----------------------------------------------------------------------------*/
+
+static bool
+_sde_dispatch_is_available(void)
+{
+  const cs_lagr_model_t *lagr_model = cs_glob_lagr_model;
+
+  return (   cs_glob_lagr_time_scheme->particles_on_device > 0
+          && cs_glob_lagr_time_scheme->t_order == 1
+          && lagr_model->cs_used == 1
+          && lagr_model->deposition <= 0
+          && lagr_model->shape == CS_LAGR_SHAPE_SPHERE_MODEL
+          && lagr_model->physical_model == CS_LAGR_PHYS_OFF
+          && !lagr_model->molecular_diffusion_position
+          && lagr_model->n_user_variables == 0);
+}
+
+/*----------------------------------------------------------------------------
+ * Integrate the particle SDEs of the non cell-wise scheme (first order) in
+ * a single dispatch loop, on the accelerator if available.
+ *
+ * Particles with an imposed motion (user function) are not handled.
+ *
+ * parameters:
+ *   car_ctx        <-- characteristics context (fields at previous step)
+ *   sde_ctx        <-- SDE context
+ *   p_set          <-> particle set
+ *   dtp            <-- Lagrangian time step
+ *   rv_pre         <-- pre-drawn Gaussian variables (n_rv per particle),
+ *                      or nullptr
+ *   n_rv           <-- number of pre-drawn variables per particle
+ *   draw_vagaus    <-- turbulent dispersion variables pre-drawn
+ *   draw_br_gaus   <-- Brownian motion variables pre-drawn
+ *   list_taup      --> dynamic characteristic times for two-way coupling,
+ *                      or nullptr
+ *   list_force_p   --> forces for two-way coupling, or nullptr
+ *   list_tempct    --> thermal characteristic times for two-way coupling,
+ *                      or nullptr
+ *
+ * returns:
+ *   number of particles with an imposed motion
+ *----------------------------------------------------------------------------*/
+
+static cs_gnum_t
+_integ_sde_dispatch(const cs_lagr_car_context_t  &car_ctx,
+                    const cs_lagr_sde_context_t  &sde_ctx,
+                    cs_lagr_particle_set_t       &p_set,
+                    cs_real_t                     dtp,
+                    const cs_real_t              *rv_pre,
+                    cs_lnum_t                     n_rv,
+                    bool                          draw_vagaus,
+                    bool                          draw_br_gaus,
+                    cs_real_t                    *list_taup,
+                    cs_real_3_t                  *list_force_p,
+                    cs_real_2_t                  *list_tempct)
+{
+  const cs::lagr::particle_view pv = p_set.view();
+  const cs_real_t *cell_vol = cs_glob_mesh_quantities->cell_vol;
+  const int n_phases = car_ctx.carrier.n_phases;
+  const int n_vagaus = n_phases + 2;
+
+  cs_dispatch_context ctx;
+  ctx.set_use_gpu(cs_glob_lagr_time_scheme->particles_on_device > 0);
+
+  /* The contexts exceed the kernel parameter space: pass them through
+     device-accessible memory */
+
+  cs_lagr_car_context_t *_car_ctx = nullptr;
+  cs_lagr_sde_context_t *_sde_ctx = nullptr;
+  CS_MALLOC_HD(_car_ctx, 1, cs_lagr_car_context_t, cs_alloc_mode);
+  CS_MALLOC_HD(_sde_ctx, 1, cs_lagr_sde_context_t, cs_alloc_mode);
+  new (_car_ctx) cs_lagr_car_context_t(car_ctx);
+  new (_sde_ctx) cs_lagr_sde_context_t(sde_ctx);
+
+  const cs_lagr_car_context_t *c_car = _car_ctx;
+  const cs_lagr_sde_context_t *c_sde = _sde_ctx;
+
+  cs_gnum_t n_imposed = 0;
+
+  ctx.parallel_for_reduce_sum
+    (pv.n_particles, n_imposed, [=] CS_F_HOST_DEVICE
+     (cs_lnum_t p_id, CS_DISPATCH_REDUCER_TYPE(cs_gnum_t) &n_imp)
+  {
+    cs_lagr_tracking_info_t *p_info
+      = reinterpret_cast<cs_lagr_tracking_info_t *>(pv.data(p_id));
+
+    if (pv.flag(p_id, CS_LAGR_PART_FIXED)) {
+      p_info->state = CS_LAGR_PART_STUCK;
+      return;
+    }
+    if (pv.flag(p_id, CS_LAGR_PART_IMPOSED_MOTION)) {
+      n_imp += 1;
+      return;
+    }
+
+    /* Particle characteristics for each carrier phase; tempct and beta
+       are shared by the phases */
+
+    cs_real_t taup[CS_LAGR_MAX_CARRIER_PHASES];
+    cs_real_t tlag[CS_LAGR_MAX_CARRIER_PHASES][3];
+    cs_real_t piil[CS_LAGR_MAX_CARRIER_PHASES][3];
+    cs_real_t bx[CS_LAGR_MAX_CARRIER_PHASES][3][3];
+    cs_real_t tempct[2] = {0., 0.};
+    cs_real_t beta[3] = {0., 0., 0.};
+
+    for (int phase_id = 0; phase_id < n_phases; phase_id++) {
+      cs::lagr::car_result r = {};
+      for (int i = 0; i < 3; i++)
+        r.beta[i] = beta[i];
+      r.tempct[0] = tempct[0];
+      r.tempct[1] = tempct[1];
+
+      cs::lagr::car(*c_car, pv, p_id, phase_id, 1, r);
+
+      taup[phase_id] = r.taup;
+      for (int i = 0; i < 3; i++) {
+        tlag[phase_id][i] = r.tlag[i];
+        piil[phase_id][i] = r.piil[i];
+        beta[i] = r.beta[i];
+        for (int j = 0; j < 3; j++)
+          bx[phase_id][i][j] = r.bx[i][j];
+      }
+      tempct[0] = r.tempct[0];
+      tempct[1] = r.tempct[1];
+    }
+
+    /* Pre-drawn Gaussian variables */
+
+    cs_real_t vagaus[CS_LAGR_MAX_CARRIER_PHASES + 2][3] = {};
+    cs_real_t br_gaus[6] = {0., 0., 0., 0., 0., 0.};
+
+    if (rv_pre != nullptr) {
+      const cs_real_t *_rv = rv_pre + n_rv * p_id;
+      if (draw_vagaus) {
+        for (int k = 0; k < n_vagaus; k++)
+          for (int i = 0; i < 3; i++)
+            vagaus[k][i] = _rv[3*k + i];
+        _rv += 3 * n_vagaus;
+      }
+      if (draw_br_gaus) {
+        for (int i = 0; i < 6; i++)
+          br_gaus[i] = _rv[i];
+      }
+    }
+
+    /* Forces (no user external forces) */
+
+    cs_real_t force_p[3] = {0., 0., 0.};
+    cs::lagr::car_force(*c_car, pv, p_id, force_p);
+
+    /* Integration of the SDEs (particles injected during this time step
+       have a zero residence time and are integrated at the next one) */
+
+    if (pv.residence_time(p_id) > 1.e-12 * dtp) {
+      cs_real_t coords[3], vel[3], vel_seen[3];
+      cs::lagr::sde_vels_pos_1st_order(*c_sde, pv, p_id, dtp, 1,
+                                       taup, tlag, piil, bx, vagaus,
+                                       br_gaus, force_p, beta,
+                                       false, /* is_virtual */
+                                       coords, vel, vel_seen, nullptr);
+      cs_real_t *part_coords = pv.coords(p_id);
+      cs_real_t *part_vel = pv.velocity(p_id);
+      cs_real_t *part_vel_seen = pv.velocity_seen(p_id);
+      for (int i = 0; i < 3; i++) {
+        part_coords[i] = coords[i];
+        part_vel[i] = vel[i];
+        part_vel_seen[i] = vel_seen[i];
+      }
+    }
+
+    /* Save particle quantities still needed for two-way coupling */
+
+    if (list_taup != nullptr) {
+      list_taup[p_id] = taup[0];
+      for (int i = 0; i < 3; i++)
+        list_force_p[p_id][i] = force_p[i];
+      list_tempct[p_id][0] = tempct[0];
+      list_tempct[p_id][1] = tempct[1];
+    }
+
+    /* No tracking if the particle has not moved */
+
+    const cs_real_t *particle_coord = pv.coords(p_id);
+    const cs_real_t *prev_location = p_info->start_coords;
+
+    const cs_lnum_t cell_id = pv.cell_id(p_id);
+    const cs_real_t inv_ref_length = 1. / cbrt(cell_vol[cell_id]);
+
+    bool not_moved = true;
+    for (int k = 0; k < 3; k++) {
+      if (!(  fabs((particle_coord[k] - prev_location[k]) * inv_ref_length)
+            < 1e-15))
+        not_moved = false;
+    }
+    if (not_moved)
+      p_info->state = CS_LAGR_PART_TREATED;
+  });
+
+  ctx.wait();
+
+  _car_ctx->~cs_lagr_car_context_t();
+  _sde_ctx->~cs_lagr_sde_context_t();
+  CS_FREE(_car_ctx);
+  CS_FREE(_sde_ctx);
+
+  return n_imposed;
+}
+
 /*! (DOXYGEN_SHOULD_SKIP_THIS) \endcond */
 
 /*============================================================================
@@ -4103,6 +4321,16 @@ cs_lagr_integ_track_particles(const cs_real_t  visc_length[],
 
   const int *b_face_zone_id = cs_boundary_zone_face_class_id();
 
+  /* With particle loops on device, the particle data is transferred as a
+     whole before the device loops, and back before the (host) tracking,
+     rather than migrated page by page */
+
+  const bool particles_on_device
+    = (cs_glob_lagr_time_scheme->particles_on_device > 0);
+
+  if (particles_on_device)
+    cs_sync_h2d(p_set.p_buffer);
+
   _initialize_displacement(p_set, particle_range, resol_sde);
 
   /* Contexts for the particle characteristics, with carrier fields at the
@@ -4142,9 +4370,11 @@ cs_lagr_integ_track_particles(const cs_real_t  visc_length[],
      * Reinit of t_st_... after cs_lagr_coupling as lagr_st_vel used in piil*/
     if (   cs_glob_lagr_time_scheme->iilagr == CS_LAGR_TWOWAY_COUPLING
         && cs_glob_lagr_time_scheme->t_order == 1) {
-      CS_MALLOC(list_taup, p_set.n_particles, cs_real_t);
-      CS_MALLOC(list_force_p, p_set.n_particles, cs_real_3_t);
-      CS_MALLOC(list_tempct, p_set.n_particles, cs_real_2_t);
+      CS_MALLOC_HD(list_taup, p_set.n_particles, cs_real_t, cs_alloc_mode);
+      CS_MALLOC_HD(list_force_p, p_set.n_particles, cs_real_3_t,
+                   cs_alloc_mode);
+      CS_MALLOC_HD(list_tempct, p_set.n_particles, cs_real_2_t,
+                   cs_alloc_mode);
     }
 
     /* Pre-draw the Gaussian variables of all particles, in particle order
@@ -4173,104 +4403,141 @@ cs_lagr_integ_track_particles(const cs_real_t  visc_length[],
       }
     }
 
-    for (cs_lnum_t p_id = 0; p_id < p_set.n_particles; p_id++) {
-      cs_lagr_tracking_info_t *p_info = _tracking_info(p_set, p_id);
+    if (_sde_dispatch_is_available()) {
 
-      if (p_set.flag(p_id, CS_LAGR_PART_FIXED)) {
-        _tracking_info(p_set, p_id)->state = CS_LAGR_PART_STUCK;
-        continue;
+      /* Device-callable functions only, single dispatch loop */
+
+      if (rv_pre != nullptr)
+        cs_sync_h2d(rv_pre);
+
+      cs_gnum_t n_imposed = _integ_sde_dispatch(car_ctx_prev,
+                                                sde_ctx,
+                                                p_set,
+                                                dtp,
+                                                rv_pre,
+                                                n_rv,
+                                                draw_vagaus,
+                                                draw_br_gaus,
+                                                list_taup,
+                                                list_force_p,
+                                                list_tempct);
+
+      if (list_taup != nullptr) {
+        cs_sync_d2h(list_taup);
+        cs_sync_d2h(list_force_p);
+        cs_sync_d2h(list_tempct);
       }
-      for (int phase_id = 0; phase_id < n_phases; phase_id ++) {
-        cs_lagr_car(car_ctx_prev, /* fields at previous time step */
-                    phase_id,
-                    p_set,
-                    p_id,
-                    1, // nor
-                    dtp,
-                    &(taup[phase_id]),
-                    tlag.sub_array(phase_id),
-                    piil.sub_array(phase_id),
-                    (cs_real_3_t *)bx.sub_array(phase_id),
-                    tempct,
-                    beta);
 
-        /* Save bx values associated with particles for next pass */
-        if (cs_glob_lagr_time_scheme->t_order == 2) {
-          cs_real_t *jbx1 =
-            p_set.attr_real_ptr(p_id, CS_LAGR_TURB_STATE_1);
+      cs_parall_counter(&n_imposed, 1);
+      if (n_imposed > 0)
+        bft_error(__FILE__, __LINE__, 0,
+                  _("%s: %llu particles with an imposed motion, which is not\n"
+                    "available with particle loops on device."),
+                  __func__, (unsigned long long)n_imposed);
 
-          for (cs_lnum_t i = 0; i < 3; i++)
-            jbx1[9 * phase_id + i] = bx(phase_id, i, 0);
+    }
+    else {
+
+      for (cs_lnum_t p_id = 0; p_id < p_set.n_particles; p_id++) {
+        cs_lagr_tracking_info_t *p_info = _tracking_info(p_set, p_id);
+
+        if (p_set.flag(p_id, CS_LAGR_PART_FIXED)) {
+          _tracking_info(p_set, p_id)->state = CS_LAGR_PART_STUCK;
+          continue;
+        }
+        for (int phase_id = 0; phase_id < n_phases; phase_id ++) {
+          cs_lagr_car(car_ctx_prev, /* fields at previous time step */
+                      phase_id,
+                      p_set,
+                      p_id,
+                      1, // nor
+                      dtp,
+                      &(taup[phase_id]),
+                      tlag.sub_array(phase_id),
+                      piil.sub_array(phase_id),
+                      (cs_real_3_t *)bx.sub_array(phase_id),
+                      tempct,
+                      beta);
+
+          /* Save bx values associated with particles for next pass */
+          if (cs_glob_lagr_time_scheme->t_order == 2) {
+            cs_real_t *jbx1 =
+              p_set.attr_real_ptr(p_id, CS_LAGR_TURB_STATE_1);
+
+            for (cs_lnum_t i = 0; i < 3; i++)
+              jbx1[9 * phase_id + i] = bx(phase_id, i, 0);
+          }
+        }
+
+        /* compute random Gaussian variables */
+        _lagr_compute_rv_gaussian(p_set, p_id, nor,
+                                  n_vagaus,
+                                  draw_vagaus,
+                                  vagaus,
+                                  draw_br_gaus,
+                                  br_gaus,
+                                  (rv_pre != nullptr && p_id < n_rv_particles) ?
+                                    rv_pre + n_rv * p_id : nullptr);
+
+        cs_lagr_get_force_p(car_ctx_prev, dtp, p_set, p_id,
+                            taup, tlag, piil, bx, tsfext, force_p);
+
+        /* Integrate the particle associated SDEs */
+        _integ_particle_quantities(sde_ctx,
+                                   p_set,
+                                   p_id,
+                                   nor, // 1
+                                   dtp,
+                                   taup,
+                                   tlag,
+                                   piil,
+                                   force_p,
+                                   bx,
+                                   tempct,
+                                   &tsfext,
+                                   visc_length,
+                                   beta,
+                                   vagaus,
+                                   br_gaus,
+                                   &cpgd1,
+                                   &cpgd2,
+                                   &cpght,
+                                   &n_new_particles,
+                                   true);
+
+        /* The particle set may have been resized (new particles) */
+        p_info = _tracking_info(p_set, p_id);
+
+        /* save field particle quantities if still needed for coupling */
+        if (   cs_glob_lagr_time_scheme->iilagr == CS_LAGR_TWOWAY_COUPLING
+            && cs_glob_lagr_time_scheme->t_order == 1) {
+          list_taup[p_id] = taup[0];
+          for (int i = 0; i < 3; i++)
+            list_force_p[p_id][i] = force_p[i];
+          list_tempct[p_id][0] = tempct[0];
+          list_tempct[p_id][1] = tempct[1];
+        }
+
+        cs_real_t  *particle_coord
+          = p_set.attr_real_ptr(p_id, CS_LAGR_COORDS);
+        /* starting point for the tracking*/
+        cs_real_t  *prev_location = p_info->start_coords;
+
+        cs_real_t  disp[3];
+        /* Assert if there is a displacement */
+        for (int k = 0; k < 3; k++)
+          disp[k] = particle_coord[k] - prev_location[k];
+
+        cs_lnum_t cell_id = p_set.attr_lnum(p_id, CS_LAGR_CELL_ID);
+        cs_real_t inv_ref_length = 1. / cbrt(cell_vol[cell_id]);
+
+        if (   fabs(disp[0] * inv_ref_length) < 1e-15
+            && fabs(disp[1] * inv_ref_length) < 1e-15
+            && fabs(disp[2] * inv_ref_length) < 1e-15) {
+          p_info->state = CS_LAGR_PART_TREATED;
         }
       }
 
-      /* compute random Gaussian variables */
-      _lagr_compute_rv_gaussian(p_set, p_id, nor,
-                                n_vagaus,
-                                draw_vagaus,
-                                vagaus,
-                                draw_br_gaus,
-                                br_gaus,
-                                (rv_pre != nullptr && p_id < n_rv_particles) ?
-                                  rv_pre + n_rv * p_id : nullptr);
-
-      cs_lagr_get_force_p(car_ctx_prev, dtp, p_set, p_id,
-                          taup, tlag, piil, bx, tsfext, force_p);
-
-      /* Integrate the particle associated SDEs */
-      _integ_particle_quantities(sde_ctx,
-                                 p_set,
-                                 p_id,
-                                 nor, // 1
-                                 dtp,
-                                 taup,
-                                 tlag,
-                                 piil,
-                                 force_p,
-                                 bx,
-                                 tempct,
-                                 &tsfext,
-                                 visc_length,
-                                 beta,
-                                 vagaus,
-                                 br_gaus,
-                                 &cpgd1,
-                                 &cpgd2,
-                                 &cpght,
-                                 &n_new_particles,
-                                 true);
-
-      /* The particle set may have been resized (new particles) */
-      p_info = _tracking_info(p_set, p_id);
-
-      /* save field particle quantities if still needed for coupling */
-      if (   cs_glob_lagr_time_scheme->iilagr == CS_LAGR_TWOWAY_COUPLING
-          && cs_glob_lagr_time_scheme->t_order == 1) {
-        list_taup[p_id] = taup[0];
-        for (int i = 0; i < 3; i++)
-          list_force_p[p_id][i] = force_p[i];
-        list_tempct[p_id][0] = tempct[0];
-        list_tempct[p_id][1] = tempct[1];
-      }
-
-      cs_real_t  *particle_coord
-        = p_set.attr_real_ptr(p_id, CS_LAGR_COORDS);
-      /* starting point for the tracking*/
-      cs_real_t  *prev_location = p_info->start_coords;
-
-      cs_real_t  disp[3];
-      /* Assert if there is a displacement */
-      for (int k = 0; k < 3; k++)
-        disp[k] = particle_coord[k] - prev_location[k];
-
-      cs_lnum_t cell_id = p_set.attr_lnum(p_id, CS_LAGR_CELL_ID);
-      cs_real_t inv_ref_length = 1. / cbrt(cell_vol[cell_id]);
-
-      if (   fabs(disp[0] * inv_ref_length) < 1e-15
-          && fabs(disp[1] * inv_ref_length) < 1e-15
-          && fabs(disp[2] * inv_ref_length) < 1e-15) {
-        p_info->state = CS_LAGR_PART_TREATED;
-      }
     }
 
     CS_FREE(rv_pre);
@@ -4293,6 +4560,9 @@ cs_lagr_integ_track_particles(const cs_real_t  visc_length[],
       CS_FREE(list_tempct);
     }
   } /* end resol_sde */
+
+  if (particles_on_device)
+    cs_sync_d2h(p_set.p_buffer);
 
   _append_new_particles(p_set, particle_range, &n_new_particles);
 
