@@ -57,6 +57,16 @@ AC_ARG_ENABLE(hip-amdclang,
   [ cs_have_hip_amdclang=no ]
 )
 
+AC_ARG_WITH(hip-target,
+  [AS_HELP_STRING([--with-hip-target=TARGETS], [Target GPU architecture(s) for HIP offload (e.g. gfx90a,gfx942)])],
+  [
+    cs_hip_target_val="${withval}"
+  ],
+  [
+    cs_hip_target_val=""
+  ]
+)
+
 AC_LANG_PUSH(C++)
 
 if test "x$cs_have_hip" != "xno" ; then
@@ -91,31 +101,30 @@ if test "x$cs_have_hip" != "xno" ; then
   HIP_LDFLAGS="-L${cs_hip_lib_path}"
   HIP_LIBS+=" -lamdhip64"
 
-  # Try to detect available architectures.
-  # As of 2024, we do not care to support HIP versions older than 11
-  # (and even then,target machines should be at least Volta, though
-  # developping/debugging on local machines using older hardware remains useful).
-
-  if test "$HIP_ARCH_NUM" = ""; then
-    HIP_ARCH_NUM="gfx90a"
+  # Set target architectures for HIP offload.
+  # Default to gfx90a if none is specified.
+  if test "x$cs_hip_target_val" != "x" ; then
+    HIP_TARGET="$cs_hip_target_val"
+  elif test "x$HIP_TARGET" = "x" && test "x$HIP_ARCH_NUM" != "x" ; then
+    HIP_TARGET="$HIP_ARCH_NUM"
+  elif test "x$HIP_TARGET" = "x" ; then
+    HIP_TARGET="gfx90a"
   fi
 
-  user_hipccflags="${HIPCCFLAGS}"
+  # Filter out any inherited OpenMP flags from user HIPCCFLAGS to avoid dual-runtime collisions
+  user_hipccflags=$(echo " ${HIPCCFLAGS} " | sed -e 's/ -fopenmp[[=a-zA-Z0-9_-]]* / /g' -e 's/ -qopenmp / /g' -e 's/^ *//' -e 's/ *$//')
 
-  if test "$HIP_ARCH_NUM" != ""; then
-    #touch conftest.cpp
-    for hip_arch in $HIP_ARCH_NUM; do
-      #$HIPCC --dryrun -c conftest.cpp -o conftest.o --offload-arch=${hip_arch} >/dev/null 2>&1
-      #if test $? -eq 0; then
-      #  HIPCCFLAGS="${HIPCCFLAGS} --offload-arch=${hip_arch}"
-      #fi
-      HIPCCFLAGS="${HIPCCFLAGS} --offload-arch=${hip_arch}"
-    done
-    #rm -f conftest.cpp conftest.o
-  fi
+  # Support both comma-separated and space-separated targets (e.g. gfx90a,gfx942 or "gfx90a gfx942")
+  HIP_OFFLOAD_FLAGS=""
+  for hip_target in $(echo "$HIP_TARGET" | tr ',' ' '); do
+    case "$hip_target" in
+      gfx*) target_arch="$hip_target" ;;
+      *)    target_arch="gfx$hip_target" ;;
+    esac
+    HIP_OFFLOAD_FLAGS="${HIP_OFFLOAD_FLAGS} --offload-arch=${target_arch}"
+  done
 
-  HIPCCFLAGS="${HIPCCFLAGS} -x hip"
-  #HIPCCFLAGS="${HIPCCFLAGS} -v"
+  HIPCCFLAGS="${HIP_OFFLOAD_FLAGS} -x hip"
 
   if test "$user_hipccflags" != ""; then
     HIPCCFLAGS="${HIPCCFLAGS} ${user_hipccflags}"
@@ -127,6 +136,7 @@ if test "x$cs_have_hip" != "xno" ; then
   AC_SUBST(cs_have_hip)
   AC_SUBST(HIPCC)
   AC_SUBST(HIPCCFLAGS)
+  AC_SUBST(HIP_TARGET)
 
 fi
 
