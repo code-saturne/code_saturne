@@ -42,6 +42,8 @@
 
 #if defined(HAVE_CUDA)
 #include <cub/cub.cuh>
+#elif defined(HAVE_HIP)
+#include <rocprim/rocprim.hpp>
 #endif
 
 /*----------------------------------------------------------------------------
@@ -508,7 +510,7 @@ _count_to_index_inplace_rocm(hipStream_t  stream,
                           a, a, 0, n+1, rocprim::plus<cs_lnum_t>(),
                           stream);
 
-  cub::SyncStream(stream);
+  CS_HIP_CHECK(hipStreamSynchronize(stream));
 
   CS_FREE(tmp_storage);
 }
