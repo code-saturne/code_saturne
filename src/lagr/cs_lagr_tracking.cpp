@@ -1872,6 +1872,23 @@ _boundary_treatment(cs_lagr_particle_set_t    &p_set,
   }
 
   /* Anelastic rebound */
+  /* Specular rebound reached by the virtual partner after a non-zero
+     displacement: the stochastic particle has not crossed the face and must
+     not be reflected; it sees the rebound when it reaches the face itself
+     (wall sync step). With a zero displacement, the particle lies on the
+     face and leaves the domain: it is reflected below. */
+  else if (   (b_type == CS_LAGR_REBOUND || b_type == CS_LAGR_SYM)
+           && p_info->tracking_step_id == CS_LAGR_TRACK_STEP_VIRTUAL_PARTNER
+           && rel_disp_intersect > 0.) {
+
+    particle_state = CS_LAGR_PART_TO_SYNC;
+
+    cs_real_t *cell_cen = fvq->cell_cen[cell_id];
+    for (int k = 0; k < 3; k++)
+      p_info->start_coords[k] =   intersect_pt[k]
+                                + bc_epsilon * (cell_cen[k] - intersect_pt[k]);
+  }
+
   else if (b_type == CS_LAGR_REBOUND ) {
 
     particle_state = CS_LAGR_PART_TO_SYNC;
@@ -2745,6 +2762,9 @@ _local_propagation(cs_lagr_particle_set_t         &p_set,
     }
 
     bool specific_face_interaction = false;
+
+    /* Virtual partner reaching a specular rebound face (wall, symmetry) */
+    bool vp_specular_rebound = false;
     cs_lagr_track_step_t prev_tracking_step_id = p_info->tracking_step_id;
 
     if (lagr_model->deposition && exit_face >= 0) {
@@ -2886,6 +2906,13 @@ _local_propagation(cs_lagr_particle_set_t         &p_set,
 
       assert(!isnan(p_set.attr_real(p_id, CS_LAGR_MASS)));
 
+      if (p_info->tracking_step_id == CS_LAGR_TRACK_STEP_VIRTUAL_PARTNER) {
+        const char b_type = cs_glob_lagr_boundary_conditions->elt_type[face_id];
+        vp_specular_rebound = (   (   b_type == CS_LAGR_REBOUND
+                                   || b_type == CS_LAGR_SYM)
+                               && rel_disp_intersect > 0.);
+      }
+
       particle_state
         = _boundary_treatment(p_set,
                               events,
@@ -2957,12 +2984,15 @@ _local_propagation(cs_lagr_particle_set_t         &p_set,
                                 && exit_face < mesh->n_i_faces
                                 && cell_id != save_old_cell_id);
 
-      if (   !specific_face_interaction
+      /* Integrate the stochastic particle over the estimated residence
+         time, if no oscillation around a given face, and no boundary
+         interaction other than the virtual partner reaching a specular
+         rebound face (the particle then advances to the face, and sees the
+         rebound in the wall sync step if it crosses it) */
+      if (   (!specific_face_interaction || vp_specular_rebound)
           && !is_micro_crossing
-          && (cell_id != save_old_cell_id || exit_face < 0) ) {
-        /* if no rebound nor leaving, nor deposition nor oscillation around a
-         * given face.
-         * Integrate of the stochastic particle over estimated residence time */
+          && (   cell_id != save_old_cell_id || exit_face < 0
+              || vp_specular_rebound)) {
         assert(!isnan(p_set.attr_real(p_id, CS_LAGR_MASS)));
 
         _integ_particle_quantities(p_set,
