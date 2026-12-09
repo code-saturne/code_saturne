@@ -284,6 +284,88 @@ _poisson_test(cs_lnum_t   n,
   }
 }
 
+/*----------------------------------------------------------------------------
+ * Test of the stateless generator: Philox4x32-10 known answers (Random123
+ * test vectors) and moments of the normal distribution.
+ *----------------------------------------------------------------------------*/
+
+static int
+_stateless_test(void)
+{
+  int retval = 0;
+
+  const uint32_t kat[3][3][4]
+    = {{{0, 0, 0, 0}, {0, 0, 0, 0},
+        {0x6627e8d5, 0xe169c58d, 0xbc57ac4c, 0x9b00dbd8}},
+       {{0xffffffff, 0xffffffff, 0, 0},
+        {0xffffffff, 0xffffffff, 0xffffffff, 0xffffffff},
+        {0x408f276d, 0x41c83b0e, 0xa20bc7c6, 0x6d5451fd}},
+       {{0xa4093822, 0x299f31d0, 0, 0},
+        {0x243f6a88, 0x85a308d3, 0x13198a2e, 0x03707344},
+        {0xd16cfe09, 0x94fdcceb, 0x5001e420, 0x24126ea1}}};
+
+  for (int t = 0; t < 3; t++) {
+    uint32_t out[4];
+    cs_random_philox4x32(kat[t][0], kat[t][1], out);
+    for (int i = 0; i < 4; i++) {
+      if (out[i] != kat[t][2][i]) {
+        printf("ERROR in Philox4x32-10 known answer test %d\n", t);
+        retval = 1;
+        break;
+      }
+    }
+  }
+  if (retval == 0)
+    printf("  Philox4x32-10 known answer tests OK\n");
+
+  /* Moments over many counters (3 values per counter, as for a draw of
+     a 3-component vector) */
+
+  const uint32_t key[2] = {12345, 0};
+  const int n_ctr = 200000;
+  double s1 = 0, s2 = 0, s3 = 0, s4 = 0;
+  for (int c = 0; c < n_ctr; c++) {
+    const uint32_t ctr[3] = {(uint32_t)c, 7, 0};
+    double x[3];
+    cs_random_normal_stateless(key, ctr, 3, x);
+    for (int i = 0; i < 3; i++) {
+      s1 += x[i];
+      s2 += x[i]*x[i];
+      s3 += x[i]*x[i]*x[i];
+      s4 += x[i]*x[i]*x[i]*x[i];
+    }
+  }
+  const double n = 3. * n_ctr;
+  s1 /= n; s2 /= n; s3 /= n; s4 /= n;
+  printf("\n    Stateless normal distribution moments (%d values):\n"
+         "    mean %f, variance %f, skewness %f, kurtosis %f\n",
+         (int)n, s1, s2 - s1*s1, s3, s4);
+
+  if (   fabs(s1) > 0.01 || fabs(s2 - 1.) > 0.01
+      || fabs(s3) > 0.03 || fabs(s4 - 3.) > 0.05) {
+    printf("ERROR in stateless normal distribution moments\n");
+    retval = 1;
+  }
+
+  /* Reproducibility */
+
+  {
+    const uint32_t ctr[3] = {3, 7, 0};
+    double x[4], y[4];
+    cs_random_normal_stateless(key, ctr, 4, x);
+    cs_random_normal_stateless(key, ctr, 3, y);
+    double d = 0.;
+    for (int i = 0; i < 3; i++)
+      d += fabs(x[i] - y[i]);
+    if (d > 0.) {
+      printf("ERROR in stateless normal distribution reproducibility\n");
+      retval = 1;
+    }
+  }
+
+  return retval;
+}
+
 /*---------------------------------------------------------------------------*/
 
 int
@@ -335,6 +417,9 @@ main (int argc, char *argv[])
 
   printf("Fischer distribution for %d values in %f seconds\n",
          NPTS, wt1 - wt0);
+
+  if (_stateless_test() != 0)
+    exit(EXIT_FAILURE);
 
   exit(EXIT_SUCCESS);
 }
