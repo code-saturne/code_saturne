@@ -1042,7 +1042,9 @@ _set_rocsparse_map(cs_matrix_t   *matrix,
   rocsparse_error p_error[1] = {};
 
   if (status == rocsparse_status_success) {
-    const rocsparse_spmv_alg spmv_alg = rocsparse_spmv_alg_csr_adaptive;
+    const rocsparse_spmv_alg spmv_alg = (matrix->eb_size == 1)
+      ? rocsparse_spmv_alg_csr_adaptive
+      : rocsparse_spmv_alg_default;
     status = rocsparse_spmv_set_input(_handle,
                                       csm->spmv_descr,
                                       rocsparse_spmv_input_alg,
