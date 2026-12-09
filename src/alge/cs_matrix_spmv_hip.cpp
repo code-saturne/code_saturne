@@ -941,10 +941,6 @@ _set_rocsparse_map(cs_matrix_t   *matrix,
   matrix->ext_lib_map = (void *)csm;
   matrix->destroy_adaptor = _unset_rocsparse_map;
 
-  if (matrix->eb_size == matrix->db_size)
-    return csm;
-  // Continued in _update_rocsparse_map_block_diag if the above is false.
-
   const void *row_index, *col_id;
   const void *e_val;
   cs_lnum_t nnz = 0;
