@@ -295,8 +295,6 @@ struct _cs_multigrid_t {
   cs_multigrid_type_t     type;     /* Multigrid type */
   cs_multigrid_subtype_t  subtype;  /* Multigrid subtype */
   bool                    conv_diff;   /* Convection-diffusion mode */
-  bool                    conv_diff_is_set;  /* true if conv_diff was set
-                                                explicitly */
 
   int                     f_settings_threshold;  /* Maximum level considered
                                                     as a fine grid for specific
@@ -561,15 +559,20 @@ _multigrid_setup_log(const cs_multigrid_t *mg)
     cs_log_printf(CS_LOG_SETUP,
                   _("  Multigrid preconditioner parameters:\n"));
 
+  char conv_diff_str[24] = "";
+  if (mg->conv_diff)
+    snprintf(conv_diff_str, 24, _(", conv/diff"));
+
   if (mg->f_settings_threshold < 1) {
     cs_log_printf(CS_LOG_SETUP,
-                  _("  Coarsening type:                   %s\n"
+                  _("  Coarsening type:                   %s%s\n"
                     "    Max fine rows per coarse row:    %d\n"
                     "    Maximum number of levels :       %d\n"
                     "    Minimum number of coarse rows:   %llu\n"
                     "    P0/P1 relaxation parameter:      %g\n"
                     "  Maximum number of cycles:          %d\n"),
                   _(cs_grid_coarsening_type_name[mg->coarsening_type[1]]),
+                  conv_diff_str,
                   mg->aggregation_limit[1],
                   mg->n_levels_max, (unsigned long long)(mg->n_g_rows_min),
                   mg->p0p1_relax, mg->info.n_max_cycles);
@@ -578,10 +581,10 @@ _multigrid_setup_log(const cs_multigrid_t *mg)
     cs_log_printf(CS_LOG_SETUP,
                   _("  Coarsening:\n"
                     "    Levels 0 - %d:\n"
-                    "      Coarsening type:               %s\n"
+                    "      Coarsening type:               %s%s\n"
                     "      Max fine rows per coarse row:  %d\n"
                     "    Levels %d and coarser:\n"
-                    "      Coarsening type:               %s\n"
+                    "      Coarsening type:               %s%s\n"
                     "      Max fine rows per coarse row:  %d\n"
                     "    Maximum number of levels :       %d\n"
                     "    Minimum number of coarse rows:   %llu\n"
@@ -589,22 +592,15 @@ _multigrid_setup_log(const cs_multigrid_t *mg)
                     "  Maximum number of cycles:          %d\n"),
                   mg->f_settings_threshold-1,
                   _(cs_grid_coarsening_type_name[mg->coarsening_type[0]]),
+                  conv_diff_str,
                   mg->aggregation_limit[0],
                   mg->f_settings_threshold,
                   _(cs_grid_coarsening_type_name[mg->coarsening_type[1]]),
+                  conv_diff_str,
                   mg->aggregation_limit[1],
                   mg->n_levels_max, (unsigned long long)(mg->n_g_rows_min),
                   mg->p0p1_relax, mg->info.n_max_cycles);
   }
-
-  if (mg->conv_diff_is_set)
-    cs_log_printf(CS_LOG_SETUP,
-                  _("  Convection-diffusion mode:         %s\n"),
-                  (mg->conv_diff) ? _("yes") : _("no"));
-  else
-    cs_log_printf(CS_LOG_SETUP,
-                  _("  Convection-diffusion mode:         %s\n"),
-                  _("automatic (if convection is active)"));
 
 #if defined(HAVE_MPI)
   if (cs_glob_n_ranks > 1) {
@@ -713,15 +709,20 @@ _multigrid_performance_log(const cs_multigrid_t *mg)
                                   N_("restrict:"), N_("prolong:"),
                                   N_("BLAS")};
 
+  char conv_diff_str[24] = "";
+  if (mg->conv_diff)
+    snprintf(conv_diff_str, 24, _(", conv/diff"));
+
   if (mg->f_settings_threshold < 1) {
     cs_log_printf
       (CS_LOG_PERFORMANCE,
        _("\n"
          "  Multigrid:\n"
          "    %s\n"
-         "    Coarsening                     : %s, r %d\n"),
+         "    Coarsening                     : %s%s, r %d\n"),
        _(cs_multigrid_type_name[mg->type]),
        _(cs_grid_coarsening_type_name[mg->coarsening_type[1]]),
+       conv_diff_str,
        mg->aggregation_limit[1]);
   }
   else {
@@ -730,14 +731,16 @@ _multigrid_performance_log(const cs_multigrid_t *mg)
        _("\n"
          "  Multigrid:\n"
          "    %s\n"
-         "    Coarsening (0 - %d)             : %s, r %d\n"
-         "    Coarsening (%d +)               : %s, r %d\n"),
+         "    Coarsening (0 - %d)             : %s%s, r %d\n"
+         "    Coarsening (%d +)               : %s%s, r %d\n"),
        _(cs_multigrid_type_name[mg->type]),
        mg->f_settings_threshold-1,
        _(cs_grid_coarsening_type_name[mg->coarsening_type[0]]),
+       conv_diff_str,
        mg->aggregation_limit[0],
        mg->f_settings_threshold,
        _(cs_grid_coarsening_type_name[mg->coarsening_type[1]]),
+       conv_diff_str,
        mg->aggregation_limit[1]);
   }
 
@@ -4718,7 +4721,6 @@ cs_multigrid_create(cs_multigrid_type_t   mg_type,
   mg->type = mg_type;
   mg->subtype = CS_MULTIGRID_MAIN;
   mg->conv_diff = false;
-  mg->conv_diff_is_set = false;
 
   mg->caller_n_ranks = cs_glob_n_ranks;
 
@@ -4973,31 +4975,6 @@ cs_multigrid_set_conv_diff(cs_multigrid_t  *mg,
                            bool             conv_diff)
 {
   mg->conv_diff = conv_diff;
-  mg->conv_diff_is_set = true;
-}
-
-/*----------------------------------------------------------------------------*/
-/*!
- * \brief Set default multigrid convection-diffusion mode.
- *
- * The mode is only modified if it was not set explicitly using
- * \ref cs_multigrid_set_conv_diff.
- *
- * \param[in, out]  mg         pointer to multigrid info and context
- * \param[in]       conv_diff  true if the associated system has convection
- *
- * \return  convection-diffusion mode actually used
- */
-/*----------------------------------------------------------------------------*/
-
-bool
-cs_multigrid_set_conv_diff_default(cs_multigrid_t  *mg,
-                                   bool             conv_diff)
-{
-  if (mg->conv_diff_is_set == false)
-    mg->conv_diff = conv_diff;
-
-  return mg->conv_diff;
 }
 
 /*----------------------------------------------------------------------------*/

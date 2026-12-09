@@ -189,7 +189,7 @@ cs_tree_node_t *
 cs_multigrid_get_config(cs_multigrid_t  *mg);
 
 /*----------------------------------------------------------------------------*/
-/*!
+/*
  * \brief Set multigrid convection-diffusion mode.
  *
  * In convection-diffusion mode, the coarse matrices are built separately
@@ -208,24 +208,6 @@ cs_multigrid_get_config(cs_multigrid_t  *mg);
 void
 cs_multigrid_set_conv_diff(cs_multigrid_t  *mg,
                            bool             conv_diff);
-
-/*----------------------------------------------------------------------------*/
-/*!
- * \brief Set default multigrid convection-diffusion mode.
- *
- * The mode is only modified if it was not set explicitly using
- * \ref cs_multigrid_set_conv_diff.
- *
- * \param[in, out]  mg         pointer to multigrid info and context
- * \param[in]       conv_diff  true if the associated system has convection
- *
- * \return  convection-diffusion mode actually used
- */
-/*----------------------------------------------------------------------------*/
-
-bool
-cs_multigrid_set_conv_diff_default(cs_multigrid_t  *mg,
-                                   bool             conv_diff);
 
 /*----------------------------------------------------------------------------
  * Set multigrid coarsening parameters.
