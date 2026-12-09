@@ -377,6 +377,9 @@ if test "x$auto_flags" = "xyes" ; then
   if test "x$cs_ac_hipcc_hc_version" != "x" ; then
     AC_DEFINE_UNQUOTED([CS_HIPCC_HC_VERSION_STRING], ["$cs_ac_hipcc_hc_version"], [HIP host compiler version])
   fi
+  if test "x$HIP_TARGET" != "x" ; then
+    AC_DEFINE_UNQUOTED([CS_HIP_TARGET], ["$HIP_TARGET"], [HIP target architecture(s)])
+  fi
 
 fi
 
@@ -768,11 +771,9 @@ if test "x$auto_flags" = "xyes" ; then
   fi
 
   if test "$cs_enable_hip_cpp" = "yes"; then
-    if test "x$cs_have_openmp" = "xyes" ; then
-      HIPCCFLAGS_CPP="$hipccflags_default_cpp $hipccflags_default_cpp_omp $user_HIPCCFLAGS_HC"
-    else
-      HIPCCFLAGS_CPP="$hipccflags_default_cpp $user_HIPCCFLAGS_HC"
-    fi
+    # Isolate OpenMP flags from HIPCCFLAGS_CPP to avoid dual-runtime collisions
+    user_hipccflags_hc_clean=$(echo " ${user_HIPCCFLAGS_HC} " | sed -e 's/ -fopenmp[[=a-zA-Z0-9_-]]* / /g' -e 's/ -qopenmp / /g' -e 's/^ *//' -e 's/ *$//')
+    HIPCCFLAGS_CPP="$hipccflags_default_cpp $user_hipccflags_hc_clean"
     AC_SUBST(HIPCCFLAGS_CPP)
   fi
 
@@ -1543,6 +1544,7 @@ if test x$cs_have_cuda = xyes ; then
 fi
 echo " HIP support : "$cs_have_hip""
 if test x$cs_have_hip = xyes ; then
+  echo "   HIP target(s): "$HIP_TARGET""
   echo "   hipBLAS support: "$cs_have_hipblas""
   echo "   rocSPARSE support: "$cs_have_rocsparse""
   echo "   use HIP in .cpp files: "$cs_enable_hip_cpp""
