@@ -74,54 +74,72 @@ cs_blas_hip_warp_reduce_sum(volatile T  *stmp,
 {
   if (stride == 1) {
 #if CS_HIP_WARP_SIZE == 64
-    if (blockSize >= 128) stmp[tid] += stmp[tid + 64];
+    if (blockSize >= 64) {
+      if (tid < 32) stmp[tid] += stmp[tid + 32];
+    }
 #endif
-    if (blockSize >= 64) stmp[tid] += stmp[tid + 32];
-    if (blockSize >= 32) stmp[tid] += stmp[tid + 16];
-    if (blockSize >= 16) stmp[tid] += stmp[tid +  8];
-    if (blockSize >=  8) stmp[tid] += stmp[tid +  4];
-    if (blockSize >=  4) stmp[tid] += stmp[tid +  2];
-    if (blockSize >=  2) stmp[tid] += stmp[tid +  1];
+    if (blockSize >= 32) {
+      if (tid < 16) stmp[tid] += stmp[tid + 16];
+    }
+    if (blockSize >= 16) {
+      if (tid < 8) stmp[tid] += stmp[tid + 8];
+    }
+    if (blockSize >= 8) {
+      if (tid < 4) stmp[tid] += stmp[tid + 4];
+    }
+    if (blockSize >= 4) {
+      if (tid < 2) stmp[tid] += stmp[tid + 2];
+    }
+    if (blockSize >= 2) {
+      if (tid < 1) stmp[tid] += stmp[tid + 1];
+    }
 
   }
   else {
 
 #if CS_HIP_WARP_SIZE == 64
-    if (blockSize >= 128) {
-      #pragma unroll
-      for (size_t i = 0; i < stride; i++)
-        stmp[tid*stride + i] += stmp[(tid + 64)*stride + i];
+    if (blockSize >= 64) {
+      if (tid < 32) {
+        #pragma unroll
+        for (size_t i = 0; i < stride; i++)
+          stmp[tid*stride + i] += stmp[(tid + 32)*stride + i];
+      }
     }
 #endif
-    if (blockSize >= 64) {
-      #pragma unroll
-      for (size_t i = 0; i < stride; i++)
-        stmp[tid*stride + i] += stmp[(tid + 32)*stride + i];
-    }
     if (blockSize >= 32) {
-      #pragma unroll
-      for (size_t i = 0; i < stride; i++)
-        stmp[tid*stride + i] += stmp[(tid + 16)*stride + i];
+      if (tid < 16) {
+        #pragma unroll
+        for (size_t i = 0; i < stride; i++)
+          stmp[tid*stride + i] += stmp[(tid + 16)*stride + i];
+      }
     }
     if (blockSize >= 16) {
-      #pragma unroll
-      for (size_t i = 0; i < stride; i++)
-        stmp[tid*stride + i] += stmp[(tid + 8)*stride + i];
+      if (tid < 8) {
+        #pragma unroll
+        for (size_t i = 0; i < stride; i++)
+          stmp[tid*stride + i] += stmp[(tid + 8)*stride + i];
+      }
     }
     if (blockSize >= 8) {
-      #pragma unroll
-      for (size_t i = 0; i < stride; i++)
-        stmp[tid*stride + i] += stmp[(tid + 4)*stride + i];
+      if (tid < 4) {
+        #pragma unroll
+        for (size_t i = 0; i < stride; i++)
+          stmp[tid*stride + i] += stmp[(tid + 4)*stride + i];
+      }
     }
     if (blockSize >= 4) {
-      #pragma unroll
-      for (size_t i = 0; i < stride; i++)
-        stmp[tid*stride + i] += stmp[(tid + 2)*stride + i];
+      if (tid < 2) {
+        #pragma unroll
+        for (size_t i = 0; i < stride; i++)
+          stmp[tid*stride + i] += stmp[(tid + 2)*stride + i];
+      }
     }
     if (blockSize >= 2) {
-      #pragma unroll
-      for (size_t i = 0; i < stride; i++)
-        stmp[tid*stride + i] += stmp[(tid + 1)*stride + i];
+      if (tid < 1) {
+        #pragma unroll
+        for (size_t i = 0; i < stride; i++)
+          stmp[tid*stride + i] += stmp[(tid + 1)*stride + i];
+      }
     }
   }
 }
@@ -177,11 +195,22 @@ cs_blas_hip_block_reduce_sum(T       *stmp,
         stmp[tid] += stmp[tid +  64];
       } __syncthreads();
     }
+    if (blockSize >= 64) {
+      if (tid <  32) {
+        stmp[tid] += stmp[tid +  32];
+      } __syncthreads();
+    }
 
     if (tid < 32) {
       cs_blas_hip_warp_reduce_sum<blockSize, stride>(stmp, tid);
     }
 #else
+    if (blockSize >= 128) {
+      if (tid <  64) {
+        stmp[tid] += stmp[tid +  64];
+      } __syncthreads();
+    }
+
     if (tid < 64) {
       cs_blas_hip_warp_reduce_sum<blockSize, stride>(stmp, tid);
     }
@@ -226,10 +255,25 @@ cs_blas_hip_block_reduce_sum(T       *stmp,
           stmp[tid*stride + i] += stmp[(tid + 64)*stride + i];
       } __syncthreads();
     }
+    if (blockSize >= 64) {
+      if (tid <  32) {
+        #pragma unroll
+        for (size_t i = 0; i < stride; i++)
+          stmp[tid*stride + i] += stmp[(tid + 32)*stride + i];
+      } __syncthreads();
+    }
 
     if (tid < 32)
       cs_blas_hip_warp_reduce_sum<blockSize, stride>(stmp, tid);
 #else
+    if (blockSize >= 128) {
+      if (tid <  64) {
+        #pragma unroll
+        for (size_t i = 0; i < stride; i++)
+          stmp[tid*stride + i] += stmp[(tid + 64)*stride + i];
+      } __syncthreads();
+    }
+
     if (tid < 64)
       cs_blas_hip_warp_reduce_sum<blockSize, stride>(stmp, tid);
 #endif
@@ -279,7 +323,7 @@ cs_blas_hip_reduce_single_block(size_t   n,
     sdata[tid] = r_s[0];
     __syncthreads();
 
-    for (size_t j = blockSize/2; j > CS_HIP_WARP_SIZE; j /= 2) {
+    for (size_t j = blockSize/2; j >= CS_HIP_WARP_SIZE; j /= 2) {
       if (tid < j) {
         sdata[tid] += sdata[tid + j];
       }
@@ -310,7 +354,7 @@ cs_blas_hip_reduce_single_block(size_t   n,
       sdata[tid*stride + k] = r_s[k];
     __syncthreads();
 
-    for (size_t j = blockSize/2; j > CS_HIP_WARP_SIZE; j /= 2) {
+    for (size_t j = blockSize/2; j >= CS_HIP_WARP_SIZE; j /= 2) {
       if (tid < j) {
         #pragma unroll
         for (size_t k = 0; k < stride; k++)
