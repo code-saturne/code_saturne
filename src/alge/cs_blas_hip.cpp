@@ -313,7 +313,9 @@ _grid_size(cs_lnum_t     n,
   if (_r_reduce == nullptr) {
     // large enough for 4-way combined dot product.
     _r_tuple_size = 4;
-    CS_REALLOC_HD(_r_reduce, _r_tuple_size, double, CS_ALLOC_HOST_DEVICE_SHARED);
+    CS_REALLOC_HD(_r_reduce, _r_tuple_size, double, CS_ALLOC_HOST_DEVICE_PINNED);
+    // Note that host pinned memory will be directly accessible from
+    // device on 64-bit systems; we consider that means all current systems.
   }
 
   if (_r_grid_size < grid_size) {
