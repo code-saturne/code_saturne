@@ -74,7 +74,7 @@ _conflict_mask(cs_hip_mask_t mask,
   || (HIP_VERSION >= 70000000 && !defined(HIP_DISABLE_WARP_SYNC_BUILTINS))
   return __match_any_sync(mask, v);
 #else
-  cs_hip_mask_t lanemask_eq = 1u << (threadIdx.x % CS_HIP_WARP_SIZE);
+  cs_hip_mask_t lanemask_eq = cs_hip_mask_t(1) << (threadIdx.x % CS_HIP_WARP_SIZE);
 
   if (!(mask & lanemask_eq))
     return 0;
@@ -126,8 +126,10 @@ _reduce_add(cs_hip_mask_t  mask,
             T             &v) noexcept
 {
   int laneid = __lane_id();   // Ensure portability depending on warpSize for AMD
-  cs_hip_mask_t lanemask_lt = (1u << laneid) - 1;
-  cs_hip_mask_t lanemask_gt = -2u << laneid;
+  cs_hip_mask_t lanemask_lt = (cs_hip_mask_t(1) << laneid) - 1;
+  cs_hip_mask_t lanemask_gt = (laneid < (int)CS_HIP_WARP_SIZE - 1)
+                            ? (~cs_hip_mask_t(0) << (laneid + 1))
+                            : cs_hip_mask_t(0);
 
 #if CS_HIP_WARP_SIZE == 64
   int rank = __popcll(peers & lanemask_lt);

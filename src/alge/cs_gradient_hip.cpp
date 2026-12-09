@@ -683,8 +683,8 @@ _gg_with_r_gradient_i_faces(cs_lnum_t                    n_i_faces,
     grad_cf1[j].get() =   pfaci * i_face_u_normal[f_id][j];
     grad_cf2[j].get() = - pfacj * i_face_u_normal[f_id][j];
   }
-  cell_v::ref(grad[c_id1][i]).conflict_free_add(-1u, grad_cf1);
-  cell_v::ref(grad[c_id2][i]).conflict_free_add(-1u, grad_cf2);
+  cell_v::ref(grad[c_id1][i]).conflict_free_add(~cs_hip_mask_t(0), grad_cf1);
+  cell_v::ref(grad[c_id2][i]).conflict_free_add(~cs_hip_mask_t(0), grad_cf2);
 
 #else
 
@@ -821,7 +821,7 @@ _gg_with_r_gradient_b_faces(cs_lnum_t                     n_b_faces,
   for (cs_lnum_t j = 0; j < 3; j++) {
     grad_cf[j].get() = pfac * b_face_u_normal[f_id][j];
   }
-  cell_v::ref(grad[c_id][i]).conflict_free_add(-1u, grad_cf);
+  cell_v::ref(grad[c_id][i]).conflict_free_add(~cs_hip_mask_t(0), grad_cf);
 
 #else
 
