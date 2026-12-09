@@ -60,6 +60,7 @@
 #include "base/cs_array.h"
 #include "base/cs_boundary_conditions.h"
 #include "base/cs_boundary_conditions_set_coeffs.h"
+#include "base/cs_boundary_zone.h"
 #include "base/cs_control.h"
 #include "base/cs_coupling.h"
 #include "base/cs_field_default.h"
@@ -94,6 +95,7 @@
 #include "base/cs_turbomachinery.h"
 #include "base/cs_vof.h"
 #include "base/cs_volume_mass_injection.h"
+#include "base/cs_volume_zone.h"
 #include "base/cs_wall_condensation.h"
 #include "base/cs_wall_condensation_1d_thermal.h"
 #include "cdo/cs_cdo_main.h"
@@ -687,6 +689,11 @@ cs_time_stepping(void)
         cs_adaptive_refinement_step();
       }
     }
+
+    /* Update time-varying zones */
+
+    cs_volume_zone_build_all(false);
+    cs_boundary_zone_build_all(false);
 
     cs_real_t titer1 = cs_timer_wtime();
 
