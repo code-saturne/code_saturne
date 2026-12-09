@@ -57,6 +57,11 @@
 #include "base/cs_base.h"
 #include "base/cs_boundary_zone.h"
 #include "base/cs_dispatch.h"
+#if defined(HAVE_CUDA)
+#include "base/cs_base_cuda.h"
+#elif defined(HAVE_HIP)
+#include "base/cs_base_hip.h"
+#endif
 #include "base/cs_physical_constants.h"
 #include "mesh/cs_geom.h"
 #include "base/cs_halo.h"
@@ -3811,6 +3816,8 @@ _initialize_displacement(cs_lagr_particle_set_t  &p_set,
                          const cs_lnum_t          particle_range[2],
                          const bool               resol_sde)
 {
+  CS_PROFILE_FUNC_RANGE();
+
   /* Initialize builder if needed */
 
   if (_particle_track_builder == nullptr)
@@ -4008,6 +4015,50 @@ _finalize_displacement(cs_lagr_particle_set_t &p_set)
 }
 
 /*----------------------------------------------------------------------------
+ * Return the stream used by the dispatch loops on particles (default stream
+ * of cs_dispatch contexts), so that prefetches are ordered with them.
+ *----------------------------------------------------------------------------*/
+
+static inline cs_stream_t
+_particle_loops_stream(void)
+{
+#if defined(HAVE_CUDA)
+  return cs_cuda_get_stream(0);
+#elif defined(HAVE_HIP)
+  return cs_hip_get_stream(0);
+#else
+  return nullptr;
+#endif
+}
+
+/*----------------------------------------------------------------------------
+ * Prefetch an array in shared memory to the device, before the following
+ * dispatch loops on particles.
+ *----------------------------------------------------------------------------*/
+
+static inline void
+_prefetch_h2d(const void  *ptr,
+              size_t       size)
+{
+  cs_prefetch_h2d(ptr, size, _particle_loops_stream());
+}
+
+/*----------------------------------------------------------------------------
+ * Prefetch an array in shared memory to the host, after the preceding
+ * dispatch loops on particles, and wait for completion.
+ *----------------------------------------------------------------------------*/
+
+static inline void
+_prefetch_d2h(void    *ptr,
+              size_t   size)
+{
+  cs_prefetch_d2h(ptr, size, _particle_loops_stream());
+
+  cs_dispatch_context ctx;
+  ctx.wait();
+}
+
+/*----------------------------------------------------------------------------
  * Check whether the particle SDEs of the non cell-wise scheme can be
  * integrated with device-callable functions only.
  *
@@ -4071,6 +4122,8 @@ _integ_sde_dispatch(const cs_lagr_car_context_t  &car_ctx,
                     cs_real_3_t                  *list_force_p,
                     cs_real_2_t                  *list_tempct)
 {
+  CS_PROFILE_FUNC_RANGE();
+
   const cs::lagr::particle_view pv = p_set.view();
   const cs_real_t *cell_vol = cs_glob_mesh_quantities->cell_vol;
   const int n_phases = car_ctx.carrier.n_phases;
@@ -4321,15 +4374,45 @@ cs_lagr_integ_track_particles(const cs_real_t  visc_length[],
 
   const int *b_face_zone_id = cs_boundary_zone_face_class_id();
 
-  /* With particle loops on device, the particle data is transferred as a
+  /* Non cell-wise scheme: pre-draw the Gaussian variables of all particles,
+     in particle order and with the same calls as on-the-fly draws (same
+     sequence when no other draw occurs in the loop), so that the SDE
+     integration does not depend on the global random generator state.
+     Done before the transfer of the particle data to the device, as it
+     reads particle flags on host. */
+
+  const bool draw_vagaus = (cs_glob_lagr_model->idistu == 1);
+  const bool draw_br_gaus = (cs_glob_lagr_brownian->lamvbr == 1);
+  const int n_vagaus = n_phases + 2;
+  const cs_lnum_t n_rv =   ((draw_vagaus) ? 3 * n_vagaus : 0)
+                         + ((draw_br_gaus) ? 6 : 0);
+  const cs_lnum_t n_rv_particles = p_set.n_particles;
+  cs_real_t *rv_pre = nullptr;
+
+  if (resol_sde && cell_wise_integ == 0 && n_rv > 0) {
+    CS_MALLOC_HD(rv_pre, n_rv * n_rv_particles, cs_real_t, cs_alloc_mode);
+    for (cs_lnum_t p_id = 0; p_id < n_rv_particles; p_id++) {
+      if (p_set.flag(p_id, CS_LAGR_PART_FIXED))
+        continue;
+      cs_real_t *_rv = rv_pre + n_rv * p_id;
+      if (draw_vagaus)
+        cs_random_normal(3 * n_vagaus, _rv);
+      if (draw_br_gaus)
+        cs_random_normal(6, _rv + ((draw_vagaus) ? 3 * n_vagaus : 0));
+    }
+  }
+
+  /* With particle loops on device, the particle data is prefetched as a
      whole before the device loops, and back before the (host) tracking,
-     rather than migrated page by page */
+     rather than migrated page by page on access */
 
   const bool particles_on_device
     = (cs_glob_lagr_time_scheme->particles_on_device > 0);
 
-  if (particles_on_device)
-    cs_sync_h2d(p_set.p_buffer);
+  if (particles_on_device) {
+    CS_PROFILE_RANGE("lagr_particles_h2d");
+    _prefetch_h2d(p_set.p_buffer, p_set.p_am->extents * p_set.n_particles);
+  }
 
   _initialize_displacement(p_set, particle_range, resol_sde);
 
@@ -4377,38 +4460,13 @@ cs_lagr_integ_track_particles(const cs_real_t  visc_length[],
                    cs_alloc_mode);
     }
 
-    /* Pre-draw the Gaussian variables of all particles, in particle order
-       and with the same calls as on-the-fly draws (same sequence when no
-       other draw occurs in the loop), so that the integration below does
-       not depend on the global random generator state. */
-
-    const bool draw_vagaus = (cs_glob_lagr_model->idistu == 1);
-    const bool draw_br_gaus = (cs_glob_lagr_brownian->lamvbr == 1);
-    const int n_vagaus = n_phases + 2;
-    const cs_lnum_t n_rv =   ((draw_vagaus) ? 3 * n_vagaus : 0)
-                           + ((draw_br_gaus) ? 6 : 0);
-    const cs_lnum_t n_rv_particles = p_set.n_particles;
-    cs_real_t *rv_pre = nullptr;
-
-    if (n_rv > 0) {
-      CS_MALLOC_HD(rv_pre, n_rv * n_rv_particles, cs_real_t, cs_alloc_mode);
-      for (cs_lnum_t p_id = 0; p_id < n_rv_particles; p_id++) {
-        if (p_set.flag(p_id, CS_LAGR_PART_FIXED))
-          continue;
-        cs_real_t *_rv = rv_pre + n_rv * p_id;
-        if (draw_vagaus)
-          cs_random_normal(3 * n_vagaus, _rv);
-        if (draw_br_gaus)
-          cs_random_normal(6, _rv + ((draw_vagaus) ? 3 * n_vagaus : 0));
-      }
-    }
 
     if (_sde_dispatch_is_available()) {
 
       /* Device-callable functions only, single dispatch loop */
 
       if (rv_pre != nullptr)
-        cs_sync_h2d(rv_pre);
+        _prefetch_h2d(rv_pre, n_rv * n_rv_particles * sizeof(cs_real_t));
 
       cs_gnum_t n_imposed = _integ_sde_dispatch(car_ctx_prev,
                                                 sde_ctx,
@@ -4423,9 +4481,10 @@ cs_lagr_integ_track_particles(const cs_real_t  visc_length[],
                                                 list_tempct);
 
       if (list_taup != nullptr) {
-        cs_sync_d2h(list_taup);
-        cs_sync_d2h(list_force_p);
-        cs_sync_d2h(list_tempct);
+        const size_t n_p = p_set.n_particles;
+        _prefetch_d2h(list_taup, n_p * sizeof(cs_real_t));
+        _prefetch_d2h(list_force_p, n_p * sizeof(cs_real_3_t));
+        _prefetch_d2h(list_tempct, n_p * sizeof(cs_real_2_t));
       }
 
       cs_parall_counter(&n_imposed, 1);
@@ -4561,8 +4620,10 @@ cs_lagr_integ_track_particles(const cs_real_t  visc_length[],
     }
   } /* end resol_sde */
 
-  if (particles_on_device)
-    cs_sync_d2h(p_set.p_buffer);
+  if (particles_on_device) {
+    CS_PROFILE_RANGE("lagr_particles_d2h");
+    _prefetch_d2h(p_set.p_buffer, p_set.p_am->extents * p_set.n_particles);
+  }
 
   _append_new_particles(p_set, particle_range, &n_new_particles);
 
