@@ -215,10 +215,40 @@ cs_halo_hip_pack_send_buffer(const cs_halo_t   *halo,
     n_blocks = (n_send % block_size) ? n_send/block_size + 1 : n_send/block_size;
   }
 
+  /* An MPI rank may have an empty halo, for example when its MPI boundary
+     coincides with an internal coupling boundary. Return to avoid launching
+     a kernel with zero blocks */
+
+  if (n_blocks == 0)
+    return;
+
   if (data_type == CS_REAL_TYPE) {
 
     cs_real_t *buffer = (cs_real_t *)send_buffer;
     const cs_real_t *var = (const cs_real_t *)val;
+
+    if (stride == 1) {
+      if (send_blocks == nullptr)
+        _gather_full_hip<<<n_blocks, block_size, 0, stream>>>
+          (n_send, send_list, var, buffer);
+      else
+        _gather_block_hip<<<n_blocks, block_size, 0, stream>>>
+          (send_blocks, send_list, var, buffer);
+    }
+    else {
+      if (send_blocks == nullptr)
+        _gather_full_strided_hip<<<n_blocks*stride, block_size, 0, stream>>>
+          (n_send, stride, send_list, var, buffer);
+      else
+        _gather_block_strided_hip<<<n_blocks, block_size, 0, stream>>>
+          (send_blocks, stride, send_list, var, buffer);
+    }
+
+  }
+  else if (data_type == CS_FLOAT) {
+
+    float *buffer = (float *)send_buffer;
+    const float *var = (const float *)val;
 
     if (stride == 1) {
       if (send_blocks == nullptr)
@@ -246,7 +276,7 @@ cs_halo_hip_pack_send_buffer(const cs_halo_t   *halo,
     cs_lnum_t elt_size = cs_datatype_size[data_type] * stride;
 
     if (send_blocks == nullptr)
-      _gather_full_strided_hip<<<n_blocks, block_size, 0, stream>>>
+      _gather_full_strided_hip<<<n_blocks*elt_size, block_size, 0, stream>>>
         (n_send, elt_size, send_list, var, buffer);
     else
       _gather_block_strided_hip<<<n_blocks, block_size, 0, stream>>>
