@@ -82,6 +82,9 @@ cs_lagr_tracking.h \
 cs_lagr_prototypes.h \
 cs_lagr_headers.h
 
+noinst_HEADERS = \
+cs_lagr_sde_priv.h
+
 # Library source files
 
 noinst_LIBRARIES = libcslagr.a

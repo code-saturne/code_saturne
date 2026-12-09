@@ -28,14 +28,77 @@
 /*----------------------------------------------------------------------------*/
 
 #include "base/cs_defs.h"
+#include "base/cs_mdspan.h"
+#include "lagr/cs_lagr.h"
+#include "lagr/cs_lagr_particle.h"
 
 /*----------------------------------------------------------------------------*/
 
 #if defined(__cplusplus)
 
 /*============================================================================
+ * Type definitions
+ *============================================================================*/
+
+namespace cs::lagr {
+
+/*----------------------------------------------------------------------------*/
+/*!
+ * \brief Data needed to integrate the particle SDEs, built once per time
+ *        step on the host (see cs_lagr_sde_context) and captured by value
+ *        in device loops.
+ */
+/*----------------------------------------------------------------------------*/
+
+struct sde_context {
+
+  /* Carrier fields (velocity at the previous time step) */
+  carrier_bundle_view    carrier;
+  cs_span_2d<cs_real_t>  cell_cen;
+
+  /* Options */
+  int                    cell_wise_integ;
+  int                    t_order;
+  int                    shape;              /* particle shape model */
+  int                    modcpl;             /* anisotropic dispersion */
+  bool                   visc_noise;         /* viscous Rij in the noise */
+  int                    interpol_field;
+  int                    interpol_field_limiter;
+  int                    extended_t_scheme;
+  int                    itytur;
+  int                    lamvbr;             /* Brownian motion */
+  int                    temperature_scale;
+  cs_real_t              t0;                 /* reference temperature */
+  cs_real_t              c0;                 /* Kolmogorov constant */
+
+  /* Mean particle velocity and velocity seen (spheres with modcpl) */
+  cs_span_2d<cs_real_t>  stat_vel;
+  cs_span_2d<cs_real_t>  stat_vel_seen;
+
+  /* Viscous diffusion of the Reynolds stresses (visc_noise) */
+  cs_span_2d<cs_real_t>  rij_visc_diff;
+
+};
+
+} // namespace cs::lagr
+
+typedef cs::lagr::sde_context  cs_lagr_sde_context_t;
+
+/*============================================================================
  * Public function prototypes
  *============================================================================*/
+
+/*----------------------------------------------------------------------------*/
+/*!
+ * \brief Build the context used to integrate the particle SDEs
+ *        (to be called once per time step, before the particle loops).
+ *
+ * \return SDE context
+ */
+/*----------------------------------------------------------------------------*/
+
+cs_lagr_sde_context_t
+cs_lagr_sde_context(void);
 
 /*----------------------------------------------------------------------------*/
 /*! \brief Integration of SDEs by 1st order time scheme for one particle
@@ -56,7 +119,8 @@
 /*----------------------------------------------------------------------------*/
 
 void
-cs_sde_vels_pos_1_st_order_time_integ(cs_lagr_particle_set_t          &p_set,
+cs_sde_vels_pos_1_st_order_time_integ(const cs_lagr_sde_context_t     &sde_ctx,
+                                      cs_lagr_particle_set_t          &p_set,
                                       cs_lnum_t                       p_id,
                                       cs_real_t                       dt_part,
                                       int                             nor,
@@ -89,7 +153,8 @@ cs_sde_vels_pos_1_st_order_time_integ(cs_lagr_particle_set_t          &p_set,
 /*----------------------------------------------------------------------------*/
 
 void
-cs_lagr_sde_predict_virtual_partner(const cs_lagr_particle_set_t    &p_set,
+cs_lagr_sde_predict_virtual_partner(const cs_lagr_sde_context_t     &sde_ctx,
+                                    const cs_lagr_particle_set_t    &p_set,
                                     cs_lnum_t                        p_id,
                                     cs_real_t                        dt_part,
                                     int                              nor,
@@ -127,7 +192,8 @@ cs_lagr_sde_predict_virtual_partner(const cs_lagr_particle_set_t    &p_set,
 /*----------------------------------------------------------------------------*/
 
 void
-cs_lagr_sde(cs_lagr_particle_set_t          &p_set,
+cs_lagr_sde(const cs_lagr_sde_context_t     &sde_ctx,
+            cs_lagr_particle_set_t          &p_set,
             cs_lnum_t                        p_id,
             cs_real_t                        dt_part,
             int                              nor,

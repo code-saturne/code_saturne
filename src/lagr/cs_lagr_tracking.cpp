@@ -900,6 +900,7 @@ _lagr_compute_rv_gaussian(cs_lagr_particle_set_t     &p_set,
  * Integrate SDEs associated to a particle
  *
  * parameters:
+ *   sde_ctx         <-- SDE context
  *   p_set           <-> ref to particle set
  *   p_id            <-- particle index in set
  *   nor             <-- current step id (for 2nd order scheme)
@@ -926,7 +927,8 @@ _lagr_compute_rv_gaussian(cs_lagr_particle_set_t     &p_set,
  *----------------------------------------------------------------------------*/
 
 static void
-_integ_particle_quantities(cs_lagr_particle_set_t          &p_set,
+_integ_particle_quantities(const cs_lagr_sde_context_t     &sde_ctx,
+                           cs_lagr_particle_set_t          &p_set,
                            cs_lnum_t                        p_id,
                            int                              nor,
                            cs_real_t                        dt_part,
@@ -971,7 +973,8 @@ _integ_particle_quantities(cs_lagr_particle_set_t          &p_set,
     if (!(   nor == 2
           && p_set.flag(p_id, CS_LAGR_PART_IMPOSED_MOTION)))
       /* Integration of SDEs: position, fluid and particle velocity */
-      cs_lagr_sde(p_set,
+      cs_lagr_sde(sde_ctx,
+                  p_set,
                   p_id,
                   dt_part,
                   nor,
@@ -2326,6 +2329,7 @@ _boundary_treatment(cs_lagr_particle_set_t    &p_set,
  *                                previous time step)
  *   car_ctx_cur              <-- characteristics context (fields at
  *                                current time step)
+ *   sde_ctx                  <-- SDE context
  *   taup                     <-- dynamic characteristic time
  *   tlag                     <-- fluid characteristic time
  *   piil                     <-- term in integration of U-P SDEs
@@ -2348,6 +2352,7 @@ _local_propagation(cs_lagr_particle_set_t         &p_set,
                    const bool                      resol_sde,
                    const cs_lagr_car_context_t    &car_ctx_prev,
                    const cs_lagr_car_context_t    &car_ctx_cur,
+                   const cs_lagr_sde_context_t    &sde_ctx,
                    cs_array<cs_real_t>&            taup,
                    cs_array_2d<cs_real_t>&         tlag,
                    cs_array_2d<cs_real_t>&         piil,
@@ -2511,7 +2516,8 @@ _local_propagation(cs_lagr_particle_set_t         &p_set,
                           taup, tlag, piil, bx, tsfext, force_p);
 
       /* Predict virtual partner target without touching p_set */
-      cs_lagr_sde_predict_virtual_partner(p_set,
+      cs_lagr_sde_predict_virtual_partner(sde_ctx,
+                                          p_set,
                                           p_id,
                                           dt_part,
                                           nor,
@@ -2561,7 +2567,8 @@ _local_propagation(cs_lagr_particle_set_t         &p_set,
         /* deterministic virtual partner tracked */
         dt_part =   cs_glob_lagr_time_step->dtp
                   * p_set.attr_real(p_id, CS_LAGR_REMAINING_INTEG_TIME);
-        _integ_particle_quantities(p_set,
+        _integ_particle_quantities(sde_ctx,
+                                   p_set,
                                    p_id,
                                    nor, // 1
                                    dt_part,
@@ -3009,7 +3016,8 @@ _local_propagation(cs_lagr_particle_set_t         &p_set,
               || vp_specular_rebound)) {
         assert(!isnan(p_set.attr_real(p_id, CS_LAGR_MASS)));
 
-        _integ_particle_quantities(p_set,
+        _integ_particle_quantities(sde_ctx,
+                                   p_set,
                                    p_id,
                                    nor, // 1
                                    dt_part,
@@ -3062,7 +3070,8 @@ _local_propagation(cs_lagr_particle_set_t         &p_set,
           cs_lagr_get_force_p(car_ctx_cur, dt_part, p_set, p_id,
                               taup, tlag, piil, bx, tsfext, force_p);
 
-          _integ_particle_quantities(p_set,
+          _integ_particle_quantities(sde_ctx,
+                                     p_set,
                                      p_id,
                                      nor, // 2
                                      dt_part, // rel_integ_time
@@ -4101,6 +4110,9 @@ cs_lagr_integ_track_particles(const cs_real_t  visc_length[],
   const cs_lagr_car_context_t car_ctx_prev = cs_lagr_car_context(1);
   const cs_lagr_car_context_t car_ctx_cur = cs_lagr_car_context(0);
 
+  /* Context for the integration of the particle SDEs */
+  const cs_lagr_sde_context_t sde_ctx = cs_lagr_sde_context();
+
   int n_new_particles = 0;
 
   const cs_real_t  *cell_vol = cs_glob_mesh_quantities->cell_vol;
@@ -4206,7 +4218,8 @@ cs_lagr_integ_track_particles(const cs_real_t  visc_length[],
                           taup, tlag, piil, bx, tsfext, force_p);
 
       /* Integrate the particle associated SDEs */
-      _integ_particle_quantities(p_set,
+      _integ_particle_quantities(sde_ctx,
+                                 p_set,
                                  p_id,
                                  nor, // 1
                                  dtp,
@@ -4313,6 +4326,7 @@ cs_lagr_integ_track_particles(const cs_real_t  visc_length[],
                                             resol_sde,
                                             car_ctx_prev,
                                             car_ctx_cur,
+                                            sde_ctx,
                                             taup,
                                             tlag,
                                             piil,
@@ -4444,7 +4458,8 @@ cs_lagr_integ_track_particles(const cs_real_t  visc_length[],
                           taup, tlag, piil, bx, tsfext, force_p);
 
       if (!has_rebound_occured)
-        _integ_particle_quantities(p_set,
+        _integ_particle_quantities(sde_ctx,
+                                   p_set,
                                    p_id,
                                    nor, // 2
                                    dtp,

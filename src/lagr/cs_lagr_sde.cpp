@@ -69,6 +69,7 @@
  *----------------------------------------------------------------------------*/
 
 #include "lagr/cs_lagr_sde.h"
+#include "lagr/cs_lagr_sde_priv.h"
 
 /*----------------------------------------------------------------------------*/
 
@@ -78,8 +79,6 @@
  * Static global variables
  *============================================================================*/
 
-/* Boltzmann constant */
-static const double _k_boltz = 1.38e-23;
 static constexpr cs_real_t f_corr   = 1.7009;
 static constexpr cs_real_t g_corr = 0.73999;
 /*! (DOXYGEN_SHOULD_SKIP_THIS) \endcond */
@@ -149,476 +148,6 @@ _add_resuspension_event(cs_lagr_event_set_t     *events,
  * Private function definitions
  *============================================================================*/
 
-/* f(x) = x * (1 - exp(-1/x)) */
-static inline double
-_x_expm1(double x) {
-  // use expm1 for stability
-  return -x * expm1(-1.0 / x);
-}
-
-/* f'(x) = 1 - exp(-1/x) + exp(-1/x)/x
-         = - expm1(-1/x) + exp(-1/x)/x
-*/
-static inline double
-_x_expm1_p(double x)
-{
-  double invx = 1.0 / x;
-  double e = exp(-invx);
-  return -expm1(-invx) - e * invx;
-}
-
-
-// secant slope (f(b)-f(a)) / (b-a), numerically stable
-static inline double
-_secant_ter2p(double a,
-              double b)
-{
-  const double eps = 1e-12;
-  double h = b - a;
-  if (cs::abs(h) < eps * 0.5 * (a + b)) {
-    // if b ≈ a: use average of derivatives for stability
-    return 0.5 * ((1./(a*a)) * exp(-1./a) + (1./(b*b)) * exp(-1./b));
-  } else {
-    // standard difference quotient
-    return (exp(-1./b) - exp(-1./a)) / h;
-  }
-}
-
-static inline double
-_secant_ter2x(double a,
-              double b) {
-  const double eps = 1e-12;
-  double h = b - a;
-  if (cs::abs(h) < eps * 0.5 * (a + b)) {
-    // if b ≈ a: use average of derivatives for stability
-    return 0.5 * (1 - (1 + 1./a)*exp(-1/a) + 1 - (1 + 1./b)*exp(-1./b));
-  } else {
-    // standard difference quotient
-    return (_x_expm1(b) - _x_expm1(a)) / h;
-  }
-}
-
-static inline double
-_secant_ter7x(double a,
-              double b) {
-  const double eps = 1e-12;
-  double h = b - a;
-  if (cs::abs(h) < eps * 0.5 * (a + b)) {
-    // if b ≈ a: use average of derivatives for stability
-    return 0.5 * (_x_expm1_p(a) + _x_expm1_p(b));
-  } else {
-    // standard difference quotient
-    return (_x_expm1(b) - _x_expm1(a)) / h;
-  }
-}
-
-static inline double
-_secant_ter7p(double a,
-              double b) {
-  const double eps = 1e-12;
-  double h = b - a;
-  if (cs::abs(h) < eps * 0.5 * (a + b)) {
-    // if b ≈ a: use average of derivatives for stability
-    return 0.5 * (exp(-1./a)/(a*a) + exp(-1./b)/(b*b));
-  } else {
-    // standard difference quotient
-    return (exp(-1./b) - exp(-1./a)) / h;
-  }
-}
-
-/* Secant quotient for <gamma, Gamma> integral:
- * (I(tlag) - I(taup)) / (tlag - taup)
- * where I(s) = \int_0^{dt} exp(-u/tlag) exp(-u/s) du
- */
-static inline double
-_secant_cov_gam_ggam(double taup,
-                     double tlag,
-                     double dt_part)
-{
-  const double eps = 1e-4;
-  const double h = tlag - taup;
-  const double tau_m = 0.5 * (tlag + taup);
-
-  auto i_func = [tlag, dt_part](double s) -> double {
-    const double om_exp = -expm1(-dt_part * (1.0 / tlag + 1.0 / s));
-    return (s * tlag / (s + tlag)) * om_exp;
-  };
-
-  auto i_deriv = [tlag, dt_part](double s) -> double {
-    const double lam = 1.0 / tlag + 1.0 / s;
-    const double om_exp = -expm1(-lam * dt_part);
-    const double exp_term = exp(-lam * dt_part);
-    const double int_u = (1.0 / (lam * lam))
-                       * (om_exp - lam * dt_part * exp_term);
-    return (1.0 / (s * s)) * int_u;
-  };
-
-  if (cs::abs(h) < eps * tau_m)
-    return 0.5 * (i_deriv(taup) + i_deriv(tlag));
-  else
-    return (i_func(tlag) - i_func(taup)) / h;
-}
-
-/* Secant quotient for <gamma, Omega> integral:
- * (J(tlag) - J(taup)) / (tlag - taup)
- * where J(s) = s * tlag * (1 - exp(-dt/tlag)) - s * I(s)
- */
-static inline double
-_secant_cov_gam_omega(double taup,
-                      double tlag,
-                      double dt_part)
-{
-  const double eps = 1e-4;
-  const double h = tlag - taup;
-  const double tau_m = 0.5 * (tlag + taup);
-  const double om_exp_tlag = -expm1(-dt_part / tlag);
-
-  auto i_func = [tlag, dt_part](double s) -> double {
-    const double om_exp = -expm1(-dt_part * (1.0 / tlag + 1.0 / s));
-    return (s * tlag / (s + tlag)) * om_exp;
-  };
-
-  auto i_deriv = [tlag, dt_part](double s) -> double {
-    const double lam = 1.0 / tlag + 1.0 / s;
-    const double om_exp = -expm1(-lam * dt_part);
-    const double exp_term = exp(-lam * dt_part);
-    const double int_u = (1.0 / (lam * lam))
-                       * (om_exp - lam * dt_part * exp_term);
-    return (1.0 / (s * s)) * int_u;
-  };
-
-  auto j_func = [tlag, om_exp_tlag, &i_func](double s) -> double {
-    return s * tlag * om_exp_tlag - s * i_func(s);
-  };
-
-  auto j_deriv = [tlag, om_exp_tlag, &i_func, &i_deriv](double s) -> double {
-    return tlag * om_exp_tlag - i_func(s) - s * i_deriv(s);
-  };
-
-  if (cs::abs(h) < eps * tau_m)
-    return 0.5 * (j_deriv(taup) + j_deriv(tlag));
-  else
-    return (j_func(tlag) - j_func(taup)) / h;
-}
-
-/* Secant quotient for <Gamma^2> integral:
- * (I(tlag, tlag) - 2 * I(tlag, taup) + I(taup, taup)) / (tlag - taup)^2
- * where I(s1, s2) = \int_0^{dt} exp(-u/s1) exp(-u/s2) du
- */
-static inline double
-_secant_var_ggam(double taup,
-                 double tlag,
-                 double dt_part)
-{
-  const double eps = 1e-4;
-  const double h = tlag - taup;
-  const double tau_m = 0.5 * (tlag + taup);
-
-  if (cs::abs(h) < eps * tau_m) {
-    const double x = dt_part / tau_m;
-    const double om_exp_2x = -expm1(-2.0 * x);
-    const double exp_2x = exp(-2.0 * x);
-    return (0.25 / tau_m) * (om_exp_2x - 2.0 * x * (1.0 + x) * exp_2x);
-  }
-  else {
-    auto i_func = [dt_part](double s1, double s2) -> double {
-      const double om_exp = -expm1(-dt_part * (1.0 / s1 + 1.0 / s2));
-      return (s1 * s2 / (s1 + s2)) * om_exp;
-    };
-    const double num = i_func(tlag, tlag)
-                     - 2.0 * i_func(tlag, taup)
-                     + i_func(taup, taup);
-    return num / (h * h);
-  }
-}
-
-/* Secant quotient for <Gamma, Omega> integral:
- * (N(tlag, tlag) - N(tlag, taup) - N(taup, tlag) + N(taup, taup)) / (tlag - taup)^2
- * where N(s1, s2) = \int_0^{dt} exp(-u/s1) * s2*(1 - exp(-u/s2)) du
- */
-static inline double
-_secant_cov_ggam_omega(double taup,
-                       double tlag,
-                       double dt_part)
-{
-  const double eps = 1e-4;
-  const double h = tlag - taup;
-  const double tau_m = 0.5 * (tlag + taup);
-
-  if (cs::abs(h) < eps * tau_m) {
-    const double x = dt_part / tau_m;
-    const double om_exp_x = -expm1(-x);
-    const double exp_x = exp(-x);
-    return 0.5 * cs_math_pow2(om_exp_x - x * exp_x);
-  }
-  else {
-    auto n_func = [dt_part](double s1, double s2) -> double {
-      const double om_exp1 = -expm1(-dt_part / s1);
-      const double om_cross = -expm1(-dt_part * (1.0 / s1 + 1.0 / s2));
-      const double i_cross = (s1 * s2 / (s1 + s2)) * om_cross;
-      return s2 * (s1 * om_exp1 - i_cross);
-    };
-    const double num = n_func(tlag, tlag)
-                     - n_func(tlag, taup)
-                     - n_func(taup, tlag)
-                     + n_func(taup, taup);
-    return num / (h * h);
-  }
-}
-
-/* Secant quotient for <Omega^2> integral:
- * (M(tlag, tlag) - 2 * M(tlag, taup) + M(taup, taup)) / (tlag - taup)^2
- * where M(s1, s2) = \int_0^{dt} s1*(1 - exp(-u/s1)) * s2*(1 - exp(-u/s2)) du
- */
-static inline double
-_secant_var_omega(double taup,
-                  double tlag,
-                  double dt_part)
-{
-  const double eps = 1e-4;
-  const double h = tlag - taup;
-  const double tau_m = 0.5 * (tlag + taup);
-
-  if (cs::abs(h) < eps * tau_m) {
-    const double x = dt_part / tau_m;
-    if (x < 0.1) {
-      const double int_g2 = cs_math_pow2(x) * x * cs_math_pow2(x)
-        * (1.0 / 20.0 - x / 18.0 + (5.0 / 252.0) * x * x
-           - (1.0 / 192.0) * x * x * x + (7.0 / 6480.0) * cs_math_pow2(x * x));
-      return tau_m * int_g2;
-    } else {
-      const double exp_x = exp(-x);
-      const double exp_2x = exp(-2.0 * x);
-      return 0.25 * tau_m
-        * (4.0 * x - 11.0 + 8.0 * (2.0 + x) * exp_x
-           - (5.0 + 6.0 * x + 2.0 * x * x) * exp_2x);
-    }
-  }
-  else {
-    auto m_func = [dt_part](double s1, double s2) -> double {
-      const double om_exp1 = -expm1(-dt_part / s1);
-      const double om_exp2 = -expm1(-dt_part / s2);
-      const double om_cross = -expm1(-dt_part * (1.0 / s1 + 1.0 / s2));
-      const double i_cross = (s1 * s2 / (s1 + s2)) * om_cross;
-      return s1 * s2 * (dt_part - s1 * om_exp1 - s2 * om_exp2 + i_cross);
-    };
-    const double num = m_func(tlag, tlag)
-                     - 2.0 * m_func(tlag, taup)
-                     + m_func(taup, taup);
-    return num / (h * h);
-  }
-}
-
-/*----------------------------------------------------------------------------*/
-/*!
- * \brief Discretization coefficients and analytical covariances for
- *        the coupled (gamma, Gamma, Omega) SDE system along one spatial
- *        direction (Minier & Peirano 2006, Tables 3 and 4).
- */
-/*----------------------------------------------------------------------------*/
-
-struct cs_lagr_sde_step_coeffs_t {
-
-  /* Exponential relaxation factors */
-  cs_real_t exp_taup; /* exp(-dt / tau_p) */
-  cs_real_t exp_tlag; /* exp(-dt / T_L)   */
-
-  /* Deterministic integration coefficients (Table 4) */
-  cs_real_t a1; /* A_1 = tau_p * (1 - exp_taup) */
-  cs_real_t b1; /* B_1: position coefficient for fluid velocity seen */
-  cs_real_t c1; /* C_1 = dt - A_1 - B_1 */
-  cs_real_t d1; /* D_1: velocity coefficient for fluid velocity seen */
-  cs_real_t e1; /* E_1 = 1 - exp_taup */
-
-  /* Stochastic variances and covariances (Table 3, Eqs. 140-145) */
-  cs_real_t var_gam;           /* <gamma^2>, Eq. 140 */
-  cs_real_t var_ggam;          /* <Gamma^2>, Eq. 141 */
-  cs_real_t var_omega;         /* <Omega^2>, Eq. 142 */
-  cs_real_t cov_gam_ggam;      /* <gamma, Gamma>, Eq. 143 */
-  cs_real_t cov_gam_omega;     /* <gamma, Omega>, Eq. 144 */
-  cs_real_t cov_ggam_omega;    /* <Gamma, Omega>, Eq. 145 */
-
-};
-
-/*----------------------------------------------------------------------------*/
-/*!
- * \brief Compute analytical discretization coefficients and covariances
- *        for a single carrier component.
- *
- * \param[in]  dt_part  particle integration time step
- * \param[in]  taup     particle relaxation time scale
- * \param[in]  tlag     fluid Lagrangian integral time scale
- * \param[in]  bx       diffusion coefficient (root of turbulent acceleration variance)
- * \param[out] c        output coefficients structure
- */
-/*----------------------------------------------------------------------------*/
-static inline void
-_lagr_sde_compute_step_coeffs(cs_real_t                    dt_part,
-                              cs_real_t                    taup,
-                              cs_real_t                    tlag,
-                              cs_real_t                    bx,
-                              cs_lagr_sde_step_coeffs_t   *c)
-{
-  const cs_real_t taup_ddt = taup / dt_part;
-  const cs_real_t tlag_ddt = tlag / dt_part;
-
-  c->exp_taup = exp(-dt_part / taup);
-  c->exp_tlag = exp(-dt_part / tlag);
-
-  const cs_real_t om_exp_taup = -expm1(-dt_part / taup);
-  const cs_real_t om_exp_tlag = -expm1(-dt_part / tlag);
-
-  c->a1 = taup * om_exp_taup;
-  c->e1 = om_exp_taup;
-
-  c->b1 = tlag * _secant_ter2x(taup_ddt, tlag_ddt);
-  c->c1 = dt_part - c->a1 - c->b1;
-  c->d1 = tlag_ddt * _secant_ter2p(taup_ddt, tlag_ddt);
-
-  const cs_real_t b_sq = cs_math_pow2(bx);
-  const cs_real_t b_sq_tlag = b_sq * tlag;
-  const cs_real_t b_sq_tlag2 = b_sq_tlag * tlag;
-
-  /* Variances and covariances evaluated via dedicated secant helpers */
-  c->var_gam = b_sq * 0.5 * tlag * om_exp_tlag * (1.0 + c->exp_tlag);
-  c->cov_gam_ggam = b_sq_tlag * _secant_cov_gam_ggam(taup, tlag, dt_part);
-  c->cov_gam_omega = b_sq_tlag * _secant_cov_gam_omega(taup, tlag, dt_part);
-  c->var_ggam = b_sq_tlag2 * _secant_var_ggam(taup, tlag, dt_part);
-  c->cov_ggam_omega = b_sq_tlag2 * _secant_cov_ggam_omega(taup, tlag, dt_part);
-  c->var_omega = b_sq_tlag2 * _secant_var_omega(taup, tlag, dt_part);
-}
-
-/*----------------------------------------------------------------------------*/
-/*!
- * \brief Compute the Cholesky decomposition of the (gamma, Gamma, Omega)
- *        covariance system for single-phase flow and evaluate stochastic
- *        particle velocity and position increments.
- *
- * Ordered as:
- *   1. gamma : fluid velocity seen increment
- *   2. Gamma : particle velocity increment
- *   3. Omega : particle position increment
- *
- * \param[in]  p11          sqrt(<gamma^2>)
- * \param[in]  gam_gagam    covariance <gamma, Gamma>
- * \param[in]  gam_ome      covariance <gamma, Omega>
- * \param[in]  gagam2       variance <Gamma^2>
- * \param[in]  gagam_ome    covariance <Gamma, Omega>
- * \param[in]  ome2         variance <Omega^2>
- * \param[in]  vagaus_fluid Gaussian draw for fluid velocity seen
- * \param[in]  vagaus_vel   Gaussian draw for particle velocity
- * \param[in]  vagaus_pos   Gaussian draw for particle position
- * \param[out] ter5p        stochastic velocity increment
- * \param[out] ter5x        stochastic position increment
- */
-/*----------------------------------------------------------------------------*/
-static inline void
-_lagr_sde_cholesky_increments(cs_real_t   p11,
-                              cs_real_t   gam_gagam,
-                              cs_real_t   gam_ome,
-                              cs_real_t   gagam2,
-                              cs_real_t   gagam_ome,
-                              cs_real_t   ome2,
-                              cs_real_t   vagaus_fluid,
-                              cs_real_t   vagaus_vel,
-                              cs_real_t   vagaus_pos,
-                              cs_real_t  *ter5p,
-                              cs_real_t  *ter5x)
-{
-  cs_real_t p21 = 0.0;
-  cs_real_t p31 = 0.0;
-
-  if (cs::abs(p11) > cs_math_epzero) {
-    p21 = gam_gagam / p11;
-    p31 = gam_ome   / p11;
-  }
-
-  cs_real_t p22 = gagam2 - cs_math_pow2(p21);
-  cs_real_t p32 = gagam_ome - p31 * p21;
-  cs_real_t p33 = ome2 - cs_math_pow2(p31);
-
-  p22 = sqrt(cs::max(0.0, p22));
-  p32 = (p22 > cs_math_epzero) ? (p32 / p22) : 0.0;
-
-  p33 -= cs_math_pow2(p32);
-  p33 = sqrt(cs::max(0.0, p33));
-
-  *ter5p = p21 * vagaus_fluid + p22 * vagaus_vel;
-  *ter5x = p31 * vagaus_fluid + p32 * vagaus_vel + p33 * vagaus_pos;
-}
-
-/*----------------------------------------------------------------------------*/
-/*!
- * \brief Compute the Cholesky decomposition of the (gamma_k, Gamma, Omega)
- *        covariance system for multi-phase flow and evaluate stochastic
- *        particle velocity and position increments.
- *
- * \param[in]  n_phases         number of carrier fluid phases
- * \param[in]  p11              array of sqrt(<gamma_k^2>)
- * \param[in]  gam_gagam        array of <gamma_k, Gamma>
- * \param[in]  gam_ome          array of <gamma_k, Omega>
- * \param[in]  gagam2           variance <Gamma^2>
- * \param[in]  gagam_ome        covariance <Gamma, Omega>
- * \param[in]  ome2             variance <Omega^2>
- * \param[in]  get_vagaus_phase accessor/lambda returning vagaus for phase k
- * \param[in]  vagaus_vel       Gaussian draw for particle velocity
- * \param[in]  vagaus_pos       Gaussian draw for particle position
- * \param[out] ter5p            stochastic velocity increment
- * \param[out] ter5x            stochastic position increment
- */
-/*----------------------------------------------------------------------------*/
-template<typename VagausPhaseFunc>
-static inline void
-_lagr_sde_cholesky_increments(int              n_phases,
-                              const cs_real_t  p11[],
-                              const cs_real_t  gam_gagam[],
-                              const cs_real_t  gam_ome[],
-                              cs_real_t        gagam2,
-                              cs_real_t        gagam_ome,
-                              cs_real_t        ome2,
-                              VagausPhaseFunc  get_vagaus_phase,
-                              cs_real_t        vagaus_vel,
-                              cs_real_t        vagaus_pos,
-                              cs_real_t       *ter5p,
-                              cs_real_t       *ter5x)
-{
-  cs_real_t p22 = gagam2;
-  cs_real_t p32 = gagam_ome;
-  cs_real_t p33 = ome2;
-
-  cs_real_t d_vel = 0.0;
-  cs_real_t d_pos = 0.0;
-
-  for (int phase_id = 0; phase_id < n_phases; phase_id++) {
-    cs_real_t p21 = 0.0;
-    cs_real_t p31 = 0.0;
-
-    if (cs::abs(p11[phase_id]) > cs_math_epzero) {
-      p21 = gam_gagam[phase_id] / p11[phase_id];
-      p31 = gam_ome[phase_id]   / p11[phase_id];
-    }
-
-    p22 -= cs_math_pow2(p21);
-    p32 -= p31 * p21;
-    p33 -= cs_math_pow2(p31);
-
-    cs_real_t g_p = get_vagaus_phase(phase_id);
-    d_vel += p21 * g_p;
-    d_pos += p31 * g_p;
-  }
-
-  p22 = sqrt(cs::max(0.0, p22));
-  p32 = (p22 > cs_math_epzero) ? (p32 / p22) : 0.0;
-
-  p33 -= cs_math_pow2(p32);
-  p33 = sqrt(cs::max(0.0, p33));
-
-  d_vel += p22 * vagaus_vel;
-  d_pos += p32 * vagaus_vel + p33 * vagaus_pos;
-
-  *ter5p = d_vel;
-  *ter5x = d_pos;
-}
 
 /*----------------------------------------------------------------------------*/
 /*! \brief Integration of SDEs by 1st order time scheme for one particle
@@ -1427,8 +956,10 @@ _sde_vels_pos_1_st_order_time_integ_mp(cs_lagr_particle_set_t         &p_set,
  */
 /*----------------------------------------------------------------------------*/
 /*----------------------------------------------------------------------------*/
-/*! \brief Kernel for integration of SDEs by 1st order scheme for one particle
+/*! \brief Integration of SDEs by 1st order scheme for one particle
+ *         (host wrapper handling imposed motion).
  *
+ * \param[in]  sde_ctx           SDE context
  * \param[in]  p_set             reference to particle set
  * \param[in]  p_id              particle index in set
  * \param[in]  dt_part           remaining time step associated to the particle
@@ -1450,7 +981,8 @@ _sde_vels_pos_1_st_order_time_integ_mp(cs_lagr_particle_set_t         &p_set,
 /*----------------------------------------------------------------------------*/
 
 static void
-_sde_vels_pos_1_st_order_kernel(cs_lagr_particle_set_t        &p_set,
+_sde_vels_pos_1_st_order_kernel(const cs_lagr_sde_context_t   &sde_ctx,
+                                cs_lagr_particle_set_t        &p_set,
                                 cs_lnum_t                      p_id,
                                 cs_real_t                      dt_part,
                                 int                            nor,
@@ -1468,136 +1000,19 @@ _sde_vels_pos_1_st_order_kernel(cs_lagr_particle_set_t        &p_set,
                                 cs_real_3_t                    out_vel_seen,
                                 cs_real_t                     *out_brown_1)
 {
-  /* use previous step for t_order == 1 or prediction step
-   * and current one for correction step; use current cell for cell-wise */
-  cs_lnum_t cell_id = (cs_glob_lagr_time_scheme->cell_wise_integ == 1)
-                      ? p_set.attr_lnum(p_id, CS_LAGR_CELL_ID)
-                      : p_set.attr_n_lnum(p_id, 2-nor, CS_LAGR_CELL_ID);
+  const cs::lagr::particle_view pv = p_set.view();
 
-  if (cell_id < 0) {
-    for (int i = 0; i < 3; i++) {
-      out_coords[i] = 0.;
-      out_vel[i] = 0.;
-      out_vel_seen[i] = 0.;
-    }
-    return;
-  }
+  /* Imposed motion (user function, host only) */
 
-  cs_lagr_extra_module_t *extra_i = cs_get_lagr_extra_module();
-  cs_lagr_extra_module_t *extra = extra_i;
+  const cs_lnum_t cell_id = (sde_ctx.cell_wise_integ == 1)
+                            ? pv.cell_id(p_id)
+                            : pv.attr_n_lnum(p_id, 2-nor, CS_LAGR_CELL_ID);
 
-  int phase_id = 0;
+  if (cell_id >= 0 && pv.flag(p_id, CS_LAGR_PART_IMPOSED_MOTION)) {
 
-  /* Initializations*/
+    const cs_real_t *start_coords
+      = (sde_ctx.cell_wise_integ == 1) ? pv.coords(p_id) : pv.coords_prev(p_id);
 
-  cs_real_t tkelvi = cs_physical_constants_celsius_to_kelvin;
-
-  cs_real_t ter1f, ter2f, ter3f;
-  cs_real_t ter1p, ter2p, ter3p, ter4p, ter5p;
-  cs_real_t ter1x, ter2x, ter3x, ter4x, ter5x;
-  cs_real_t p11;
-  cs_real_t tbrix1, tbrix2, tbriu;
-  cs_real_t ter7x = 0., ter7p = 0., ter7f = 0.;
-
-  const int _prev_id = (extra->vel->n_time_vals > 1) ? 1 : 0;
-
-  const cs_temperature_scale_t t_scl = cs_glob_thermal_model->temperature_scale;
-
-  const cs_real_3_t *cvar_vel =
-    (const cs_real_3_t *)(extra_i[0].vel->vals[_prev_id]);
-
-  /* Fluid particles need no change of reference frame, others do */
-
-  bool local_reference_frame = true;
-  if (   cs_glob_lagr_model->shape == CS_LAGR_SHAPE_SPHERE_MODEL
-      && cs_glob_lagr_model->modcpl == 0)
-    local_reference_frame = false;
-
-  /* Diffusion coefficients and Tl gradient drift, in the local frame */
-
-  cs_real_t bx_r[3], beta_r[3];
-  for (int i = 0; i < 3; i++) {
-    bx_r[i] = bx(phase_id, i, nor-1);
-    beta_r[i] = beta[i];
-  }
-
-  /* Whole viscous diffusion of the Reynolds stresses in the noise:
-     B.B^T = (C_R - 1) 2/3 eps I + D^nu = b^2 I + D^nu, with the Rotta
-     constant C_R raised locally to 1 - 3/(2 eps) lambda_min(D^nu) when
-     needed for B.B^T to be positive semi-definite; the drift 1/Tl, which
-     scales as C_R, follows. The drift being isotropic, the SDEs are
-     integrated exactly in the eigenbasis of B.B^T */
-
-  const bool visc_noise
-    = (cs_glob_lagr_model->viscous_rij == CS_LAGR_VISCOUS_RIJ_NOISE);
-  if (visc_noise)
-    local_reference_frame = true;
-
-  /* Obtain the mean particle velocity for each cell, if present */
-
-  cs_field_t *stat_vel = nullptr;
-  cs_field_t *stat_vel_s = nullptr;
-
-  if (   cs_glob_lagr_model->shape == CS_LAGR_SHAPE_SPHERE_MODEL
-      && cs_glob_lagr_model->modcpl) {
-    int stat_type = cs_lagr_stat_type_from_attr_id(CS_LAGR_VELOCITY);
-    stat_vel = cs_lagr_stat_get_moment(stat_type,
-                                       CS_LAGR_STAT_GROUP_PARTICLE,
-                                       CS_LAGR_MOMENT_MEAN,
-                                       0, -1);
-    stat_type = cs_lagr_stat_type_from_attr_id(CS_LAGR_VELOCITY_SEEN);
-    stat_vel_s = cs_lagr_stat_get_moment(stat_type,
-                                       CS_LAGR_STAT_GROUP_PARTICLE,
-                                       CS_LAGR_MOMENT_MEAN,
-                                       0, -1);
-  }
-
-  cs_real_3_t loc_fluid_vel;
-  cs_real_3_t part_vel_seen_r;
-  cs_real_3_t old_part_vel_seen_r;
-  cs_real_3_t fluid_vel_r;
-  /* Local copies on the stack (no allocation in this per-particle kernel);
-     piil_r is filled in the local reference frame below,
-     tlag is already in the local reference frame */
-  const cs_lnum_t n_phases_r = tlag.extent(0);
-  assert(n_phases_r <= CS_LAGR_MAX_CARRIER_PHASES);
-  cs_real_t piil_r[CS_LAGR_MAX_CARRIER_PHASES][3];
-  cs_real_t tlag_r[CS_LAGR_MAX_CARRIER_PHASES][3];
-  for (cs_lnum_t k = 0; k < n_phases_r; k++) {
-    for (int a = 0; a < 3; a++) {
-      piil_r[k][a] = piil(k, a);
-      tlag_r[k][a] = tlag(k, a);
-    }
-  }
-  cs_real_3_t taup_r;
-
-  /* Integrate SDE's over particles
-   * Note: new particles will be integrated at the next time step, otherwise
-   * positions might be overwritten */
-
-  const cs_real_t *cell_cen = cs_glob_mesh_quantities->cell_cen[cell_id];
-
-  /* Get particle coordinates, velocity and velocity seen*/
-
-  auto *old_part_vel      =
-    p_set.attr_n_real_ptr(p_id, 1, CS_LAGR_VELOCITY);
-  auto *old_part_vel_seen =
-    p_set.attr_n_real_ptr(p_id, 1, CS_LAGR_VELOCITY_SEEN);
-  auto *old_part_coords   =
-    p_set.attr_n_real_ptr(p_id, 1, CS_LAGR_COORDS);
-  auto *part_vel          =
-    p_set.attr_real_ptr(p_id, CS_LAGR_VELOCITY);
-  auto *part_vel_seen     =
-    p_set.attr_real_ptr(p_id, CS_LAGR_VELOCITY_SEEN);
-  auto *part_coords       =
-    p_set.attr_real_ptr(p_id, CS_LAGR_COORDS);
-
-  const cs_real_t *start_coords
-    = (cs_glob_lagr_time_scheme->cell_wise_integ == 1)
-      ? part_coords : old_part_coords;
-
-  int imposed_motion = p_set.flag(p_id, CS_LAGR_PART_IMPOSED_MOTION);
-  if (imposed_motion) {
     cs_real_t disp[3] = {0., 0., 0.};
 
     cs_user_lagr_imposed_motion(p_set,
@@ -1607,505 +1022,111 @@ _sde_vels_pos_1_st_order_kernel(cs_lagr_particle_set_t        &p_set,
                                 disp);
 
     for (cs_lnum_t id = 0; id < 3; id++) {
-
       out_coords[id] = start_coords[id] + disp[id];
-
-      out_vel_seen[id] =  0.0;
-
+      out_vel_seen[id] = 0.0;
       out_vel[id] = disp[id] / dt_part;
-
     }
     return;
-  } /* End IMPOSED_MOTION */
-
-  /* Initialize (without change of frame)*/
-
-  cs_real_t part_vel_r[3] = {part_vel[0], part_vel[1], part_vel[2]};
-  cs_real_t old_part_vel_r[3] = {old_part_vel[0],
-                                 old_part_vel[1],
-                                 old_part_vel[2]};
-
-  cs_real_t force_p_r[3] = {force_p[0], force_p[1], force_p[2]};
-
-  cs_real_t displ_r[3];
-  cs_real_t trans_m[3][3] = {{1, 0, 0}, {0, 1, 0}, {0, 0, 1}};
-
-  const cs_real_t *ref_coords = part_coords;
-
-  const cs_real_t *u0 = cvar_vel[cell_id];
-
-  /* resolve SDEs*/
-  if (   cs_glob_lagr_time_scheme->interpol_field == CS_LAGR_INTERPOL_P1
-      || cs_glob_lagr_time_scheme->interpol_field == CS_LAGR_INTERPOL_RT0) {
-    for (int i = 0; i < 3; i++) {
-      loc_fluid_vel[i] = u0[i];
-      for (int j = 0; j < 3; j++)
-        loc_fluid_vel[i] += extra_i[phase_id].grad_vel[cell_id][i][j]
-                          * (ref_coords[j] - cell_cen[j]);
-      if (cs_glob_lagr_time_scheme->interpol_field_limiter
-          == CS_LAGR_INTERPOL_LIMITER_LOCAL
-          && extra_i[phase_id].cell_vel_min != nullptr) {
-        loc_fluid_vel[i]
-          = cs::clamp(loc_fluid_vel[i],
-                      extra_i[phase_id].cell_vel_min[cell_id][i],
-                      extra_i[phase_id].cell_vel_max[cell_id][i]);
-      }
-      else if (cs_glob_lagr_time_scheme->interpol_field_limiter
-               == CS_LAGR_INTERPOL_LIMITER_GLOBAL) {
-        loc_fluid_vel[i]
-          = cs::clamp(loc_fluid_vel[i],
-                      extra_i[phase_id].vel_min[i],
-                      extra_i[phase_id].vel_max[i]);
-      }
-    }
-  }
-  else {
-    for (int i = 0; i < 3; i++) {
-      loc_fluid_vel[i] = cvar_vel[cell_id][i];
-    }
   }
 
-  for (int i = 0; i < 3; i++) {
-    part_vel_seen_r[i] = part_vel_seen[i];
-    old_part_vel_seen_r[i] = old_part_vel_seen[i];
-    fluid_vel_r[i] = loc_fluid_vel[i];
+  cs::lagr::sde_vels_pos_1st_order(sde_ctx,
+                                   pv,
+                                   p_id,
+                                   dt_part,
+                                   nor,
+                                   taup.data(),
+                                   tlag.data<cs_real_3_t>(),
+                                   piil.data<cs_real_3_t>(),
+                                   bx.data<cs_real_33_t>(),
+                                   vagaus.data<cs_real_3_t>(),
+                                   brgaus,
+                                   force_p,
+                                   beta,
+                                   is_virtual,
+                                   out_coords,
+                                   out_vel,
+                                   out_vel_seen,
+                                   out_brown_1);
+}
+
+/*----------------------------------------------------------------------------*/
+/*!
+ * \brief Build the context used to integrate the particle SDEs
+ *        (to be called once per time step, before the particle loops).
+ *
+ * \return SDE context
+ */
+/*----------------------------------------------------------------------------*/
+
+cs_lagr_sde_context_t
+cs_lagr_sde_context(void)
+{
+  cs_lagr_sde_context_t c = {};
+
+  const cs_lagr_extra_module_t *extra = cs_get_lagr_extra_module();
+  const cs_lagr_model_t *lagr_model = cs_glob_lagr_model;
+  const cs_lagr_time_scheme_t *time_scheme = cs_glob_lagr_time_scheme;
+  const cs_lnum_t n_cells = cs_glob_mesh->n_cells;
+
+  /* Carrier fields, with the velocity at the previous time step */
+
+  c.carrier = cs_lagr_get_carrier_bundle_view(extra, 1);
+  c.cell_cen
+    = cs_span_2d<cs_real_t>((cs_real_t *)cs_glob_mesh_quantities->cell_cen,
+                            n_cells, 3);
+
+  /* Options */
+
+  c.cell_wise_integ = time_scheme->cell_wise_integ;
+  c.t_order = time_scheme->t_order;
+  c.shape = lagr_model->shape;
+  c.modcpl = lagr_model->modcpl;
+  c.visc_noise = (lagr_model->viscous_rij == CS_LAGR_VISCOUS_RIJ_NOISE);
+  c.interpol_field = time_scheme->interpol_field;
+  c.interpol_field_limiter = time_scheme->interpol_field_limiter;
+  c.extended_t_scheme = time_scheme->extended_t_scheme;
+  c.itytur = extra->itytur;
+  c.lamvbr = cs_glob_lagr_brownian->lamvbr;
+  c.temperature_scale = cs_glob_thermal_model->temperature_scale;
+  c.t0 = cs_glob_fluid_properties->t0;
+  c.c0 = cs_turb_crij_c0;
+
+  /* Change of reference frame only available for these shape models */
+
+  if (   !c.visc_noise
+      && c.shape != CS_LAGR_SHAPE_SPHERE_MODEL
+      && c.shape != CS_LAGR_SHAPE_SPHEROID_JEFFERY_MODEL
+      && c.shape != CS_LAGR_SHAPE_SPHEROID_STOC_MODEL)
+    bft_error(__FILE__, __LINE__, 0,
+              _("Change of reference frame not implemented\n"));
+
+  /* Mean particle velocity and velocity seen (spheres, modcpl) */
+
+  if (c.shape == CS_LAGR_SHAPE_SPHERE_MODEL && c.modcpl) {
+    int stat_type = cs_lagr_stat_type_from_attr_id(CS_LAGR_VELOCITY);
+    const cs_field_t *stat_vel
+      = cs_lagr_stat_get_moment(stat_type,
+                                CS_LAGR_STAT_GROUP_PARTICLE,
+                                CS_LAGR_MOMENT_MEAN,
+                                0, -1);
+    stat_type = cs_lagr_stat_type_from_attr_id(CS_LAGR_VELOCITY_SEEN);
+    const cs_field_t *stat_vel_s
+      = cs_lagr_stat_get_moment(stat_type,
+                                CS_LAGR_STAT_GROUP_PARTICLE,
+                                CS_LAGR_MOMENT_MEAN,
+                                0, -1);
+    c.stat_vel = cs_span_2d<cs_real_t>(stat_vel->val, n_cells, 3);
+    c.stat_vel_seen = cs_span_2d<cs_real_t>(stat_vel_s->val, n_cells, 3);
   }
 
-  for (int i = 0; i < 3; i ++) {
-    taup_r[i] = taup[phase_id];
+  /* Viscous diffusion of the Reynolds stresses */
+
+  if (c.visc_noise) {
+    const cs_field_t *f_d = cs_field_by_name("lagr_rij_viscous_diffusion");
+    c.rij_visc_diff = cs_span_2d<cs_real_t>(f_d->val, n_cells, 6);
   }
 
-  if (local_reference_frame) {
-
-    /* Global reference frame --> local reference frame depending on model
-       =================================================================== */
-
-    if (visc_noise) {
-      const cs_real_t *d_nu
-        = cs_field_by_name("lagr_rij_viscous_diffusion")->val + 6*cell_id;
-      const cs_real_t d_mat[3][3] = {{d_nu[0], d_nu[3], d_nu[5]},
-                                     {d_nu[3], d_nu[1], d_nu[4]},
-                                     {d_nu[5], d_nu[4], d_nu[2]}};
-      cs_real_t d_norm = 0.;
-      for (int i = 0; i < 3; i++)
-        for (int j = 0; j < 3; j++)
-          d_norm += cs_math_pow2(d_mat[i][j]);
-
-      cs_real_t q_val[3], q_vec[3][3];
-      cs_math_33_eig_val_vec(d_mat, 1.e-14 * sqrt(d_norm), q_val, q_vec);
-
-      /* Local Rotta constant: C_R* / C_R = (1 + 3/2 C0 b*^2/b^2)
-         / (1 + 3/2 C0), with b*^2 = max(b^2, -lambda_min(D^nu)) */
-      const cs_real_t b2 = cs_math_pow2(bx(phase_id, 0, nor-1));
-      const cs_real_t b2_loc = cs::max(b2, -q_val[0]);
-      if (b2_loc > b2 && b2 > 0.) {
-        const cs_real_t c0 = cs_turb_crij_c0;
-        const cs_real_t cr_ratio = (1. + 1.5 * c0 * b2_loc / b2)
-                                 / (1. + 1.5 * c0);
-        for (int a = 0; a < 3; a++)
-          tlag_r[phase_id][a] /= cr_ratio;
-      }
-      for (int a = 0; a < 3; a++)
-        q_val[a] += b2_loc;
-
-      /* Rows of trans_m are the eigenvectors of B.B^T */
-      for (int a = 0; a < 3; a++) {
-        bx_r[a] = sqrt(cs::max(q_val[a], 0.));
-        for (int i = 0; i < 3; i++)
-          trans_m[a][i] = q_vec[i][a];
-      }
-
-      /* Tl gradient drift: B.B^T grad(Tl) / (Tl - taup) */
-      if (   cs_glob_lagr_time_scheme->extended_t_scheme != 0
-          && extra->grad_lagr_time != nullptr) {
-        const cs_real_t *grad_tl = extra->grad_lagr_time[cell_id];
-        const cs_real_t tl = tlag_r[phase_id][0];
-        const cs_real_t diff_t = tl - taup[phase_id];
-        for (int a = 0; a < 3; a++) {
-          beta_r[a] = 0.;
-          if (cs::abs(diff_t) >= cs_math_epzero * taup[phase_id])
-            beta_r[a] = q_val[a] * cs_math_3_dot_product(trans_m[a], grad_tl)
-                      / diff_t;
-        }
-      }
-    }
-
-    else switch (cs_glob_lagr_model->shape) {
-
-    case CS_LAGR_SHAPE_SPHERE_MODEL:
-      {
-        /* Compute the main direction in the global reference
-         * frame */
-        cs_real_t dir[3];
-
-        /* Obtain the mean particle velocity for each cell */
-        const cs_real_t *mean_part_vel_p = stat_vel->val + (cell_id * 3);
-        const cs_real_t *mean_part_vel_s = stat_vel_s->val + (cell_id * 3);
-
-        /* Get Relative mean velocity */
-        /* Relative mean velocity
-         * <u_p> - <u_s> = <u_r>
-         * See Minier et al 2024.
-         * */
-        for (cs_lnum_t i = 0; i < 3; i++)
-          dir[i] = mean_part_vel_p[i] - mean_part_vel_s[i];
-
-        cs_math_3_normalize(dir, dir);
-
-        // Rotate the frame of reference with respect to the
-        // mean relative velocity direction.
-
-        // The rotation axis is the result of the cross product between
-        // the new direction vector and the main axis.
-        cs_real_t n_rot[3];
-        /* the direction in the local reference frame "_r" is (1, 0, 0)
-         * by convention */
-        const cs_real_t dir_r[3] = {1.0, 0.0, 0.0};
-
-        // Use quaternion (cos(theta/2), sin(theta/2) n_rot)
-        // where n_rot = dir ^ dir_r normalised
-        // so also       dir ^ (dir + dir_r)
-        //
-        // cos(theta/2) = || dir + dir_r|| / 2
-        cs_real_t dir_p_dir_r[3] = {dir[0] + dir_r[0],
-                                    dir[1] + dir_r[1],
-                                    dir[2] + dir_r[2]};
-        cs_real_t dir_p_dir_r_normed[3];
-        cs_math_3_normalize(dir_p_dir_r, dir_p_dir_r_normed);
-
-        /* dir ^(dir + dir_r) / || dir + dir_r|| = sin(theta/2) n_rot
-         * for the quaternion */
-        cs_math_3_cross_product(dir, dir_p_dir_r_normed, n_rot);
-
-        /* quaternion, could be normalized afterwards
-         *
-         * Note that the division seems stupid but is not
-         * in case of degenerated case where dir is null
-         * */
-        const cs_real_t euler[4] =
-        {  cs_math_3_norm(dir_p_dir_r)
-          / (cs_math_3_norm(dir) + cs_math_3_norm(dir_r)),
-              n_rot[0],
-              n_rot[1],
-              n_rot[2]};
-
-        trans_m[0][0] = 2.*(euler[0]*euler[0]+euler[1]*euler[1]-0.5);
-        trans_m[0][1] = 2.*(euler[1]*euler[2]+euler[0]*euler[3]);
-        trans_m[0][2] = 2.*(euler[1]*euler[3]-euler[0]*euler[2]);
-        trans_m[1][0] = 2.*(euler[1]*euler[2]-euler[0]*euler[3]);
-        trans_m[1][1] = 2.*(euler[0]*euler[0]+euler[2]*euler[2]-0.5);
-        trans_m[1][2] = 2.*(euler[2]*euler[3]+euler[0]*euler[1]);
-        trans_m[2][0] = 2.*(euler[1]*euler[3]+euler[0]*euler[2]);
-        trans_m[2][1] = 2.*(euler[2]*euler[3]-euler[0]*euler[1]);
-        trans_m[2][2] = 2.*(euler[0]*euler[0]+euler[3]*euler[3]-0.5);
-
-      }
-      break;
-
-    case CS_LAGR_SHAPE_SPHEROID_JEFFERY_MODEL:
-      {
-        // Use Euler angles for spheroids (Jeffery)
-        const cs_real_t *euler =
-          p_set.attr_real_ptr(p_id, CS_LAGR_EULER);
-
-        trans_m[0][0] = 2.*(euler[0]*euler[0]+euler[1]*euler[1]-0.5);
-        trans_m[0][1] = 2.*(euler[1]*euler[2]+euler[0]*euler[3]);
-        trans_m[0][2] = 2.*(euler[1]*euler[3]-euler[0]*euler[2]);
-        trans_m[1][0] = 2.*(euler[1]*euler[2]-euler[0]*euler[3]);
-        trans_m[1][1] = 2.*(euler[0]*euler[0]+euler[2]*euler[2]-0.5);
-        trans_m[1][2] = 2.*(euler[2]*euler[3]+euler[0]*euler[1]);
-        trans_m[2][0] = 2.*(euler[1]*euler[3]+euler[0]*euler[2]);
-        trans_m[2][1] = 2.*(euler[2]*euler[3]-euler[0]*euler[1]);
-        trans_m[2][2] = 2.*(euler[0]*euler[0]+euler[3]*euler[3]-0.5);
-      }
-      break;
-
-    case CS_LAGR_SHAPE_SPHEROID_STOC_MODEL:
-      {
-        // Use rotation matrix for stochastic model
-          cs_real_t *orient_loc  =
-            p_set.attr_real_ptr(p_id, CS_LAGR_ORIENTATION);
-        cs_real_t singularity_axis[3] = {1.0, 0.0, 0.0};
-        // Get vector for rotation
-        cs_real_t n_rot[3];
-        cs_math_3_cross_product(orient_loc, singularity_axis, n_rot);
-        cs_math_3_normalize(n_rot, n_rot);
-        // Compute rotation angle
-        cs_real_t cosa = cs_math_3_dot_product(orient_loc, singularity_axis);
-        cs_real_t sina = sin(acos(cosa));
-
-        // Compute the rotation matrix
-        trans_m[0][0] = cosa + cs_math_pow2(n_rot[0])*(1.0 - cosa);
-        trans_m[0][1] = n_rot[0]*n_rot[1]*(1.0 - cosa) - n_rot[2]*sina;
-        trans_m[0][2] = n_rot[0]*n_rot[2]*(1.0 - cosa) + n_rot[1]*sina;
-        trans_m[1][0] = n_rot[0]*n_rot[1]*(1.0 - cosa) + n_rot[2]*sina;
-        trans_m[1][1] = cosa + cs_math_pow2(n_rot[1])*(1.0 - cosa);
-        trans_m[1][2] = n_rot[1]*n_rot[2]*(1.0 - cosa) - n_rot[0]*sina;
-        trans_m[2][0] = n_rot[0]*n_rot[2]*(1.0 - cosa) - n_rot[1]*sina;
-        trans_m[2][1] = n_rot[1]*n_rot[2]*(1.0 - cosa) + n_rot[0]*sina;
-        trans_m[2][2] = cosa + cs_math_pow2(n_rot[2])*(1.0 - cosa);
-      }
-        break;
-
-      default:
-        assert(0);
-        bft_error
-          (__FILE__, __LINE__, 0,
-           _("Change of reference frame not implemented\n"));
-
-      }
-
-    /* 1.1 - particle velocity */
-
-    cs_math_33_3_product(trans_m, old_part_vel, old_part_vel_r);
-
-    /* 1.2 - flow-seen velocity  */
-
-    cs_math_33_3_product(trans_m,
-        old_part_vel_seen,
-        old_part_vel_seen_r);
-
-    /* 1.3 Particle force: - pressure gradient/romp + external force + g */
-
-    cs_math_33_3_product(trans_m, force_p, force_p_r);
-
-    /* 1.4 - flow velocity  (current and previous) */
-
-    cs_math_33_3_product(trans_m,
-                         loc_fluid_vel,
-                         fluid_vel_r);
-
-    /* 1.5 - "piil" term    */
-
-    cs_math_33_3_product(trans_m, piil.sub_array(phase_id), piil_r[phase_id]);
-
-    /* 1.6 - taup  */
-
-    if (   cs_glob_lagr_model->shape == CS_LAGR_SHAPE_SPHEROID_STOC_MODEL
-          || cs_glob_lagr_model->shape == CS_LAGR_SHAPE_SPHEROID_JEFFERY_MODEL) {
-
-        cs_real_t *radii =
-          p_set.attr_real_ptr(p_id, CS_LAGR_RADII);
-
-      cs_real_t *s_p =
-        p_set.attr_real_ptr(p_id, CS_LAGR_SHAPE_PARAM);
-
-      taup_r[0] = 3.0 / 8.0 * taup[phase_id]
-        * (radii[0] * radii[0] * s_p[0] + s_p[3])
-        / pow(radii[0] * radii[1] * radii[2], 2.0 / 3.0);
-      taup_r[1] = 3.0 / 8.0 * taup[phase_id]
-        * (radii[1] * radii[1] * s_p[1] + s_p[3])
-        / pow(radii[0] * radii[1] * radii[2], 2.0 / 3.0);
-      taup_r[2] = 3.0 / 8.0 * taup[phase_id]
-        * (radii[2] * radii[2] * s_p[2] + s_p[3])
-        / pow(radii[0] * radii[1] * radii[2], 2.0 / 3.0);
-    }
-  }
-
-  /* Integration of the SDE on the particles
-   * ======================================= */
-
-  for (cs_lnum_t id = 0; id < 3; id++) {
-    /* Preliminary computation:
-       ------------------------ */
-
-    /* Velocity induced by a force by unit mass */
-    cs_real_t v_lim = force_p_r[id] * taup_r[id];
-
-    /* Analytical coefficients and covariances (Minier & Peirano 2006) */
-    cs_lagr_sde_step_coeffs_t c;
-    _lagr_sde_compute_step_coeffs(dt_part,
-                                  taup_r[id],
-                                  tlag_r[phase_id][id],
-                                  bx_r[id],
-                                  &c);
-
-    /* Carrier fluid velocity seen mean drift */
-    cs_real_t tci = piil_r[phase_id][id] * tlag_r[phase_id][id] + fluid_vel_r[id];
-
-    /* Flow-seen velocity terms (Table 4) */
-    ter1f = old_part_vel_seen_r[id] * c.exp_tlag;
-    ter2f = tci * (1.0 - c.exp_tlag);
-    p11   = sqrt(cs::max(0.0, c.var_gam));
-    ter3f = p11 * vagaus(0, id);
-
-    /* Particle velocity terms (Table 4) */
-    ter1p = old_part_vel_r[id] * c.exp_taup;
-    ter2p = old_part_vel_seen_r[id] * c.d1;
-    ter3p = tci * (c.e1 - c.d1);
-    ter4p = v_lim * c.e1;
-
-    /* Particle position terms (Table 4) */
-    ter1x = c.a1 * old_part_vel_r[id];
-    ter2x = c.b1 * old_part_vel_seen_r[id];
-    ter3x = c.c1 * tci;
-    ter4x = (dt_part - c.a1) * v_lim;
-
-    /* Additional drift terms when gradient of Tl is not negligible */
-    if (extra->itytur == 3 && cs::abs(beta_r[id]) > cs_math_epzero) {
-      const cs_real_t taup_ddt = taup_r[id] / dt_part;
-      const cs_real_t tlag_ddt = tlag_r[0][id] / dt_part;
-      const cs_real_t theta    = tlag_r[0][id] / (tlag_r[0][id] - taup_r[id]);
-      const cs_real_t harm_tl  = tlag_r[0][id] / (tlag_r[0][id] + taup_r[id]);
-      const cs_real_t aux5     = tlag_r[0][id] * (1.0 - c.exp_tlag);
-      const cs_real_t aux5b    = c.a1;
-      const cs_real_t diff_t   = tlag_r[0][id] - taup_r[id];
-
-      ter7x = beta_r[id] * (
-          harm_tl * cs_math_pow2(taup_r[id]) * dt_part
-        + cs_math_pow2(tlag_r[0][id]) * dt_part * c.exp_tlag
-        - cs_math_pow3(tlag_r[0][id]) * (1.0 - c.exp_tlag)
-        + 0.5 * tlag_r[0][id] * (tlag_r[0][id] - 2.0 * taup_r[id])
-              * (dt_part - taup_r[id] * (1.0 - c.exp_tlag))
-        + theta * taup_r[id] * (2.0 * tlag_r[0][id] - taup_r[id]) * (aux5 - aux5b)
-        - 0.25 * cs_math_pow3(tlag_r[0][id])
-               * _secant_ter7x(taup_ddt, 0.5 * tlag_ddt)
-        - cs_math_pow2(harm_tl) * cs_math_pow3(taup_r[id]) * (1.0 - c.exp_taup * c.exp_tlag)
-      );
-
-      ter7p = beta_r[id] * (
-        cs_math_pow2(taup_r[id]) * harm_tl * (1.0 - c.exp_taup * c.exp_tlag)
-        - tlag_r[0][id] * dt_part * c.exp_tlag
-        + 0.5 * tlag_r[0][id] * (tlag_r[0][id] - 2.0 * taup_r[id]) * (1.0 - c.exp_taup)
-        + taup_r[id] * theta * (2.0 * tlag_r[0][id] - taup_r[id]) * (c.exp_tlag - c.exp_taup)
-        - 0.25 * cs_math_pow3(tlag_r[0][id]) / dt_part
-               * _secant_ter7p(taup_ddt, 0.5 * tlag_ddt)
-      );
-
-      ter7f = beta_r[id] * (
-          tlag_r[0][id] * diff_t * (1.0 - (1.0 + dt_part / tlag_r[0][id]) * c.exp_tlag)
-          - 0.5 * cs_math_pow2(aux5)
-          + cs_math_pow2(taup_r[id]) / (tlag_r[0][id] + taup_r[id])
-            * (aux5 - c.exp_tlag * aux5b)
-      );
-    } else {
-      ter7x = 0.0;
-      ter7p = 0.0;
-      ter7f = 0.0;
-    }
-
-    /* Now we can compute ter5p, ter5x via Cholesky decomposition */
-    _lagr_sde_cholesky_increments(p11,
-                                  c.cov_gam_ggam,
-                                  c.cov_gam_omega,
-                                  c.var_ggam,
-                                  c.cov_ggam_omega,
-                                  c.var_omega,
-                                  vagaus(0, id),
-                                  vagaus(1, id),
-                                  vagaus(2, id),
-                                  &ter5p,
-                                  &ter5x);
-
-    /* (2.3) Compute terms in the Brownian movement case */
-    /* TODO: Warning based on the first carrier phase with N fluids */
-    if (cs_glob_lagr_brownian->lamvbr == 1) {
-
-      /* Compute temperature seen */
-      cs_real_t tempf;
-      if (extra->temperature != nullptr) {
-        if (t_scl == CS_TEMPERATURE_SCALE_KELVIN)
-          tempf = extra->temperature->val[cell_id];
-        else /* if (t_scl == CS_TEMPERATURE_SCALE_CELSIUS) */
-          tempf = extra->temperature->val[cell_id] + tkelvi;
-      }
-
-      else {
-        tempf = cs_glob_fluid_properties->t0;
-        if (t_scl == CS_TEMPERATURE_SCALE_CELSIUS)
-          tempf += tkelvi;
-      }
-
-      cs_real_t p_mass = p_set.attr_real(p_id, CS_LAGR_MASS);
-
-      cs_real_t ddbr = sqrt(2.0 * _k_boltz * tempf / (p_mass * taup_r[id]));
-
-      cs_real_t tix2 =   cs_math_pow2((taup_r[id] * ddbr))
-        * (dt_part - taup_r[id] * (1.0 - c.exp_taup) * (3.0 - c.exp_taup) / 2.0);
-      cs_real_t tiu2 =   ddbr * ddbr * taup_r[id]
-                       * (1.0 - exp(-2.0 * dt_part / taup_r[id])) / 2.0;
-
-      cs_real_t tixiu  =
-        cs_math_pow2((ddbr * taup_r[id] * (1.0 - c.exp_taup))) / 2.0;
-
-      tbrix2 = tix2 - (tixiu * tixiu) / tiu2;
-
-      if (tbrix2 > 0.0)
-        tbrix2    = sqrt(tbrix2) * brgaus[id];
-      else
-        tbrix2    = 0.0;
-
-      if (tiu2 > 0.0)
-        tbrix1    = tixiu / sqrt(tiu2) * brgaus[id + 3];
-      else
-        tbrix1    = 0.0;
-
-      if (tiu2 > 0.0) {
-        tbriu      = sqrt(tiu2) * brgaus[id + 3];
-        if (   !is_virtual
-            && cs_glob_lagr_time_scheme->t_order == 2
-            && out_brown_1 != nullptr)
-          *out_brown_1 = sqrt(tiu2);
-
-      }
-      else {
-        tbriu     = 0.0;
-        if (   !is_virtual
-            && cs_glob_lagr_time_scheme->t_order == 2
-            && out_brown_1 != nullptr)
-          *out_brown_1 = 0.;
-      }
-    }
-    else {
-      tbrix1  = 0.0;
-      tbrix2  = 0.0;
-      tbriu   = 0.0;
-    }
-
-    /* Finalize increments */
-
-    /* trajectory  */
-    /* Initialized with the four terms not depending on continuous phases */
-    displ_r[id] = ter1x + ter2x + ter3x + ter4x + ter5x + ter7x
-                + tbrix1 + tbrix2;
-
-    /* particles velocity */
-    /* Initialized with the four terms not depending on phases */
-    part_vel_r[id] = ter1p + ter2p + ter3p + ter4p + ter5p + ter7p + tbriu;
-
-
-    /* flow-seen velocity */
-    part_vel_seen_r[id] = ter1f + ter2f + ter3f + ter7f;
-
-  }
-
-  /* Reference frame change: --> back to global reference frame
-   * NB: Inverse transformation: transpose of trans_m
-   * ================================================ */
-
-  if (local_reference_frame) {
-
-    /* Displacement */
-    cs_real_t displ[3];
-    cs_math_33t_3_product(trans_m, displ_r, displ);
-    for (cs_lnum_t id = 0; id < 3; id++)
-      out_coords[id] = start_coords[id] + displ[id];
-
-    /* Particle velocity */
-    cs_math_33t_3_product(trans_m, part_vel_r, out_vel);
-
-    /* Flow-seen velocity */
-    cs_math_33t_3_product(trans_m, part_vel_seen_r, out_vel_seen);
-  }
-
-  else { /* local_reference_frame == false */
-    for (cs_lnum_t id = 0; id < 3; id++) {
-      out_coords[id] = start_coords[id] + displ_r[id];
-      out_vel[id] = part_vel_r[id];
-      out_vel_seen[id] = part_vel_seen_r[id];
-    }
-  }
-
+  return c;
 }
 
 /*----------------------------------------------------------------------------*/
@@ -2127,7 +1148,8 @@ _sde_vels_pos_1_st_order_kernel(cs_lagr_particle_set_t        &p_set,
 /*----------------------------------------------------------------------------*/
 
 void
-cs_sde_vels_pos_1_st_order_time_integ(cs_lagr_particle_set_t         &p_set,
+cs_sde_vels_pos_1_st_order_time_integ(const cs_lagr_sde_context_t     &sde_ctx,
+                                      cs_lagr_particle_set_t         &p_set,
                                       cs_lnum_t                       p_id,
                                       cs_real_t                       dt_part,
                                       int                             nor,
@@ -2145,7 +1167,8 @@ cs_sde_vels_pos_1_st_order_time_integ(cs_lagr_particle_set_t         &p_set,
   cs_real_3_t out_coords, out_vel, out_vel_seen;
   cs_real_t brown_state_1 = 0.;
 
-  _sde_vels_pos_1_st_order_kernel(p_set,
+  _sde_vels_pos_1_st_order_kernel(sde_ctx,
+                                  p_set,
                                   p_id,
                                   dt_part,
                                   nor,
@@ -2198,7 +1221,8 @@ cs_sde_vels_pos_1_st_order_time_integ(cs_lagr_particle_set_t         &p_set,
 /*----------------------------------------------------------------------------*/
 
 void
-cs_lagr_sde_predict_virtual_partner(const cs_lagr_particle_set_t    &p_set,
+cs_lagr_sde_predict_virtual_partner(const cs_lagr_sde_context_t     &sde_ctx,
+                                    const cs_lagr_particle_set_t    &p_set,
                                     cs_lnum_t                        p_id,
                                     cs_real_t                        dt_part,
                                     int                              nor,
@@ -2220,7 +1244,8 @@ cs_lagr_sde_predict_virtual_partner(const cs_lagr_particle_set_t    &p_set,
 
   cs_real_3_t dummy_vel, dummy_vel_seen;
 
-  _sde_vels_pos_1_st_order_kernel(const_cast<cs_lagr_particle_set_t &>(p_set),
+  _sde_vels_pos_1_st_order_kernel(sde_ctx,
+                                  const_cast<cs_lagr_particle_set_t &>(p_set),
                                   p_id,
                                   dt_part,
                                   nor,
@@ -2261,7 +1286,8 @@ cs_lagr_sde_predict_virtual_partner(const cs_lagr_particle_set_t    &p_set,
 /*----------------------------------------------------------------------------*/
 
 static void
-_sde_vels_pos_2_nd_order_time_integ(cs_lagr_particle_set_t         &p_set,
+_sde_vels_pos_2_nd_order_time_integ(const cs_lagr_sde_context_t   &sde_ctx,
+                                    cs_lagr_particle_set_t         &p_set,
                                     cs_lnum_t                       p_id,
                                     cs_real_t                       dt_part,
                                     int                             nor,
@@ -2370,7 +1396,8 @@ _sde_vels_pos_2_nd_order_time_integ(cs_lagr_particle_set_t         &p_set,
 
     /* Euler scheme */
 
-    cs_sde_vels_pos_1_st_order_time_integ(p_set,
+    cs_sde_vels_pos_1_st_order_time_integ(sde_ctx,
+                                          p_set,
                                           p_id,
                                           dt_part,
                                           nor,
@@ -3877,7 +2904,8 @@ _sde_vels_pos_near_wall_submodel(cs_lagr_particle_set_t         &p_set,
 /*----------------------------------------------------------------------------*/
 
 static void
-_sde_vels_pos_time_integ_depot(cs_lagr_particle_set_t         &p_set,
+_sde_vels_pos_time_integ_depot(const cs_lagr_sde_context_t   &sde_ctx,
+                               cs_lagr_particle_set_t         &p_set,
                                cs_lnum_t                       p_id,
                                cs_real_t                       dt_part,
                                int                             nor,
@@ -3925,7 +2953,8 @@ _sde_vels_pos_time_integ_depot(cs_lagr_particle_set_t         &p_set,
 
       p_set.attr_lnum(p_id, CS_LAGR_MARKO_VALUE) = CS_LAGR_COHERENCE_STRUCT_BULK;
 
-      cs_sde_vels_pos_1_st_order_time_integ(p_set,
+      cs_sde_vels_pos_1_st_order_time_integ(sde_ctx,
+                                            p_set,
                                             p_id,
                                             dt_part,
                                             nor,
@@ -4064,7 +3093,8 @@ _sde_vels_pos_time_integ_depot(cs_lagr_particle_set_t         &p_set,
 /*----------------------------------------------------------------------------*/
 
 void
-cs_lagr_sde(cs_lagr_particle_set_t          &p_set,
+cs_lagr_sde(const cs_lagr_sde_context_t     &sde_ctx,
+            cs_lagr_particle_set_t          &p_set,
             cs_lnum_t                        p_id,
             cs_real_t                        dt_part,
             int                              nor,
@@ -4111,7 +3141,8 @@ cs_lagr_sde(cs_lagr_particle_set_t          &p_set,
                                              beta);
 
     else if (cs_glob_lagr_model->deposition <= 0)
-      cs_sde_vels_pos_1_st_order_time_integ(p_set,
+      cs_sde_vels_pos_1_st_order_time_integ(sde_ctx,
+                                            p_set,
                                             p_id,
                                             dt_part,
                                             nor,
@@ -4128,7 +3159,8 @@ cs_lagr_sde(cs_lagr_particle_set_t          &p_set,
 
     /* TODO extend to multiphase flow */
     else
-      _sde_vels_pos_time_integ_depot(p_set,
+      _sde_vels_pos_time_integ_depot(sde_ctx,
+                                     p_set,
                                      p_id,
                                      dt_part,
                                      nor,
@@ -4151,7 +3183,8 @@ cs_lagr_sde(cs_lagr_particle_set_t          &p_set,
 
   else {
     /* TODO extend to multiphase flow */
-    _sde_vels_pos_2_nd_order_time_integ(p_set,
+    _sde_vels_pos_2_nd_order_time_integ(sde_ctx,
+                                        p_set,
                                         p_id,
                                         dt_part,
                                         nor,
