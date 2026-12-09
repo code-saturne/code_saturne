@@ -3825,6 +3825,9 @@ cs_solve_navier_stokes(const int        iterns,
 #if defined(HAVE_CUDA)
   if (ctx.use_gpu())
     ctx_c.set_stream(cs_cuda_get_stream(1));
+#elif defined(HAVE_HIP)
+  if (ctx.use_gpu())
+    ctx_c.set_stream(cs_hip_get_stream(1));
 #endif
 
   const bool on_device = ctx.use_gpu();
