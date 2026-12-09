@@ -42,10 +42,14 @@
 #endif
 
 /* Use graph capture ? */
-//#if defined(__HIP_DEVICE_COMPILE__)
-//#define HAVE_GRAPH_CAPTURE 1
-//#endif
-#define HAVE_GRAPH_CAPTURE 0
+
+#if defined(HIP_VERSION) && (HIP_VERSION >= 50200000)
+#define HAVE_GRAPH_CAPTURE 1
+#elif defined(HIP_VERSION_MAJOR) && (HIP_VERSION_MAJOR >= 5)
+#define HAVE_GRAPH_CAPTURE 1
+#else
+#define HAVE_GRAPH_CAPTURE 1
+#endif
 
 #include <cfloat>
 
