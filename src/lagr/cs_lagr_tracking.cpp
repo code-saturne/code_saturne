@@ -1400,9 +1400,18 @@ _boundary_treatment(cs_lagr_particle_set_t    &p_set,
   for (int k = 0; k < 3; k++)
     intersect_pt[k] = disp[k] * rel_disp_intersect + p_info->start_coords[k];
 
-  /* Cancel events for symmetry boundary, as it is not a "true" boundary */
+  /* Specular rebound face reached by the virtual partner after a non-zero
+     displacement: no interaction of the stochastic particle itself */
 
-  if (b_type == CS_LAGR_SYM)
+  const bool vp_rebound_only
+    =    (b_type == CS_LAGR_REBOUND || b_type == CS_LAGR_SYM)
+      && p_info->tracking_step_id == CS_LAGR_TRACK_STEP_VIRTUAL_PARTNER
+      && rel_disp_intersect > 0.;
+
+  /* Cancel events for symmetry boundary, as it is not a "true" boundary,
+     and for the virtual partner only */
+
+  if (b_type == CS_LAGR_SYM || vp_rebound_only)
     events = nullptr;
 
   /* Generate event */
@@ -1877,9 +1886,7 @@ _boundary_treatment(cs_lagr_particle_set_t    &p_set,
      not be reflected; it sees the rebound when it reaches the face itself
      (wall sync step). With a zero displacement, the particle lies on the
      face and leaves the domain: it is reflected below. */
-  else if (   (b_type == CS_LAGR_REBOUND || b_type == CS_LAGR_SYM)
-           && p_info->tracking_step_id == CS_LAGR_TRACK_STEP_VIRTUAL_PARTNER
-           && rel_disp_intersect > 0.) {
+  else if (vp_rebound_only) {
 
     particle_state = CS_LAGR_PART_TO_SYNC;
 
@@ -2286,11 +2293,12 @@ _boundary_treatment(cs_lagr_particle_set_t    &p_set,
     }
   }
 
-  if  (   b_type == CS_LAGR_DEPO1
-       || b_type == CS_LAGR_DEPO2
-       || b_type == CS_LAGR_DEPO_DLVO
-       || b_type == CS_LAGR_REBOUND
-       || b_type == CS_LAGR_FOULING) {
+  if  (   (   b_type == CS_LAGR_DEPO1
+           || b_type == CS_LAGR_DEPO2
+           || b_type == CS_LAGR_DEPO_DLVO
+           || b_type == CS_LAGR_REBOUND
+           || b_type == CS_LAGR_FOULING)
+       && !vp_rebound_only) {
 
     /* Number of particle-boundary interactions  */
     if (bdy_interactions->has_part_impact_nbr > 0)
