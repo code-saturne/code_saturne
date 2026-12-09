@@ -1841,12 +1841,12 @@ cs_sles_it_dot_products_xy_yz
       s[i] = s_h[i];
   }
 
-#if defined(HAVE_CUBLAS)
+#if defined(HAVE_HIPBLAS)
 
-  if (_use_cublas) {
+  if (_use_hipblas) {
 
-    s[0] = cs_blas_cublas_dot(c->setup_data->n_rows, x, x);
-    s[1] = cs_blas_cublas_dot(c->setup_data->n_rows, x, y);
+    s[0] = cs_blas_hipblas_dot(c->setup_data->n_rows, x, y);
+    s[1] = cs_blas_hipblas_dot(c->setup_data->n_rows, y, z);
 
 #if defined(HAVE_MPI)
 
@@ -1859,7 +1859,7 @@ cs_sles_it_dot_products_xy_yz
 
   }
 
-#endif /* defined(HAVE_CUBLAS) */
+#endif /* defined(HAVE_HIPBLAS) */
 
   *xy = s[0];
   *yz = s[1];
@@ -2009,28 +2009,28 @@ cs_sles_it_dot_products_xx_yy_xy_xz_yz
       s[i] = s_h[i];
   }
 
-#if defined(HAVE_CUBLAS)
+#if defined(HAVE_HIPBLAS)
 
-  if (_use_cublas) {
+  if (_use_hipblas) {
 
-    s[0] = cs_blas_cublas_dot(c->setup_data->n_rows, x, x);
-    s[1] = cs_blas_cublas_dot(c->setup_data->n_rows, y, y);
-    s[2] = cs_blas_cublas_dot(c->setup_data->n_rows, x, y);
-    s[3] = cs_blas_cublas_dot(c->setup_data->n_rows, x, z);
-    s[4] = cs_blas_cublas_dot(c->setup_data->n_rows, y, z);
+    s[0] = cs_blas_hipblas_dot(c->setup_data->n_rows, x, x);
+    s[1] = cs_blas_hipblas_dot(c->setup_data->n_rows, y, y);
+    s[2] = cs_blas_hipblas_dot(c->setup_data->n_rows, x, y);
+    s[3] = cs_blas_hipblas_dot(c->setup_data->n_rows, x, z);
+    s[4] = cs_blas_hipblas_dot(c->setup_data->n_rows, y, z);
 
 #if defined(HAVE_MPI)
 
     if (c->comm != MPI_COMM_NULL) {
       cs_parall_timer_t timer(CS_TIMER_ALLREDUCE);
-      MPI_Allreduce(MPI_IN_PLACE, s, 4, MPI_DOUBLE, MPI_SUM, c->comm);
+      MPI_Allreduce(MPI_IN_PLACE, s, 5, MPI_DOUBLE, MPI_SUM, c->comm);
     }
 
 #endif /* defined(HAVE_MPI) */
 
   }
 
-#endif /* defined(HAVE_CUBLAS) */
+#endif /* defined(HAVE_HIPBLAS) */
 
   *xx = s[0];
   *yy = s[1];
