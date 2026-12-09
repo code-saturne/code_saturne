@@ -28,6 +28,7 @@
 /*----------------------------------------------------------------------------*/
 
 #include "base/cs_defs.h"
+#include "atmo/cs_air_props.h"
 #include "base/cs_math.h"
 #include "base/cs_rotation.h"
 #include "lagr/cs_lagr.h"
@@ -99,6 +100,10 @@ struct car_context {
   /* Coriolis effect */
   bool                   coriolis;
   cs_rotation_t          rotation;
+
+  /* Water droplets (cooling tower rain): drag of deformed droplets */
+  bool                   droplet_drag;
+  cs_real_t              surf_tension;    /* air / water surface tension */
 
   /* Two-way coupling: mean particle back-effect on the fluid seen */
   bool                   twoway_dyn;
@@ -186,7 +191,16 @@ car_relaxation_times(const car_context    &c,
   const cs_real_t d2 = cs_math_sq(p_diam);
 
   cs_real_t fdr;
-  if (rep <= rec)
+  if (c.droplet_drag) {
+    /* Deformed water droplets (Dreyer), as for the Eulerian rain model:
+       1/taup = 3/4 C_D rho_f |u_r| / (rho_p d) */
+    const cs_real_t cd
+      = cs_air_droplet_drag_coefficient(rel_vel_norm, p_diam, romf, mu_f,
+                                        p_rom, c.surf_tension,
+                                        cs_math_3_norm(c.grav));
+    fdr = 0.75 * cd * rel_vel_norm / p_diam;
+  }
+  else if (rep <= rec)
     fdr = 18.0 * xnul * (1.0 + 0.15 * pow(rep, 0.687)) / d2;
   else
     fdr = 0.44 * 3.0 / 4.0 * rel_vel_norm / p_diam;

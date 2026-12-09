@@ -309,6 +309,114 @@ cs_air_x_sat(cs_real_t  t_c,
 
 /*----------------------------------------------------------------------------*/
 /*!
+ * \brief Drag coefficient of a falling water droplet, accounting for its
+ *        deformation (Dreyer, 1994).
+ *
+ * The sphere drag coefficient (Schiller-Naumann, 0.44 above Re = 1000) is
+ * corrected according to the droplet elongation E, which goes from 1 at rest
+ * to E_lim = 1/(1 + 0.148 Eo^0.85) at the terminal relative velocity:
+ *   E = 1 - (u_rel / u_rel,lim)^2 (1 - E_lim),
+ *   C_D = C_D0 [1 - 0.17185 (1-E) + 6.692 (1-E)^2 - 6.605 (1-E)^3].
+ * The terminal relative velocity u_rel,lim of the sphere is computed by
+ * fixed point iterations.
+ *
+ * \return drag coefficient (based on the droplet cross-section)
+ *
+ * \param[in]  rel_vel  norm of the droplet velocity relative to the air
+ * \param[in]  diam     droplet diameter
+ * \param[in]  rho_h    humid air density
+ * \param[in]  mu_h     humid air dynamic viscosity
+ * \param[in]  rho_l    liquid water density
+ * \param[in]  sigma    air / water surface tension
+ * \param[in]  g        gravity norm
+ */
+/*----------------------------------------------------------------------------*/
+
+CS_F_HOST_DEVICE inline cs_real_t
+cs_air_droplet_drag_coefficient(cs_real_t  rel_vel,
+                                cs_real_t  diam,
+                                cs_real_t  rho_h,
+                                cs_real_t  mu_h,
+                                cs_real_t  rho_l,
+                                cs_real_t  sigma,
+                                cs_real_t  g)
+{
+  const cs_real_t re = rho_h * rel_vel * diam / mu_h;
+  if (re <= 0.)
+    return 0.;
+
+  /* Sphere drag coefficient */
+  auto cd_sphere = [](cs_real_t r) -> cs_real_t {
+    return (r <= 1000.) ? 24. / r * (1. + 0.15 * pow(r, 0.687)) : 0.44;
+  };
+
+  const cs_real_t cd0 = cd_sphere(re);
+
+  /* Terminal relative velocity of the sphere (fixed point) */
+  const cs_real_t v_coef = 4. * (rho_l - rho_h) * diam * g / (3. * rho_h);
+  cs_real_t v_lim = sqrt(v_coef / 0.44);
+  for (int it = 0; it < 20; it++) {
+    cs_real_t re_lim = rho_h * v_lim * diam / mu_h;
+    v_lim = sqrt(v_coef / cd_sphere(re_lim));
+  }
+
+  /* Elongation */
+  const cs_real_t e_o = g * diam * diam * (rho_l - rho_h) / sigma;
+  const cs_real_t e_lim = 1. / (1. + 0.148 * pow(e_o, 0.85));
+  cs_real_t r_v = rel_vel / v_lim;
+  if (r_v > 1.)
+    r_v = 1.;
+  const cs_real_t ome = r_v * r_v * (1. - e_lim);  /* 1 - E */
+
+  return cd0 * (1. - 0.17185 * ome + 6.692 * ome * ome
+                - 6.605 * ome * ome * ome);
+}
+
+/*----------------------------------------------------------------------------*/
+/*!
+ * \brief Terminal velocity of a falling water droplet in still air, with
+ *        the drag coefficient of the deformed droplet
+ *        (see \ref cs_air_droplet_drag_coefficient).
+ *
+ * \return terminal velocity
+ *
+ * \param[in]  diam     droplet diameter
+ * \param[in]  rho_h    humid air density
+ * \param[in]  mu_h     humid air dynamic viscosity
+ * \param[in]  rho_l    liquid water density
+ * \param[in]  sigma    air / water surface tension
+ * \param[in]  g        gravity norm
+ */
+/*----------------------------------------------------------------------------*/
+
+CS_F_HOST_DEVICE inline cs_real_t
+cs_air_droplet_terminal_velocity(cs_real_t  diam,
+                                 cs_real_t  rho_h,
+                                 cs_real_t  mu_h,
+                                 cs_real_t  rho_l,
+                                 cs_real_t  sigma,
+                                 cs_real_t  g)
+{
+  /* Balance between weight and drag: C_D(v) v^2 = 4 rho_l d g / (3 rho_h) */
+  const cs_real_t v_coef = 4. * (rho_l - rho_h) * diam * g / (3. * rho_h);
+  cs_real_t v = sqrt(v_coef / 0.44);
+  for (int it = 0; it < 50; it++) {
+    cs_real_t cd = cs_air_droplet_drag_coefficient(v, diam, rho_h, mu_h,
+                                                   rho_l, sigma, g);
+    cs_real_t v_new = sqrt(v_coef / cd);
+    /* Under-relaxation for robustness near the terminal velocity */
+    v_new = 0.5 * (v + v_new);
+    if (fabs(v_new - v) < 1.e-6 * v) {
+      v = v_new;
+      break;
+    }
+    v = v_new;
+  }
+  return v;
+}
+
+/*----------------------------------------------------------------------------*/
+/*!
  * \brief Calculation of the air water mass fraction at saturation for a
  * given temperature
  *

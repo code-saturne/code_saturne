@@ -240,7 +240,7 @@ cs_lagr_options_definition(int         is_restart,
   cs_glob_lagr_source_terms->has_twoway_dyn = 0;
   cs_glob_lagr_source_terms->has_twoway_mass = 0;
   cs_glob_lagr_source_terms->has_twoway_thermal = 0;
-  cs_glob_lagr_source_terms->has_twoway_evap = 0;
+  cs_glob_lagr_source_terms->has_twoway_evap = -1;
 
   cs_glob_lagr_boundary_interactions->nombrd = nullptr;
 
@@ -259,6 +259,16 @@ cs_lagr_options_definition(int         is_restart,
   cs_gui_particles_model();
 
   cs_user_lagr_model();
+
+  /* Evaporation return coupling: by default, the cooling tower droplets
+     release their evaporated water into the carrier humidity, unless the
+     mass return coupling already accounts for it. Otherwise, the
+     evaporated water would be lost for the carrier phase. */
+  if (cs_glob_lagr_source_terms->has_twoway_evap < 0)
+    cs_glob_lagr_source_terms->has_twoway_evap
+      = (   lagr_time_scheme->iilagr == CS_LAGR_TWOWAY_COUPLING
+         && lagr_model->physical_model == CS_LAGR_PHYS_CTWR
+         && cs_glob_lagr_source_terms->has_twoway_mass == 0) ? 1 : 0;
 
   if (lagr_time_scheme->iilagr == CS_LAGR_OFF) {
 

@@ -164,6 +164,10 @@ cs_lagr_car_context(int  iprev)
 
   c.has_variable_cp = (extra->icp > 0);
 
+  /* Cooling tower rain: drag of deformed water droplets */
+  c.droplet_drag = (lagr_model->physical_model == CS_LAGR_PHYS_CTWR);
+  c.surf_tension = (c.droplet_drag) ? cs_glob_air_props->sigma : 0.;
+
   /* The anisotropic model with NEPTUNE_CFD (Arcen & Tanière, 2009) is only
      available for some turbulence models */
 

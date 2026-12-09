@@ -821,11 +821,14 @@ public:
   [[deprecated("renamed to has_twoway_thermal")]] \
   int& ltsthe{has_twoway_thermal};
 
-  /*! activation (=1) or not (=0) of the two-way coupling on evaporation.
+  /*! activation (=1) or not (=0) of the two-way coupling on evaporation
+    (water released by the droplets added to the carrier humidity).
     Useful if \ref iilagr = CS_LAGR_TWOWAY_COUPLING,
     and \ref cs_lagr_model_t::physical_model "physical_model"
-    = CS_LAGR_PHYS_CTWR */
-  int  has_twoway_evap{0};
+    = CS_LAGR_PHYS_CTWR.
+    Automatic (-1, default): activated for the cooling tower model
+    in two-way coupling unless \ref has_twoway_mass is set. */
+  int  has_twoway_evap{-1};
 
   /*! number of absolute time steps (including the restarts)
     after which a time-average of the two-way coupling source terms is

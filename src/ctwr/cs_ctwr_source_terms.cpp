@@ -1029,11 +1029,13 @@ cs_ctwr_source_term(int              f_id,
           if (x[cell_id] <= x_s_th) {
             /* Implicit and explicit terms for temperature T
              *
-             * New formulation, undersaturated air:
+             * New formulation, undersaturated air (the latent heat is
+             * carried by the vapour added to ym_w, only its sensible
+             * enthalpy relative to the air appears here):
              *
              * ST^h = beta_ai [
              *          le_f * cp_h * (T_l - T_h)
-             *        + (hv0 + cp_v * T_l) * (x_s_tl - x)
+             *        + cp_v * (T_l - T_h) * (x_s_tl - x)
              *        ]
              *
              * Rewritten as:
@@ -1042,11 +1044,11 @@ cs_ctwr_source_term(int              f_id,
              *
              * with:
              *
-             * A = beta_ai * le_f * cp_h
+             * A = beta_ai * (le_f * cp_h + cp_v * (x_s_tl - x))
              *
              * B = beta_ai * [
              *        le_f * cp_h * T_l
-             *      + (hv0 + cp_v * T_l) * (x_s_tl - x)
+             *      + cp_v * T_l * (x_s_tl - x)
              *     ]
              */
 
@@ -1063,11 +1065,13 @@ cs_ctwr_source_term(int              f_id,
           else {
             /* Implicit and explicit terms for temperature T
              *
-             * New formulation, saturated air:
+             * New formulation, saturated air (the evaporated water
+             * condenses into droplets at T_h, releasing its latent heat
+             * in the humid air):
              *
              * ST^h = beta_ai [
              *          le_f * cp_h * (T_l - T_h)
-             *        + (hv0 + cp_v * T_l) * (x_s_tl - x_s_th)
+             *        + (hv0 + cp_v * T_l - cp_l * T_h) * (x_s_tl - x_s_th)
              *        ]
              *
              * Rewritten as:
@@ -1076,7 +1080,7 @@ cs_ctwr_source_term(int              f_id,
              *
              * with:
              *
-             * A = beta_ai * le_f * cp_h
+             * A = beta_ai * (le_f * cp_h + cp_l * (x_s_tl - x_s_th))
              *
              * B = beta_ai * [
              *        le_f * cp_h * T_l
@@ -1092,10 +1096,10 @@ cs_ctwr_source_term(int              f_id,
               * (  le_f * cp_h * coef * (t_l_p[cell_id] + t_shift)
                  + dx * coef
                  * (hv0
-                       //Conversion Celsius to Kelvin for CTWR Model
-                       //FIXME Atmo
-                       + (cp_v - cp_l) * cs_physical_constants_celsius_to_kelvin
-                       + cp_v * (t_l_p[cell_id] + t_shift)))
+                    /* hv0 is the latent heat at 0 degC: shift it only
+                       when temperatures are in Kelvin (humid atmosphere) */
+                    + (cp_v - cp_l) * t_shift
+                    + cp_v * (t_l_p[cell_id] + t_shift)))
               - l_imp_st * f_var[cell_id];
 
             /* If humid atmosphere model, temperature is liquid potential
@@ -1112,13 +1116,11 @@ cs_ctwr_source_term(int              f_id,
         /* Injected liquid enthalpy equation (solve in drift model form)
          * NB: it is in fact "y_l_p x h_l" */
         else if (f_id == (CS_F_(yh_l_pack)->id)) {
-          /* Liquid temperature in Kelvin */
-          cs_real_t t_l_k = t_l_p[cell_id]
-            + cs_physical_constants_celsius_to_kelvin;
           cs_real_t l_exp_st = 0.;
 
           /* Note: the solved variable is yl_p.hl_p so the source term
-           * associated to evaporation is: Gamma/y_lp * (yl_p.h_lp) */
+           * associated to evaporation is: Gamma/y_lp * (yl_p.h_lp),
+           * i.e. the evaporated mass leaves with its enthalpy h_l */
           /* Implicit term */
           cs_real_t l_imp_st = vol_mass_source_oy;
 
@@ -1129,23 +1131,16 @@ cs_ctwr_source_term(int              f_id,
               x[cell_id],
               x_s_tl);
 
-          /* Under saturated */
-          if (x[cell_id] <= x_s_th) {
-            /* Explicit term */
-            l_exp_st -= vol_beta_x_ai * ((x_s_tl - x[cell_id])
-                * (cp_v * t_l_k + hv0)
-                + le_f * cp_h
-                * (t_l_p[cell_id] - t_h[cell_id]));
-          }
-          /* Over saturated */
-          else {
-            /* Explicit term */
-            l_exp_st += vol_beta_x_ai
-                        * (le_f * cp_h * (t_h[cell_id] - t_l_p[cell_id])
-                           + (x_s_tl - x_s_th) / (1. + x[cell_id])
-                             * (cp_l * t_h[cell_id]
-                                - (cp_v * t_l_p[cell_id] + hv0)));
-          }
+          /* Explicit term: latent heat L(T_l) = h_v(T_l) - h_l(T_l) taken
+           * from the remaining liquid, plus convective exchange. The liquid
+           * enthalpy is cp_l T_l (Kelvin) while hv0 is the latent heat at
+           * 0 degC, so L(T_l) = hv0 + (cp_v - cp_l) T_l (Celsius). The same
+           * expression holds for saturated air, the condensation of the
+           * vapour in excess being a source for the humid air. */
+          cs_real_t l_v = hv0 + (cp_v - cp_l) * t_l_p[cell_id];
+          l_exp_st -= vol_mass_source * l_v
+                      + vol_beta_x_ai * le_f * cp_h
+                        * (t_l_p[cell_id] - t_h[cell_id]);
           /* Because we deal with an increment */
           exp_st[cell_id] += l_exp_st;
           imp_st[cell_id] += cs::max(l_imp_st, 0.);
@@ -1268,10 +1263,10 @@ cs_ctwr_source_term(int              f_id,
                  * (le_f * cp_h * coef * (t_l_r[cell_id] + t_shift)
                    + dx * coef
                    * (hv0
-                       //Conversion Celsius to Kelvin for CTWR Model
-                       //FIXME Atmo
-                       + (cp_v - cp_l) * cs_physical_constants_celsius_to_kelvin
-                       + cp_v * (t_l_r[cell_id] + t_shift)))
+                      /* hv0 is the latent heat at 0 degC: shift it only
+                         when temperatures are in Kelvin (humid atmosphere) */
+                      + (cp_v - cp_l) * t_shift
+                      + cp_v * (t_l_r[cell_id] + t_shift)))
                    - l_imp_st * f_var[cell_id];
 
 
@@ -1288,29 +1283,18 @@ cs_ctwr_source_term(int              f_id,
           /* Rain enthalpy equation (solve in drift model form)
            * NB: The actual variable being solved is y_rain x h_rain */
           else if (f_id == cfld_yh_rain->id) {
-            /* Liquid temperature in Kelvin */
-            cs_real_t t_l_k = t_l_r[cell_id]
-              + cs_physical_constants_celsius_to_kelvin;
+            /* As for the packing liquid: the evaporated mass leaves with
+             * its enthalpy h_l (implicit term, consistent with the rain
+             * mass equation) and the latent heat
+             * L(T_l) = hv0 + (cp_v - cp_l) T_l (Celsius) is taken from the
+             * remaining rain, together with the convective exchange. */
+            cs_real_t l_imp_st = vol_mass_source_oy;
+            cs_real_t l_exp_st = - l_imp_st * f_var[cell_id];
 
-            cs_real_t l_exp_st = 0.;
-            cs_real_t l_imp_st = 0.;
-
-            if (x[cell_id] <= x_s_th) {
-              /* Explicit term */
-              l_exp_st -= vol_beta_x_ai * ((x_s_tl - x[cell_id])
-                  * (cp_v * t_l_k + hv0)
-                  + le_f * cp_h
-                  * (t_l_r[cell_id] - t_h[cell_id]));
-            }
-            /* Over saturated */
-            else {
-              /* Explicit term */
-              l_exp_st += vol_beta_x_ai
-                          * (le_f * cp_h * (t_h[cell_id] - t_l_r[cell_id])
-                             + (x_s_tl - x_s_th) / (1. + x[cell_id])
-                               * (cp_l * t_h[cell_id]
-                                  - (cp_v * t_l_r[cell_id] + hv0)));
-            }
+            cs_real_t l_v = hv0 + (cp_v - cp_l) * t_l_r[cell_id];
+            l_exp_st -= vol_mass_source * l_v
+                        + vol_beta_x_ai * le_f * cp_h
+                          * (t_l_r[cell_id] - t_h[cell_id]);
             /* Because we deal with an increment */
             exp_st[cell_id] += l_exp_st;
             imp_st[cell_id] += cs::max(l_imp_st, 0.);
@@ -1564,6 +1548,32 @@ cs_ctwr_source_term(int              f_id,
           }
         }
       }
+
+      /* Thermal return coupling: the Lagrangian source term on the air
+         temperature is -d(m_p cp_p T_p)/dt, i.e. the enthalpy
+         h_v(T_p) = hv0 + cp_v T_p released with the evaporated water plus
+         the convective exchange. The vapour being transferred to ym_w, the
+         humid air temperature only receives the convective part and the
+         sensible enthalpy of the vapour relative to the air,
+         cp_v (T_p - T_h): remove Gamma (hv0 + cp_v T_h), otherwise the
+         latent heat of evaporation heats the air.
+         Not done with the humid atmosphere model, where the thermal
+         variable is the liquid potential temperature. */
+      if (   f_id == CS_F_(t)->id
+          && cs_glob_lagr_source_terms->has_twoway_thermal == 1
+          && cs_glob_physical_model_flag[CS_ATMOSPHERIC] != CS_ATMO_HUMID) {
+        const cs_field_t *f_st_vap = nullptr;
+        if (cs_glob_lagr_source_terms->has_twoway_mass == 1)
+          f_st_vap = cs_field_try("lagr_st_pressure");
+        else if (cs_glob_lagr_source_terms->has_twoway_evap == 1)
+          f_st_vap = cs_field_try("lagr_st_evaporation");
+        if (f_st_vap != nullptr) {
+          const cs_real_t *st_vap = f_st_vap->val;
+          for (cs_lnum_t cell_id = 0; cell_id < ncel; cell_id++)
+            exp_st[cell_id] -=   st_vap[cell_id] * cell_f_vol[cell_id]
+                               * (hv0 + cp_v * t_h[cell_id]);
+        }
+      }
     }
   }
 
@@ -1627,6 +1637,14 @@ cs_ctwr_source_term(int              f_id,
                              vp[cell_id][1] - v_c[cell_id][1],
                              vp[cell_id][2] - v_c[cell_id][2]};
 
+        /* Drag coefficient of the deformed droplets (Dreyer), the same
+           as for the interfacial friction applied to the humid air */
+        const cs_real_t u_rel_n = cs_math_3_norm(u_rel);
+        const cs_real_t cd
+          = cs_air_droplet_drag_coefficient(u_rel_n, droplet_diam,
+                                            rho_h[cell_id], visc, rho_l,
+                                            sigma, cs_math_3_norm(gravity));
+
         /* Rain velocity calculation */
         for (cs_lnum_t i = 0; i < 3; i++) {
           /* Explicit source term */
@@ -1635,15 +1653,8 @@ cs_ctwr_source_term(int              f_id,
                                  * cell_f_vol[cell_id];
 
           /* Drag term*/
-          cs_real_t re_p =   rho_h[cell_id] * cs_math_3_norm(u_rel)
-                           * droplet_diam / visc;
-          cs_real_t cd = 0.;
-          if (re_p > 1.e-9) {
-            cd = (24./ re_p) * (1. + 0.15 * pow(re_p, 0.687));
-          }
-
           _exp_st[cell_id][i] += - 1./8. * ai_o_yp * rho_h[cell_id] * cd
-                                 * cs_math_3_norm(u_rel) * u_rel[i]
+                                 * u_rel_n * u_rel[i]
                                  * cell_f_vol[cell_id];
         }
       }
@@ -1670,31 +1681,16 @@ cs_ctwr_source_term(int              f_id,
         cs_real_t g = cs_math_3_norm(cs_glob_physical_constants->gravity);
         for (cs_lnum_t cell_id = 0; cell_id < m->n_cells; cell_id++) {
           if (y_rain[cell_id] > 0.) {
-            /* Droplet drift and absolute velocity */
+            /* Droplet velocity relative to the air */
             cs_real_t drift = cs_math_3_norm(cfld_drift[cell_id]);
-            cs_real_t v_drop = cs_math_3_norm(vp[cell_id]);
 
-            /* Droplet Reynolds and Eotvos number */
-            cs_real_t re_d = rho_h[cell_id] * drift * droplet_diam / visc;
-            cs_real_t e_o = g * droplet_diam * (rho_l - rho_h[cell_id]) / sigma;
-            /* Sphere drag coefficient */
-            cs_real_t cd = 0.;
-            if (re_d > 0.) {
-              cd = (24. / re_d) * (1. + 0.15 * pow(re_d, 0.685));
-
-              /* Droplet terminal velocity */
-              cs_real_t v_term = sqrt((4. * rho_l * droplet_diam * g)
-                                      / (3. * cd * rho_h[cell_id]));
-              /* Droplet deformation / elongation */
-              cs_real_t e_tau = 1. / (1. + 0.148 * pow(e_o, 0.85));
-              //FIXME : check positivity of E
-              cs_real_t e =   1. - cs_math_pow2(cs::min(v_drop / v_term, 1.))
-                            * (1. - e_tau);
-
-              /* Total drag coefficient for deformed drop */
-              cs_real_t cd_tot = cd * (1. - 0.17185 * (1. - e)
-                                       + 6.692 * cs_math_pow2(1. - e)
-                                       - 6.605 * cs_math_pow3(1. - e));
+            if (drift > 0.) {
+              /* Drag coefficient of the deformed droplets (Dreyer), the
+                 same as in the rain velocity equation */
+              cs_real_t cd
+                = cs_air_droplet_drag_coefficient(drift, droplet_diam,
+                                                  rho_h[cell_id], visc, rho_l,
+                                                  sigma, g);
 
               /* Air / droplets interfacial area density calculation */
               cs_real_t vol_frac_rain = y_rain[cell_id] * rho_h[cell_id] / rho_l;
@@ -1703,13 +1699,9 @@ cs_ctwr_source_term(int              f_id,
               cs_real_t a_i =  6.0 * vol_frac_rain * (1.0 - vol_frac_rain)
                               / droplet_diam;
 
-              /* Droplet relaxation time */
-              cs_real_t tau_d = rho_l * cs_math_pow2(droplet_diam)
-                                      / (18. * visc);
-              /* Final head loss coefficient */
-              cs_real_t k_drop = rho_l * (cd_tot * re_d / 24.)
-                                       * droplet_diam * a_i
-                                       / (6. * tau_d);
+              /* Final head loss coefficient: 1/8 a_i rho_h C_D |u_rel| */
+              cs_real_t k_drop = 0.125 * a_i * rho_h[cell_id] * cd * drift;
+
               for (int k = 0; k < 3; k++) {
                 _imp_st[cell_id][k][k] += -cell_f_vol[cell_id] * k_drop;
                 _exp_st[cell_id][k] +=   cell_f_vol[cell_id] * k_drop

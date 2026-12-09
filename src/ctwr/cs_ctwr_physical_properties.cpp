@@ -318,34 +318,14 @@ cs_ctwr_restart_field_vars(cs_real_t  rho0,
 
     /* Initialize the liquid vertical velocity component
      * this is correct for droplet and extended for other packing zones
-     * NB: this value is derived from the drag coefficient:
-     * C_D = 24 / Re * (1 + 0.15 * Re^0.687)
-     * See ZOPLU HT-31-08-06 */
+     * NB: this value is the terminal velocity of the droplets, computed
+     * with the drag coefficient of the deformed droplets (Dreyer), as in
+     * the rain velocity equation */
 
-    cs_real_t v_lim =   pow(droplet_diam, 2.) * rho_l / (18. * visc)
-                      * cs_math_3_norm(gravity);
-
-    cs_real_t reynolds_old = 0.;
-
-    /* Use the same humid air density which was used at the beginning of the
-     * calculation being restarted, otherwise since rho_h changes during the
-     * calculation, reynolds, v_lim and cpro_taup will end up being different
-     * from the initial values used in the calculation being restarted */
-
-    /* Droplet Reynolds number */
-    //    cs_real_t reynolds = rho_h[cell_id] * v_lim * droplet_diam / visc;
-    cs_real_t reynolds = rho_h_ini * v_lim * droplet_diam / visc;
-
-    for (int sweep = 0;
-         sweep < 100 && fabs(reynolds - reynolds_old) > 0.001;
-         sweep++) {
-      reynolds_old = reynolds;
-      v_lim =   pow(droplet_diam, 2.) * rho_l
-              / (18. * visc * (1 + 0.15 * pow(reynolds, 0.687)))
-              * cs_math_3_norm(gravity);
-      //      reynolds = rho_h[cell_id] * v_lim * droplet_diam / visc;
-      reynolds = rho_h_ini * v_lim * droplet_diam / visc;
-    }
+    cs_real_t v_lim
+      = cs_air_droplet_terminal_velocity(droplet_diam, rho_h_ini, visc, rho_l,
+                                         cs_glob_air_props->sigma,
+                                         cs_math_3_norm(gravity));
 
     cpro_taup[cell_id] = v_lim / cs_math_3_norm(gravity);
 

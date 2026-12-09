@@ -451,26 +451,14 @@ cs_ctwr_init_field_vars(cs_real_t  rho0,
 
     /* Initialize the liquid vertical velocity component
      * this is correct for droplet and extended for other packing zones
-     * NB: this value is derived from the drag coefficient:
-     * C_D = 24 / Re * (1 + 0.15 * Re^0.687)
-     * See ZOPLU HT-31-08-06 */
+     * NB: this value is the terminal velocity of the droplets, computed
+     * with the drag coefficient of the deformed droplets (Dreyer), as in
+     * the rain velocity equation */
 
-    cs_real_t v_lim =   cs_math_pow2(droplet_diam) * rho_l / (18. * visc)
-                      * cs_math_3_norm(gravity);
-
-    cs_real_t reynolds_old = 0.;
-    cs_real_t reynolds = rho_h[cell_id] * v_lim * droplet_diam / visc;
-
-    // FIXME make it global for the zone as restart...
-    for (int sweep = 0;
-         sweep < 100 && cs::abs(reynolds - reynolds_old) > 0.001;
-         sweep++) {
-      reynolds_old = reynolds;
-      v_lim =   pow(droplet_diam, 2.) * rho_l
-              / (18. * visc * (1. + 0.15 * pow(reynolds, 0.687)))
-              * cs_math_3_norm(gravity);
-      reynolds = rho_h[cell_id] * v_lim * droplet_diam / visc;
-    }
+    cs_real_t v_lim
+      = cs_air_droplet_terminal_velocity(droplet_diam, rho_h[cell_id], visc, rho_l,
+                                         air_prop->sigma,
+                                         cs_math_3_norm(gravity));
 
     cpro_taup[cell_id] = v_lim / cs_math_3_norm(gravity);
 
