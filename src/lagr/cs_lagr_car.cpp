@@ -366,8 +366,10 @@ cs_lagr_car(const cs_lagr_car_context_t  &car_ctx,
 
 /*----------------------------------------------------------------------------*/
 /*!
- * \brief Compute external force impacting the particle
+ * \brief Compute the forces per unit mass on a particle, including user
+ * external forces (host only)
  *
+ * \param[in]  car_ctx             characteristics context
  * \param[in]  dt_part             time step associated to the particle
  * \param[in]  p_set               reference to particle set
  * \param[in]  p_id                particle id in set
@@ -382,7 +384,8 @@ cs_lagr_car(const cs_lagr_car_context_t  &car_ctx,
 /*----------------------------------------------------------------------------*/
 
 void
-cs_lagr_get_force_p(const cs_real_t             dt_part,
+cs_lagr_get_force_p(const cs_lagr_car_context_t  &car_ctx,
+                    const cs_real_t             dt_part,
                     cs_lagr_particle_set_t     &p_set,
                     cs_lnum_t                   p_id,
                     cs_array<cs_real_t>&        taup,
@@ -392,18 +395,15 @@ cs_lagr_get_force_p(const cs_real_t             dt_part,
                     cs_real_t                   tsfext,
                     cs_real_3_t                 force_p)
 {
-  /* Management of user external force field
-     ---------------------------------------- */
-  cs_lagr_extra_module_t *extra = cs_get_lagr_extra_module();
+  const cs_lagr_extra_module_t *extra = cs_get_lagr_extra_module();
+  const cs::lagr::particle_view pv = p_set.view();
 
-  const cs_real_t *grav = cs_glob_physical_constants->gravity;
+  const cs_lnum_t cell_id = pv.cell_id(p_id);
+  const cs_real_t d6spi = 6.0 / cs_math_pi;
+  const cs_real_t p_rom
+    = pv.mass(p_id) * d6spi / cs_math_pow3(pv.diameter(p_id));
 
-  cs_lnum_t cell_id  = p_set.attr_lnum(p_id, CS_LAGR_CELL_ID);
-  cs_real_t d6spi  = 6.0 / cs_math_pi;
-  cs_real_t p_diam   = p_set.attr_real(p_id, CS_LAGR_DIAMETER);
-  cs_real_t p_mass = p_set.attr_real(p_id, CS_LAGR_MASS);
-  cs_real_t p_rom  = p_mass * d6spi / cs_math_pow3(p_diam);
-  cs_real_t romf           = extra->cromf->val[cell_id];
+  /* User external force field */
 
   for (int id = 0; id < 3; id++)
     force_p[id] = 0.;
@@ -420,38 +420,9 @@ cs_lagr_get_force_p(const cs_real_t             dt_part,
                   p_rom,
                   force_p);
 
-  cs_real_t added_mass_const = cs_glob_lagr_time_scheme->added_mass_const;
+  /* Pressure gradient, gravity and Coriolis effect */
 
-  /* Finalize forces on particles:
-   *
-   *  (- pressure gradient / p_rom + ext forces + g)
-   *
-   * */
-  if (cs_glob_lagr_time_scheme->iadded_mass == 0) {
-    for (int id = 0; id < 3; id++) {
-      force_p[id] = (- extra->grad_pr[cell_id][id] / p_rom
-                  + grav[id] + force_p[id]);
-    }
-  }
-  /* Added-mass term ? */
-  else {
-    /* TODO make force_p influenced by each phase as they may have different
-     * density for added mass effects*/
-    for (int id = 0; id < 3; id++) {
-      force_p[id] = (- extra->grad_pr[cell_id][id] / p_rom
-        * (1.0 + 0.5 * added_mass_const)
-        / (1.0 + 0.5 * added_mass_const * romf / p_rom)
-        + grav[id] + force_p[id]);
-    }
-  }
-  /* Add Coriolis effect */
-  /* FIXME Is mean Coriolis effects partially stored in grad_pr ? */
-  if (   cs_glob_lagr_model->cs_used == 1
-      && cs_glob_rotation->omega > cs_math_epzero) {
-
-    cs_real_t *part_vel = p_set.attr_real_ptr(p_id, CS_LAGR_VELOCITY);
-    cs_rotation_add_coriolis_v(cs_glob_rotation, -2., part_vel, force_p);
-  }
+  cs::lagr::car_force(car_ctx, pv, p_id, force_p);
 }
 
 /*----------------------------------------------------------------------------*/

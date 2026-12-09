@@ -2507,7 +2507,7 @@ _local_propagation(cs_lagr_particle_set_t         &p_set,
                                 false,
                                 br_gaus);
 
-      cs_lagr_get_force_p(dt_part, p_set, p_id,
+      cs_lagr_get_force_p(car_ctx_prev, dt_part, p_set, p_id,
                           taup, tlag, piil, bx, tsfext, force_p);
 
       /* Predict virtual partner target without touching p_set */
@@ -3059,7 +3059,8 @@ _local_propagation(cs_lagr_particle_set_t         &p_set,
                                     (cs_glob_lagr_brownian->lamvbr == 1),
                                     br_gaus);
 
-          cs_lagr_get_force_p(dt_part, p_set, p_id, taup, tlag, piil, bx, tsfext, force_p);
+          cs_lagr_get_force_p(car_ctx_cur, dt_part, p_set, p_id,
+                              taup, tlag, piil, bx, tsfext, force_p);
 
           _integ_particle_quantities(p_set,
                                      p_id,
@@ -4201,7 +4202,8 @@ cs_lagr_integ_track_particles(const cs_real_t  visc_length[],
                                 (rv_pre != nullptr && p_id < n_rv_particles) ?
                                   rv_pre + n_rv * p_id : nullptr);
 
-      cs_lagr_get_force_p(dtp, p_set, p_id, taup, tlag, piil, bx, tsfext, force_p);
+      cs_lagr_get_force_p(car_ctx_prev, dtp, p_set, p_id,
+                          taup, tlag, piil, bx, tsfext, force_p);
 
       /* Integrate the particle associated SDEs */
       _integ_particle_quantities(p_set,
@@ -4438,7 +4440,8 @@ cs_lagr_integ_track_particles(const cs_real_t  visc_length[],
                                 (cs_glob_lagr_brownian->lamvbr == 1),
                                 br_gaus);
 
-      cs_lagr_get_force_p(dtp, p_set, p_id, taup, tlag, piil, bx, tsfext, force_p);
+      cs_lagr_get_force_p(car_ctx_cur, dtp, p_set, p_id,
+                          taup, tlag, piil, bx, tsfext, force_p);
 
       if (!has_rebound_occured)
         _integ_particle_quantities(p_set,

@@ -480,6 +480,57 @@ car(const car_context    &c,
   car_fluid_seen(c, pv, p_id, phase_id, nor, r);
 }
 
+/*----------------------------------------------------------------------------*/
+/*!
+ * \brief Compute the forces per unit mass on a particle: pressure gradient
+ *        (with optional added mass), gravity, external forces and Coriolis
+ *        effect.
+ *
+ * \param[in]       c         characteristics context
+ * \param[in]       pv        particle view
+ * \param[in]       p_id      particle id
+ * \param[in, out]  force_p   external forces on input (m/s^2),
+ *                            total forces on output
+ */
+/*----------------------------------------------------------------------------*/
+
+CS_F_HOST_DEVICE inline void
+car_force(const car_context    &c,
+          const particle_view  &pv,
+          cs_lnum_t             p_id,
+          cs_real_t             force_p[3])
+{
+  /* The added mass effect is based on the first carrier phase */
+  const carrier_view &f0 = c.carrier.phase[0];
+
+  const cs_real_t d6spi = 6.0 / cs_math_pi;
+
+  const cs_lnum_t cell_id = pv.cell_id(p_id);
+  const cs_real_t p_rom
+    = pv.mass(p_id) * d6spi / cs_math_pow3(pv.diameter(p_id));
+  const cs_real_t romf = f0.rho_f(cell_id);
+
+  /* - pressure gradient / p_rom + external forces + g */
+
+  if (c.iadded_mass == 0) {
+    for (int id = 0; id < 3; id++)
+      force_p[id] = (- f0.grad_p(cell_id, id) / p_rom
+                     + c.grav[id] + force_p[id]);
+  }
+  else {
+    const cs_real_t cam = c.added_mass_const;
+    for (int id = 0; id < 3; id++)
+      force_p[id] = (- f0.grad_p(cell_id, id) / p_rom
+                       * (1.0 + 0.5 * cam)
+                       / (1.0 + 0.5 * cam * romf / p_rom)
+                     + c.grav[id] + force_p[id]);
+  }
+
+  /* Coriolis effect */
+  if (c.cs_used == 1 && c.coriolis)
+    cs_rotation_add_coriolis_v(&(c.rotation), -2., pv.velocity(p_id), force_p);
+}
+
 } // namespace cs::lagr
 
 typedef cs::lagr::car_context  cs_lagr_car_context_t;
@@ -545,8 +596,10 @@ cs_lagr_car(const cs_lagr_car_context_t  &car_ctx,
 
 /*----------------------------------------------------------------------------*/
 /*!
- * \brief Compute external force impacting the particle
+ * \brief Compute the forces per unit mass on a particle, including user
+ * external forces (host only)
  *
+ * \param[in]  car_ctx             characteristics context
  * \param[in]  dt_part             time step associated to the particle
  * \param[in]  p_set               reference to particle set
  * \param[in]  p_id                particle index in set
@@ -561,7 +614,8 @@ cs_lagr_car(const cs_lagr_car_context_t  &car_ctx,
 /*----------------------------------------------------------------------------*/
 
 void
-cs_lagr_get_force_p(const cs_real_t             dt_part,
+cs_lagr_get_force_p(const cs_lagr_car_context_t  &car_ctx,
+                    const cs_real_t             dt_part,
                     cs_lagr_particle_set_t     &p_set,
                     cs_lnum_t                   p_id,
                     cs_array<cs_real_t>&        taup,
