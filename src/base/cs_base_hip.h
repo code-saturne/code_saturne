@@ -39,7 +39,7 @@
  * Standard library headers
  *----------------------------------------------------------------------------*/
 
-#if defined(HAVE_NCCL)
+#if defined(HAVE_NCCL) || defined(HAVE_RCCL)
 #include <nccl.h>
 #endif
 
@@ -123,7 +123,7 @@ extern int  cs_glob_hip_max_block_size;
 extern int  cs_glob_hip_max_blocks;
 extern int  cs_glob_hip_n_mp;  /* Number of multiprocessors */
 
-#if defined(HAVE_NCCL)
+#if defined(HAVE_NCCL) || defined(HAVE_RCCL)
 
 extern ncclComm_t    cs_glob_nccl_comm;
 

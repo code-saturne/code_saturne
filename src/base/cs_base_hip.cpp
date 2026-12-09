@@ -32,7 +32,7 @@
 
 #include "hip/hip_runtime.h"
 
-#if defined(HAVE_RCCL)
+#if defined(HAVE_NCCL) || defined(HAVE_RCCL)
 #include <nccl.h>
 #endif
 
@@ -51,7 +51,7 @@
 #include "base/cs_mem.h"
 #include "base/cs_mem_hip_priv.h"
 
-#if defined(HAVE_RCCL)
+#if defined(HAVE_NCCL) || defined(HAVE_RCCL)
 #include "base/cs_fp_exception.h"
 #endif
 
@@ -94,7 +94,7 @@ int  cs_glob_hip_n_mp = -1;
 static int            _cs_glob_hip_n_streams = -1;
 static hipStream_t  *_cs_glob_hip_streams = nullptr;
 
-#if defined(HAVE_NCCL)
+#if defined(HAVE_NCCL) || defined(HAVE_RCCL)
 
 ncclComm_t    cs_glob_nccl_comm = nullptr;
 
@@ -164,7 +164,7 @@ finalize_streams_(void)
   _cs_glob_hip_n_streams = 0;
 }
 
-#if defined(HAVE_NCCL) && defined(HAVE_MPI)
+#if (defined(HAVE_NCCL) || defined(HAVE_RCCL)) && defined(HAVE_MPI)
 
 /*----------------------------------------------------------------------------*/
 /*!
@@ -697,7 +697,7 @@ cs_base_hip_compiler_info(cs_log_t  log_id)
 extern "C" void
 cs_base_hip_nccl_info(cs_log_t  log_id)
 {
-#if defined(HAVE_NCCL)
+#if defined(HAVE_NCCL) || defined(HAVE_RCCL)
   int link_version;
   ncclGetVersion(&link_version);
   int compile_version = NCCL_VERSION(NCCL_MAJOR, NCCL_MINOR, NCCL_PATCH);
@@ -786,7 +786,7 @@ cs_base_hip_select_default_device(void)
   }
 
   /* Initialize NCCL if available */
-#if defined(HAVE_NCCL) && defined(HAVE_MPI)
+#if (defined(HAVE_NCCL) || defined(HAVE_RCCL)) && defined(HAVE_MPI)
   _initialize_nccl(n_devices, cs_glob_node_n_ranks);
 #endif
 
