@@ -57,6 +57,14 @@
 #include "base/cs_random.h"
 #include "base/cs_timer_stats.h"
 
+#include "base/cs_dispatch.h"
+#include "base/cs_mem.h"
+#if defined(HAVE_CUDA)
+#include "base/cs_base_cuda.h"
+#elif defined(HAVE_HIP)
+#include "base/cs_base_hip.h"
+#endif
+
 #include "lagr/cs_lagr.h"
 #include "lagr/cs_lagr_post.h"
 #include "lagr/cs_lagr_clogging.h"
@@ -313,6 +321,23 @@ cs_lagr_particle_dump(const cs_lagr_particle_set_t  *p_set,
     }
   }
   bft_printf("\n");
+}
+
+/*----------------------------------------------------------------------------
+ * Return the stream used by the dispatch loops on particles (default stream
+ * of cs_dispatch contexts).
+ *----------------------------------------------------------------------------*/
+
+static inline cs_stream_t
+_particle_loops_stream(void)
+{
+#if defined(HAVE_CUDA)
+  return cs_cuda_get_stream(0);
+#elif defined(HAVE_HIP)
+  return cs_hip_get_stream(0);
+#else
+  return nullptr;
+#endif
 }
 
 /*! (DOXYGEN_SHOULD_SKIP_THIS) \endcond */
@@ -937,6 +962,44 @@ cs_lagr_particles_current_to_previous(cs_lagr_particle_set_t  &p_set,
                                       cs_lnum_t                p_id)
 {
   p_set.current_to_previous(p_id);
+}
+
+/*----------------------------------------------------------------------------*/
+/*!
+ * \brief Prefetch an array in shared memory to the device, on the stream of
+ *        the dispatch loops on particles (so that it is ordered before
+ *        them).
+ *
+ * \param[in]  ptr   pointer to data to prefetch
+ * \param[in]  size  number of bytes to prefetch
+ */
+/*----------------------------------------------------------------------------*/
+
+void
+cs_lagr_prefetch_h2d(const void  *ptr,
+                     size_t       size)
+{
+  cs_prefetch_h2d(ptr, size, _particle_loops_stream());
+}
+
+/*----------------------------------------------------------------------------*/
+/*!
+ * \brief Prefetch an array in shared memory to the host after the dispatch
+ *        loops on particles, and wait for completion.
+ *
+ * \param[in]  ptr   pointer to data to prefetch
+ * \param[in]  size  number of bytes to prefetch
+ */
+/*----------------------------------------------------------------------------*/
+
+void
+cs_lagr_prefetch_d2h(void    *ptr,
+                     size_t   size)
+{
+  cs_prefetch_d2h(ptr, size, _particle_loops_stream());
+
+  cs_dispatch_context ctx;
+  ctx.wait();
 }
 
 /*----------------------------------------------------------------------------*/

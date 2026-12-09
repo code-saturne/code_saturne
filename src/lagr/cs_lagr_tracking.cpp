@@ -57,11 +57,6 @@
 #include "base/cs_base.h"
 #include "base/cs_boundary_zone.h"
 #include "base/cs_dispatch.h"
-#if defined(HAVE_CUDA)
-#include "base/cs_base_cuda.h"
-#elif defined(HAVE_HIP)
-#include "base/cs_base_hip.h"
-#endif
 #include "base/cs_physical_constants.h"
 #include "mesh/cs_geom.h"
 #include "base/cs_halo.h"
@@ -4015,50 +4010,6 @@ _finalize_displacement(cs_lagr_particle_set_t &p_set)
 }
 
 /*----------------------------------------------------------------------------
- * Return the stream used by the dispatch loops on particles (default stream
- * of cs_dispatch contexts), so that prefetches are ordered with them.
- *----------------------------------------------------------------------------*/
-
-static inline cs_stream_t
-_particle_loops_stream(void)
-{
-#if defined(HAVE_CUDA)
-  return cs_cuda_get_stream(0);
-#elif defined(HAVE_HIP)
-  return cs_hip_get_stream(0);
-#else
-  return nullptr;
-#endif
-}
-
-/*----------------------------------------------------------------------------
- * Prefetch an array in shared memory to the device, before the following
- * dispatch loops on particles.
- *----------------------------------------------------------------------------*/
-
-static inline void
-_prefetch_h2d(const void  *ptr,
-              size_t       size)
-{
-  cs_prefetch_h2d(ptr, size, _particle_loops_stream());
-}
-
-/*----------------------------------------------------------------------------
- * Prefetch an array in shared memory to the host, after the preceding
- * dispatch loops on particles, and wait for completion.
- *----------------------------------------------------------------------------*/
-
-static inline void
-_prefetch_d2h(void    *ptr,
-              size_t   size)
-{
-  cs_prefetch_d2h(ptr, size, _particle_loops_stream());
-
-  cs_dispatch_context ctx;
-  ctx.wait();
-}
-
-/*----------------------------------------------------------------------------
  * Check whether the particle SDEs of the non cell-wise scheme can be
  * integrated with device-callable functions only.
  *
@@ -4876,7 +4827,8 @@ cs_lagr_integ_track_particles(const cs_real_t  visc_length[],
 
   if (particles_on_device) {
     CS_PROFILE_RANGE("lagr_particles_h2d");
-    _prefetch_h2d(p_set.p_buffer, p_set.p_am->extents * p_set.n_particles);
+    cs_lagr_prefetch_h2d(p_set.p_buffer,
+                         p_set.p_am->extents * p_set.n_particles);
   }
 
   _initialize_displacement(p_set, particle_range, resol_sde);
@@ -4931,7 +4883,8 @@ cs_lagr_integ_track_particles(const cs_real_t  visc_length[],
       /* Device-callable functions only, single dispatch loop */
 
       if (rv_pre != nullptr)
-        _prefetch_h2d(rv_pre, n_rv * n_rv_particles * sizeof(cs_real_t));
+        cs_lagr_prefetch_h2d(rv_pre,
+                             n_rv * n_rv_particles * sizeof(cs_real_t));
 
       cs_gnum_t n_imposed = _integ_sde_dispatch(car_ctx_prev,
                                                 sde_ctx,
@@ -4947,9 +4900,9 @@ cs_lagr_integ_track_particles(const cs_real_t  visc_length[],
 
       if (list_taup != nullptr) {
         const size_t n_p = p_set.n_particles;
-        _prefetch_d2h(list_taup, n_p * sizeof(cs_real_t));
-        _prefetch_d2h(list_force_p, n_p * sizeof(cs_real_3_t));
-        _prefetch_d2h(list_tempct, n_p * sizeof(cs_real_2_t));
+        cs_lagr_prefetch_d2h(list_taup, n_p * sizeof(cs_real_t));
+        cs_lagr_prefetch_d2h(list_force_p, n_p * sizeof(cs_real_3_t));
+        cs_lagr_prefetch_d2h(list_tempct, n_p * sizeof(cs_real_2_t));
       }
 
       cs_parall_counter(&n_imposed, 1);
@@ -5094,7 +5047,8 @@ cs_lagr_integ_track_particles(const cs_real_t  visc_length[],
 
   if (particles_on_device && !track_on_device) {
     CS_PROFILE_RANGE("lagr_particles_d2h");
-    _prefetch_d2h(p_set.p_buffer, p_set.p_am->extents * p_set.n_particles);
+    cs_lagr_prefetch_d2h(p_set.p_buffer,
+                         p_set.p_am->extents * p_set.n_particles);
   }
 
   _append_new_particles(p_set, particle_range, &n_new_particles);
@@ -5114,8 +5068,8 @@ cs_lagr_integ_track_particles(const cs_real_t  visc_length[],
       cs_gnum_t n_host = _track_dispatch(p_set, particle_range);
       {
         CS_PROFILE_RANGE("lagr_particles_d2h");
-        _prefetch_d2h(p_set.p_buffer,
-                      p_set.p_am->extents * p_set.n_particles);
+        cs_lagr_prefetch_d2h(p_set.p_buffer,
+                             p_set.p_am->extents * p_set.n_particles);
       }
       host_propagation = (n_host > 0);
     }

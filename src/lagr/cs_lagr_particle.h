@@ -2755,6 +2755,35 @@ cs_lagr_particles_current_to_previous(cs_lagr_particle_set_t  &p_set,
 
 /*----------------------------------------------------------------------------*/
 /*!
+ * \brief Prefetch an array in shared memory to the device, on the stream of
+ *        the dispatch loops on particles (so that it is ordered before
+ *        them).
+ *
+ * \param[in]  ptr   pointer to data to prefetch
+ * \param[in]  size  number of bytes to prefetch
+ */
+/*----------------------------------------------------------------------------*/
+
+void
+cs_lagr_prefetch_h2d(const void  *ptr,
+                     size_t       size);
+
+/*----------------------------------------------------------------------------*/
+/*!
+ * \brief Prefetch an array in shared memory to the host after the dispatch
+ *        loops on particles, and wait for completion.
+ *
+ * \param[in]  ptr   pointer to data to prefetch
+ * \param[in]  size  number of bytes to prefetch
+ */
+/*----------------------------------------------------------------------------*/
+
+void
+cs_lagr_prefetch_d2h(void    *ptr,
+                     size_t   size);
+
+/*----------------------------------------------------------------------------*/
+/*!
  * \brief Dump a cs_lagr_particle_set_t structure
  *
  * \param[in]  p_set  cs_lagr_particle_t structure to dump
