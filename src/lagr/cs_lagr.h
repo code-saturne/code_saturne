@@ -300,7 +300,10 @@ typedef struct {
 
   /*! 1: run ported particle loops on the accelerator (if available);
    *  0 (default): keep them on host, avoiding unified-memory migrations of
-   *  the particle buffer while parts of the displacement stage run on host */
+   *  the particle buffer while parts of the displacement stage run on host.
+   *  With the cell-wise algorithm, random draws of the displacement are
+   *  then stateless (counter-based), so that results do not depend on
+   *  where and in which order particles are processed. */
   int particles_on_device;
 
 } cs_lagr_time_scheme_t;

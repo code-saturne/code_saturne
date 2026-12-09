@@ -2316,12 +2316,48 @@ _boundary_treatment(cs_lagr_particle_set_t    &p_set,
 }
 
 /*----------------------------------------------------------------------------
+ * Stateless draw of Gaussian random variables for a particle.
+ *
+ * The values only depend on the rank, time step, particle id, displacement
+ * step and draw number, and not on the order in which particles are
+ * processed, so that they are the same on host and on device.
+ *
+ * parameters:
+ *   rank_id               <-- rank id
+ *   nt_cur                <-- current time step number
+ *   p_id                  <-- particle id
+ *   displacement_step_id  <-- displacement step (rank or periodicity
+ *                             crossings) in current time step
+ *   draw_id               <-- draw number for this particle and step
+ *   n                     <-- number of values
+ *   rv                    --> Gaussian random variables
+ *----------------------------------------------------------------------------*/
+
+CS_F_HOST_DEVICE static inline void
+_stateless_rv_gaussian(uint32_t   rank_id,
+                       uint32_t   nt_cur,
+                       cs_lnum_t  p_id,
+                       int        displacement_step_id,
+                       int        draw_id,
+                       int        n,
+                       cs_real_t  rv[])
+{
+  const uint32_t key[2] = {rank_id, 0x4c616772u};
+  const uint32_t ctr[3] = {nt_cur,
+                           (uint32_t)p_id,
+                           (  ((uint32_t)displacement_step_id << 16)
+                            | ((uint32_t)draw_id & 0xffffu))};
+  cs_random_normal_stateless(key, ctr, n, rv);
+}
+
+/*----------------------------------------------------------------------------
  * Move a particle as far as possible while remaining on a given rank.
  *
  * parameters:
  *   p_set                    <-> pointer to particle set
  *   events                   <-> events structure
  *   p_id                     <-- particle id
+ *   displacement_step_id     <-- displacement step in current time step
  *   failsafe_mode            <-- with (0) / without (1) failure capability
  *   b_face_zone_id           <-- boundary face zone id
  *   visc_length              <-- viscous layer thickness
@@ -2348,6 +2384,7 @@ static cs_lagr_tracking_state_t
 _local_propagation(cs_lagr_particle_set_t         &p_set,
                    cs_lagr_event_set_t            *events,
                    cs_lnum_t                       p_id,
+                   int                             displacement_step_id,
                    int                             failsafe_mode,
                    const int                       b_face_zone_id[],
                    const cs_real_t                 visc_length[],
@@ -2403,6 +2440,14 @@ _local_propagation(cs_lagr_particle_set_t         &p_set,
   /* Useful for cell_wise_integ == 1
    * when the deterministic virtual partner bounces back on a face */
   cs_real_t sum_t_intersect = 0.;
+
+  /* With particle loops on device, random draws are stateless, so that the
+     results do not depend on where and in which order particles are
+     processed */
+  const bool stateless_rv
+    = (cs_glob_lagr_time_scheme->particles_on_device > 0);
+  int draw_id = 0;
+  cs_real_t rv_sl[3*(CS_LAGR_MAX_CARRIER_PHASES + 2) + 6];
 
  /* trajectory step for (2nd order scheme)
   * 1: 1st order scheme or prediction step for second order moment
@@ -2533,14 +2578,28 @@ _local_propagation(cs_lagr_particle_set_t         &p_set,
       dt_incremented_in_subiter = 0.;
 
       /* compute random Gaussian variables */
+      const bool draw_vagaus = (cs_glob_lagr_model->idistu == 1);
+      const bool draw_br_gaus = (cs_glob_lagr_brownian->lamvbr == 1);
+      const cs_real_t *rv_pre = nullptr;
+      if (stateless_rv) {
+        const int n_rv =   ((draw_vagaus) ? 3 * (n_phases + 2) : 0)
+                         + ((draw_br_gaus) ? 6 : 0);
+        _stateless_rv_gaussian(cs::max(cs_glob_rank_id, 0),
+                               cs_glob_time_step->nt_cur,
+                               p_id, displacement_step_id, draw_id,
+                               n_rv, rv_sl);
+        draw_id += 1;
+        rv_pre = rv_sl;
+      }
       _lagr_compute_rv_gaussian(p_set, p_id, nor,
                                 n_phases + 2, /* size of vagaus */
                                 /* compute vagaus? */
-                                (cs_glob_lagr_model->idistu == 1),
+                                draw_vagaus,
                                 vagaus,
                                 /* compute vagaus? */
-                                (cs_glob_lagr_brownian->lamvbr == 1),
-                                br_gaus);
+                                draw_br_gaus,
+                                br_gaus,
+                                rv_pre);
 
     }
 
@@ -5095,6 +5154,7 @@ cs_lagr_integ_track_particles(const cs_real_t  visc_length[],
         cur_part_state = _local_propagation(p_set,
                                             events,
                                             p_id,
+                                            displacement_step_id,
                                             failsafe_mode,
                                             b_face_zone_id,
                                             visc_length,
