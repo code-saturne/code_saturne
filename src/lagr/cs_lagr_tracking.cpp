@@ -3517,6 +3517,8 @@ static int
 _sync_particle_set(cs_lagr_particle_set_t  &p_set,
                    cs_lnum_t                particle_range[2])
 {
+  CS_PROFILE_FUNC_RANGE();
+
   cs_lnum_t  k, tr_id, rank, shift, ghost_id;
   cs_real_t matrix[3][4];
 
@@ -3932,6 +3934,8 @@ _initialize_displacement(cs_lagr_particle_set_t  &p_set,
 static void
 _finalize_displacement(cs_lagr_particle_set_t &p_set)
 {
+  CS_PROFILE_FUNC_RANGE();
+
   const cs_lagr_attribute_map_t  *p_am = p_set.p_am;
   const cs_lnum_t  n_cells = cs_glob_mesh->n_cells;
 
