@@ -482,6 +482,50 @@ cs_user_linear_solvers(void)
   }
   /*! [sles_mgp_2] */
 
+  /* Example: multigrid for transported user scalars */
+  /*-------------------------------------------------*/
+
+  /*! [sles_mg_conv_diff] */
+  {
+    const int n_fields = cs_field_n_fields();
+
+    for (int f_id = 0; f_id < n_fields; f_id++) {
+      cs_field_t *f = cs_field_by_id(f_id);
+
+      if (!(f->type & CS_FIELD_VARIABLE) || !(f->type & CS_FIELD_USER))
+        continue;
+
+      const cs_equation_param_t *eqp = cs_field_get_equation_param_const(f);
+      if (eqp->iconv == 0)
+        continue;
+
+      cs_multigrid_t *mg = cs_multigrid_define(f->id,
+                                               nullptr,
+                                               CS_MULTIGRID_V_CYCLE);
+
+      /* Coarse matrices built from separate convection and diffusion
+         parts (non-symmetric system) */
+      cs_multigrid_set_conv_diff(mg, true);
+
+      cs_multigrid_set_solver_options
+        (mg,
+         CS_SLES_P_SYM_GAUSS_SEIDEL, /* descent smoother */
+         CS_SLES_P_SYM_GAUSS_SEIDEL, /* ascent smoother */
+         CS_SLES_P_SYM_GAUSS_SEIDEL, /* coarse solver */
+         100,            /* n max cycles */
+         3,              /* n max iter for descent */
+         2,              /* n max iter for ascent */
+         100,            /* n max iter coarse solver */
+         0,              /* polynomial precond. degree descent */
+         0,              /* polynomial precond. degree ascent */
+         0,              /* polynomial precond. degree coarse */
+         -1.0,           /* precision multiplier descent (< 0: max iters) */
+         -1.0,           /* precision multiplier ascent (< 0: max iters) */
+         1.0);           /* requested precision multiplier coarse */
+    }
+  }
+  /*! [sles_mg_conv_diff] */
+
   /* Example: conjugate gradient preconditioned by K-cycle multigrid in the *
    *          the saddle-point system for coupled velocity-pressure relying *
    *          on CDO face-based schemes. One considers this solver for the  *

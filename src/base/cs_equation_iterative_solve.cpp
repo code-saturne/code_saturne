@@ -84,6 +84,8 @@
 #include "alge/cs_matrix_default.h"
 #include "alge/cs_sles.h"
 #include "alge/cs_sles_default.h"
+#include "alge/cs_sles_it.h"
+#include "alge/cs_sles_pc.h"
 
 /*----------------------------------------------------------------------------
  *  Header for the current file
@@ -106,6 +108,45 @@
 /*============================================================================
  * Private function definitions
  *============================================================================*/
+
+/*----------------------------------------------------------------------------
+ * Set default multigrid convection-diffusion mode from the convection
+ * option of the associated equation, whether multigrid is used as a
+ * solver or as a preconditioner. Explicit user settings are kept.
+ *
+ * parameters:
+ *   sc     <-> associated linear solver
+ *   iconvp <-- convection option of the associated equation
+ *
+ * returns:
+ *   true if multigrid is used in convection-diffusion mode
+ *----------------------------------------------------------------------------*/
+
+static bool
+_multigrid_conv_diff_default(cs_sles_t  *sc,
+                             int         iconvp)
+{
+  cs_multigrid_t *mg = nullptr;
+  const char *sles_type = cs_sles_get_type(sc);
+
+  if (sles_type == nullptr)
+    return false;
+
+  if (strcmp(sles_type, "cs_multigrid_t") == 0)
+    mg = static_cast<cs_multigrid_t *>(cs_sles_get_context(sc));
+
+  else if (strcmp(sles_type, "cs_sles_it_t") == 0) {
+    cs_sles_it_t *c = static_cast<cs_sles_it_t *>(cs_sles_get_context(sc));
+    cs_sles_pc_t *pc = cs_sles_it_get_pc(c);
+    if (strcmp(cs_sles_pc_get_type(pc), "multigrid") == 0)
+      mg = static_cast<cs_multigrid_t *>(cs_sles_pc_get_context(pc));
+  }
+
+  if (mg == nullptr)
+    return false;
+
+  return cs_multigrid_set_conv_diff_default(mg, (iconvp > 0));
+}
 
 /*----------------------------------------------------------------------------*/
 /*!
@@ -384,15 +425,8 @@ _equation_iterative_solve_strided(int                   idtvar,
 
   /* Determine if we are in a case with special requirements */
 
-#if defined(HAVE_ACCEL)
-  bool conv_diff_mg = false;
-  if (iconvp > 0) {
-    cs_sles_t *sc = cs_sles_find_or_add(f_id, name);
-    const char *sles_type = cs_sles_get_type(sc);
-    if (strcmp(sles_type, "cs_multigrid_t") == 0)
-      conv_diff_mg = true;
-  }
-#endif // HAVE_ACCEL)
+  [[maybe_unused]] bool conv_diff_mg
+    = _multigrid_conv_diff_default(cs_sles_find_or_add(f_id, name), iconvp);
 
   /*===========================================================================
    * Iterative process to handle non orthogonalities (starting from the
@@ -1446,7 +1480,7 @@ cs_equation_iterative_solve_scalar(int                   idtvar,
 
   cs_solving_info_t sinfo;
 
-  [[maybe_unused]] int coupling_id = -1;
+  int coupling_id = -1;
   cs_field_t *f = nullptr;
   cs_real_t *rhsini = nullptr;
   cs_real_t *w1 = nullptr;
@@ -1471,15 +1505,10 @@ cs_equation_iterative_solve_scalar(int                   idtvar,
 
   /* Determine if we are in a case with special requirements */
 
-#if defined(HAVE_ACCEL)
-  bool conv_diff_mg = false;
-  if (coupling_id < 0 && iconvp > 0) {
-    cs_sles_t *sc = cs_sles_find_or_add(f_id, name);
-    const char *sles_type = cs_sles_get_type(sc);
-    if (strcmp(sles_type, "cs_multigrid_t") == 0)
-      conv_diff_mg = true;
-  }
-#endif // HAVE_ACCEL
+  [[maybe_unused]] bool conv_diff_mg = false;
+  if (coupling_id < 0)
+    conv_diff_mg
+      = _multigrid_conv_diff_default(cs_sles_find_or_add(f_id, name), iconvp);
 
   /* Halo type for BC coeffs */
   cs_halo_type_t bc_halo_type = CS_HALO_STANDARD;

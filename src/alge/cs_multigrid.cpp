@@ -295,6 +295,8 @@ struct _cs_multigrid_t {
   cs_multigrid_type_t     type;     /* Multigrid type */
   cs_multigrid_subtype_t  subtype;  /* Multigrid subtype */
   bool                    conv_diff;   /* Convection-diffusion mode */
+  bool                    conv_diff_is_set;  /* true if conv_diff was set
+                                                explicitly */
 
   int                     f_settings_threshold;  /* Maximum level considered
                                                     as a fine grid for specific
@@ -594,6 +596,15 @@ _multigrid_setup_log(const cs_multigrid_t *mg)
                   mg->n_levels_max, (unsigned long long)(mg->n_g_rows_min),
                   mg->p0p1_relax, mg->info.n_max_cycles);
   }
+
+  if (mg->conv_diff_is_set)
+    cs_log_printf(CS_LOG_SETUP,
+                  _("  Convection-diffusion mode:         %s\n"),
+                  (mg->conv_diff) ? _("yes") : _("no"));
+  else
+    cs_log_printf(CS_LOG_SETUP,
+                  _("  Convection-diffusion mode:         %s\n"),
+                  _("automatic (if convection is active)"));
 
 #if defined(HAVE_MPI)
   if (cs_glob_n_ranks > 1) {
@@ -4707,6 +4718,7 @@ cs_multigrid_create(cs_multigrid_type_t   mg_type,
   mg->type = mg_type;
   mg->subtype = CS_MULTIGRID_MAIN;
   mg->conv_diff = false;
+  mg->conv_diff_is_set = false;
 
   mg->caller_n_ranks = cs_glob_n_ranks;
 
@@ -4939,19 +4951,53 @@ cs_multigrid_log(const void  *context,
     _multigrid_performance_log(mg);
 }
 
-/*----------------------------------------------------------------------------
- * Set multigrid coarsening parameters.
+/*----------------------------------------------------------------------------*/
+/*!
+ * \brief Set multigrid convection-diffusion mode.
  *
- * parameters:
- *   mg             <-> pointer to multigrid info and context
- *   conv_diff      <-- true if convection/diffusion mode is required
- *----------------------------------------------------------------------------*/
+ * In convection-diffusion mode, the coarse matrices are built separately
+ * from the convective and diffusive parts of the fine matrix, which is
+ * required for non-symmetric (convection-dominated) systems.
+ *
+ * When this function is not called, the mode is set automatically
+ * when solving a system with convection
+ * (see \ref cs_multigrid_set_conv_diff_default).
+ *
+ * \param[in, out]  mg         pointer to multigrid info and context
+ * \param[in]       conv_diff  true if convection/diffusion mode is required
+ */
+/*----------------------------------------------------------------------------*/
 
 void
 cs_multigrid_set_conv_diff(cs_multigrid_t  *mg,
                            bool             conv_diff)
 {
   mg->conv_diff = conv_diff;
+  mg->conv_diff_is_set = true;
+}
+
+/*----------------------------------------------------------------------------*/
+/*!
+ * \brief Set default multigrid convection-diffusion mode.
+ *
+ * The mode is only modified if it was not set explicitly using
+ * \ref cs_multigrid_set_conv_diff.
+ *
+ * \param[in, out]  mg         pointer to multigrid info and context
+ * \param[in]       conv_diff  true if the associated system has convection
+ *
+ * \return  convection-diffusion mode actually used
+ */
+/*----------------------------------------------------------------------------*/
+
+bool
+cs_multigrid_set_conv_diff_default(cs_multigrid_t  *mg,
+                                   bool             conv_diff)
+{
+  if (mg->conv_diff_is_set == false)
+    mg->conv_diff = conv_diff;
+
+  return mg->conv_diff;
 }
 
 /*----------------------------------------------------------------------------*/

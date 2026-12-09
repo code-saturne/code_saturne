@@ -576,6 +576,28 @@
 
   \snippet cs_user_parameters-linear_solvers.cpp sles_mgp_2
 
+  \subsection cs_user_parameters_h_sles_mg_conv_diff Example: multigrid for convected variables
+
+  For an equation with convection, the matrix is not symmetric, and the
+  coarse matrices must be built separately from the convective and diffusive
+  parts of the fine matrix (convection-diffusion mode). Otherwise, the
+  coarse-grid correction may be inconsistent with the fine system, and
+  multigrid may diverge, especially for steady upwind convection.
+
+  This mode is selected with \ref cs_multigrid_set_conv_diff.
+  When it is not set explicitly (by this function or the GUI),
+  it is activated automatically for equations with convection
+  (\c iconv > 0 in \ref cs_equation_param_t), whether multigrid is used
+  as a solver or as a preconditioner; the mode actually requested is
+  reported in the \c setup.log file ("Convection-diffusion mode").
+  Calling \ref cs_multigrid_set_conv_diff with \c false forces the
+  native coarsening.
+
+  The following example defines a multigrid solver in convection-diffusion
+  mode for all convected user scalars.
+
+  \snippet cs_user_parameters-linear_solvers.cpp sles_mg_conv_diff
+
   \subsection cs_user_parameters_h_sles_mg_parall Multigrid parallel settings
 
   In parallel, grids may optionally be merged across neigboring ranks

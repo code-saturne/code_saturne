@@ -188,17 +188,44 @@ cs_multigrid_copy(const void  *context);
 cs_tree_node_t *
 cs_multigrid_get_config(cs_multigrid_t  *mg);
 
-/*----------------------------------------------------------------------------
- * Set multigrid coarsening parameters.
+/*----------------------------------------------------------------------------*/
+/*!
+ * \brief Set multigrid convection-diffusion mode.
  *
- * parameters:
- *   mg             <-> pointer to multigrid info and context
- *   conv_diff      <-- true if convection/diffusion mode is required
- *----------------------------------------------------------------------------*/
+ * In convection-diffusion mode, the coarse matrices are built separately
+ * from the convective and diffusive parts of the fine matrix, which is
+ * required for non-symmetric (convection-dominated) systems.
+ *
+ * When this function is not called, the mode is set automatically
+ * when solving a system with convection
+ * (see \ref cs_multigrid_set_conv_diff_default).
+ *
+ * \param[in, out]  mg         pointer to multigrid info and context
+ * \param[in]       conv_diff  true if convection/diffusion mode is required
+ */
+/*----------------------------------------------------------------------------*/
 
 void
 cs_multigrid_set_conv_diff(cs_multigrid_t  *mg,
                            bool             conv_diff);
+
+/*----------------------------------------------------------------------------*/
+/*!
+ * \brief Set default multigrid convection-diffusion mode.
+ *
+ * The mode is only modified if it was not set explicitly using
+ * \ref cs_multigrid_set_conv_diff.
+ *
+ * \param[in, out]  mg         pointer to multigrid info and context
+ * \param[in]       conv_diff  true if the associated system has convection
+ *
+ * \return  convection-diffusion mode actually used
+ */
+/*----------------------------------------------------------------------------*/
+
+bool
+cs_multigrid_set_conv_diff_default(cs_multigrid_t  *mg,
+                                   bool             conv_diff);
 
 /*----------------------------------------------------------------------------
  * Set multigrid coarsening parameters.
@@ -369,26 +396,6 @@ cs_multigrid_setup(void               *context,
                    const char         *name,
                    const cs_matrix_t  *a,
                    int                 verbosity);
-
-/*----------------------------------------------------------------------------
- * Setup multigrid sparse linear equation solver with separate
- * convection-diffusion matrixes
- *
- * parameters:
- *   context   <-> pointer to multigrid info and context
- *                 (actual type: cs_multigrid_t  *)
- *   name      <-- pointer to name of linear system
- *   a         <-- associated matrix
- *   conv_diff <-- convection-diffusion mode
- *   verbosity <-- associated verbosity
- *----------------------------------------------------------------------------*/
-
-void
-cs_multigrid_setup_conv_diff(void               *context,
-                             const char         *name,
-                             const cs_matrix_t  *a,
-                             bool                conv_diff,
-                             int                 verbosity);
 
 /*----------------------------------------------------------------------------
  * Call multigrid sparse linear equation solver.
