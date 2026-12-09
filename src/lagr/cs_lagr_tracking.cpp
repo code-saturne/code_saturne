@@ -4276,6 +4276,471 @@ _integ_sde_dispatch(const cs_lagr_car_context_t  &car_ctx,
   return n_imposed;
 }
 
+/*----------------------------------------------------------------------------
+ * Data needed by the device tracking of particles (non cell-wise scheme),
+ * built on the host before the displacement loop.
+ *----------------------------------------------------------------------------*/
+
+struct _track_context_t {
+
+  cs_lnum_t           n_cells;
+  cs_lnum_t           n_i_faces;
+  cs_lnum_t           max_propagation_loops;
+  bool                wall_resolved;       /* wall functions disabled */
+  cs_real_t           c0;                  /* Kolmogorov constant */
+
+  /* Mesh connectivity and geometry */
+  const cs_lnum_t    *cell_cells_idx;
+  const cs_lnum_t    *cell_i_faces;
+  const cs_lnum_t    *cell_b_faces_idx;
+  const cs_lnum_t    *cell_b_faces;
+  const cs_lnum_t    *cell_hb_faces_idx;   /* or nullptr */
+  const cs_lnum_t    *cell_hb_faces;
+  const cs_lnum_2_t  *i_face_cells;
+  const cs_lnum_t    *i_face_vtx_idx;
+  const cs_lnum_t    *i_face_vtx_lst;
+  const cs_lnum_t    *b_face_vtx_idx;
+  const cs_lnum_t    *b_face_vtx_lst;
+  const cs_real_3_t  *vtx_coord;
+  const cs_real_3_t  *i_face_cog;
+  const cs_real_3_t  *b_face_cog;
+  const cs_real_3_t  *cell_cen;
+  const cs_real_t    *cell_vol;
+
+  /* Lagrangian boundary and internal conditions */
+  const char         *b_type;
+  const int          *i_face_zone_id;      /* or nullptr */
+
+  /* Carrier fields at the current time step */
+  cs::lagr::carrier_bundle_view  carrier;
+
+};
+
+/*----------------------------------------------------------------------------
+ * Build the device tracking context.
+ *----------------------------------------------------------------------------*/
+
+static _track_context_t
+_track_context_build(void)
+{
+  const cs_mesh_t *m = cs_glob_mesh;
+  const cs_mesh_quantities_t *mq = cs_glob_mesh_quantities;
+  const cs_mesh_adjacencies_t *ma = cs_glob_mesh_adjacencies;
+  const cs_lagr_internal_condition_t *ic = cs_glob_lagr_internal_conditions;
+
+  _track_context_t tc;
+
+  tc.n_cells = m->n_cells;
+  tc.n_i_faces = m->n_i_faces;
+  tc.max_propagation_loops
+    = cs_glob_lagr_time_scheme->max_track_propagation_loops;
+  tc.wall_resolved = (cs_glob_wall_functions->iwallf == CS_WALL_F_DISABLED);
+  tc.c0 = cs_turb_crij_c0;
+
+  tc.cell_cells_idx = ma->cell_cells_idx;
+  tc.cell_i_faces = ma->cell_i_faces;
+  tc.cell_b_faces_idx = ma->cell_b_faces_idx;
+  tc.cell_b_faces = ma->cell_b_faces;
+  tc.cell_hb_faces_idx = ma->cell_hb_faces_idx;
+  tc.cell_hb_faces = ma->cell_hb_faces;
+  tc.i_face_cells = (const cs_lnum_2_t *)m->i_face_cells;
+  tc.i_face_vtx_idx = m->i_face_vtx_idx;
+  tc.i_face_vtx_lst = m->i_face_vtx_lst;
+  tc.b_face_vtx_idx = m->b_face_vtx_idx;
+  tc.b_face_vtx_lst = m->b_face_vtx_lst;
+  tc.vtx_coord = (const cs_real_3_t *)m->vtx_coord;
+  tc.i_face_cog = mq->i_face_cog;
+  tc.b_face_cog = mq->b_face_cog;
+  tc.cell_cen = mq->cell_cen;
+  tc.cell_vol = mq->cell_vol;
+
+  tc.b_type = cs_glob_lagr_boundary_conditions->elt_type;
+  tc.i_face_zone_id = (ic != nullptr) ? ic->i_face_zone_id : nullptr;
+
+  tc.carrier = cs_lagr_get_carrier_bundle_view(cs_get_lagr_extra_module(), 0);
+
+  return tc;
+}
+
+/*----------------------------------------------------------------------------
+ * Specular reflection of a vector with respect to a plane of unit normal n.
+ *----------------------------------------------------------------------------*/
+
+CS_F_HOST_DEVICE static inline void
+_reflect(const cs_real_t  n[3],
+         cs_real_t        v[3])
+{
+  const cs_real_t tmp = 2. * cs_math_3_dot_product(v, n);
+  for (int k = 0; k < 3; k++)
+    v[k] -= tmp * n[k];
+}
+
+/*----------------------------------------------------------------------------
+ * Rebound of a particle on a symmetry or rebound boundary face (same
+ * treatment as _boundary_treatment).
+ *
+ * parameters:
+ *   tc            <-- device tracking context
+ *   pv            <-- particle view
+ *   p_id          <-- particle id
+ *   p_info        <-> particle tracking info
+ *   b_type        <-- boundary type (CS_LAGR_SYM or CS_LAGR_REBOUND)
+ *   cell_id       <-- current cell id
+ *   intersect_pt  <-- intersection point with the face
+ *   face_norm     <-- face unit normal
+ *----------------------------------------------------------------------------*/
+
+CS_F_HOST_DEVICE static inline void
+_specular_rebound(const _track_context_t         &tc,
+                  const cs::lagr::particle_view  &pv,
+                  cs_lnum_t                       p_id,
+                  cs_lagr_tracking_info_t        *p_info,
+                  char                            b_type,
+                  cs_lnum_t                       cell_id,
+                  const cs_real_t                 intersect_pt[3],
+                  const cs_real_t                 face_norm[3])
+{
+  const double bc_epsilon = 1.e-6;
+
+  cs_real_t *particle_coord = pv.coords(p_id);
+  cs_real_t *particle_velocity = pv.velocity(p_id);
+  cs_real_t *particle_velocity_seen = pv.velocity_seen(p_id);
+
+  /* Restart from the face, slightly towards the cell center */
+  for (int k = 0; k < 3; k++) {
+    cs_real_t vect_cen = tc.cell_cen[cell_id][k] - intersect_pt[k];
+    p_info->start_coords[k] = intersect_pt[k] + bc_epsilon * vect_cen;
+  }
+
+  /* Ending point and particle velocity */
+  cs_real_t disp[3];
+  for (int k = 0; k < 3; k++)
+    disp[k] = particle_coord[k] - intersect_pt[k];
+  const cs_real_t tmp_x = 2. * cs_math_3_dot_product(disp, face_norm);
+  for (int k = 0; k < 3; k++)
+    particle_coord[k] -= tmp_x * face_norm[k];
+
+  _reflect(face_norm, particle_velocity);
+
+  /* Velocity seen */
+  for (int phase_id = 0; phase_id < tc.carrier.n_phases; phase_id++) {
+
+    const cs::lagr::carrier_view &f = tc.carrier.phase[phase_id];
+    cs_real_t *v_s = particle_velocity_seen + 3*phase_id;
+    const cs_real_t tmp = 2. * cs_math_3_dot_product(v_s, face_norm);
+
+    if (b_type == CS_LAGR_SYM || (f.rij.size() > 0 && tc.wall_resolved)) {
+      /* Symmetry, or wall-resolved computation (R.n / R_nn is singular at
+         the wall): specular reflection */
+      for (int k = 0; k < 3; k++)
+        v_s[k] -= tmp * face_norm[k];
+    }
+    else if (f.rij.size() > 0) {
+      /* Wall function: Rij.n / Rnn */
+      const cs_real_t *r_ij = f.rij.data() + 6*cell_id;
+      cs_real_t r_nn = cs_math_3_sym_33_3_dot_product(face_norm, r_ij,
+                                                      face_norm);
+      cs_real_t r_in[3];
+      cs_math_sym_33_3_product(r_ij, face_norm, r_in);
+      for (int k = 0; k < 3; k++)
+        v_s[k] -= r_in[k] / r_nn * tmp;
+    }
+    else {
+      /* EVM: u*^2 / r_nn = 1/sqrt(C0) as algebraic closure for SLM */
+      cs_real_3_t fluid_vel_tau;
+      for (int k = 0; k < 3; k++)
+        fluid_vel_tau[k] = f.vel(cell_id, k);
+      cs_real_t fluid_vel_n = cs_math_3_dot_product(fluid_vel_tau, face_norm);
+      for (int k = 0; k < 3; k++)
+        fluid_vel_tau[k] = fluid_vel_tau[k] - fluid_vel_n * face_norm[k];
+      cs_real_3_t dir_tau;
+      cs_math_3_normalize(fluid_vel_tau, dir_tau);
+      for (int k = 0; k < 3; k++) {
+        cs_real_t r_in_ov_rnn = face_norm[k] - dir_tau[k] / sqrt(tc.c0);
+        v_s[k] -= r_in_ov_rnn * tmp;
+      }
+    }
+  }
+}
+
+/*----------------------------------------------------------------------------
+ * Track a particle of the non cell-wise scheme across cells (same treatment
+ * as _local_propagation for the final stochastic location), on host or
+ * device.
+ *
+ * Particles reaching a situation not handled here (boundary type other than
+ * symmetry or rebound, internal condition, tracking inconsistency or loop
+ * limit) are left before the corresponding treatment, in the TO_SYNC
+ * state, so that _local_propagation resumes exactly at that point.
+ *
+ * parameters:
+ *   tc       <-- device tracking context
+ *   pv       <-- particle view
+ *   p_id     <-- particle id
+ *
+ * returns:
+ *   true if the particle was fully tracked, false if left to the host
+ *----------------------------------------------------------------------------*/
+
+CS_F_HOST_DEVICE static inline bool
+_track_particle(const _track_context_t         &tc,
+                const cs::lagr::particle_view  &pv,
+                cs_lnum_t                       p_id)
+{
+  cs_lagr_tracking_info_t *p_info
+    = reinterpret_cast<cs_lagr_tracking_info_t *>(pv.data(p_id));
+
+  cs_real_t *particle_coord = pv.coords(p_id);
+  cs_real_t *prev_location = p_info->start_coords;
+
+  const bool has_neighbor_face = pv.has_attr(CS_LAGR_NEIGHBOR_FACE_ID);
+  const bool has_yplus = pv.has_attr(CS_LAGR_YPLUS);
+
+  for (cs_lnum_t n_loops = 0; ; n_loops++) {
+
+    cs_lnum_t cell_id = pv.cell_id(p_id);
+    pv.cell_id_prev(p_id) = cell_id;
+
+    if (n_loops > tc.max_propagation_loops)
+      return false;
+
+    cs_real_t next_location[3];
+    for (int k = 0; k < 3; k++)
+      next_location[k] = particle_coord[k];
+
+    /* Dimensionless test: no movement ? */
+
+    const cs_real_t inv_ref_length = 1./cbrt(tc.cell_vol[cell_id]);
+    if (   fabs((next_location[0] - prev_location[0]) * inv_ref_length)
+           < 1e-15
+        && fabs((next_location[1] - prev_location[1]) * inv_ref_length)
+           < 1e-15
+        && fabs((next_location[2] - prev_location[2]) * inv_ref_length)
+           < 1e-15) {
+      p_info->state = CS_LAGR_PART_TREATED;
+      p_info->tracking_step_id = CS_LAGR_TRACK_STEP_COMPLETED;
+      return true;
+    }
+
+    /* Loop on faces to see if the particle trajectory crosses it */
+
+    cs_lnum_t exit_face = -1; /* id in [interior faces + boundary faces] */
+    double adist_min = 2.;
+    cs_real_t rel_disp_intersect = -1;
+    cs_real_t face_norm[3] = {0, 0, 0};
+    int n_in = 0, n_out = 0;
+
+    const cs_lnum_t n_cell_i_faces =   tc.cell_cells_idx[cell_id+1]
+                                     - tc.cell_cells_idx[cell_id];
+    const cs_lnum_t n_cell_b_faces =   tc.cell_b_faces_idx[cell_id+1]
+                                     - tc.cell_b_faces_idx[cell_id];
+    cs_lnum_t n_cell_faces = n_cell_i_faces + n_cell_b_faces;
+    if (tc.cell_hb_faces_idx != nullptr)
+      n_cell_faces +=   tc.cell_hb_faces_idx[cell_id+1]
+                      - tc.cell_hb_faces_idx[cell_id];
+
+    for (cs_lnum_t i = 0; i < n_cell_faces; i++) {
+
+      cs_lnum_t face_id, n_vertices;
+      const cs_lnum_t *face_connect;
+      const cs_real_t *face_cog;
+      int reorient_face = 1;
+
+      if (i < n_cell_i_faces) { /* Interior face */
+        face_id = tc.cell_i_faces[tc.cell_cells_idx[cell_id] + i];
+        if (cell_id == tc.i_face_cells[face_id][1])
+          reorient_face = -1;
+        cs_lnum_t vtx_start = tc.i_face_vtx_idx[face_id];
+        n_vertices = tc.i_face_vtx_idx[face_id+1] - vtx_start;
+        face_connect = tc.i_face_vtx_lst + vtx_start;
+        face_cog = tc.i_face_cog[face_id];
+      }
+      else { /* Boundary face */
+        cs_lnum_t j = i - n_cell_i_faces;
+        if (j < n_cell_b_faces)
+          face_id = tc.cell_b_faces[tc.cell_b_faces_idx[cell_id] + j];
+        else {
+          j -= n_cell_b_faces;
+          face_id = tc.cell_hb_faces[tc.cell_hb_faces_idx[cell_id] + j];
+        }
+        cs_lnum_t vtx_start = tc.b_face_vtx_idx[face_id];
+        n_vertices = tc.b_face_vtx_idx[face_id+1] - vtx_start;
+        face_connect = tc.b_face_vtx_lst + vtx_start;
+        face_cog = tc.b_face_cog[face_id];
+      }
+
+      int n_crossings[2] = {0, 0};
+
+      double t = cs_geom_segment_intersect_face(reorient_face,
+                                                n_vertices,
+                                                face_connect,
+                                                tc.vtx_coord,
+                                                face_cog,
+                                                prev_location,
+                                                next_location,
+                                                n_crossings,
+                                                face_norm);
+
+      n_in += n_crossings[0];
+      n_out += n_crossings[1];
+
+      /* Store the nearest intersection */
+      if (t < adist_min && t >= 0) {
+        exit_face = face_id;
+        if (i >= n_cell_i_faces)
+          exit_face += tc.n_i_faces;
+        rel_disp_intersect = t;
+        adist_min = rel_disp_intersect;
+      }
+    }
+
+    /* Particle not truly within the current cell: repositioning on host */
+
+    if (n_in != n_out || (n_in == 0 && n_out == 0))
+      return false;
+
+    if (exit_face >= 0 && exit_face < tc.n_i_faces) {
+
+      /* Particle moves to the neighbor cell */
+
+      const cs_lnum_t face_id = exit_face;
+
+      if (tc.i_face_zone_id != nullptr && tc.i_face_zone_id[face_id] >= 0)
+        return false;  /* internal condition: host treatment */
+
+      p_info->last_face_id = exit_face;
+      if (has_neighbor_face)
+        pv.attr_lnum(p_id, CS_LAGR_NEIGHBOR_FACE_ID) = -1;
+
+      const cs_lnum_t c_id1 = tc.i_face_cells[face_id][0];
+      const cs_lnum_t c_id2 = tc.i_face_cells[face_id][1];
+      cell_id = (cell_id == c_id1) ? c_id2 : c_id1;
+      pv.cell_id(p_id) = cell_id;
+
+      /* Particle changes rank or crosses a periodicity */
+      if (cell_id >= tc.n_cells) {
+        p_info->state = CS_LAGR_PART_TO_SYNC_NEXT;
+        if (has_yplus)
+          pv.attr_real(p_id, CS_LAGR_YPLUS) = - 1.;
+        return true;
+      }
+
+    }
+    else if (exit_face >= tc.n_i_faces) {
+
+      /* Particle reaches a boundary face */
+
+      const cs_lnum_t face_id = exit_face - tc.n_i_faces;
+      const char b_type = tc.b_type[face_id];
+
+      if (b_type != CS_LAGR_SYM && b_type != CS_LAGR_REBOUND)
+        return false;  /* other boundary types: host treatment */
+
+      cs_real_t intersect_pt[3];
+      for (int k = 0; k < 3; k++)
+        intersect_pt[k] =   (particle_coord[k] - prev_location[k])
+                          * rel_disp_intersect + prev_location[k];
+
+      _specular_rebound(tc, pv, p_id, p_info, b_type, cell_id,
+                        intersect_pt, face_norm);
+
+      p_info->last_face_id = face_id;
+
+    }
+    else {
+
+      /* Final location reached */
+
+      p_info->state = CS_LAGR_PART_TREATED;
+      p_info->tracking_step_id = CS_LAGR_TRACK_STEP_COMPLETED;
+      return true;
+
+    }
+  }
+}
+
+/*----------------------------------------------------------------------------
+ * Check whether the particle tracking of the non cell-wise scheme can use
+ * the device tracking.
+ *
+ * parameters:
+ *   events   <-- boundary events structure, or nullptr
+ *----------------------------------------------------------------------------*/
+
+static bool
+_track_dispatch_is_available(const cs_lagr_event_set_t  *events)
+{
+  const cs_lagr_model_t *lagr_model = cs_glob_lagr_model;
+  const cs_lagr_time_scheme_t *time_scheme = cs_glob_lagr_time_scheme;
+
+  return (   time_scheme->particles_on_device > 0
+          && time_scheme->cell_wise_integ == 0
+          && time_scheme->t_order == 1
+          && time_scheme->max_perio_or_rank_crossed > 1
+          && lagr_model->deposition <= 0
+          && lagr_model->physical_model == CS_LAGR_PHYS_OFF
+          && events == nullptr
+          && cs_glob_lagr_boundary_interactions->has_part_impact_nbr == 0);
+}
+
+/*----------------------------------------------------------------------------
+ * Track the particles of the non cell-wise scheme in a single dispatch
+ * loop, on the accelerator if available.
+ *
+ * parameters:
+ *   p_set           <-> particle set
+ *   particle_range  <-- range of particles to track
+ *
+ * returns:
+ *   number of particles left to the host tracking
+ *----------------------------------------------------------------------------*/
+
+static cs_gnum_t
+_track_dispatch(cs_lagr_particle_set_t  &p_set,
+                const cs_lnum_t          particle_range[2])
+{
+  CS_PROFILE_FUNC_RANGE();
+
+  const cs::lagr::particle_view pv = p_set.view();
+  const cs_lnum_t p_s_id = particle_range[0];
+  const cs_lnum_t n_p = particle_range[1] - particle_range[0];
+
+  cs_dispatch_context ctx;
+  ctx.set_use_gpu(cs_glob_lagr_time_scheme->particles_on_device > 0);
+
+  /* The context exceeds the kernel parameter space: pass it through
+     device-accessible memory */
+
+  _track_context_t *_tc = nullptr;
+  CS_MALLOC_HD(_tc, 1, _track_context_t, cs_alloc_mode);
+  new (_tc) _track_context_t(_track_context_build());
+  const _track_context_t *tc = _tc;
+
+  cs_gnum_t n_host = 0;
+
+  ctx.parallel_for_reduce_sum
+    (n_p, n_host, [=] CS_F_HOST_DEVICE
+     (cs_lnum_t i, CS_DISPATCH_REDUCER_TYPE(cs_gnum_t) &n_h)
+  {
+    const cs_lnum_t p_id = p_s_id + i;
+    const cs_lagr_tracking_info_t *p_info
+      = reinterpret_cast<const cs_lagr_tracking_info_t *>(pv.data(p_id));
+
+    if (p_info->state != CS_LAGR_PART_TO_SYNC)
+      return;
+
+    if (! _track_particle(*tc, pv, p_id))
+      n_h += 1;
+  });
+
+  ctx.wait();
+
+  _tc->~_track_context_t();
+  CS_FREE(_tc);
+
+  return n_host;
+}
+
 /*! (DOXYGEN_SHOULD_SKIP_THIS) \endcond */
 
 /*============================================================================
@@ -4620,7 +5085,14 @@ cs_lagr_integ_track_particles(const cs_real_t  visc_length[],
     }
   } /* end resol_sde */
 
-  if (particles_on_device) {
+  /* Device tracking of the first displacement stage (the following ones
+     only concern the few particles crossing a periodicity or rank
+     boundary, and remain on host) */
+
+  const bool track_on_device
+    = (resol_sde && _track_dispatch_is_available(events));
+
+  if (particles_on_device && !track_on_device) {
     CS_PROFILE_RANGE("lagr_particles_d2h");
     _prefetch_d2h(p_set.p_buffer, p_set.p_am->extents * p_set.n_particles);
   }
@@ -4636,8 +5108,22 @@ cs_lagr_integ_track_particles(const cs_real_t  visc_length[],
   /* Main loop on particles: global propagation */
   while (continue_displacement) {
 
+    bool host_propagation = true;
+
+    if (track_on_device && displacement_step_id == 0) {
+      cs_gnum_t n_host = _track_dispatch(p_set, particle_range);
+      {
+        CS_PROFILE_RANGE("lagr_particles_d2h");
+        _prefetch_d2h(p_set.p_buffer,
+                      p_set.p_am->extents * p_set.n_particles);
+      }
+      host_propagation = (n_host > 0);
+    }
+
     /* Local propagation */
-    for (cs_lnum_t p_id = particle_range[0]; p_id < particle_range[1]; p_id++)
+    for (cs_lnum_t p_id = particle_range[0];
+         host_propagation && p_id < particle_range[1];
+         p_id++)
     {
       cs_lagr_tracking_info_t *p_info = _tracking_info(p_set, p_id);
       cs_lagr_tracking_state_t cur_part_state = p_info->state;

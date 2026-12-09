@@ -810,7 +810,7 @@ _update_boundary_face_type(void)
 
   const cs_mesh_t *mesh = cs_glob_mesh;
 
-  CS_REALLOC(bcs->elt_type, mesh->n_b_faces, char);
+  CS_REALLOC_HD(bcs->elt_type, mesh->n_b_faces, char, cs_alloc_mode);
 
   for (cs_lnum_t i = 0; i < mesh->n_b_faces; i++)
     bcs->elt_type[i] = 0;
