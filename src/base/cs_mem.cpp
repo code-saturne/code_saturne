@@ -3559,6 +3559,55 @@ cs_prefetch_d2h(void    *ptr,
 
 /*----------------------------------------------------------------------------*/
 /*!
+ * \brief Prefetch data from device to host.
+ *
+ * This function should only be used on arrays using shared host and device
+ * memory, shuch as those allocated using CS_ALLOC_HOST_DEVICE_SHARED.
+ * It should be usable on a subset of such an array.
+ *
+ * \param [in]  ptr     pointer to data to prefetch
+ * \param [in]  size    number of bytes to prefetch
+ * \param [in]  stream  stream used for prefetching
+ */
+/*----------------------------------------------------------------------------*/
+
+void
+cs_prefetch_d2h(void                         *ptr,
+                [[maybe_unused]] size_t       size,
+                [[maybe_unused]] cs_stream_t  stream)
+{
+  if (ptr == nullptr)
+    return;
+
+#if defined(HAVE_CUDA)
+
+#if CUDART_VERSION >= 13'00'0
+  CS_CUDA_CHECK(cudaMemPrefetchAsync(ptr, size,
+                                     {.type = cudaMemLocationTypeHostNuma,
+                                      .id = 0}, 0, stream));
+#else
+  CS_CUDA_CHECK(cudaMemPrefetchAsync(ptr, size, cudaCpuDeviceId, stream));
+#endif
+
+#elif defined(HAVE_HIP)
+
+  CS_HIP_CHECK(hipMemPrefetchAsync(ptr, size, hipCpuDeviceId, stream));
+
+#elif defined(SYCL_LANGUAGE_VERSION)
+
+  cs_glob_sycl_queue.prefetch(ptr, size);
+
+#elif defined(HAVE_OPENMP_TARGET)
+
+  char *host_ptr = (char *)ptr;
+  #pragma omp target exit data map(from:host_ptr[:size]) \
+    nowait device(_omp_target_device_id)
+
+#endif
+}
+
+/*----------------------------------------------------------------------------*/
+/*!
  * \brief Copy data from host to device.
  *
  * This function should be usable on subsets of arrays allocated on the host

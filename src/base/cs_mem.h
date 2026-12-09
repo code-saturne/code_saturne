@@ -1194,6 +1194,38 @@ cs_prefetch_d2h([[maybe_unused]] void    *ptr,
 
 /*----------------------------------------------------------------------------*/
 /*!
+ * \brief Prefetch data from device to host.
+ *
+ * This function should only be used on arrays using shared host and device
+ * memory, shuch as those allocated using CS_ALLOC_HOST_DEVICE_SHARED.
+ * It should be usable on a subset of such an array.
+ *
+ * \param [in]  ptr     pointer to data to prefetch
+ * \param [in]  size    number of bytes to prefetch
+ * \param [in]  stream  stream used for prefetching
+ */
+/*----------------------------------------------------------------------------*/
+
+#if defined(HAVE_ACCEL)
+
+void
+cs_prefetch_d2h(void                         *ptr,
+                [[maybe_unused]] size_t       size,
+                [[maybe_unused]] cs_stream_t  stream);
+
+#else
+
+inline void
+cs_prefetch_d2h([[maybe_unused]] void         *ptr,
+                [[maybe_unused]] size_t        size,
+                [[maybe_unused]] cs_stream_t   stream)
+{
+}
+
+#endif
+
+/*----------------------------------------------------------------------------*/
+/*!
  * \brief Wait for asynchronous memory operations between device and
  *             pinned host memory to finish.
  */
