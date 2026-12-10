@@ -1510,6 +1510,29 @@ typedef struct cs_lagr_particle_set_t {
 
   /*--------------------------------------------------------------------------*/
   /*!
+   * \brief Gather particles of the set: particle r_s + i (0 <= i < n) of
+   *        the result is particle src_id[i] of the current set, in a
+   *        dispatch loop (on the accelerator if use_gpu is true).
+   *
+   * Source ids may be anywhere in the set (and in device-accessible
+   * memory); other particles are unchanged.
+   *
+   * \param[in]  r_s      first destination id
+   * \param[in]  n        number of gathered particles
+   * \param[in]  src_id   source id of each gathered particle
+   * \param[in]  use_gpu  use the accelerator if available
+   */
+  /*--------------------------------------------------------------------------*/
+
+  CS_F_HOST
+  void
+  gather(cs_lnum_t        r_s,
+         cs_lnum_t        n,
+         const cs_lnum_t  src_id[],
+         bool             use_gpu);
+
+  /*--------------------------------------------------------------------------*/
+  /*!
    * \brief Copy the data of a particle to another one in the set.
    *
    * \param[in]  dest  id of destination particle

@@ -1055,6 +1055,67 @@ cs_lagr_particle_set_t::reorder(const cs_lnum_t  dest_id[])
 
 /*----------------------------------------------------------------------------*/
 /*!
+ * \brief Gather particles of the set: particle r_s + i (0 <= i < n) of the
+ *        result is particle src_id[i] of the current set, in a dispatch
+ *        loop (on the accelerator if use_gpu is true).
+ *
+ * Each block of data (structure of arrays) is gathered by 4-byte words
+ * through a temporary buffer, then copied back.
+ *
+ * \param[in]  r_s      first destination id
+ * \param[in]  n        number of gathered particles
+ * \param[in]  src_id   source id of each gathered particle
+ * \param[in]  use_gpu  use the accelerator if available
+ */
+/*----------------------------------------------------------------------------*/
+
+void
+cs_lagr_particle_set_t::gather(cs_lnum_t        r_s,
+                               cs_lnum_t        n,
+                               const cs_lnum_t  src_id[],
+                               bool             use_gpu)
+{
+  if (n < 1)
+    return;
+
+  size_t max_size = 0;
+  for (int f_id = 0; f_id < _p_am.n_fields; f_id++)
+    max_size = cs::max(max_size, _p_am.field_size[f_id]);
+
+  cs_dispatch_context ctx;
+  ctx.set_use_gpu(use_gpu);
+
+  uint32_t *tmp = nullptr;
+  CS_MALLOC_HD(tmp, (max_size/4) * n, uint32_t,
+               (use_gpu) ? cs_alloc_mode_device : CS_ALLOC_HOST);
+
+  unsigned char *buf = _p_buffer.data();
+  const size_t n_max = n_particles_max;
+
+  /* Explicit loop on fields (no device lambda inside another lambda) */
+  for (int f_id = 0; f_id < _p_am.n_fields; f_id++) {
+    const size_t f_size = _p_am.field_size[f_id];
+    assert(f_size % 4 == 0);
+    uint32_t *b
+      = reinterpret_cast<uint32_t *>(buf + n_max*_p_am.field_displ[f_id]);
+    const cs_lnum_t w = f_size / 4;
+    const cs_lnum_t n_w = n * w;
+    ctx.parallel_for(n_w, [=] CS_F_HOST_DEVICE (cs_lnum_t k) {
+      const cs_lnum_t p = k / w;
+      tmp[k] = b[(size_t)w*src_id[p] + (k - w*p)];
+    });
+    ctx.parallel_for(n_w, [=] CS_F_HOST_DEVICE (cs_lnum_t k) {
+      b[(size_t)w*r_s + k] = tmp[k];
+    });
+  }
+
+  ctx.wait();
+
+  CS_FREE(tmp);
+}
+
+/*----------------------------------------------------------------------------*/
+/*!
  * \brief Prefetch the data of the first particles of the set to the device,
  *        on the stream of the dispatch loops on particles.
  *
