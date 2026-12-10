@@ -579,6 +579,11 @@ The list of third-party software usable with code_saturne is provided here:
   PyQt5 is supported since 2016, and PySide6 support is almost complete.
   PyQt6 support is still at an experimental stage.
 
+* [pyqtgraph](https://www.pyqtgraph.org) is required by the convergence
+  monitoring tool (`code_saturne trackcvg`). It is a pure Python package
+  (MIT license), using the Qt binding already used by the GUI, and is
+  available through pip, conda-forge, and most Linux distributions.
+
 * [HDF5](https://www.hdfgroup.org/solutions/hdf5/)
   is necessary for MED, and may also be used by CGNS.
 

@@ -501,7 +501,7 @@ class _RegexHighlighter(QtGui.QSyntaxHighlighter):
 
         # Standard C/C++ keywords + Code_Saturne-specific identifiers.
         c_kw = ['if', 'else', 'for', 'switch', 'while',
-                '\#', 'include', 'pass', 'return', 'del', 'delete',
+                r'\#', 'include', 'pass', 'return', 'del', 'delete',
                 'assert', 'true', 'false', 'continue', 'break',
                 'fprintf', 'bft_printf', 'bft_printf_flush', 'bft_error',
                 'cs_real_t', 'cs_lnum_t', 'cs_real_3_t',
@@ -526,12 +526,12 @@ class _RegexHighlighter(QtGui.QSyntaxHighlighter):
 
         # Operators
         self.op = ['=', '==', '!=', '<', '>', '<=', '>=',
-                   '\+', '-', '\*', '/', '\%', '\*\*',
-                   '\+=', '-=', '\*=', '/=', '->', '=>',
-                   '\^', '\|', '\&', '\|\|', '\&\&']
+                   r'\+', '-', r'\*', '/', r'\%', r'\*\*',
+                   r'\+=', '-=', r'\*=', '/=', '->', '=>',
+                   r'\^', r'\|', r'\&', r'\|\|', r'\&\&']
 
         # Braces
-        self.br = ['\(', '\)', '\{', '\}', '\[', '\]']
+        self.br = [r'\(', r'\)', r'\{', r'\}', r'\[', r'\]']
 
         # Build rules using the appropriate regex class.
         self._build_rules()
