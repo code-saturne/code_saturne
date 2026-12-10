@@ -231,8 +231,7 @@ inline static cs_lagr_tracking_info_t *
 _tracking_info(cs_lagr_particle_set_t  &p_set,
                cs_lnum_t                p_id)
 {
-  return (cs_lagr_tracking_info_t *)(  p_set.p_buffer
-                                     + p_set.p_am->extents*p_id);
+  return (cs_lagr_tracking_info_t *)(p_set.tracking_info_ptr(p_id));
 }
 
 /*----------------------------------------------------------------------------
@@ -250,8 +249,7 @@ inline static const cs_lagr_tracking_info_t *
 _get_tracking_info(cs_lagr_particle_set_t   &p_set,
                    cs_lnum_t                 p_id)
 {
-  return (const cs_lagr_tracking_info_t *)
-    (p_set.p_buffer + p_set.p_am->extents*p_id);
+  return (const cs_lagr_tracking_info_t *)(p_set.tracking_info_ptr(p_id));
 }
 
 /*----------------------------------------------------------------------------
@@ -3381,17 +3379,28 @@ _exchange_particles(const cs_halo_t         *halo,
     int  request_count = 0;
     const int  local_rank = cs_glob_rank_id;
 
+    /* Particles are exchanged as contiguous records, received in a
+       temporary buffer (particle data is stored by structure of arrays) */
+
+    cs_lnum_t n_recv_max = 0;
+    for (rank = 0; rank < halo->n_c_domains; rank++)
+      n_recv_max = cs::max(n_recv_max,
+                           lag_halo->recv_shift[rank]
+                           + lag_halo->recv_count[rank]);
+
+    unsigned char *recv_buf_all = nullptr;
+    CS_MALLOC(recv_buf_all, tot_extents*n_recv_max, unsigned char);
+
     /* Receive data from distant ranks */
 
     for (rank = 0; rank < halo->n_c_domains; rank++) {
 
-      cs_lnum_t shift =   p_set.n_particles
-                        + lag_halo->recv_shift[rank];
+      cs_lnum_t shift = lag_halo->recv_shift[rank];
 
       if (lag_halo->recv_count[rank] > 0) {
 
         if (halo->c_domain_rank[rank] != local_rank) {
-          void  *recv_buf = p_set.p_buffer + tot_extents*shift;
+          void  *recv_buf = recv_buf_all + tot_extents*shift;
           n_recv_particles += lag_halo->recv_count[rank];
           MPI_Irecv(recv_buf,
                     lag_halo->recv_count[rank],
@@ -3441,6 +3450,17 @@ _exchange_particles(const cs_halo_t         *halo,
 
     MPI_Waitall(request_count, lag_halo->request, lag_halo->status);
 
+    for (rank = 0; rank < halo->n_c_domains; rank++) {
+      if (halo->c_domain_rank[rank] == local_rank)
+        continue;
+      const cs_lnum_t shift = lag_halo->recv_shift[rank];
+      for (cs_lnum_t i = 0; i < lag_halo->recv_count[rank]; i++)
+        p_set.unpack(recv_buf_all + tot_extents*(shift + i),
+                     p_set.n_particles + shift + i);
+    }
+
+    CS_FREE(recv_buf_all);
+
   }
 #endif /* defined(HAVE_MPI) */
 
@@ -3458,12 +3478,9 @@ _exchange_particles(const cs_halo_t         *halo,
 
       n_recv_particles += lag_halo->send_count[local_rank_id];
 
-      for (cs_lnum_t i = 0; i < lag_halo->send_count[local_rank_id]; i++) {
-        memcpy(p_set.p_buffer + tot_extents*(recv_shift + i),
-               lag_halo->send_buf + tot_extents*(send_shift + i),
-               tot_extents);
-
-      }
+      for (cs_lnum_t i = 0; i < lag_halo->send_count[local_rank_id]; i++)
+        p_set.unpack(lag_halo->send_buf + tot_extents*(send_shift + i),
+                     recv_shift + i);
     }
   }
 
@@ -3596,7 +3613,6 @@ _sync_particle_set(cs_lagr_particle_set_t  &p_set,
   cs_lagr_track_builder_t  *builder = _particle_track_builder;
   cs_lagr_halo_t  *lag_halo = builder->halo;
 
-  const cs_lagr_attribute_map_t *p_am = p_set.p_am;
   const size_t extents = p_set.p_am->extents;
 
   const cs_mesh_t  *mesh = cs_glob_mesh;
@@ -3756,9 +3772,7 @@ _sync_particle_set(cs_lagr_particle_set_t  &p_set,
 
       } /* End of periodicity treatment */
 
-      memcpy(lag_halo->send_buf + extents*shift,
-             p_set.p_buffer + extents*p_id,
-             extents);
+      p_set.pack(p_id, lag_halo->send_buf + extents*shift);
 
       lag_halo->send_count[rank] += 1;
 
@@ -3776,10 +3790,7 @@ _sync_particle_set(cs_lagr_particle_set_t  &p_set,
     else if (cur_part_state < CS_LAGR_PART_OUT) {
 
       if (particle_count + particle_range[0] < p_id) {
-        memcpy(p_set.p_buffer + p_am->extents*
-                                        (particle_count +  particle_range[0]),
-               p_set.p_buffer + p_am->extents*p_id,
-               p_am->extents);
+        p_set.copy_particle(particle_count + particle_range[0], p_id);
       }
 
       particle_count += 1;
@@ -3995,23 +4006,17 @@ _finalize_displacement(cs_lagr_particle_set_t &p_set)
 {
   CS_PROFILE_FUNC_RANGE();
 
-  const cs_lagr_attribute_map_t  *p_am = p_set.p_am;
   const cs_lnum_t  n_cells = cs_glob_mesh->n_cells;
 
   const cs_lnum_t n_particles = p_set.n_particles;
 
-  cs_lnum_t *cell_idx;
-  unsigned char *swap_buffer;
-  size_t swap_buffer_size = p_am->extents * ((size_t)n_particles);
-
+  cs_lnum_t *cell_idx, *dest_id;
   CS_MALLOC(cell_idx, n_cells+1, cs_lnum_t);
-  CS_MALLOC(swap_buffer, swap_buffer_size, unsigned char);
+  CS_MALLOC(dest_id, n_particles, cs_lnum_t);
 
   /* Cell index (count first) */
 
   cs_array_lnum_fill_zero(n_cells + 1, cell_idx);
-
-  /* Copy unordered particle data to buffer */
 
   for (cs_lnum_t p_id = 0; p_id < n_particles; p_id++) {
 
@@ -4022,10 +4027,6 @@ _finalize_displacement(cs_lagr_particle_set_t &p_set)
            && cur_part_state != CS_LAGR_PART_TO_SYNC);
 
     cs_lnum_t cell_id = p_set.attr_lnum(p_id, CS_LAGR_CELL_ID);
-
-    memcpy(swap_buffer + p_am->extents*p_id,
-           p_set.p_buffer + p_am->extents*p_id,
-           p_am->extents);
 
     cell_idx[cell_id+1] += 1;
 
@@ -4038,29 +4039,23 @@ _finalize_displacement(cs_lagr_particle_set_t &p_set)
 
   assert(n_particles == cell_idx[n_cells]);
 
-  /* Now copy particle data and update some statistics */
-
-  const cs_lnum_t p_extents = p_set.p_am->extents;
-  const cs_lnum_t cell_num_displ = p_set.p_am->displ[0][CS_LAGR_CELL_ID];
+  /* New particle ids (stable ordering by cell), and reordering */
 
   for (cs_lnum_t p_id = 0; p_id < n_particles; p_id++) {
 
-    cs_lnum_t cell_id
-      = *((const cs_lnum_t *)(swap_buffer + p_extents*p_id + cell_num_displ));
+    cs_lnum_t cell_id = p_set.attr_lnum(p_id, CS_LAGR_CELL_ID);
 
     assert(cell_id > -1);
 
-    cs_lnum_t particle_id = cell_idx[cell_id];
+    dest_id[p_id] = cell_idx[cell_id];
 
     cell_idx[cell_id] += 1;
 
-    memcpy(p_set.p_buffer + p_am->extents*particle_id,
-           swap_buffer + p_am->extents*p_id,
-           p_am->extents);
-
   }
 
-  CS_FREE(swap_buffer);
+  p_set.reorder(dest_id);
+
+  CS_FREE(dest_id);
   CS_FREE(cell_idx);
 
   if (cs_glob_lagr_model->verbosity >= 2) {
@@ -4890,8 +4885,7 @@ cs_lagr_integ_track_particles(const cs_real_t  visc_length[],
 
   if (particles_on_device) {
     CS_PROFILE_RANGE("lagr_particles_h2d");
-    cs_lagr_prefetch_h2d(p_set.p_buffer,
-                         p_set.p_am->extents * p_set.n_particles);
+    p_set.prefetch_h2d(p_set.n_particles);
   }
 
   _initialize_displacement(p_set, particle_range, resol_sde);
@@ -5110,8 +5104,7 @@ cs_lagr_integ_track_particles(const cs_real_t  visc_length[],
 
   if (particles_on_device && !track_on_device) {
     CS_PROFILE_RANGE("lagr_particles_d2h");
-    cs_lagr_prefetch_d2h(p_set.p_buffer,
-                         p_set.p_am->extents * p_set.n_particles);
+    p_set.prefetch_d2h(p_set.n_particles);
   }
 
   _append_new_particles(p_set, particle_range, &n_new_particles);
@@ -5131,8 +5124,7 @@ cs_lagr_integ_track_particles(const cs_real_t  visc_length[],
       cs_gnum_t n_host = _track_dispatch(p_set, particle_range);
       {
         CS_PROFILE_RANGE("lagr_particles_d2h");
-        cs_lagr_prefetch_d2h(p_set.p_buffer,
-                             p_set.p_am->extents * p_set.n_particles);
+        p_set.prefetch_d2h(p_set.n_particles);
       }
       host_propagation = (n_host > 0);
     }

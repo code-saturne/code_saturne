@@ -2893,8 +2893,18 @@ cs_lagr_stat_update_all_incr(cs_lagr_particle_set_t &p_set,
                              const cs_real_t         rel_time)
 {
   const cs_time_step_t  *ts = cs_glob_time_step;
-  unsigned char *particle
-    = p_set.p_buffer + p_set.p_am->extents * p_id;
+
+  /* Particle-based data functions receive a contiguous particle record
+     (built on first use) */
+  unsigned char *particle = nullptr;
+  auto particle_record = [&]() -> const unsigned char * {
+    if (particle == nullptr) {
+      CS_MALLOC(particle, p_set.p_am->extents, unsigned char);
+      p_set.pack(p_id, particle);
+    }
+    return particle;
+  };
+
   const cs_real_t *dt_val = _dt_val();
   cs_lnum_t dt_mult = (cs_glob_time_step->is_local) ? 1 : 0;
 
@@ -2945,7 +2955,7 @@ cs_lagr_stat_update_all_incr(cs_lagr_particle_set_t &p_set,
       p_weight = p_set.attr_real(p_id, CS_LAGR_STAT_WEIGHT);
     else
       mwa->p_data_func(mwa->data_input,
-                       particle, //TODO use p_set function
+                       particle_record(),
                        p_set.p_am,
                        &p_weight);
 
@@ -3012,7 +3022,8 @@ cs_lagr_stat_update_all_incr(cs_lagr_particle_set_t &p_set,
               cs_real_t *pval = nullptr;
               if (mt->p_data_func != nullptr) {
                 CS_MALLOC(pval, mt->data_dim, cs_real_t);
-                mt->p_data_func(mt->data_input, particle, p_set.p_am, pval);
+                mt->p_data_func(mt->data_input, particle_record(),
+                                p_set.p_am, pval);
               }
               else {
                 pval = p_set.attr_real_ptr(p_id, attr_id);
@@ -3144,6 +3155,8 @@ cs_lagr_stat_update_all_incr(cs_lagr_particle_set_t &p_set,
       }
     }
   } /* end loop on weight accumulators */
+
+  CS_FREE(particle);
 }
 
 /*----------------------------------------------------------------------------*/
@@ -4028,7 +4041,7 @@ _update_all_incr_dispatch(cs_lagr_particle_set_t  &p_set,
 
   CS_PROFILE_FUNC_RANGE();
 
-  cs_lagr_prefetch_h2d(p_set.p_buffer, p_set.p_am->extents * n_particles);
+  p_set.prefetch_h2d(n_particles);
 
   const cs::lagr::particle_view pv = p_set.view();
 
@@ -4069,7 +4082,7 @@ _update_all_incr_dispatch(cs_lagr_particle_set_t  &p_set,
     CS_FREE(cell_s);
     CS_FREE(cell_e);
     CS_FREE(_sc);
-    cs_lagr_prefetch_d2h(p_set.p_buffer, p_set.p_am->extents * n_particles);
+    p_set.prefetch_d2h(n_particles);
     return false;
   }
 
@@ -4190,7 +4203,7 @@ _update_all_incr_dispatch(cs_lagr_particle_set_t  &p_set,
   CS_FREE(cell_e);
   CS_FREE(_sc);
 
-  cs_lagr_prefetch_d2h(p_set.p_buffer, p_set.p_am->extents * n_particles);
+  p_set.prefetch_d2h(n_particles);
 
   return true;
 }

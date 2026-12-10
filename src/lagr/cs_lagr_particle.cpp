@@ -735,9 +735,7 @@ cs_lagr_part_copy(cs_lnum_t  dest,
                   cs_lnum_t  src)
 {
   cs_lagr_particle_set_t  *p_set = cs_glob_lagr_particle_set;
-  memcpy(p_set->p_buffer + p_set->p_am->extents*(dest),
-         p_set->p_buffer + p_set->p_am->extents*(src),
-         p_set->p_am->extents);
+  p_set->copy_particle(dest, src);
   cs_real_t random = -1;
   cs_random_uniform(1, &random);
   p_set->attr_real(dest, CS_LAGR_RANDOM_VALUE) = random;
@@ -1004,6 +1002,100 @@ cs_lagr_prefetch_d2h(void    *ptr,
 
 /*----------------------------------------------------------------------------*/
 /*!
+ * \brief Reorder the particles of the set.
+ *
+ * Each block of data (structure of arrays) is permuted through a temporary
+ * buffer.
+ *
+ * \param[in]  dest_id  new id of each particle (permutation of
+ *                      [0, n_particles[)
+ */
+/*----------------------------------------------------------------------------*/
+
+void
+cs_lagr_particle_set_t::reorder(const cs_lnum_t  dest_id[])
+{
+  const cs_lnum_t n = n_particles;
+  const size_t n_max = n_particles_max;
+
+  size_t max_size = 0;
+  for_each_field_([&](ptrdiff_t f_displ, size_t f_size) {
+    CS_UNUSED(f_displ);
+    max_size = cs::max(max_size, f_size);
+  });
+
+  unsigned char *tmp = nullptr;
+  CS_MALLOC(tmp, max_size*n, unsigned char);
+
+  unsigned char *buf = _p_buffer.data();
+
+  for_each_field_([&](ptrdiff_t f_displ, size_t f_size) {
+    unsigned char *b = buf + n_max*f_displ;
+    if (f_size == 8) {
+      const uint64_t *src = reinterpret_cast<const uint64_t *>(b);
+      uint64_t *t = reinterpret_cast<uint64_t *>(tmp);
+      for (cs_lnum_t p_id = 0; p_id < n; p_id++)
+        t[dest_id[p_id]] = src[p_id];
+    }
+    else if (f_size == 4) {
+      const uint32_t *src = reinterpret_cast<const uint32_t *>(b);
+      uint32_t *t = reinterpret_cast<uint32_t *>(tmp);
+      for (cs_lnum_t p_id = 0; p_id < n; p_id++)
+        t[dest_id[p_id]] = src[p_id];
+    }
+    else {
+      for (cs_lnum_t p_id = 0; p_id < n; p_id++)
+        memcpy(tmp + f_size*dest_id[p_id], b + f_size*p_id, f_size);
+    }
+    memcpy(b, tmp, f_size*n);
+  });
+
+  CS_FREE(tmp);
+}
+
+/*----------------------------------------------------------------------------*/
+/*!
+ * \brief Prefetch the data of the first particles of the set to the device,
+ *        on the stream of the dispatch loops on particles.
+ *
+ * \param[in]  n  number of particles
+ */
+/*----------------------------------------------------------------------------*/
+
+void
+cs_lagr_particle_set_t::prefetch_h2d(cs_lnum_t  n) const
+{
+  const unsigned char *buf = _p_buffer.data();
+  const size_t n_max = n_particles_max;
+  for_each_field_([&](ptrdiff_t f_displ, size_t f_size) {
+    cs_prefetch_h2d(buf + n_max*f_displ, n*f_size, _particle_loops_stream());
+  });
+}
+
+/*----------------------------------------------------------------------------*/
+/*!
+ * \brief Prefetch the data of the first particles of the set to the host
+ *        after the dispatch loops on particles, and wait for completion.
+ *
+ * \param[in]  n  number of particles
+ */
+/*----------------------------------------------------------------------------*/
+
+void
+cs_lagr_particle_set_t::prefetch_d2h(cs_lnum_t  n)
+{
+  unsigned char *buf = _p_buffer.data();
+  const size_t n_max = n_particles_max;
+  for_each_field_([&](ptrdiff_t f_displ, size_t f_size) {
+    cs_prefetch_d2h(buf + n_max*f_displ, n*f_size, _particle_loops_stream());
+  });
+
+  cs_dispatch_context ctx;
+  ctx.wait();
+}
+
+/*----------------------------------------------------------------------------*/
+/*!
  * \brief Dump a cs_lagr_particle_set_t structure
  *
  * \param[in]  p_set  cs_lagr_particle_t structure to dump
@@ -1059,6 +1151,7 @@ cs_lagr_attribute_map_t::cs_lagr_attribute_map_t()
   extents = 0;
   lb = 0;
   n_time_vals = 0;
+  n_fields = 0;
 
   for (int i_attr = 0; i_attr < CS_LAGR_N_ATTRIBUTES; i_attr++) {
     cs_lagr_attribute_t attr = static_cast<cs_lagr_attribute_t>(i_attr);
@@ -1219,6 +1312,42 @@ cs_lagr_attribute_map_t::cs_lagr_attribute_map_t
     extents = _align_extents(extents);
   }
 
+  /* Attribute sizes in device-accessible memory (particle views) */
+
+  _size_hd.reshape(CS_LAGR_N_ATTRIBUTES);
+  for (int i_attr = 0; i_attr < CS_LAGR_N_ATTRIBUTES; i_attr++)
+    _size_hd[i_attr] = size[i_attr];
+
+  /* List of fields in particle data (whole particle operations) */
+
+  _field_displ.reshape(1 + 3*CS_LAGR_N_ATTRIBUTES);
+  _field_size.reshape(1 + 3*CS_LAGR_N_ATTRIBUTES);
+
+  n_fields = 0;
+  _field_displ[n_fields] = 0;
+  _field_size[n_fields] = lb;
+  n_fields++;
+
+  for (int time_id = 0; time_id < n_time_vals; time_id++) {
+    for (int i_attr = 0; i_attr < CS_LAGR_N_ATTRIBUTES; i_attr++) {
+      if (_count(time_id, i_attr) > 0) {
+        _field_displ[n_fields] = _displ(time_id, i_attr);
+        _field_size[n_fields] = size[i_attr];
+        n_fields++;
+      }
+    }
+  }
+
+  if (_source_term_displ.size() > 0) {
+    for (int i_attr = 0; i_attr < CS_LAGR_N_ATTRIBUTES; i_attr++) {
+      if (_source_term_displ[i_attr] >= 0) {
+        _field_displ[n_fields] = _source_term_displ[i_attr];
+        _field_size[n_fields] = size[i_attr];
+        n_fields++;
+      }
+    }
+  }
+
   /* Public members (to be removed when possible) */
   private_to_public_();
 
@@ -1249,6 +1378,10 @@ cs_lagr_attribute_map_t::cs_lagr_attribute_map_t
   _count = cs_array_2d<int>(other._count);
   _displ = cs_array_2d<ptrdiff_t>(other._displ);
   _source_term_displ = cs_array<ptrdiff_t>(other._source_term_displ);
+  _size_hd = cs_array<size_t>(other._size_hd);
+  n_fields = other.n_fields;
+  _field_displ = cs_array<ptrdiff_t>(other._field_displ);
+  _field_size = cs_array<size_t>(other._field_size);
 
   private_to_public_();
 }
@@ -1280,6 +1413,9 @@ cs_lagr_attribute_map_t::~cs_lagr_attribute_map_t()
   count = nullptr;
   displ = nullptr;
   source_term_displ = nullptr;
+  size_hd = nullptr;
+  field_displ = nullptr;
+  field_size = nullptr;
 }
 
 /*--------------------------------------------------------------------------*/
@@ -1308,6 +1444,13 @@ cs_lagr_attribute_map_t::swap_members_
   cs::swap_objects(first.displ, second.displ);
   cs::swap_objects(first._source_term_displ, second._source_term_displ);
   cs::swap_objects(first.source_term_displ, second.source_term_displ);
+  cs::swap_objects(first._size_hd, second._size_hd);
+  cs::swap_objects(first.size_hd, second.size_hd);
+  cs::swap_objects(first.n_fields, second.n_fields);
+  cs::swap_objects(first._field_displ, second._field_displ);
+  cs::swap_objects(first.field_displ, second.field_displ);
+  cs::swap_objects(first._field_size, second._field_size);
+  cs::swap_objects(first.field_size, second.field_size);
 }
 
 /*--------------------------------------------------------------------------*/
@@ -1341,6 +1484,9 @@ cs_lagr_attribute_map_t::private_to_public_()
   count = _count.data<lagr_attr_int_t>();
   displ = _displ.data<lagr_attr_ptrdiff_t>();
   source_term_displ = _source_term_displ.data();
+  size_hd = _size_hd.data();
+  field_displ = _field_displ.data();
+  field_size = _field_size.data();
 }
 
 /*--------------------------------------------------------------------------*/
@@ -1538,13 +1684,27 @@ cs_lagr_particle_set_t::resize
   }
   else if (n_particles_max < n_particles_max_min) {
 
+    const cs_lnum_t n_particles_max_prev = n_particles_max;
+
     if (n_particles_max == 0)
       n_particles_max = 1;
 
     while (n_particles_max < n_particles_max_min)
       n_particles_max *= _reallocation_factor;
 
-    _p_buffer.reshape(n_particles_max * _p_am.extents);
+    /* Data is stored by blocks of size proportional to n_particles_max
+       (structure of arrays): copy each block to its new location */
+
+    cs_array<unsigned char> buffer(n_particles_max * _p_am.extents);
+
+    const unsigned char *src = _p_buffer.data();
+    unsigned char *dest = buffer.data();
+    const size_t n_prev = n_particles_max_prev, n_new = n_particles_max;
+    for_each_field_([&](ptrdiff_t f_displ, size_t f_size) {
+      memcpy(dest + n_new*f_displ, src + n_prev*f_displ, n_prev*f_size);
+    });
+
+    cs::swap_objects(_p_buffer, buffer);
 
     private_to_public_();
 

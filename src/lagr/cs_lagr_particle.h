@@ -216,6 +216,19 @@ typedef struct cs_lagr_attribute_map_t {
                                                       for second-order scheme,
                                                       or NULL */
 
+  const size_t   *size_hd;                         /* copy of size in
+                                                      device-accessible
+                                                      memory */
+
+  int             n_fields;                        /* number of fields in
+                                                      particle data (tracking
+                                                      info, attributes per
+                                                      time id, source terms) */
+  const ptrdiff_t *field_displ;                    /* displacement (in bytes)
+                                                      of fields */
+  const size_t   *field_size;                      /* size (in bytes) of
+                                                      fields */
+
 #if defined(__cplusplus)
 
   /*--------------------------------------------------------------------------*/
@@ -314,6 +327,9 @@ private:
   cs_array_2d<int>       _count;
   cs_array_2d<ptrdiff_t> _displ;
   cs_array<ptrdiff_t>    _source_term_displ;
+  cs_array<size_t>       _size_hd;
+  cs_array<ptrdiff_t>    _field_displ;
+  cs_array<size_t>       _field_size;
 
 #endif
 } cs_lagr_attribute_map_t;
@@ -332,16 +348,25 @@ namespace cs::lagr {
  * obtained with cs_lagr_particle_set_t::view() and remains valid as long
  * as the particle set is not resized.
  *
- * Accessors mirror those of cs_lagr_particle_set_t, so that the storage
- * layout (currently AoS) can change without modifying calling code.
+ * Accessors mirror those of cs_lagr_particle_set_t. Particle data is
+ * stored by structure of arrays: a value of size s at displacement d in
+ * the particle record (see cs_lagr_attribute_map_t) is stored for all
+ * particles in a block starting at n_particles_max*d, with stride s.
+ * The tracking information heading the record forms the first block.
  */
 /*----------------------------------------------------------------------------*/
 
 struct particle_view {
 
   unsigned char    *buffer;       /*!< particles data buffer */
-  size_t            extents;      /*!< size (in bytes) of a particle */
   cs_lnum_t         n_particles;  /*!< number of particles */
+  cs_lnum_t         n_max;        /*!< maximum number of particles
+                                       (block size) */
+  size_t            lb;           /*!< size (in bytes) of the tracking
+                                       information */
+
+  /*! size (in bytes) of attributes */
+  const size_t     *size;
 
   /*! displacement (in bytes) of attributes, per time id */
   const ptrdiff_t (*displ)[CS_LAGR_N_ATTRIBUTES];
@@ -352,13 +377,13 @@ struct particle_view {
   /* Generic accessors */
   /*-------------------*/
 
-  /*! Pointer to start of a particle's data (tracking header) */
+  /*! Pointer to a particle's tracking information */
 
   CS_F_HOST_DEVICE
   inline unsigned char *
   data(cs_lnum_t  p_id) const
   {
-    return buffer + extents*p_id;
+    return buffer + lb*p_id;
   }
 
   /*! Pointer to attribute values at a given time id */
@@ -371,8 +396,9 @@ struct particle_view {
              cs_lagr_attribute_t  attr) const
   {
     assert(count[time_id][attr] > 0);
-    return reinterpret_cast<T *>(  buffer + extents*p_id
-                                 + displ[time_id][attr]);
+    return reinterpret_cast<T *>(  buffer
+                                 + (size_t)n_max*displ[time_id][attr]
+                                 + size[attr]*p_id);
   }
 
   /*! Pointer to attribute values at current time */
@@ -756,9 +782,7 @@ typedef struct cs_lagr_particle_set_t {
   {
     assert(_p_am._count(0,attr) > 0);
 
-    return reinterpret_cast<T*>( _p_buffer.data()
-                               + _p_am.extents * p_id
-                               + _p_am._displ(0, attr));
+    return reinterpret_cast<T*>(_p_buffer.data() + offset_(p_id, 0, attr));
 
 
   }
@@ -785,9 +809,8 @@ typedef struct cs_lagr_particle_set_t {
   {
     assert(_p_am._count(0,attr) > 0);
 
-    return reinterpret_cast<const T*>( _p_buffer.data()
-                                     + _p_am.extents * p_id
-                                     + _p_am._displ(0, attr));
+    return reinterpret_cast<const T*>(  _p_buffer.data()
+                                      + offset_(p_id, 0, attr));
   }
 
   /*--------------------------------------------------------------------------*/
@@ -813,9 +836,8 @@ typedef struct cs_lagr_particle_set_t {
   {
     assert(_p_am._count(time_id, attr) > 0);
 
-    return reinterpret_cast<T*>( _p_buffer.data()
-                               + _p_am.extents * p_id
-                               + _p_am._displ(time_id, attr));
+    return reinterpret_cast<T*>(  _p_buffer.data()
+                                + offset_(p_id, time_id, attr));
 
   }
 
@@ -842,9 +864,8 @@ typedef struct cs_lagr_particle_set_t {
   {
     assert(_p_am._count(time_id, attr) > 0);
 
-    return reinterpret_cast<const T*>( _p_buffer.data()
-                                     + _p_am.extents * p_id
-                                     + _p_am._displ(time_id, attr));
+    return reinterpret_cast<const T*>(  _p_buffer.data()
+                                      + offset_(p_id, time_id, attr));
 
   }
 
@@ -934,8 +955,9 @@ typedef struct cs_lagr_particle_set_t {
     assert(_p_am._source_term_displ(attr) >= 0);
 
     return (cs_real_t *)(  _p_buffer.data()
-                         + _p_am.extents*p_id
-                         + _p_am._source_term_displ(attr));
+                         +   (size_t)n_particles_max
+                           * _p_am._source_term_displ(attr)
+                         + _p_am.size[attr]*p_id);
   }
 
   /*----------------------------------------------------------------------------*/
@@ -962,8 +984,9 @@ typedef struct cs_lagr_particle_set_t {
     assert(_p_am._source_term_displ(attr) >= 0);
 
     return (const cs_real_t *)(  _p_buffer.data()
-                              + _p_am.extents*p_id
-                              + _p_am._source_term_displ(attr));
+                               +   (size_t)n_particles_max
+                                 * _p_am._source_term_displ(attr)
+                               + _p_am.size[attr]*p_id);
   }
 
   /*--------------------------------------------------------------------------*/
@@ -1405,8 +1428,10 @@ typedef struct cs_lagr_particle_set_t {
   {
     cs::lagr::particle_view v;
     v.buffer = _p_buffer.data();
-    v.extents = _p_am.extents;
     v.n_particles = n_particles;
+    v.n_max = n_particles_max;
+    v.lb = _p_am.lb;
+    v.size = _p_am.size_hd;
     v.displ = _p_am.displ;
     v.count = _p_am.count;
     return v;
@@ -1414,12 +1439,143 @@ typedef struct cs_lagr_particle_set_t {
 
   /* Utility operations */
 
-  CS_F_HOST_DEVICE
+  CS_F_HOST
   inline
   void
   attributes_fill_zero(cs_lnum_t p_id)
   {
-    memset(_p_buffer.data() + _p_am.extents * p_id, 0, _p_am.extents);
+    unsigned char *buf = _p_buffer.data();
+    const size_t n_max = n_particles_max;
+    for_each_field_([&](ptrdiff_t displ, size_t size) {
+      memset(buf + n_max*displ + size*p_id, 0, size);
+    });
+  }
+
+  /*--------------------------------------------------------------------------*/
+  /*!
+   * \brief Pointer to the tracking information of a particle.
+   *
+   * \param[in]  p_id  particle id
+   *
+   * \return pointer to the tracking information (cs_lagr_tracking_info_t)
+   */
+  /*--------------------------------------------------------------------------*/
+
+  CS_F_HOST
+  inline
+  unsigned char *
+  tracking_info_ptr(cs_lnum_t p_id)
+  {
+    return _p_buffer.data() + _p_am.lb*p_id;
+  }
+
+  /*--------------------------------------------------------------------------*/
+  /*!
+   * \brief Prefetch the data of the first particles of the set to the
+   *        device, on the stream of the dispatch loops on particles.
+   *
+   * \param[in]  n  number of particles
+   */
+  /*--------------------------------------------------------------------------*/
+
+  CS_F_HOST
+  void
+  prefetch_h2d(cs_lnum_t  n) const;
+
+  /*--------------------------------------------------------------------------*/
+  /*!
+   * \brief Prefetch the data of the first particles of the set to the host
+   *        after the dispatch loops on particles, and wait for completion.
+   *
+   * \param[in]  n  number of particles
+   */
+  /*--------------------------------------------------------------------------*/
+
+  CS_F_HOST
+  void
+  prefetch_d2h(cs_lnum_t  n);
+
+  /*--------------------------------------------------------------------------*/
+  /*!
+   * \brief Reorder the particles of the set.
+   *
+   * \param[in]  dest_id  new id of each particle (permutation of
+   *                      [0, n_particles[)
+   */
+  /*--------------------------------------------------------------------------*/
+
+  CS_F_HOST
+  void
+  reorder(const cs_lnum_t  dest_id[]);
+
+  /*--------------------------------------------------------------------------*/
+  /*!
+   * \brief Copy the data of a particle to another one in the set.
+   *
+   * \param[in]  dest  id of destination particle
+   * \param[in]  src   id of source particle
+   */
+  /*--------------------------------------------------------------------------*/
+
+  CS_F_HOST
+  inline
+  void
+  copy_particle(cs_lnum_t  dest,
+                cs_lnum_t  src)
+  {
+    unsigned char *buf = _p_buffer.data();
+    const size_t n_max = n_particles_max;
+    for_each_field_([&](ptrdiff_t displ, size_t size) {
+      unsigned char *b = buf + n_max*displ;
+      memcpy(b + size*dest, b + size*src, size);
+    });
+  }
+
+  /*--------------------------------------------------------------------------*/
+  /*!
+   * \brief Copy the data of a particle to a contiguous particle record
+   *        (layout described by the attribute map, size: p_am->extents),
+   *        used for exchanges.
+   *
+   * \param[in]   p_id    particle id
+   * \param[out]  record  particle record
+   */
+  /*--------------------------------------------------------------------------*/
+
+  CS_F_HOST
+  inline
+  void
+  pack(cs_lnum_t       p_id,
+       unsigned char  *record) const
+  {
+    const unsigned char *buf = _p_buffer.data();
+    const size_t n_max = n_particles_max;
+    for_each_field_([&](ptrdiff_t displ, size_t size) {
+      memcpy(record + displ, buf + n_max*displ + size*p_id, size);
+    });
+  }
+
+  /*--------------------------------------------------------------------------*/
+  /*!
+   * \brief Copy a contiguous particle record (see pack) to the data of a
+   *        particle.
+   *
+   * \param[in]  record  particle record
+   * \param[in]  p_id    particle id
+   */
+  /*--------------------------------------------------------------------------*/
+
+  CS_F_HOST
+  inline
+  void
+  unpack(const unsigned char  *record,
+         cs_lnum_t             p_id)
+  {
+    unsigned char *buf = _p_buffer.data();
+    const size_t n_max = n_particles_max;
+    for_each_field_([&](ptrdiff_t displ, size_t size) {
+      memcpy(buf + n_max*displ + size*p_id, record + displ, size);
+    });
   }
 
   CS_F_HOST_DEVICE
@@ -1457,17 +1613,17 @@ typedef struct cs_lagr_particle_set_t {
   void
   current_to_previous(cs_lnum_t p_id)
   {
-    unsigned char *p_buf = _p_buffer.data() + _p_am.extents * p_id;
+    unsigned char *p_buf = _p_buffer.data();
 
     for (int i_attr = 0; i_attr < CS_LAGR_N_ATTRIBUTES; i_attr++) {
       auto attr = static_cast<cs_lagr_attribute_t>(i_attr);
       if (_p_am._count(1, attr) > 0 && _p_am._count(0, attr) > 0) {
-        memcpy(p_buf + _p_am._displ(1, attr),
-               p_buf + _p_am._displ(0, attr),
+        memcpy(p_buf + offset_(p_id, 1, attr),
+               p_buf + offset_(p_id, 0, attr),
                _p_am.size[attr]);
       }
     }
-    *((cs_lnum_t *)(p_buf + _p_am._displ(1, CS_LAGR_RANK_ID)))
+    *((cs_lnum_t *)(p_buf + offset_(p_id, 1, CS_LAGR_RANK_ID)))
       = cs_glob_rank_id;
   }
 
@@ -1519,9 +1675,8 @@ private:
     cs_lagr_attribute_t attr      /*!<[in] attribute id (enum) */
   )
   {
-    return reinterpret_cast<T*>( _p_buffer.data()
-                               + _p_am.extents * p_id
-                               + _p_am._displ(time_id, attr));
+    return reinterpret_cast<T*>(  _p_buffer.data()
+                                + offset_(p_id, time_id, attr));
   }
 
   /*--------------------------------------------------------------------------*/
@@ -1546,9 +1701,49 @@ private:
     cs_lagr_attribute_t attr     /*!<[in] attribute id (enum) */
   ) const
   {
-    return reinterpret_cast<const T*>( _p_buffer.data()
-                                     + _p_am.extents * p_id
-                                     + _p_am._displ(time_id, attr));
+    return reinterpret_cast<const T*>(  _p_buffer.data()
+                                      + offset_(p_id, time_id, attr));
+  }
+
+  /*--------------------------------------------------------------------------*/
+  /*!
+   * \brief Offset (in bytes) of an attribute value of a particle in the
+   *        buffer (structure of arrays: block of the attribute, starting
+   *        at n_particles_max times its displacement in the particle
+   *        record, with a stride equal to its size).
+   */
+  /*--------------------------------------------------------------------------*/
+
+  CS_F_HOST_DEVICE
+  inline
+  size_t
+  offset_
+  (
+    cs_lnum_t           p_id,     /*!<[in] particle id */
+    int                 time_id,  /*!<[in] time id */
+    cs_lagr_attribute_t attr      /*!<[in] attribute id (enum) */
+  ) const
+  {
+    return   (size_t)n_particles_max*_p_am._displ(time_id, attr)
+           + _p_am.size[attr]*p_id;
+  }
+
+  /*--------------------------------------------------------------------------*/
+  /*!
+   * \brief Apply a function to each field of the particle record
+   *        (tracking information, attributes for each time value, source
+   *        terms), given its displacement and size in the record.
+   */
+  /*--------------------------------------------------------------------------*/
+
+  template <typename F>
+  CS_F_HOST
+  inline
+  void
+  for_each_field_(F  f) const
+  {
+    for (int i = 0; i < _p_am.n_fields; i++)
+      f(_p_am.field_displ[i], _p_am.field_size[i]);
   }
 
   /* Private members */
@@ -2004,7 +2199,7 @@ set_cell_id(cs_lagr_particle_set_t &p_set, cs_lnum_t p_id, cs_lnum_t c)
  */
 /*----------------------------------------------------------------------------*/
 
-CS_F_HOST_DEVICE
+CS_F_HOST
 inline void
 attributes_fill_zero(cs_lagr_particle_set_t &p_set, cs_lnum_t p_id)
 {
@@ -2211,8 +2406,9 @@ cs_lagr_particles_attr(cs_lagr_particle_set_t  *particle_set,
   assert(particle_set->p_am->count[0][attr] > 0);
 
   return   (unsigned char *)particle_set->p_buffer
-         + particle_set->p_am->extents*particle_id
-         + particle_set->p_am->displ[0][attr];
+         + particle_set->p_am->size[attr]*particle_id
+         +   (size_t)particle_set->n_particles_max
+           * particle_set->p_am->displ[0][attr];
 }
 
 /*----------------------------------------------------------------------------*/
@@ -2236,8 +2432,9 @@ cs_lagr_particles_attr_const(const cs_lagr_particle_set_t  *particle_set,
   assert(particle_set->p_am->count[0][attr] > 0);
 
   return   particle_set->p_buffer
-         + particle_set->p_am->extents*particle_id
-         + particle_set->p_am->displ[0][attr];
+         + particle_set->p_am->size[attr]*particle_id
+         +   (size_t)particle_set->n_particles_max
+           * particle_set->p_am->displ[0][attr];
 }
 
 /*----------------------------------------------------------------------------*/
@@ -2263,8 +2460,9 @@ cs_lagr_particles_attr_n(cs_lagr_particle_set_t  *particle_set,
   assert(particle_set->p_am->count[time_id][attr] > 0);
 
   return   particle_set->p_buffer
-         + particle_set->p_am->extents*particle_id
-         + particle_set->p_am->displ[time_id][attr];
+         + particle_set->p_am->size[attr]*particle_id
+         +   (size_t)particle_set->n_particles_max
+           * particle_set->p_am->displ[time_id][attr];
 }
 
 /*----------------------------------------------------------------------------*/
@@ -2290,8 +2488,9 @@ cs_lagr_particles_attr_n_const(const cs_lagr_particle_set_t  *particle_set,
   assert(particle_set->p_am->count[time_id][attr] > 0);
 
   return   particle_set->p_buffer
-         + particle_set->p_am->extents*particle_id
-         + particle_set->p_am->displ[time_id][attr];
+         + particle_set->p_am->size[attr]*particle_id
+         +   (size_t)particle_set->n_particles_max
+           * particle_set->p_am->displ[time_id][attr];
 }
 
 /*----------------------------------------------------------------------------*/
@@ -2313,8 +2512,10 @@ cs_lagr_particles_get_flag(const cs_lagr_particle_set_t  *particle_set,
 {
   int flag
     = *((const cs_lnum_t *)(  particle_set->p_buffer
-                            + particle_set->p_am->extents*particle_id
-                            + particle_set->p_am->displ[0][CS_LAGR_P_FLAG]));
+                            +   particle_set->p_am->size[CS_LAGR_P_FLAG]
+                              * particle_id
+                            +   (size_t)particle_set->n_particles_max
+                              * particle_set->p_am->displ[0][CS_LAGR_P_FLAG]));
 
   return (flag & mask);
 }
@@ -2336,14 +2537,18 @@ cs_lagr_particles_set_flag(const cs_lagr_particle_set_t  *particle_set,
 {
   int flag
     = *((const cs_lnum_t *)(  particle_set->p_buffer
-                            + particle_set->p_am->extents*particle_id
-                            + particle_set->p_am->displ[0][CS_LAGR_P_FLAG]));
+                            +   particle_set->p_am->size[CS_LAGR_P_FLAG]
+                              * particle_id
+                            +   (size_t)particle_set->n_particles_max
+                              * particle_set->p_am->displ[0][CS_LAGR_P_FLAG]));
 
   flag = flag | mask;
 
   *((cs_lnum_t *)(  particle_set->p_buffer
-                  + particle_set->p_am->extents*particle_id
-                  + particle_set->p_am->displ[0][CS_LAGR_P_FLAG])) = flag;
+                  +   particle_set->p_am->size[CS_LAGR_P_FLAG]
+                    * particle_id
+                  +   (size_t)particle_set->n_particles_max
+                    * particle_set->p_am->displ[0][CS_LAGR_P_FLAG])) = flag;
 }
 
 /*----------------------------------------------------------------------------*/
@@ -2363,14 +2568,18 @@ cs_lagr_particles_unset_flag(const cs_lagr_particle_set_t  *particle_set,
 {
   int flag
     = *((const cs_lnum_t *)(  particle_set->p_buffer
-                            + particle_set->p_am->extents*particle_id
-                            + particle_set->p_am->displ[0][CS_LAGR_P_FLAG]));
+                            +   particle_set->p_am->size[CS_LAGR_P_FLAG]
+                              * particle_id
+                            +   (size_t)particle_set->n_particles_max
+                              * particle_set->p_am->displ[0][CS_LAGR_P_FLAG]));
 
   flag = (flag | mask) - mask;
 
   *((cs_lnum_t *)(  particle_set->p_buffer
-                  + particle_set->p_am->extents*particle_id
-                  + particle_set->p_am->displ[0][CS_LAGR_P_FLAG])) = flag;
+                  +   particle_set->p_am->size[CS_LAGR_P_FLAG]
+                    * particle_id
+                  +   (size_t)particle_set->n_particles_max
+                    * particle_set->p_am->displ[0][CS_LAGR_P_FLAG])) = flag;
 }
 
 /*----------------------------------------------------------------------------*/
@@ -2393,8 +2602,9 @@ cs_lagr_particles_get_lnum(const cs_lagr_particle_set_t  *particle_set,
   assert(particle_set->p_am->count[0][attr] > 0);
 
   return *((const cs_lnum_t *)(  particle_set->p_buffer
-                               + particle_set->p_am->extents*particle_id
-                               + particle_set->p_am->displ[0][attr]));
+                               + particle_set->p_am->size[attr]*particle_id
+                               +   (size_t)particle_set->n_particles_max
+                                 * particle_set->p_am->displ[0][attr]));
 }
 
 /*----------------------------------------------------------------------------*/
@@ -2420,8 +2630,9 @@ cs_lagr_particles_get_lnum_n(const cs_lagr_particle_set_t  *particle_set,
   assert(particle_set->p_am->count[time_id][attr] > 0);
 
   return *((const cs_lnum_t *)(  particle_set->p_buffer
-                               + particle_set->p_am->extents*particle_id
-                               + particle_set->p_am->displ[time_id][attr]));
+                               + particle_set->p_am->size[attr]*particle_id
+                               +   (size_t)particle_set->n_particles_max
+                                 * particle_set->p_am->displ[time_id][attr]));
 }
 
 /*----------------------------------------------------------------------------*/
@@ -2444,8 +2655,9 @@ cs_lagr_particles_set_lnum(cs_lagr_particle_set_t  *particle_set,
   assert(particle_set->p_am->count[0][attr] > 0);
 
   *((cs_lnum_t *)(  particle_set->p_buffer
-                  + particle_set->p_am->extents*particle_id
-                  + particle_set->p_am->displ[0][attr])) = value;
+                  + particle_set->p_am->size[attr]*particle_id
+                  +   (size_t)particle_set->n_particles_max
+                    * particle_set->p_am->displ[0][attr])) = value;
 }
 
 /*----------------------------------------------------------------------------*/
@@ -2471,8 +2683,9 @@ cs_lagr_particles_set_lnum_n(cs_lagr_particle_set_t  *particle_set,
   assert(particle_set->p_am->count[time_id][attr] > 0);
 
   *((cs_lnum_t *)(  particle_set->p_buffer
-                  + particle_set->p_am->extents*particle_id
-                  + particle_set->p_am->displ[time_id][attr])) = value;
+                  + particle_set->p_am->size[attr]*particle_id
+                  +   (size_t)particle_set->n_particles_max
+                    * particle_set->p_am->displ[time_id][attr])) = value;
 }
 
 /*----------------------------------------------------------------------------*/
@@ -2495,8 +2708,9 @@ cs_lagr_particles_get_gnum(const cs_lagr_particle_set_t  *particle_set,
   assert(particle_set->p_am->count[0][attr] > 0);
 
   return *((const cs_gnum_t *)(  particle_set->p_buffer
-                               + particle_set->p_am->extents*particle_id
-                               + particle_set->p_am->displ[0][attr]));
+                               + particle_set->p_am->size[attr]*particle_id
+                               +   (size_t)particle_set->n_particles_max
+                                 * particle_set->p_am->displ[0][attr]));
 }
 
 /*----------------------------------------------------------------------------*/
@@ -2522,8 +2736,9 @@ cs_lagr_particles_get_gnum_n(const cs_lagr_particle_set_t  *particle_set,
   assert(particle_set->p_am->count[time_id][attr] > 0);
 
   return *((const cs_gnum_t *)(  particle_set->p_buffer
-                               + particle_set->p_am->extents*particle_id
-                               + particle_set->p_am->displ[time_id][attr]));
+                               + particle_set->p_am->size[attr]*particle_id
+                               +   (size_t)particle_set->n_particles_max
+                                 * particle_set->p_am->displ[time_id][attr]));
 }
 
 /*----------------------------------------------------------------------------*/
@@ -2546,8 +2761,9 @@ cs_lagr_particles_set_gnum(cs_lagr_particle_set_t  *particle_set,
   assert(particle_set->p_am->count[0][attr] > 0);
 
   *((cs_gnum_t *)(  particle_set->p_buffer
-                  + particle_set->p_am->extents*particle_id
-                  + particle_set->p_am->displ[0][attr])) = value;
+                  + particle_set->p_am->size[attr]*particle_id
+                  +   (size_t)particle_set->n_particles_max
+                    * particle_set->p_am->displ[0][attr])) = value;
 }
 
 /*----------------------------------------------------------------------------*/
@@ -2573,8 +2789,9 @@ cs_lagr_particles_set_gnum_n(cs_lagr_particle_set_t  *particle_set,
   assert(particle_set->p_am->count[time_id][attr] > 0);
 
   *((cs_gnum_t *)(  particle_set->p_buffer
-                  + particle_set->p_am->extents*particle_id
-                  + particle_set->p_am->displ[time_id][attr])) = value;
+                  + particle_set->p_am->size[attr]*particle_id
+                  +   (size_t)particle_set->n_particles_max
+                    * particle_set->p_am->displ[time_id][attr])) = value;
 }
 
 /*----------------------------------------------------------------------------*/
@@ -2597,8 +2814,9 @@ cs_lagr_particles_get_real(const cs_lagr_particle_set_t  *particle_set,
   assert(particle_set->p_am->count[0][attr] > 0);
 
   return *((const cs_real_t *)(  particle_set->p_buffer
-                               + particle_set->p_am->extents*particle_id
-                               + particle_set->p_am->displ[0][attr]));
+                               + particle_set->p_am->size[attr]*particle_id
+                               +   (size_t)particle_set->n_particles_max
+                                 * particle_set->p_am->displ[0][attr]));
 }
 
 /*----------------------------------------------------------------------------*/
@@ -2624,8 +2842,9 @@ cs_lagr_particles_get_real_n(const cs_lagr_particle_set_t  *particle_set,
   assert(particle_set->p_am->count[time_id][attr] > 0);
 
   return *((const cs_real_t *)(  particle_set->p_buffer
-                               + particle_set->p_am->extents*particle_id
-                               + particle_set->p_am->displ[time_id][attr]));
+                               + particle_set->p_am->size[attr]*particle_id
+                               +   (size_t)particle_set->n_particles_max
+                                 * particle_set->p_am->displ[time_id][attr]));
 }
 
 /*----------------------------------------------------------------------------*/
@@ -2648,8 +2867,9 @@ cs_lagr_particles_set_real(cs_lagr_particle_set_t  *particle_set,
   assert(particle_set->p_am->count[0][attr] > 0);
 
   *((cs_real_t *)(  particle_set->p_buffer
-                  + particle_set->p_am->extents*particle_id
-                  + particle_set->p_am->displ[0][attr])) = value;
+                  + particle_set->p_am->size[attr]*particle_id
+                  +   (size_t)particle_set->n_particles_max
+                    * particle_set->p_am->displ[0][attr])) = value;
 }
 
 /*----------------------------------------------------------------------------*/
@@ -2675,8 +2895,9 @@ cs_lagr_particles_set_real_n(cs_lagr_particle_set_t  *particle_set,
   assert(particle_set->p_am->count[time_id][attr] > 0);
 
   *((cs_real_t *)(  particle_set->p_buffer
-                  + particle_set->p_am->extents*particle_id
-                  + particle_set->p_am->displ[time_id][attr])) = value;
+                  + particle_set->p_am->size[attr]*particle_id
+                  +   (size_t)particle_set->n_particles_max
+                    * particle_set->p_am->displ[time_id][attr])) = value;
 }
 
 /*----------------------------------------------------------------------------*/
@@ -2692,9 +2913,7 @@ inline static void
 cs_lagr_particles_attributes_fill_zero(cs_lagr_particle_set_t  *p_set,//TODO C++ by ref
                                        cs_lnum_t                p_id)
 {
-  memset(p_set->p_buffer + p_set->p_am->extents * p_id,
-         0,
-         p_set->p_am->extents);
+  p_set->attributes_fill_zero(p_id);
 }
 
 /*----------------------------------------------------------------------------*/
@@ -2832,8 +3051,9 @@ cs_lagr_particles_attr_get_ptr(cs_lagr_particle_set_t  *particle_set,
   assert(particle_set->p_am->count[0][attr] > 0);
 
   return   (T *)( particle_set->p_buffer
-                           + particle_set->p_am->extents*particle_id
-                           + particle_set->p_am->displ[0][attr]);
+                           + particle_set->p_am->size[attr]*particle_id
+                           +   (size_t)particle_set->n_particles_max
+                             * particle_set->p_am->displ[0][attr]);
 }
 
 template <typename T>
@@ -2845,8 +3065,9 @@ cs_lagr_particles_attr_get_const_ptr(const cs_lagr_particle_set_t  *particle_set
   assert(particle_set->p_am->count[0][attr] > 0);
 
   return   (const T *)( particle_set->p_buffer
-                                 + particle_set->p_am->extents*particle_id
-                                 + particle_set->p_am->displ[0][attr]);
+                                 + particle_set->p_am->size[attr]*particle_id
+                                 +   (size_t)particle_set->n_particles_max
+                                   * particle_set->p_am->displ[0][attr]);
 }
 
 template <typename T>
@@ -2859,8 +3080,9 @@ cs_lagr_particles_attr_n_get_ptr(cs_lagr_particle_set_t  *particle_set,
   assert(particle_set->p_am->count[time_id][attr] > 0);
 
   return (T *)( particle_set->p_buffer
-                         + particle_set->p_am->extents*particle_id
-                         + particle_set->p_am->displ[time_id][attr]);
+                         + particle_set->p_am->size[attr]*particle_id
+                         +   (size_t)particle_set->n_particles_max
+                           * particle_set->p_am->displ[time_id][attr]);
 }
 
 template <typename T>
@@ -2873,8 +3095,9 @@ cs_lagr_particles_attr_n_get_const_ptr(const cs_lagr_particle_set_t *particle_se
   assert(particle_set->p_am->count[time_id][attr] > 0);
 
   return (const T *)( particle_set->p_buffer
-                               + particle_set->p_am->extents*particle_id
-                               + particle_set->p_am->displ[time_id][attr]);
+                               + particle_set->p_am->size[attr]*particle_id
+                               +   (size_t)particle_set->n_particles_max
+                                 * particle_set->p_am->displ[time_id][attr]);
 }
 
 template <typename T>
@@ -2886,8 +3109,9 @@ cs_lagr_particles_attr_get_val(const cs_lagr_particle_set_t  *particle_set,
   assert(particle_set->p_am->count[0][attr] > 0);
 
   return *(T *)( particle_set->p_buffer
-                         + particle_set->p_am->extents*particle_id
-                         + particle_set->p_am->displ[0][attr]);
+                         + particle_set->p_am->size[attr]*particle_id
+                         +   (size_t)particle_set->n_particles_max
+                           * particle_set->p_am->displ[0][attr]);
 }
 
 template <typename T>
@@ -2900,8 +3124,9 @@ cs_lagr_particles_attr_set_val(cs_lagr_particle_set_t  *particle_set,
   assert(particle_set->p_am->count[0][attr] > 0);
 
   *(T *)( particle_set->p_buffer
-                  + particle_set->p_am->extents*particle_id
-                  + particle_set->p_am->displ[0][attr]) = value;
+                  + particle_set->p_am->size[attr]*particle_id
+                  +   (size_t)particle_set->n_particles_max
+                    * particle_set->p_am->displ[0][attr]) = value;
 }
 
 template <typename T>
@@ -2914,8 +3139,9 @@ cs_lagr_particles_attr_n_get_val(const cs_lagr_particle_set_t  *particle_set,
   assert(particle_set->p_am->count[time_id][attr] > 0);
 
   return *(T *)( particle_set->p_buffer
-                         + particle_set->p_am->extents*particle_id
-                         + particle_set->p_am->displ[time_id][attr]);
+                         + particle_set->p_am->size[attr]*particle_id
+                         +   (size_t)particle_set->n_particles_max
+                           * particle_set->p_am->displ[time_id][attr]);
 }
 
 template <typename T>
@@ -2929,8 +3155,9 @@ cs_lagr_particles_attr_n_set_val(cs_lagr_particle_set_t  *particle_set,
   assert(particle_set->p_am->count[time_id][attr] > 0);
 
   *(T *)( particle_set->p_buffer
-        + particle_set->p_am->extents*particle_id
-        + particle_set->p_am->displ[time_id][attr]) = value;
+        + particle_set->p_am->size[attr]*particle_id
+        +   (size_t)particle_set->n_particles_max
+          * particle_set->p_am->displ[time_id][attr]) = value;
 }
 
 #endif

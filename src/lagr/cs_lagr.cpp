@@ -2675,10 +2675,11 @@ cs_lagr_solve_time_step(const int         itypfb[],
 
         cs_lnum_t local_size = end_part - start_part;
         cs_lnum_t deleted_parts = _get_n_deleted(p_set, start_part, end_part);
-        //FIXME
-        size_t swap_buffer_size =   p_set.p_am->extents
-                                  * (local_size - deleted_parts);
-        size_t swap_buffer_deleted = p_set.p_am->extents * deleted_parts;
+        /* Particles of the range are packed as contiguous records, then
+           copied back (deleted particles at the end) */
+        const size_t extents = p_set.p_am->extents;
+        size_t swap_buffer_size = extents * (local_size - deleted_parts);
+        size_t swap_buffer_deleted = extents * deleted_parts;
 
         /* Create buffers for deleted particles */
         unsigned char * swap_buffer, *deleted_buffer;
@@ -2688,26 +2689,21 @@ cs_lagr_solve_time_step(const int         itypfb[],
         /* Update buffer for existing particles */
         cs_lnum_t count_del = 0, count_swap = 0;
         for (cs_lnum_t i = start_part; i < end_part; ++i) {
-          if (p_set.flag(i,
-                                         CS_LAGR_PART_TO_DELETE)) {
-            memcpy(deleted_buffer + p_set.p_am->extents * count_del,
-                   p_set.p_buffer + p_set.p_am->extents * i,
-                   p_set.p_am->extents);
+          if (p_set.flag(i, CS_LAGR_PART_TO_DELETE)) {
+            p_set.pack(i, deleted_buffer + extents * count_del);
             count_del++;
           }
           else {
-            memcpy(swap_buffer + p_set.p_am->extents * count_swap,
-                   p_set.p_buffer + p_set.p_am->extents * i,
-                   p_set.p_am->extents);
+            p_set.pack(i, swap_buffer + extents * count_swap);
             count_swap++;
           }
         }
 
-        memcpy(p_set.p_buffer + p_set.p_am->extents * start_part,
-               swap_buffer, swap_buffer_size);
-        memcpy(  p_set.p_buffer
-               + p_set.p_am->extents * (local_size-deleted_parts+start_part),
-               deleted_buffer, swap_buffer_deleted);
+        for (cs_lnum_t i = 0; i < count_swap; i++)
+          p_set.unpack(swap_buffer + extents * i, start_part + i);
+        for (cs_lnum_t i = 0; i < count_del; i++)
+          p_set.unpack(deleted_buffer + extents * i,
+                       start_part + count_swap + i);
 
         CS_FREE(deleted_buffer);
         CS_FREE(swap_buffer);

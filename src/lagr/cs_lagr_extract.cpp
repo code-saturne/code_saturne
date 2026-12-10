@@ -146,8 +146,6 @@ cs_lagr_get_particle_list(cs_lnum_t         n_cells,
 
   assert(p_set != nullptr);
 
-  size_t extents = p_set->p_am->extents;
-
   if (density < 1) {
 
     size_t  _extents, size;
@@ -199,11 +197,8 @@ cs_lagr_get_particle_list(cs_lnum_t         n_cells,
       double r;
       if (displ < 0)
         r = (double)rand() / RAND_MAX;
-      else {
-        const unsigned char
-          *p = (const unsigned char *)(p_set->p_buffer + i*extents) + displ;
-        r = *(const cs_real_t *)p;
-      }
+      else
+        r = cs_lagr_particles_get_real(p_set, i, CS_LAGR_RANDOM_VALUE);
       if (r > density)
         continue;
     }
@@ -274,6 +269,8 @@ cs_lagr_get_particle_values(const cs_lagr_particle_set_t  *particles,
   cs_lagr_get_attr_info(particles, 0, attr,
                         &extents, &size, &displ, &_datatype, &_count);
 
+  const size_t n_max = particles->n_particles_max;
+
   if (_count == 0)
     return 1;
   else {
@@ -302,8 +299,8 @@ cs_lagr_get_particle_values(const cs_lagr_particle_set_t  *particles,
     for (i = 0; i < n_particles; i++) {
       unsigned char *dest = _values + i*_length;
       const unsigned char
-        *src = (const unsigned char *)(particles->p_buffer + i*extents)
-               + displ
+        *src = (const unsigned char *)(particles->p_buffer + i*size)
+               + n_max*displ
                + component_id * _length;
       for (j = 0; j < _length; j++)
         dest[j] = src[j];
@@ -316,8 +313,8 @@ cs_lagr_get_particle_values(const cs_lagr_particle_set_t  *particles,
       cs_lnum_t p_id = particle_list[i];
       unsigned char *dest = _values + i*_length;
       const unsigned char
-        *src = (const unsigned char *)(particles->p_buffer + p_id*extents)
-               + displ
+        *src = (const unsigned char *)(particles->p_buffer + p_id*size)
+               + n_max*displ
                + component_id * _length;
       for (j = 0; j < _length; j++)
         dest[j] = src[j];
@@ -378,6 +375,8 @@ cs_lagr_get_trajectory_values(const cs_lagr_particle_set_t  *particles,
   cs_lagr_get_attr_info(particles, 0, attr,
                         &extents, &size, &displ, &_datatype, &_count);
 
+  const size_t n_max = particles->n_particles_max;
+
   if (_count == 0)
     return 1;
   else {
@@ -413,12 +412,12 @@ cs_lagr_get_trajectory_values(const cs_lagr_particle_set_t  *particles,
       for (i = 0; i < n_particles; i++) {
         unsigned char *dest = _values + i*_length*2;
         const unsigned char
-          *src = (const unsigned char *)(p_buffer + i*extents)
-                  + displ
+          *src = (const unsigned char *)(p_buffer + i*size)
+                  + n_max*displ
                   + component_id * _length;
         const unsigned char
-          *srcp = (const unsigned char *)(p_buffer + i*extents)
-                   + displ_p
+          *srcp = (const unsigned char *)(p_buffer + i*size)
+                   + n_max*displ_p
                    + component_id * _length;
         for (j = 0; j < _length; j++) {
           dest[j] = src[j];
@@ -433,8 +432,8 @@ cs_lagr_get_trajectory_values(const cs_lagr_particle_set_t  *particles,
       for (i = 0; i < n_particles; i++) {
         unsigned char *dest = _values + i*_length*2;
         const unsigned char
-          *src = (const unsigned char *)(p_buffer + i*extents)
-                  + displ
+          *src = (const unsigned char *)(p_buffer + i*size)
+                  + n_max*displ
                   + component_id * _length;
         for (j = 0; j < _length; j++) {
           dest[j] = src[j];
@@ -455,12 +454,12 @@ cs_lagr_get_trajectory_values(const cs_lagr_particle_set_t  *particles,
         cs_lnum_t p_id = particle_list[i];
         unsigned char *dest = _values + i*_length*2;
         const unsigned char
-          *src = (const unsigned char *)(p_buffer + p_id*extents)
-                  + displ
+          *src = (const unsigned char *)(p_buffer + p_id*size)
+                  + n_max*displ
                   + component_id * _length;
         const unsigned char
-          *srcp = (const unsigned char *)(p_buffer + p_id*extents)
-                   + displ_p
+          *srcp = (const unsigned char *)(p_buffer + p_id*size)
+                   + n_max*displ_p
                    + component_id * _length;
         for (j = 0; j < _length; j++) {
           dest[j] = src[j];
@@ -476,8 +475,8 @@ cs_lagr_get_trajectory_values(const cs_lagr_particle_set_t  *particles,
         cs_lnum_t p_id = particle_list[i];
         unsigned char *dest = _values + i*_length*2;
         const unsigned char
-          *src = (const unsigned char *)(p_buffer + p_id*extents)
-                  + displ
+          *src = (const unsigned char *)(p_buffer + p_id*size)
+                  + n_max*displ
                   + component_id * _length;
         for (j = 0; j < _length; j++) {
           dest[j] = src[j];
