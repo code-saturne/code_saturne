@@ -3993,6 +3993,200 @@ _stat_dispatch_build(const cs_time_step_t  *ts,
 }
 
 /*----------------------------------------------------------------------------
+ * Contributions of particles sorted by cell, for _update_cells_incr.
+ *----------------------------------------------------------------------------*/
+
+struct _stat_src_particles_t {
+
+  cs::lagr::particle_view  pv;
+
+  CS_F_HOST_DEVICE inline cs_real_t
+  weight(cs_lnum_t k) const { return pv.stat_weight(k); }
+
+  CS_F_HOST_DEVICE inline cs_real_t
+  rel_time(cs_lnum_t k) const { CS_UNUSED(k); return 1.; }
+
+  CS_F_HOST_DEVICE inline const cs_real_t *
+  vals(cs_lnum_t k, int attr) const
+  {
+    return pv.attr_real_ptr(k, (cs_lagr_attribute_t)attr);
+  }
+
+};
+
+/*----------------------------------------------------------------------------
+ * Recorded contributions, ordered by cell, for _update_cells_incr.
+ *----------------------------------------------------------------------------*/
+
+struct _stat_src_contribs_t {
+
+  const cs_lnum_t  *order;    /* contribution id at each ordered position */
+  const cs_real_t  *w;        /* statistical weights */
+  const cs_real_t  *rel;      /* relative times */
+  const cs_real_t  *v;        /* values */
+  const int        *offset;   /* offset of values, per attribute */
+  int               n_vals;   /* number of values per contribution */
+
+  CS_F_HOST_DEVICE inline cs_real_t
+  weight(cs_lnum_t k) const { return w[order[k]]; }
+
+  CS_F_HOST_DEVICE inline cs_real_t
+  rel_time(cs_lnum_t k) const { return rel[order[k]]; }
+
+  CS_F_HOST_DEVICE inline const cs_real_t *
+  vals(cs_lnum_t k, int attr) const
+  {
+    return v + (size_t)n_vals*order[k] + offset[attr];
+  }
+
+};
+
+/*----------------------------------------------------------------------------
+ * Update the particle-based moments with contributions, in a dispatch loop
+ * over cells, each cell processing its contributions [cell_s, cell_e[ in
+ * order (with the same formulas as cs_lagr_stat_update_all_incr).
+ *
+ * parameters:
+ *   ctx      <-> dispatch context
+ *   sc       <-- moments description (device-accessible)
+ *   n_cells  <-- number of cells
+ *   cell_s   <-- start of contributions of each cell
+ *   cell_e   <-- past-the-end of contributions of each cell
+ *   src      <-- contributions
+ *----------------------------------------------------------------------------*/
+
+template <typename S>
+static void
+_update_cells_incr(cs_dispatch_context      &ctx,
+                   const _stat_d_context_t  *sc,
+                   cs_lnum_t                 n_cells,
+                   const cs_lnum_t          *cell_s,
+                   const cs_lnum_t          *cell_e,
+                   const S                   src)
+{
+  ctx.parallel_for(n_cells, [=] CS_F_HOST_DEVICE (cs_lnum_t c_id) {
+
+    const cs_real_t dt
+      = (sc->dt_val != nullptr) ? sc->dt_val[c_id] : sc->dt0;
+
+    for (cs_lnum_t e_id = cell_s[c_id]; e_id < cell_e[c_id]; e_id++) {
+
+      for (int w_id = 0; w_id < sc->n_wa; w_id++) {
+
+        const _stat_d_wa_t &w = sc->wa[w_id];
+
+        cs_real_t p_weight = src.weight(e_id);
+        p_weight *= dt * src.rel_time(e_id);
+
+        /* Means already updated with their variance for this particle */
+        unsigned long long mean_done = 0;
+
+        bool incr_weight = false;
+        cs_real_t new_wa_sum = 0.;
+
+        for (int k = w.m_s; k < w.m_e; k++) {
+
+          const _stat_d_moment_t &m = sc->mt[k];
+
+          if (   m.m_type == CS_LAGR_MOMENT_MEAN
+              && (mean_done & (1ull << k)))
+            continue;
+
+          incr_weight = true;
+          const cs_real_t prev_wa_sum = w.wa_sum[c_id];
+          new_wa_sum = prev_wa_sum + p_weight;
+          const cs_real_t wa_sum_n = cs::max(new_wa_sum, 1e-100);
+
+          const cs_real_t *pval = src.vals(e_id, m.attr);
+          const int cp = m.carrier_phase;
+          cs_real_t *val = m.val;
+
+          if (m.m_type == CS_LAGR_MOMENT_VARIANCE) {
+
+            cs_real_t *mean_val = m.mean_val;
+
+            if (m.dim == 6) { /* variance-covariance matrix */
+              double delta[3], delta_n[3], r[3], m_n[3];
+              for (int l = 0; l < 3; l++) {
+                cs_lnum_t jl = c_id*6 + l;
+                cs_lnum_t jml = c_id*3 + l;
+                delta[l]   = pval[3 * cp + l] - mean_val[jml];
+                r[l] = delta[l] * (p_weight / wa_sum_n);
+                m_n[l] = mean_val[jml] + r[l];
+                delta_n[l] = pval[3 * cp + l] - m_n[l];
+                val[jl] = (  val[jl]*prev_wa_sum
+                           + p_weight*delta[l]*delta_n[l]) / wa_sum_n;
+              }
+              cs_lnum_t j3 = c_id*6 + 3, j4 = c_id*6 + 4, j5 = c_id*6 + 5;
+              val[j3] = (  val[j3]*prev_wa_sum
+                         + p_weight*delta[0]*delta_n[1]) / wa_sum_n;
+              val[j4] = (  val[j4]*prev_wa_sum
+                         + p_weight*delta[1]*delta_n[2]) / wa_sum_n;
+              val[j5] = (  val[j5]*prev_wa_sum
+                         + p_weight*delta[0]*delta_n[2]) / wa_sum_n;
+              for (int l = 0; l < 3; l++)
+                mean_val[c_id*3 + l] += r[l];
+              mean_done |= (1ull << m.mean_slot);
+            }
+            else { /* simple variance */
+              const int dim = m.dim;
+              for (int l = 0; l < dim; l++) {
+                cs_real_t delta =   pval[dim * cp + l]
+                                  - mean_val[c_id * dim + l];
+                cs_real_t r = delta * (p_weight / wa_sum_n);
+                cs_real_t m_n = mean_val[c_id * dim + l] + r;
+                val[c_id*dim+l]
+                  = (  val[c_id * dim + l] * prev_wa_sum
+                     + (p_weight*delta*(pval[dim * cp + l]-m_n)))
+                    / wa_sum_n;
+                mean_val[c_id * dim + l] += r;
+                mean_done |= (1ull << m.mean_slot);
+              }
+            }
+
+          }
+          else { /* mean */
+            const int dim = m.dim;
+            for (int l = 0; l < dim; l++)
+              val[c_id*dim+l] += p_weight / wa_sum_n
+                * (pval[dim * cp + l] - val[c_id*dim+l]);
+          }
+        }
+
+        /* Update accumulator weight */
+        if (incr_weight)
+          w.wa_sum[c_id] = new_wa_sum;
+        else if (p_weight > 1e-100)
+          w.wa_sum[c_id] += p_weight;
+      }
+    }
+  });
+  ctx.wait();
+}
+
+/*----------------------------------------------------------------------------
+ * Mark means updated with their variance as processed at this time step
+ * (as by cs_lagr_stat_update_all_incr).
+ *
+ * parameters:
+ *   sc  <-- moments description
+ *   ts  <-- time step structure
+ *----------------------------------------------------------------------------*/
+
+static void
+_stat_dispatch_means_done(const _stat_d_context_t  *sc,
+                          const cs_time_step_t     *ts)
+{
+  for (int k = 0; k < sc->n_mt; k++) {
+    if (sc->mt[k].m_type == CS_LAGR_MOMENT_VARIANCE) {
+      cs_lagr_moment_t *mt_mean
+        = _lagr_moments + sc->mt[sc->mt[k].mean_slot].moment_id;
+      mt_mean->nt_cur = ts->nt_cur;
+    }
+  }
+}
+
+/*----------------------------------------------------------------------------
  * Update the particle-based moments with the contribution of all particles
  * in a dispatch loop over cells, on the accelerator if available.
  *
@@ -4088,116 +4282,10 @@ _update_all_incr_dispatch(cs_lagr_particle_set_t  &p_set,
 
   /* Update moments, cell by cell */
 
-  ctx.parallel_for(n_cells, [=] CS_F_HOST_DEVICE (cs_lnum_t c_id) {
+  _stat_src_particles_t src = {pv};
+  _update_cells_incr(ctx, sc, n_cells, cell_s, cell_e, src);
 
-    const cs_real_t dt
-      = (sc->dt_val != nullptr) ? sc->dt_val[c_id] : sc->dt0;
-
-    for (cs_lnum_t p_id = cell_s[c_id]; p_id < cell_e[c_id]; p_id++) {
-
-      for (int w_id = 0; w_id < sc->n_wa; w_id++) {
-
-        const _stat_d_wa_t &w = sc->wa[w_id];
-
-        cs_real_t p_weight = pv.stat_weight(p_id);
-        p_weight *= dt * 1.;
-
-        /* Means already updated with their variance for this particle */
-        unsigned long long mean_done = 0;
-
-        bool incr_weight = false;
-        cs_real_t new_wa_sum = 0.;
-
-        for (int k = w.m_s; k < w.m_e; k++) {
-
-          const _stat_d_moment_t &m = sc->mt[k];
-
-          if (   m.m_type == CS_LAGR_MOMENT_MEAN
-              && (mean_done & (1ull << k)))
-            continue;
-
-          incr_weight = true;
-          const cs_real_t prev_wa_sum = w.wa_sum[c_id];
-          new_wa_sum = prev_wa_sum + p_weight;
-          const cs_real_t wa_sum_n = cs::max(new_wa_sum, 1e-100);
-
-          const cs_real_t *pval
-            = pv.attr_real_ptr(p_id, (cs_lagr_attribute_t)m.attr);
-          const int cp = m.carrier_phase;
-          cs_real_t *val = m.val;
-
-          if (m.m_type == CS_LAGR_MOMENT_VARIANCE) {
-
-            cs_real_t *mean_val = m.mean_val;
-
-            if (m.dim == 6) { /* variance-covariance matrix */
-              double delta[3], delta_n[3], r[3], m_n[3];
-              for (int l = 0; l < 3; l++) {
-                cs_lnum_t jl = c_id*6 + l;
-                cs_lnum_t jml = c_id*3 + l;
-                delta[l]   = pval[3 * cp + l] - mean_val[jml];
-                r[l] = delta[l] * (p_weight / wa_sum_n);
-                m_n[l] = mean_val[jml] + r[l];
-                delta_n[l] = pval[3 * cp + l] - m_n[l];
-                val[jl] = (  val[jl]*prev_wa_sum
-                           + p_weight*delta[l]*delta_n[l]) / wa_sum_n;
-              }
-              cs_lnum_t j3 = c_id*6 + 3, j4 = c_id*6 + 4, j5 = c_id*6 + 5;
-              val[j3] = (  val[j3]*prev_wa_sum
-                         + p_weight*delta[0]*delta_n[1]) / wa_sum_n;
-              val[j4] = (  val[j4]*prev_wa_sum
-                         + p_weight*delta[1]*delta_n[2]) / wa_sum_n;
-              val[j5] = (  val[j5]*prev_wa_sum
-                         + p_weight*delta[0]*delta_n[2]) / wa_sum_n;
-              for (int l = 0; l < 3; l++)
-                mean_val[c_id*3 + l] += r[l];
-              mean_done |= (1ull << m.mean_slot);
-            }
-            else { /* simple variance */
-              const int dim = m.dim;
-              for (int l = 0; l < dim; l++) {
-                cs_real_t delta =   pval[dim * cp + l]
-                                  - mean_val[c_id * dim + l];
-                cs_real_t r = delta * (p_weight / wa_sum_n);
-                cs_real_t m_n = mean_val[c_id * dim + l] + r;
-                val[c_id*dim+l]
-                  = (  val[c_id * dim + l] * prev_wa_sum
-                     + (p_weight*delta*(pval[dim * cp + l]-m_n)))
-                    / wa_sum_n;
-                mean_val[c_id * dim + l] += r;
-                mean_done |= (1ull << m.mean_slot);
-              }
-            }
-
-          }
-          else { /* mean */
-            const int dim = m.dim;
-            for (int l = 0; l < dim; l++)
-              val[c_id*dim+l] += p_weight / wa_sum_n
-                * (pval[dim * cp + l] - val[c_id*dim+l]);
-          }
-        }
-
-        /* Update accumulator weight */
-        if (incr_weight)
-          w.wa_sum[c_id] = new_wa_sum;
-        else if (p_weight > 1e-100)
-          w.wa_sum[c_id] += p_weight;
-      }
-    }
-  });
-  ctx.wait();
-
-  /* Means updated with their variance have been processed at this time
-     step (as by cs_lagr_stat_update_all_incr) */
-
-  for (int k = 0; k < sc->n_mt; k++) {
-    if (sc->mt[k].m_type == CS_LAGR_MOMENT_VARIANCE) {
-      cs_lagr_moment_t *mt_mean
-        = _lagr_moments + sc->mt[sc->mt[k].mean_slot].moment_id;
-      mt_mean->nt_cur = ts->nt_cur;
-    }
-  }
+  _stat_dispatch_means_done(sc, ts);
 
   CS_FREE(cell_s);
   CS_FREE(cell_e);
@@ -4213,6 +4301,154 @@ _update_all_incr_dispatch(cs_lagr_particle_set_t  &p_set,
 /*============================================================================
  * Public function definitions
  *============================================================================*/
+
+/*----------------------------------------------------------------------------*/
+/*!
+ * \brief Describe the particle values needed to update the particle-based
+ *        moments from recorded contributions.
+ *
+ * A contribution is the equivalent of a call to
+ * cs_lagr_stat_update_all_incr: cell, statistical weight and relative time
+ * of the particle, and values of the particle attributes used by moments.
+ *
+ * \param[out]  desc  description of contribution values
+ *
+ * \return true if the update from contributions is available for the
+ *         active moments (no data or weight functions, all particle
+ *         classes)
+ */
+/*----------------------------------------------------------------------------*/
+
+bool
+cs_lagr_stat_contrib_desc(cs_lagr_stat_contrib_desc_t  *desc)
+{
+  desc->n_vals = 0;
+  desc->n_attrs = 0;
+  for (int i = 0; i < CS_LAGR_N_ATTRIBUTES; i++)
+    desc->offset[i] = -1;
+
+  _stat_d_context_t *sc = nullptr;
+  CS_MALLOC(sc, 1, _stat_d_context_t);
+  bool retval = _stat_dispatch_build(cs_glob_time_step, *sc);
+
+  if (retval) {
+    const cs_lagr_attribute_map_t *p_am = cs_lagr_particle_get_attr_map();
+    for (int k = 0; k < sc->n_mt; k++) {
+      const int attr = sc->mt[k].attr;
+      if (desc->offset[attr] > -1)
+        continue;
+      const int n_comp = p_am->count[0][attr];
+      desc->attr[desc->n_attrs] = attr;
+      desc->n_comp[desc->n_attrs] = n_comp;
+      desc->offset[attr] = desc->n_vals;
+      desc->n_attrs += 1;
+      desc->n_vals += n_comp;
+    }
+  }
+
+  CS_FREE(sc);
+
+  return retval;
+}
+
+/*----------------------------------------------------------------------------*/
+/*!
+ * \brief Update the particle-based moments with recorded contributions.
+ *
+ * Contributions seq[0], ..., seq[n-1] are applied in this order for each
+ * cell (with the same results as successive calls to
+ * cs_lagr_stat_update_all_incr in the same order). Arrays may be in
+ * shared memory.
+ *
+ * \param[in]  desc      description of contribution values
+ * \param[in]  n         number of contributions to apply
+ * \param[in]  seq       ids of contributions to apply, in order
+ * \param[in]  cell_id   cell id of contributions
+ * \param[in]  weight    statistical weight of contributions
+ * \param[in]  rel_time  relative time of contributions
+ * \param[in]  vals      values of contributions (size: n*desc->n_vals)
+ */
+/*----------------------------------------------------------------------------*/
+
+void
+cs_lagr_stat_apply_contribs(const cs_lagr_stat_contrib_desc_t  *desc,
+                            cs_lnum_t                           n,
+                            const cs_lnum_t                     seq[],
+                            const cs_lnum_t                     cell_id[],
+                            const cs_real_t                     weight[],
+                            const cs_real_t                     rel_time[],
+                            const cs_real_t                     vals[])
+{
+  CS_PROFILE_FUNC_RANGE();
+
+  const cs_time_step_t *ts = cs_glob_time_step;
+  const cs_lnum_t n_cells = cs_glob_mesh->n_cells;
+
+  _stat_d_context_t *_sc = nullptr;
+  CS_MALLOC_HD(_sc, 1, _stat_d_context_t, cs_alloc_mode);
+  if (! _stat_dispatch_build(ts, *_sc))
+    bft_error(__FILE__, __LINE__, 0,
+              _("%s: update from contributions not available."), __func__);
+  const _stat_d_context_t *sc = _sc;
+
+  /* Stable ordering of contributions by cell (on host; arrays in shared
+     memory are migrated on access) */
+
+  cs_lnum_t *cell_s = nullptr, *cell_e = nullptr, *order = nullptr;
+  CS_MALLOC_HD(cell_s, n_cells, cs_lnum_t, cs_alloc_mode);
+  CS_MALLOC_HD(cell_e, n_cells, cs_lnum_t, cs_alloc_mode);
+  CS_MALLOC_HD(order, n, cs_lnum_t, cs_alloc_mode);
+
+  for (cs_lnum_t c_id = 0; c_id < n_cells; c_id++)
+    cell_e[c_id] = 0;
+  for (cs_lnum_t k = 0; k < n; k++)
+    cell_e[cell_id[seq[k]]] += 1;
+  cs_lnum_t shift = 0;
+  for (cs_lnum_t c_id = 0; c_id < n_cells; c_id++) {
+    cell_s[c_id] = shift;
+    shift += cell_e[c_id];
+    cell_e[c_id] = cell_s[c_id];
+  }
+  for (cs_lnum_t k = 0; k < n; k++) {
+    const cs_lnum_t c_id = cell_id[seq[k]];
+    order[cell_e[c_id]] = seq[k];
+    cell_e[c_id] += 1;
+  }
+
+  /* With one thread per cell, the update is worthwhile on an accelerator
+     only with enough cells, each containing few contributions */
+
+  cs_dispatch_context ctx;
+  const bool use_gpu
+    = (   cs_glob_lagr_time_scheme->particles_on_device > 0
+       && n_cells >= _DISPATCH_MIN_CELLS
+       && n <= _DISPATCH_MAX_PARTICLES_CELL * n_cells);
+  ctx.set_use_gpu(use_gpu);
+
+  int *offset = nullptr;
+  CS_MALLOC_HD(offset, CS_LAGR_N_ATTRIBUTES, int, cs_alloc_mode);
+  for (int i = 0; i < CS_LAGR_N_ATTRIBUTES; i++)
+    offset[i] = desc->offset[i];
+
+  if (use_gpu) {
+    cs_lagr_prefetch_h2d(cell_s, n_cells * sizeof(cs_lnum_t));
+    cs_lagr_prefetch_h2d(cell_e, n_cells * sizeof(cs_lnum_t));
+    cs_lagr_prefetch_h2d(order, n * sizeof(cs_lnum_t));
+    cs_lagr_prefetch_h2d(offset, CS_LAGR_N_ATTRIBUTES * sizeof(int));
+  }
+
+  _stat_src_contribs_t src = {order, weight, rel_time, vals, offset,
+                              desc->n_vals};
+  _update_cells_incr(ctx, sc, n_cells, cell_s, cell_e, src);
+
+  _stat_dispatch_means_done(sc, ts);
+
+  CS_FREE(offset);
+  CS_FREE(order);
+  CS_FREE(cell_e);
+  CS_FREE(cell_s);
+  CS_FREE(_sc);
+}
 
 /*----------------------------------------------------------------------------*/
 /*!

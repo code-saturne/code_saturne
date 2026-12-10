@@ -56,6 +56,7 @@
 
 #include "base/cs_base.h"
 #include "base/cs_boundary_zone.h"
+#include "base/cs_atomic.h"
 #include "base/cs_dispatch.h"
 #include "base/cs_physical_constants.h"
 #include "mesh/cs_geom.h"
@@ -4785,7 +4786,26 @@ struct _cw_context_t {
   size_t      c2p_size[CS_LAGR_N_ATTRIBUTES];
   ptrdiff_t   rank_id_prev_displ;
 
+  /* Contributions to particle statistics (see cs_lagr_stat_apply_contribs),
+     stored by chunks of _CW_CHUNK_SIZE slots: chunk i is the first chunk of
+     the i-th particle, further chunks are taken from a common pool and
+     chained */
+
+  bool                          stat_active;
+  cs_lagr_stat_contrib_desc_t   stat_desc;
+  cs_lnum_t                     n_chunks_max;   /* number of chunks */
+  cs_lnum_t                    *n_chunks;       /* number of used chunks */
+  cs_lnum_t                    *c_next;         /* next chunk, or -1 */
+  cs_lnum_t                    *c_cell_id;
+  cs_real_t                    *c_weight;
+  cs_real_t                    *c_rel_time;
+  cs_real_t                    *c_vals;
+
 };
+
+/* Number of contribution slots per chunk */
+
+#define _CW_CHUNK_SIZE  4
 
 /*----------------------------------------------------------------------------
  * Copy current values of a particle to previous values (same as
@@ -4886,10 +4906,15 @@ _cw_integ_particle(const _cw_context_t            &cw,
  * returned: the caller restores the particle, which is then propagated
  * from the start by _local_propagation, with the same random draws.
  *
+ * Contributions to particle statistics are recorded starting with chunk
+ * chunk_id of the context arrays (if the chunk pool is exhausted, the
+ * particle is left to the host).
+ *
  * parameters:
- *   cw       <-- cell-wise propagation context
- *   pv       <-- particle view
- *   p_id     <-- particle id
+ *   cw        <-- cell-wise propagation context
+ *   pv        <-- particle view
+ *   p_id      <-- particle id
+ *   chunk_id  <-- first contribution chunk of the particle
  *
  * returns:
  *   true if the particle was propagated, false if left to the host
@@ -4898,7 +4923,8 @@ _cw_integ_particle(const _cw_context_t            &cw,
 CS_F_HOST_DEVICE static bool
 _cw_propagate_particle(const _cw_context_t            &cw,
                        const cs::lagr::particle_view  &pv,
-                       cs_lnum_t                       p_id)
+                       cs_lnum_t                       p_id,
+                       cs_lnum_t                       chunk_id)
 {
   const _track_context_t &tc = *cw.tc;
   const int n_phases = cw.n_phases;
@@ -4921,11 +4947,13 @@ _cw_propagate_particle(const _cw_context_t            &cw,
 
   /* Useful to avoid oscillation at face */
   cs_lnum_t save_old_cell_id = -1;
+  cs_real_t dt_incremented_in_subiter = 0.;
 
   /* Useful when the deterministic virtual partner bounces back on a face */
   cs_real_t sum_t_intersect = 0.;
 
   int draw_id = 0;
+  int n_contribs = 0;
 
   /* Particle characteristics, kept between sub-iterations */
   cs_real_t taup[CS_LAGR_MAX_CARRIER_PHASES] = {};
@@ -5002,6 +5030,7 @@ _cw_propagate_particle(const _cw_context_t            &cw,
                                          dummy_vel, dummy_vel_seen,
                                          nullptr);
       }
+      dt_incremented_in_subiter = 0.;
 
       /* Stateless random Gaussian variables */
       const int n_rv =   ((cw.draw_vagaus) ? 3 * n_vagaus : 0)
@@ -5255,6 +5284,7 @@ _cw_propagate_particle(const _cw_context_t            &cw,
           prev_location[i] = particle_coord[i];
 
         sum_t_intersect = 0.;
+        dt_incremented_in_subiter = 0.;
         _cw_current_to_previous(cw, pv, p_id);
 
         if (pv.remaining_integ_time(p_id) <= 0.) {
@@ -5294,12 +5324,41 @@ _cw_propagate_particle(const _cw_context_t            &cw,
         _cw_integ_particle(cw, pv, p_id, dt_part, taup, tlag, piil, bx,
                            vagaus, br_gaus, force_p, beta);
 
-      /* No statistics or two-way coupling increments in this configuration
-         (see _cw_dispatch_is_available) */
+      /* Contribution to statistics in the previous cell (no two-way
+         coupling in this configuration, see _cw_dispatch_is_available) */
+
+      const cs_real_t dt_incr = dt_part - dt_incremented_in_subiter;
+
+      if (cw.stat_active) {
+        if (n_contribs == _CW_CHUNK_SIZE) {
+          const cs_lnum_t next = cs::atomic::fetch_add(cw.n_chunks,
+                                                       (cs_lnum_t)1);
+          if (next >= cw.n_chunks_max)
+            return false;
+          cw.c_next[chunk_id] = next;
+          chunk_id = next;
+          n_contribs = 0;
+        }
+        const cs_lnum_t c_id = chunk_id*_CW_CHUNK_SIZE + n_contribs;
+        n_contribs += 1;
+        cw.c_cell_id[c_id] = pv.cell_id_prev(p_id);
+        cw.c_weight[c_id] = pv.stat_weight(p_id);
+        cw.c_rel_time[c_id] = dt_incr / dtp;
+        cs_real_t *c_v = cw.c_vals + (size_t)cw.stat_desc.n_vals*c_id;
+        for (int j = 0; j < cw.stat_desc.n_attrs; j++) {
+          const cs_real_t *p_v
+            = pv.attr_real_ptr(p_id,
+                               (cs_lagr_attribute_t)cw.stat_desc.attr[j]);
+          const int o = cw.stat_desc.offset[cw.stat_desc.attr[j]];
+          for (int l = 0; l < cw.stat_desc.n_comp[j]; l++)
+            c_v[o + l] = p_v[l];
+        }
+      }
 
       if (  (   cell_id == save_old_cell_id && exit_face >= 0
              && exit_face < tc.n_i_faces)
           || is_micro_crossing) {
+        dt_incremented_in_subiter = dt_part;
 
         save_old_cell_id = pv.cell_id_prev(p_id);
         pv.cell_id_prev(p_id) = cell_id;
@@ -5314,6 +5373,7 @@ _cw_propagate_particle(const _cw_context_t            &cw,
         if (p_info->state == CS_LAGR_PART_TO_SYNC)
           p_info->tracking_step_id = CS_LAGR_TRACK_STEP_STOCHASTIC_WALL_SYNC;
 
+        dt_incremented_in_subiter = dt_part;
         save_old_cell_id = pv.cell_id_prev(p_id);
         pv.cell_id_prev(p_id) = cell_id;
 
@@ -5351,7 +5411,8 @@ _cw_propagate_particle(const _cw_context_t            &cw,
 
 /*----------------------------------------------------------------------------
  * Check whether the propagation of particles with the cell-wise scheme can
- * use the device propagation.
+ * use the device propagation (with particle statistics, only if they can
+ * be updated from recorded contributions).
  *
  * parameters:
  *   events   <-- boundary events structure, or nullptr
@@ -5361,6 +5422,7 @@ static bool
 _cw_dispatch_is_available(const cs_lagr_event_set_t  *events)
 {
   const cs_lagr_time_scheme_t *time_scheme = cs_glob_lagr_time_scheme;
+  cs_lagr_stat_contrib_desc_t desc;
 
   return (   _sde_dispatch_is_available()
           && time_scheme->cell_wise_integ == 1
@@ -5368,7 +5430,8 @@ _cw_dispatch_is_available(const cs_lagr_event_set_t  *events)
           && time_scheme->iilagr != CS_LAGR_TWOWAY_COUPLING
           && events == nullptr
           && cs_glob_lagr_boundary_interactions->has_part_impact_nbr == 0
-          && cs_glob_time_step->nt_cur < cs_glob_lagr_stat_options->idstnt);
+          && (   cs_glob_time_step->nt_cur < cs_glob_lagr_stat_options->idstnt
+              || cs_lagr_stat_contrib_desc(&desc)));
 }
 
 /*----------------------------------------------------------------------------
@@ -5376,7 +5439,8 @@ _cw_dispatch_is_available(const cs_lagr_event_set_t  *events)
  * loop, on the accelerator if available.
  *
  * Each particle is first copied to a contiguous record, so that it can be
- * restored when left to the host propagation.
+ * restored when left to the host propagation. Contributions to particle
+ * statistics are recorded, then applied cell by cell.
  *
  * parameters:
  *   p_set           <-> particle set
@@ -5448,6 +5512,37 @@ _cw_dispatch(cs_lagr_particle_set_t       &p_set,
   }
   cw.rank_id_prev_displ = p_am->displ[1][CS_LAGR_RANK_ID];
 
+  /* Contributions to particle statistics (one chunk per particle, and a
+     pool for particles with more contributions) */
+
+  cw.stat_active
+    = (cs_glob_time_step->nt_cur >= cs_glob_lagr_stat_options->idstnt);
+  cw.n_chunks_max = n_p + n_p/2 + 64;
+  const cs_lnum_t n_c = cw.n_chunks_max * _CW_CHUNK_SIZE;
+  cw.n_chunks = nullptr;
+  cw.c_next = nullptr;
+  cw.c_cell_id = nullptr;
+  cw.c_weight = nullptr;
+  cw.c_rel_time = nullptr;
+  cw.c_vals = nullptr;
+  if (cw.stat_active) {
+    cs_lagr_stat_contrib_desc(&(cw.stat_desc));
+    CS_MALLOC_HD(cw.n_chunks, 1, cs_lnum_t, cs_alloc_mode);
+    CS_MALLOC_HD(cw.c_next, cw.n_chunks_max, cs_lnum_t, cs_alloc_mode);
+    CS_MALLOC_HD(cw.c_cell_id, n_c, cs_lnum_t, cs_alloc_mode);
+    CS_MALLOC_HD(cw.c_weight, n_c, cs_real_t, cs_alloc_mode);
+    CS_MALLOC_HD(cw.c_rel_time, n_c, cs_real_t, cs_alloc_mode);
+    CS_MALLOC_HD(cw.c_vals, (size_t)n_c * cw.stat_desc.n_vals, cs_real_t,
+                 cs_alloc_mode);
+    cw.n_chunks[0] = n_p;
+    cs_lnum_t *c_next = cw.c_next, *c_cell_id = cw.c_cell_id;
+    ctx.parallel_for(cw.n_chunks_max, [=] CS_F_HOST_DEVICE (cs_lnum_t i) {
+      c_next[i] = -1;
+      for (int j = 0; j < _CW_CHUNK_SIZE; j++)
+        c_cell_id[i*_CW_CHUNK_SIZE + j] = -1;
+    });
+  }
+
   const _cw_context_t *c_cw = _cw;
 
   /* Particle records for restoration */
@@ -5473,8 +5568,14 @@ _cw_dispatch(cs_lagr_particle_set_t       &p_set,
     unsigned char *record = backup + extents*i;
     _cw_record_copy(*c_cw, pv, p_id, record, true);
 
-    if (! _cw_propagate_particle(*c_cw, pv, p_id)) {
+    if (! _cw_propagate_particle(*c_cw, pv, p_id, i)) {
       _cw_record_copy(*c_cw, pv, p_id, record, false);
+      if (c_cw->stat_active) {
+        for (cs_lnum_t c = i; c > -1; c = c_cw->c_next[c]) {
+          for (int j = 0; j < _CW_CHUNK_SIZE; j++)
+            c_cw->c_cell_id[c*_CW_CHUNK_SIZE + j] = -1;
+        }
+      }
       n_h += 1;
     }
   });
@@ -5482,6 +5583,41 @@ _cw_dispatch(cs_lagr_particle_set_t       &p_set,
   ctx.wait();
 
   CS_FREE(backup);
+
+  /* Statistics, in the same order as with the host propagation (particles
+     left to the host contribute afterwards) */
+
+  if (cw.stat_active) {
+
+    /* Order of contributions: by particle, then by chunk */
+
+    cs_lagr_prefetch_d2h(cw.c_next, cw.n_chunks_max * sizeof(cs_lnum_t));
+    cs_lagr_prefetch_d2h(cw.c_cell_id, n_c * sizeof(cs_lnum_t));
+
+    cs_lnum_t *seq = nullptr;
+    CS_MALLOC(seq, n_c, cs_lnum_t);
+    cs_lnum_t n_seq = 0;
+    for (cs_lnum_t i = 0; i < n_p; i++) {
+      for (cs_lnum_t c = i; c > -1; c = cw.c_next[c]) {
+        for (int j = 0; j < _CW_CHUNK_SIZE; j++) {
+          const cs_lnum_t c_id = c*_CW_CHUNK_SIZE + j;
+          if (cw.c_cell_id[c_id] > -1)
+            seq[n_seq++] = c_id;
+        }
+      }
+    }
+
+    cs_lagr_stat_apply_contribs(&(cw.stat_desc), n_seq, seq, cw.c_cell_id,
+                                cw.c_weight, cw.c_rel_time, cw.c_vals);
+
+    CS_FREE(seq);
+    CS_FREE(cw.c_vals);
+    CS_FREE(cw.c_rel_time);
+    CS_FREE(cw.c_weight);
+    CS_FREE(cw.c_cell_id);
+    CS_FREE(cw.c_next);
+    CS_FREE(cw.n_chunks);
+  }
 
   _tc->~_track_context_t();
   _car_ctx->~cs_lagr_car_context_t();

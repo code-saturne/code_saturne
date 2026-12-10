@@ -216,6 +216,20 @@ typedef struct {
 
 } cs_lagr_stat_options_t;
 
+/* Description of the particle values needed to update particle-based
+   moments from recorded contributions (see cs_lagr_stat_apply_contribs) */
+
+typedef struct {
+
+  int  n_vals;                         /* number of values per contribution */
+  int  n_attrs;                        /* number of particle attributes */
+  int  attr[CS_LAGR_N_ATTRIBUTES];     /* attributes */
+  int  n_comp[CS_LAGR_N_ATTRIBUTES];   /* number of values of attributes */
+  int  offset[CS_LAGR_N_ATTRIBUTES];   /* offset of attribute values
+                                          in a contribution */
+
+} cs_lagr_stat_contrib_desc_t;
+
 /*============================================================================
  * Global variables
  *============================================================================*/
@@ -638,6 +652,54 @@ cs_lagr_stat_update_all_incr(cs_lagr_particle_set_t &p_set,
                              const cs_lnum_t         p_id,
                              const cs_real_t         rel_time);
 #endif /* __cplusplus */
+
+/*----------------------------------------------------------------------------*/
+/*!
+ * \brief Describe the particle values needed to update the particle-based
+ *        moments from recorded contributions.
+ *
+ * A contribution is the equivalent of a call to
+ * cs_lagr_stat_update_all_incr: cell, statistical weight and relative time
+ * of the particle, and values of the particle attributes used by moments.
+ *
+ * \param[out]  desc  description of contribution values
+ *
+ * \return true if the update from contributions is available for the
+ *         active moments (no data or weight functions, all particle
+ *         classes)
+ */
+/*----------------------------------------------------------------------------*/
+
+bool
+cs_lagr_stat_contrib_desc(cs_lagr_stat_contrib_desc_t  *desc);
+
+/*----------------------------------------------------------------------------*/
+/*!
+ * \brief Update the particle-based moments with recorded contributions.
+ *
+ * Contributions seq[0], ..., seq[n-1] are applied in this order for each
+ * cell (with the same results as successive calls to
+ * cs_lagr_stat_update_all_incr in the same order). Arrays may be in
+ * shared memory.
+ *
+ * \param[in]  desc      description of contribution values
+ * \param[in]  n         number of contributions to apply
+ * \param[in]  seq       ids of contributions to apply, in order
+ * \param[in]  cell_id   cell id of contributions
+ * \param[in]  weight    statistical weight of contributions
+ * \param[in]  rel_time  relative time of contributions
+ * \param[in]  vals      values of contributions (size: n*desc->n_vals)
+ */
+/*----------------------------------------------------------------------------*/
+
+void
+cs_lagr_stat_apply_contribs(const cs_lagr_stat_contrib_desc_t  *desc,
+                            cs_lnum_t                           n,
+                            const cs_lnum_t                     seq[],
+                            const cs_lnum_t                     cell_id[],
+                            const cs_real_t                     weight[],
+                            const cs_real_t                     rel_time[],
+                            const cs_real_t                     vals[]);
 
 /*----------------------------------------------------------------------------*/
 /*!
