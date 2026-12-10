@@ -198,7 +198,7 @@ cs_lagr_get_particle_list(cs_lnum_t         n_cells,
       if (displ < 0)
         r = (double)rand() / RAND_MAX;
       else
-        r = cs_lagr_particles_get_real(p_set, i, CS_LAGR_RANDOM_VALUE);
+        r = p_set->attr_real(i, CS_LAGR_RANDOM_VALUE);
       if (r > density)
         continue;
     }

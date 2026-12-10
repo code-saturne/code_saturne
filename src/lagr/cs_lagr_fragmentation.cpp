@@ -121,32 +121,32 @@ _insert_particles(cs_lnum_t   newpart,
 
   /* Set properties of particles
    * (diameter, statistical weight, mass, velocity, velocity seen, cell id) */
-  p_set.attr_real(p_id, CS_LAGR_STAT_WEIGHT) = vp;
+  p_set.stat_weight(p_id) = vp;
 
   cs_real_t fractal_dim = p_set.attr_real(p_id, CS_LAGR_AGGLO_FRACTAL_DIM);
   cs_real_t diam = minimum_particle_diam * pow((cs_real_t)newclass,
                                                1./fractal_dim);
 
-  p_set.attr_real(p_id, CS_LAGR_DIAMETER) = diam;
+  p_set.diameter(p_id) = diam;
 
-  p_set.attr_real(p_id, CS_LAGR_MASS) = mass;
+  p_set.mass(p_id) = mass;
 
-  auto *inserted_vel = p_set.attr_real_ptr(p_id, CS_LAGR_VELOCITY);
-  auto *idx_vel      = p_set.attr_real_ptr(corr[idx], CS_LAGR_VELOCITY);
+  auto *inserted_vel = p_set.velocity(p_id);
+  auto *idx_vel      = p_set.velocity(corr[idx]);
 
   inserted_vel[0] = idx_vel[0];
   inserted_vel[1] = idx_vel[1];
   inserted_vel[2] = idx_vel[2];
 
-  auto *inserted_vel_f = p_set.attr_real_ptr(p_id, CS_LAGR_VELOCITY_SEEN);
-  auto *idx_vel_f      = p_set.attr_real_ptr(corr[idx], CS_LAGR_VELOCITY_SEEN);
+  auto *inserted_vel_f = p_set.velocity_seen(p_id);
+  auto *idx_vel_f      = p_set.velocity_seen(corr[idx]);
 
   inserted_vel_f[0] = idx_vel_f[0];
   inserted_vel_f[1] = idx_vel_f[1];
   inserted_vel_f[2] = idx_vel_f[2];
 
-  cs_lnum_t iep = p_set.attr_lnum(corr[idx], CS_LAGR_CELL_ID);
-  p_set.attr_lnum(p_id, CS_LAGR_CELL_ID) = iep;
+  cs_lnum_t iep = p_set.cell_id(corr[idx]);
+  p_set.cell_id(p_id) = iep;
   p_set.attr_lnum(p_id, CS_LAGR_AGGLO_CLASS_ID) = newclass;
 }
 
@@ -230,10 +230,10 @@ _add_particle(cs_lnum_t   lnum_particles,
   /* Merge with existing particle (if possible) */
   if (position >= 0) {
     cs_lnum_t found_idx = interf[position][1];
-    cs_real_t stat_weight = p_set.attr_real(found_idx, CS_LAGR_STAT_WEIGHT);
+    cs_real_t stat_weight = p_set.stat_weight(found_idx);
     if (stat_weight + vp <= agglo_max_weight) {
       long long int auxx = round(stat_weight);
-      p_set.attr_real(found_idx, CS_LAGR_STAT_WEIGHT) = auxx+vp;
+      p_set.stat_weight(found_idx) = auxx+vp;
       return;
     }
   }
@@ -244,11 +244,11 @@ _add_particle(cs_lnum_t   lnum_particles,
        indx < p_set.n_particles + *newpart;
        indx++) {
     int stat_class = p_set.attr_lnum(indx, CS_LAGR_AGGLO_CLASS_ID);
-    cs_real_t stat_weight = p_set.attr_real(indx, CS_LAGR_STAT_WEIGHT);
+    cs_real_t stat_weight = p_set.stat_weight(indx);
     if ((stat_class == newclass)
        && (stat_weight + vp <= agglo_max_weight)) {
       long long int auxx = round(stat_weight);
-      p_set.attr_real(indx, CS_LAGR_STAT_WEIGHT) = auxx+vp;
+      p_set.stat_weight(indx) = auxx+vp;
 
       add_to_end = 0;
       return;
@@ -481,7 +481,7 @@ cs_lagr_fragmentation(cs_real_t  dt,
 
     cs_lnum_t class_nb = p_set.attr_lnum(corr[i], CS_LAGR_AGGLO_CLASS_ID);
     if (class_nb > 1) {
-      cs_real_t stat_weight = p_set.attr_real(corr[i], CS_LAGR_STAT_WEIGHT);
+      cs_real_t stat_weight = p_set.stat_weight(corr[i]);
 
       cs_real_t lambda = cker * stat_weight * dt;
       // FIXME: change poisson random generator
@@ -499,8 +499,8 @@ cs_lagr_fragmentation(cs_real_t  dt,
           vp = stat_weight;
         }
         cs_real_t new_stat_weight = stat_weight - vp;
-        p_set.attr_real(corr[i], CS_LAGR_STAT_WEIGHT) = new_stat_weight;
-        cs_real_t mass = p_set.attr_real(corr[i], CS_LAGR_MASS);
+        p_set.stat_weight(corr[i]) = new_stat_weight;
+        cs_real_t mass = p_set.mass(corr[i]);
         /* Binary fragmentation (fragments with the same size) */
         if (class_nb%2 != 0) {
           cs_lnum_t class_nb_1 = class_nb / 2;
@@ -564,11 +564,11 @@ cs_lagr_fragmentation(cs_real_t  dt,
 
     if (end_gap - start_gap == 1) {
       cs_lnum_t part_idx = interf_tot(start_gap, 1);
-      cs_real_t weight = p_set.attr_real(part_idx, CS_LAGR_STAT_WEIGHT);
+      cs_real_t weight = p_set.stat_weight(part_idx);
       /* Eliminate if statistical particle 0 */
       if (weight <= 0.) {
         p_set.attr_lnum(part_idx, CS_LAGR_AGGLO_CLASS_ID) = 0;
-        p_set.attr_real(part_idx, CS_LAGR_STAT_WEIGHT) = 0;
+        p_set.stat_weight(part_idx) = 0;
         p_set.set_flag(part_idx, CS_LAGR_PART_TO_DELETE);
         // CELL NUM TODO ask value to delete
       }
@@ -582,7 +582,7 @@ cs_lagr_fragmentation(cs_real_t  dt,
 
     for (cs_lnum_t idx = start_gap; idx < end_gap; ++idx) {
       cs_lnum_t part_idx = interf_tot(idx, 1);
-      cs_real_t weight = p_set.attr_real(part_idx, CS_LAGR_STAT_WEIGHT);
+      cs_real_t weight = p_set.stat_weight(part_idx);
 
       if (weight > 0. && weight < agglo_min_weight) {
         last_small = idx;
@@ -596,11 +596,11 @@ cs_lagr_fragmentation(cs_real_t  dt,
       cs_lnum_t put_in_large = 0;
       for (cs_lnum_t idx = start_gap; idx < end_gap; ++idx) {
         cs_lnum_t part_idx = interf_tot(idx, 1);
-        cs_real_t weight = p_set.attr_real(part_idx, CS_LAGR_STAT_WEIGHT);
+        cs_real_t weight = p_set.stat_weight(part_idx);
 
         if (weight >= agglo_min_weight && sum + weight < agglo_max_weight) {
           put_in_large = 1;
-          p_set.attr_real(part_idx, CS_LAGR_STAT_WEIGHT) = sum+weight;
+          p_set.stat_weight(part_idx) = sum+weight;
           break;
         }
       }
@@ -611,16 +611,16 @@ cs_lagr_fragmentation(cs_real_t  dt,
         last_small = -1;
       }
       else {
-        p_set.attr_real(interf_tot(last_small, 1), CS_LAGR_STAT_WEIGHT) = sum;
+        p_set.stat_weight(interf_tot(last_small, 1)) = sum;
       }
 
       for (cs_lnum_t idx = start_gap; idx < end_gap; ++idx) {
         cs_lnum_t part_idx = interf_tot(idx, 1);
-        cs_real_t weight = p_set.attr_real(part_idx, CS_LAGR_STAT_WEIGHT);
+        cs_real_t weight = p_set.stat_weight(part_idx);
 
         if (weight > 0. && weight < agglo_min_weight && idx != last_small) {
           p_set.attr_lnum(part_idx, CS_LAGR_AGGLO_CLASS_ID) = 0;
-          p_set.attr_real(part_idx, CS_LAGR_STAT_WEIGHT) = 0;
+          p_set.stat_weight(part_idx) = 0;
           p_set.set_flag(part_idx, CS_LAGR_PART_TO_DELETE);
           // CELL NUM TODO ask value to delete
         }
@@ -630,10 +630,10 @@ cs_lagr_fragmentation(cs_real_t  dt,
     /* Eliminate particles (if statistical weight < 0) */
     for (cs_lnum_t idx = start_gap; idx < end_gap; ++idx) {
       cs_lnum_t part_idx = interf_tot(idx, 1);
-      cs_real_t weight = p_set.attr_real(part_idx, CS_LAGR_STAT_WEIGHT);
+      cs_real_t weight = p_set.stat_weight(part_idx);
       if (weight <= 0.) {
         p_set.attr_lnum(part_idx, CS_LAGR_AGGLO_CLASS_ID) = 0;
-        p_set.attr_real(part_idx, CS_LAGR_STAT_WEIGHT) = 0;
+        p_set.stat_weight(part_idx) = 0;
         p_set.set_flag(part_idx, CS_LAGR_PART_TO_DELETE);
         //CELL NUM TODO ask value to delete
       }

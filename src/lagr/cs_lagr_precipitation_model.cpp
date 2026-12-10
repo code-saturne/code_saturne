@@ -171,10 +171,10 @@ cs_lagr_precipitation_mass_st(cs_real_t        dtref,
 
           cs_real_t part_mass
             =   preci->rho * pis6
-              * cs_math_pow3(p_set.attr_real(p_id, CS_LAGR_DIAMETER));
+              * cs_math_pow3(p_set.diameter(p_id));
 
-          if (   p_set.attr_lnum(p_id, CS_LAGR_CELL_ID) == iel
-              &&   p_set.attr_real(p_id, CS_LAGR_MASS) - part_mass < 1e-12)
+          if (   p_set.cell_id(p_id) == iel
+              &&   p_set.mass(p_id) - part_mass < 1e-12)
 
             /* number of magnetite particles in the cell iel */
             part_tot[iel] += 1;
@@ -213,15 +213,15 @@ cs_lagr_precipitation_mass_st(cs_real_t        dtref,
 
             for (cs_lnum_t iclas = 0; iclas < preci->nbrclas; iclas++) {
 
-              cs_real_t p_diam  = p_set.attr_real(p_id, CS_LAGR_DIAMETER);
-              cs_real_t p_mass  = p_set.attr_real(p_id, CS_LAGR_MASS);
-              cs_lnum_t cell_id = p_set.attr_lnum(p_id, CS_LAGR_CELL_ID);
+              cs_real_t p_diam  = p_set.diameter(p_id);
+              cs_real_t p_mass  = p_set.mass(p_id);
+              cs_lnum_t cell_id = p_set.cell_id(p_id);
               cs_real_t mass = preci->rho * pis6 * pow(p_diam,3.0);
               if (   cell_id == iel
                   && p_diam - ref_diameter < 1e-12
                   && p_mass - mass < 1e-12) {
 
-                cs_real_t p_weight = p_set.attr_real(p_id, CS_LAGR_STAT_WEIGHT);
+                cs_real_t p_weight = p_set.stat_weight(p_id);
 
                 if (   ((solub[iel] - cvar_scal[iel]) * fvq->cell_vol[iel])
                     >= (mp_diss[iel * preci->nbrclas + iclas] + p_weight * mass))
@@ -343,16 +343,16 @@ cs_lagr_precipitation_injection(cs_real_t   *vela,
 
         for (cs_lnum_t iclas = 0; iclas < preci->nbrclas; iclas++) {
 
-          if (   p_set.attr_lnum(p_id, CS_LAGR_CELL_ID) == iel
-              && (  p_set.attr_real(p_id, CS_LAGR_DIAMETER)
+          if (   p_set.cell_id(p_id) == iel
+              && (  p_set.diameter(p_id)
                   - ref_diameter < 1e-12)
               && (mp[iclas] < mp_diss[iel * preci->nbrclas + iclas])) {
 
             /* Removing of particles due to dissolution */
 
             p_set.set_flag(p_id, CS_LAGR_PART_TO_DELETE);
-            cs_real_t d3 = cs_math_pow3(p_set.attr_real(p_id, CS_LAGR_DIAMETER));
-            mp[iclas] += p_set.attr_real(p_id, CS_LAGR_STAT_WEIGHT)
+            cs_real_t d3 = cs_math_pow3(p_set.diameter(p_id));
+            mp[iclas] += p_set.stat_weight(p_id)
               * (pis6 * d3 * preci->rho);
             nbdiss[iclas] += 1;
 
@@ -385,33 +385,33 @@ cs_lagr_precipitation_injection(cs_real_t   *vela,
       cs_random_uniform(1, &part_random);
       p_set.attr_real(p_id, CS_LAGR_RANDOM_VALUE) = part_random;
 
-      cs_real_t *part_coord = p_set.attr_real_ptr(p_id, CS_LAGR_COORDS);
+      cs_real_t *part_coord = p_set.coords(p_id);
 
       for (cs_lnum_t i = 0; i <  3; i++)
         part_coord[i] = fvq->cell_cen[cell[p_id - npt]][i];
 
-      p_set.attr_lnum(p_id, CS_LAGR_CELL_ID) = cell[p_id - npt];
+      p_set.cell_id(p_id) = cell[p_id - npt];
       p_set.attr_lnum(p_id, CS_LAGR_REBOUND_ID) = -1;
 
-      cs_real_t *part_vel_seen = p_set.attr_real_ptr(p_id, CS_LAGR_VELOCITY_SEEN);
+      cs_real_t *part_vel_seen = p_set.velocity_seen(p_id);
       for (cs_lnum_t i = 0; i < 3; i++)
         part_vel_seen[i] = vela[cell[p_id - npt] * 3 + i];
 
-      cs_real_t *part_vel = p_set.attr_real_ptr(p_id, CS_LAGR_VELOCITY);
+      cs_real_t *part_vel = p_set.velocity(p_id);
       for (cs_lnum_t i = 0; i < 3; i++)
         part_vel[i] = vela[cell[p_id - npt] * 3 + i];
 
-      p_set.attr_real(p_id, CS_LAGR_DIAMETER) = preci->diameter;
+      p_set.diameter(p_id) = preci->diameter;
 
       cs_real_t mass =   pow(preci->diameter, 3.0) * preci->rho * pis6;
-      p_set.attr_real(p_id, CS_LAGR_MASS) = mass;
+      p_set.mass(p_id) = mass;
 
-      p_set.attr_real(p_id, CS_LAGR_STAT_WEIGHT) = 1.0;
+      p_set.stat_weight(p_id) = 1.0;
 
       /* Residence time (may be negative to ensure continuous injection) */
 
       cs_real_t res_time = - part_random *cs_glob_lagr_time_step->dtp;
-      p_set.attr_real(p_id, CS_LAGR_RESIDENCE_TIME) = res_time;
+      p_set.residence_time(p_id) = res_time;
 
       if (cs_glob_lagr_model->deposition == 1) {
         cs_real_t random;
@@ -432,7 +432,7 @@ cs_lagr_precipitation_injection(cs_real_t   *vela,
 
   for (cs_lnum_t p_id = npt; p_id < npt + nbprec_tot; p_id++) {
 
-    *val += p_set.attr_real(p_id, CS_LAGR_STAT_WEIGHT);
+    *val += p_set.stat_weight(p_id);
 
   }
 

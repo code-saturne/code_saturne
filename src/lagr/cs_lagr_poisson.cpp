@@ -478,11 +478,11 @@ cs_lagr_poisson(const int  itypfb[])
 
   for (cs_lnum_t p_id = 0; p_id < p_set.n_particles; p_id++) {
 
-    cs_lnum_t c_id = p_set.attr_lnum(p_id, CS_LAGR_CELL_ID);
+    cs_lnum_t c_id = p_set.cell_id(p_id);
 
     if (c_id >= 0) {
 
-      cs_real_t *part_vel = p_set.attr_real_ptr(p_id, CS_LAGR_VELOCITY);
+      cs_real_t *part_vel = p_set.velocity(p_id);
 
       for (cs_lnum_t id = 0; id < 3; id++)
         part_vel[id] += -grad[c_id][id];

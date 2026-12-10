@@ -184,10 +184,10 @@ cs_user_lagr_in
     /* water mass fraction in the particle */
     p_set.attr_real(p_id, CS_LAGR_WATER_MASS) = water_mass_f;
 
-    cs_real_t diam = p_set.attr_real( p_id, CS_LAGR_DIAMETER);
+    cs_real_t diam = p_set.diameter(p_id);
     cs_real_t mass = density * cs_math_pi/6 * (diam*diam*diam);
 
-    p_set.attr_real(p_id, CS_LAGR_MASS) = mass;
+    p_set.mass(p_id) = mass;
     p_set.attr_real(p_id, CS_LAGR_WATER_MASS) = water_mass_f * mass;
 
     cs_real_t *particle_temperature

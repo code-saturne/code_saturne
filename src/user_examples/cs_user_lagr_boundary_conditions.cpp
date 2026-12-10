@@ -330,16 +330,14 @@ cs_lagr_user_boundary_interaction
   p_set.n_part_dep += 1;
 
 # pragma omp atomic
-  p_set.weight_dep += p_set.attr_real(
-                                                      p_id,
-                                                      CS_LAGR_STAT_WEIGHT);
+  p_set.weight_dep += p_set.stat_weight(p_id);
 
   /* Mark particle as deposited and update its coordinates */
 
   p_set.set_flag(p_id, CS_LAGR_PART_DEPOSITED);
 
   cs_real_t *particle_coord
-    = p_set.attr_real_ptr(p_id, CS_LAGR_COORDS);
+    = p_set.coords(p_id);
   for (int k = 0; k < 3; k++)
     particle_coord[k] = c_intersect[k];
 

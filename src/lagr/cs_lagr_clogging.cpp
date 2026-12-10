@@ -240,7 +240,7 @@ cs_lagr_clogging_barrier(cs_lagr_particle_set_t         &p_set,
   /* Assuming monodispersed calculation */
 
   double p_diameter
-    = p_set.attr_real(p_id, CS_LAGR_DIAMETER);
+    = p_set.diameter(p_id);
   cs_real_t depositing_radius = p_diameter * 0.5;
 
   deposited_radius = depositing_radius;

@@ -308,7 +308,7 @@ cs_lagr_adh(cs_random_stream_t  *rs,
   /* Number of large-scale asperities    */
   /* *************************************/
 
-  cs_real_t rpart = 0.5 * p_set.attr_real(p_id, CS_LAGR_DIAMETER);
+  cs_real_t rpart = 0.5 * p_set.diameter(p_id);
 
   int nbasg = 0;
 

@@ -207,8 +207,8 @@ _update_resuspension_balance(cs_lagr_particle_set_t  &p_set,
   cs_lnum_t b_z_id = (b_face_zone_id != nullptr) ? b_face_zone_id[face_id] : 0;
   int n_stats = cs_glob_lagr_model->n_stat_classes + 1;
 
-  cs_real_t fr = p_set.attr_real(p_id, CS_LAGR_STAT_WEIGHT)
-               * p_set.attr_real(p_id, CS_LAGR_MASS);
+  cs_real_t fr = p_set.stat_weight(p_id)
+               * p_set.mass(p_id);
 
   /* Particle is resuspended from wall back into fluid: increase mass balance */
   bdy_conditions->particle_mass_balance[b_z_id * n_stats] += fr;
@@ -285,7 +285,7 @@ cs_lagr_resuspension_init_deposited(void)
       if (bound_stat[face_id + n_faces * lag_bi->ihdepm] >= diam_mean)
         continue;
 
-    cs_lnum_t iel = p_set.attr_lnum(p_id, CS_LAGR_CELL_ID);
+    cs_lnum_t iel = p_set.cell_id(p_id);
 
     cs_real_t temp;
     if (extra->temperature != nullptr)
@@ -357,17 +357,17 @@ cs_lagr_resuspension(void)
                                                    0x4c616752u);
 
     cs_lnum_t face_id = p_set.attr_lnum(p_id, CS_LAGR_NEIGHBOR_FACE_ID);
-    cs_real_t p_mass = p_set.attr_real(p_id, CS_LAGR_MASS);
-    cs_real_t p_stat_weight = p_set.attr_real(p_id, CS_LAGR_STAT_WEIGHT);
-    cs_real_t p_diam = p_set.attr_real(p_id, CS_LAGR_DIAMETER);
+    cs_real_t p_mass = p_set.mass(p_id);
+    cs_real_t p_stat_weight = p_set.stat_weight(p_id);
+    cs_real_t p_diam = p_set.diameter(p_id);
 
-    cs_real_t *part_vel = p_set.attr_real_ptr(p_id, CS_LAGR_VELOCITY);
+    cs_real_t *part_vel = p_set.velocity(p_id);
     cs_real_t *prev_part_vel
-      = p_set.attr_n_get_ptr<cs_real_t>(p_id, 1, CS_LAGR_VELOCITY);
+      = p_set.velocity_prev(p_id);
 
     test_colli = 0;
 
-    cs_lnum_t iel = p_set.attr_lnum(p_id, CS_LAGR_CELL_ID);
+    cs_lnum_t iel = p_set.cell_id(p_id);
 
     cs_real_t temp;
 

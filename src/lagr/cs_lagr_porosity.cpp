@@ -162,14 +162,14 @@ cs_lagr_porosity(void)
       if (p_set.flag(p_id, CS_LAGR_PART_IMPOSED_MOTION)) {
 
         cs_lnum_t cell_id
-          = p_set.attr_lnum(p_id, CS_LAGR_CELL_ID);
+          = p_set.cell_id(p_id);
 
         cs_real_t diam2
-          = cs_math_pow2(p_set.attr_real(p_id, CS_LAGR_DIAMETER));
+          = cs_math_pow2(p_set.diameter(p_id));
 
         covered_surface[cell_id] += cs_math_pi * 0.25 * diam2
           * p_set.attr_real(p_id, CS_LAGR_FOULING_INDEX)
-          * p_set.attr_real(p_id, CS_LAGR_STAT_WEIGHT);
+          * p_set.stat_weight(p_id);
 
       }
     }

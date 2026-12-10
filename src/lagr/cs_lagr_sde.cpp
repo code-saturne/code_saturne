@@ -203,7 +203,7 @@ _sde_vels_pos_1_st_order_time_integ_mp(cs_lagr_particle_set_t         &p_set,
   /* use previous step for t_order == 1 or prediction step
    * and current one for correction step; use current cell for cell-wise */
   cs_lnum_t cell_id = (cs_glob_lagr_time_scheme->cell_wise_integ == 1)
-                      ? p_set.attr_lnum(p_id, CS_LAGR_CELL_ID)
+                      ? p_set.cell_id(p_id)
                       : p_set.attr_n_lnum(p_id, 2-nor, CS_LAGR_CELL_ID);
 
   if (cell_id < 0)
@@ -312,17 +312,17 @@ _sde_vels_pos_1_st_order_time_integ_mp(cs_lagr_particle_set_t         &p_set,
   /* Get particle coordinates, velocity and velocity seen*/
 
   auto *old_part_vel      =
-    p_set.attr_n_real_ptr(p_id, 1, CS_LAGR_VELOCITY);
+    p_set.velocity_prev(p_id);
   auto *old_part_vel_seen =
-    p_set.attr_n_real_ptr(p_id, 1, CS_LAGR_VELOCITY_SEEN);
+    p_set.velocity_seen_prev(p_id);
   auto *old_part_coords   =
-    p_set.attr_n_real_ptr(p_id, 1, CS_LAGR_COORDS);
+    p_set.coords_prev(p_id);
   auto *part_vel          =
-    p_set.attr_real_ptr(p_id, CS_LAGR_VELOCITY);
+    p_set.velocity(p_id);
   auto *part_vel_seen     =
-    p_set.attr_real_ptr(p_id, CS_LAGR_VELOCITY_SEEN);
+    p_set.velocity_seen(p_id);
   auto *part_coords       =
-    p_set.attr_real_ptr(p_id, CS_LAGR_COORDS);
+    p_set.coords(p_id);
 
   int imposed_motion = p_set.flag(p_id, CS_LAGR_PART_IMPOSED_MOTION);
   if (imposed_motion) {
@@ -824,7 +824,7 @@ _sde_vels_pos_1_st_order_time_integ_mp(cs_lagr_particle_set_t         &p_set,
           tempf += tkelvi;
       }
 
-      cs_real_t p_mass = p_set.attr_real(p_id, CS_LAGR_MASS);
+      cs_real_t p_mass = p_set.mass(p_id);
 
       cs_real_t ddbr = sqrt(2.0 * _k_boltz * tempf / (p_mass * taup_r[0][id]));
 
@@ -1202,9 +1202,9 @@ cs_sde_vels_pos_1_st_order_time_integ(const cs_lagr_sde_context_t     &sde_ctx,
                                   out_vel_seen,
                                   &brown_state_1);
 
-  auto *part_coords   = p_set.attr_real_ptr(p_id, CS_LAGR_COORDS);
-  auto *part_vel      = p_set.attr_real_ptr(p_id, CS_LAGR_VELOCITY);
-  auto *part_vel_seen = p_set.attr_real_ptr(p_id, CS_LAGR_VELOCITY_SEEN);
+  auto *part_coords   = p_set.coords(p_id);
+  auto *part_vel      = p_set.velocity(p_id);
+  auto *part_vel_seen = p_set.velocity_seen(p_id);
 
   for (cs_lnum_t id = 0; id < 3; id++) {
     part_coords[id] = out_coords[id];
@@ -1344,7 +1344,7 @@ _sde_vels_pos_2_nd_order_time_integ(const cs_lagr_sde_context_t   &sde_ctx,
   /* use previous step for t_order == 1 or prediction step
    * and current one for correction step; use current cell for cell-wise */
   cs_lnum_t cell_id = (cs_glob_lagr_time_scheme->cell_wise_integ == 1)
-                      ? p_set.attr_lnum(p_id, CS_LAGR_CELL_ID)
+                      ? p_set.cell_id(p_id)
                       : p_set.attr_n_lnum(p_id, 2-nor, CS_LAGR_CELL_ID);
 
   for (cs_lnum_t id = 0; id < 3; id++) {
@@ -1373,15 +1373,15 @@ _sde_vels_pos_2_nd_order_time_integ(const cs_lagr_sde_context_t   &sde_ctx,
       aux0     = -dt_part / taup[0];
       aux1     =  exp(aux0);
       *tsfext  =   taup[0]
-                   * p_set.attr_real(p_id, CS_LAGR_MASS)
+                   * p_set.mass(p_id)
                    * (-aux1 + (aux1 - 1.0) / aux0);
     }
 
     /* Load terms at t = t_n : */
     auto *old_part_vel      =
-      p_set.attr_n_real_ptr(p_id, 1, CS_LAGR_VELOCITY);
+      p_set.velocity_prev(p_id);
     auto *old_part_vel_seen =
-      p_set.attr_n_real_ptr(p_id, 1, CS_LAGR_VELOCITY_SEEN);
+      p_set.velocity_seen_prev(p_id);
     auto *pred_part_vel_seen =
       p_set.attr_real_ptr(p_id, CS_LAGR_PRED_VELOCITY_SEEN);
     auto *pred_part_vel =
@@ -1437,13 +1437,13 @@ _sde_vels_pos_2_nd_order_time_integ(const cs_lagr_sde_context_t   &sde_ctx,
     if (   !p_set.flag(p_id, CS_LAGR_PART_IMPOSED_MOTION)
         && p_set.attr_lnum(p_id, CS_LAGR_REBOUND_ID) == 0) {
       cs_real_t *part_vel
-        = p_set.attr_real_ptr(p_id, CS_LAGR_VELOCITY);
+        = p_set.velocity(p_id);
       cs_real_t *part_vel_seen
-        = p_set.attr_real_ptr(p_id, CS_LAGR_VELOCITY_SEEN);
+        = p_set.velocity_seen(p_id);
       cs_real_t *old_part_vel
-        = p_set.attr_n_real_ptr(p_id, 1, CS_LAGR_VELOCITY);
+        = p_set.velocity_prev(p_id);
       cs_real_t *old_part_vel_seen
-        = p_set.attr_n_real_ptr(p_id, 1, CS_LAGR_VELOCITY_SEEN);
+        = p_set.velocity_seen_prev(p_id);
       cs_real_t *pred_part_vel_seen
         = p_set.attr_real_ptr(p_id, CS_LAGR_PRED_VELOCITY_SEEN);
       cs_real_t *pred_part_vel
@@ -1665,14 +1665,14 @@ _sde_vels_pos_near_wall_submodel(cs_lagr_particle_set_t         &p_set,
 
   const cs_real_t  *grav  = cs_glob_physical_constants->gravity;
 
-  cs_real_t p_mass = p_set.attr_real(p_id, CS_LAGR_MASS);
-  cs_real_t p_diam = p_set.attr_real(p_id, CS_LAGR_DIAMETER);
-  cs_real_t p_stat_w = p_set.attr_real(p_id, CS_LAGR_STAT_WEIGHT);
+  cs_real_t p_mass = p_set.mass(p_id);
+  cs_real_t p_diam = p_set.diameter(p_id);
+  cs_real_t p_stat_w = p_set.stat_weight(p_id);
 
   /* use previous step for t_order == 1 or prediction step
    * and current one for correction step; use current cell for cell-wise */
   cs_lnum_t cell_id = (cs_glob_lagr_time_scheme->cell_wise_integ == 1)
-                      ? p_set.attr_lnum(p_id, CS_LAGR_CELL_ID)
+                      ? p_set.cell_id(p_id)
                       : p_set.attr_n_lnum(p_id, 2-nor, CS_LAGR_CELL_ID);
 
   cs_lnum_t face_id = p_set.attr_lnum(p_id, CS_LAGR_NEIGHBOR_FACE_ID);
@@ -1736,7 +1736,7 @@ _sde_vels_pos_near_wall_submodel(cs_lagr_particle_set_t         &p_set,
   /* 2.1 - particle velocity   */
 
   cs_real_t *old_part_vel =
-    p_set.attr_n_real_ptr(p_id, 1, CS_LAGR_VELOCITY);
+    p_set.velocity_prev(p_id);
   cs_real_t vpart[3];
 
   cs_math_33_3_product(rot_m, old_part_vel, vpart);
@@ -1746,7 +1746,7 @@ _sde_vels_pos_near_wall_submodel(cs_lagr_particle_set_t         &p_set,
   /* 2.2 - flow-seen velocity  */
 
   cs_real_t *old_part_vel_seen =
-    p_set.attr_n_real_ptr(p_id, 1, CS_LAGR_VELOCITY_SEEN);
+    p_set.velocity_seen_prev(p_id);
   cs_real_t vvue[3];
 
   cs_math_33_3_product(rot_m, old_part_vel_seen, vvue);
@@ -2113,7 +2113,7 @@ _sde_vels_pos_near_wall_submodel(cs_lagr_particle_set_t         &p_set,
 
           if (events != nullptr) {
             const cs_real_t *part_vel
-              = p_set.attr_real_const_ptr(p_id, CS_LAGR_VELOCITY);
+              = p_set.velocity(p_id);
             _add_resuspension_event(events,
                                     p_set,
                                     p_id,
@@ -2162,7 +2162,7 @@ _sde_vels_pos_near_wall_submodel(cs_lagr_particle_set_t         &p_set,
           if (cs_glob_lagr_model->clogging == 1) {
             if (cs::abs(p_height-p_diam)/p_diam > 1.0e-6) {
               cs_real_t d_resusp = cbrt(0.75 * cs_math_pow2(p_diam) * p_height);
-              p_set.attr_real(p_id, CS_LAGR_DIAMETER) = d_resusp;
+              p_set.diameter(p_id) = d_resusp;
               if (p_set.p_am->count[0][CS_LAGR_HEIGHT] > 0)
                 p_set.attr_real(p_id, CS_LAGR_HEIGHT) = d_resusp;
             }
@@ -2473,7 +2473,7 @@ _sde_vels_pos_near_wall_submodel(cs_lagr_particle_set_t         &p_set,
 
           if (events != nullptr) {
             const cs_real_t *part_vel
-              = p_set.attr_real_const_ptr(p_id, CS_LAGR_VELOCITY);
+              = p_set.velocity(p_id);
             _add_resuspension_event(events,
                                     p_set,
                                     p_id,
@@ -2518,7 +2518,7 @@ _sde_vels_pos_near_wall_submodel(cs_lagr_particle_set_t         &p_set,
 
           if (cs::abs(p_height-p_diam)/p_diam > 1.0e-6) {
             cs_real_t d_resusp = cbrt(0.75 * cs_math_pow2(p_diam) * p_height);
-            p_set.attr_real(p_id, CS_LAGR_DIAMETER) = d_resusp;
+            p_set.diameter(p_id) = d_resusp;
             if (p_set.p_am->count[0][CS_LAGR_HEIGHT] > 0)
               p_set.attr_real(p_id, CS_LAGR_HEIGHT) = d_resusp;
           }
@@ -2709,7 +2709,7 @@ _sde_vels_pos_near_wall_submodel(cs_lagr_particle_set_t         &p_set,
                 itreated = 1;
                 cs_real_t d_resusp
                   = cbrt(0.75 * cs_math_pow2(p_diam) * p_height);
-                p_set.attr_real(p_id, CS_LAGR_DIAMETER) = d_resusp;
+                p_set.diameter(p_id) = d_resusp;
                 if (p_set.p_am->count[0][CS_LAGR_HEIGHT] > 0)
                   p_set.attr_real(p_id, CS_LAGR_HEIGHT) = d_resusp;
 
@@ -2756,13 +2756,13 @@ _sde_vels_pos_near_wall_submodel(cs_lagr_particle_set_t         &p_set,
                 cs_real_t nb_resusp =  height_reent / p_height
                   * p_set.attr_real(p_id, CS_LAGR_CLUSTER_NB_PART);
                 p_set.attr_real(new_p_id, CS_LAGR_CLUSTER_NB_PART) = nb_resusp;
-                cs_real_t m_resusp = p_set.attr_real(p_id, CS_LAGR_MASS)
+                cs_real_t m_resusp = p_set.mass(p_id)
                   * p_set.attr_real(new_p_id, CS_LAGR_CLUSTER_NB_PART)
                   / p_set.attr_real(p_id, CS_LAGR_CLUSTER_NB_PART);
-                p_set.attr_real(new_p_id, CS_LAGR_MASS) = m_resusp;
+                p_set.mass(new_p_id) = m_resusp;
                 cs_real_t d_resusp
                   = cbrt(0.75 * cs_math_pow2(p_diam) * height_reent);
-                p_set.attr_real(new_p_id, CS_LAGR_DIAMETER) = d_resusp;
+                p_set.diameter(new_p_id) = d_resusp;
                 if (p_set.p_am->count[0][CS_LAGR_HEIGHT] > 0)
                   p_set.attr_real(new_p_id, CS_LAGR_HEIGHT) = d_resusp;
 
@@ -2794,8 +2794,8 @@ _sde_vels_pos_near_wall_submodel(cs_lagr_particle_set_t         &p_set,
                 p_set.attr_real(p_id, CS_LAGR_CLUSTER_NB_PART) = nb_stay;
 
                 cs_real_t mp_stay
-                  = p_mass - p_set.attr_real(new_p_id, CS_LAGR_MASS);
-                p_set.attr_real(p_id, CS_LAGR_MASS) = mp_stay;
+                  = p_mass - p_set.mass(new_p_id);
+                p_set.mass(p_id) = mp_stay;
 
                 /* The new particle starts rolling */
                 p_set.unset_flag(new_p_id, CS_LAGR_PART_DEPOSITION_FLAGS);
@@ -2864,14 +2864,14 @@ _sde_vels_pos_near_wall_submodel(cs_lagr_particle_set_t         &p_set,
   /* 3.2 - Particle velocity   */
 
   cs_real_t *part_vel =
-    p_set.attr_real_ptr(p_id, CS_LAGR_VELOCITY);
+    p_set.velocity(p_id);
 
   cs_math_33t_3_product(rot_m, vpart, part_vel);
 
   /* 3.3 - flow-seen velocity  */
 
   cs_real_t *part_vel_seen =
-    p_set.attr_real_ptr(p_id, CS_LAGR_VELOCITY_SEEN);
+    p_set.velocity_seen(p_id);
 
   cs_math_33t_3_product(rot_m, vvue, part_vel_seen);
 
@@ -2879,7 +2879,7 @@ _sde_vels_pos_near_wall_submodel(cs_lagr_particle_set_t         &p_set,
    * ======================================== */
 
   cs_real_t *part_coords =
-    p_set.attr_real_ptr(p_id, CS_LAGR_COORDS);
+    p_set.coords(p_id);
   for (cs_lnum_t id = 0; id < 3; id++)
     part_coords[id] += depg[id];
 }
@@ -2987,7 +2987,7 @@ _sde_vels_pos_time_integ_depot(const cs_lagr_sde_context_t   &sde_ctx,
       /* use previous step for t_order == 1 or prediction step
        * and current one for correction step; use current cell for cell-wise */
       cs_lnum_t cell_id = (cs_glob_lagr_time_scheme->cell_wise_integ == 1)
-                          ? p_set.attr_lnum(p_id, CS_LAGR_CELL_ID)
+                          ? p_set.cell_id(p_id)
                           : p_set.attr_n_lnum(p_id, 2-nor, CS_LAGR_CELL_ID);
 
       /* Fluid temperature computation depending on the type of flow */
@@ -3049,15 +3049,15 @@ _sde_vels_pos_time_integ_depot(const cs_lagr_sde_context_t   &sde_ctx,
     cs_real_t disp[3] = {0., 0., 0.};
 
     cs_real_t *old_part_coords =
-      p_set.attr_n_real_ptr(p_id, 1, CS_LAGR_COORDS);
+      p_set.coords_prev(p_id);
     cs_real_t *part_coords =
-      p_set.attr_real_ptr(p_id, CS_LAGR_COORDS);
+      p_set.coords(p_id);
 
     cs_real_t *part_vel_seen =
-      p_set.attr_real_ptr(p_id, CS_LAGR_VELOCITY_SEEN);
+      p_set.velocity_seen(p_id);
 
     cs_real_t *part_vel =
-      p_set.attr_real_ptr(p_id, CS_LAGR_VELOCITY);
+      p_set.velocity(p_id);
 
     cs_user_lagr_imposed_motion(p_set,
                                 p_id,
@@ -3128,8 +3128,8 @@ cs_lagr_sde(const cs_lagr_sde_context_t     &sde_ctx,
 
   /* Computation of particle density */
   cs_real_t aa = 6.0 / cs_math_pi;
-  cs_real_t d3 = cs_math_pow3(p_set.attr_real(p_id, CS_LAGR_DIAMETER));
-  romp = aa * p_set.attr_real(p_id, CS_LAGR_MASS) / d3;
+  cs_real_t d3 = cs_math_pow3(p_set.diameter(p_id));
+  romp = aa * p_set.mass(p_id) / d3;
 
   /* First order
      ----------- */
@@ -3269,7 +3269,7 @@ cs_lagr_sde_attr(cs_lagr_attribute_t   attr,
 
     cs_real_t aux1 = dt_part / tcarac;
     if (cs_glob_lagr_time_scheme->cell_wise_integ == 1)
-      aux1 *= p_set.attr_real(p_id, CS_LAGR_REMAINING_INTEG_TIME);
+      aux1 *= p_set.remaining_integ_time(p_id);
     cs_real_t aux2 = exp(-aux1);
 
     cs_real_t ter1 = p_set.attr_n_real(p_id, 1, attr)*aux2;
@@ -3303,7 +3303,7 @@ cs_lagr_sde_attr(cs_lagr_attribute_t   attr,
 
     cs_real_t aux1   = dt_part / tcarac;
     if (cs_glob_lagr_time_scheme->cell_wise_integ == 1)
-      aux1 *= p_set.attr_real(p_id, CS_LAGR_REMAINING_INTEG_TIME);
+      aux1 *= p_set.remaining_integ_time(p_id);
     cs_real_t aux2   = exp(-aux1);
     cs_real_t ter1   = 0.5 * p_set.attr_n_real(p_id, 1, attr) * aux2;
     cs_real_t ter2   = pip  * (1.0 - (1.0 - aux2) / aux1);

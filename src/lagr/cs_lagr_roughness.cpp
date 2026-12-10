@@ -252,7 +252,7 @@ cs_lagr_roughness_barrier(cs_lagr_particle_set_t          p_set,
   }
 
 
-  cs_real_t rpart = p_set.attr_real(p_id, CS_LAGR_DIAMETER) * 0.5;
+  cs_real_t rpart = p_set.diameter(p_id) * 0.5;
 
   /* Creation of asperities */
 

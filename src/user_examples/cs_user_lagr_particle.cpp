@@ -78,7 +78,7 @@ _inlet2(cs_lagr_particle_set_t   p_set,
      --------------------------------------------------- */
 
   const cs_real_t *part_coords =
-    p_set.attr_real_const_ptr(p_id, CS_LAGR_COORDS);
+    p_set.coords(p_id);
   cs_real_t z = part_coords[2];
 
   /* transverse coordinate */
@@ -146,7 +146,7 @@ _inlet2(cs_lagr_particle_set_t   p_set,
   cs_random_normal(2, vgauss);
 
   cs_real_t *part_vel
-    = p_set.attr_real_ptr(p_id, CS_LAGR_VELOCITY);
+    = p_set.velocity(p_id);
   part_vel[0] = up  + vgauss[0] * upp;
   part_vel[1] = 0.0;
   part_vel[2] = wp + vgauss[1] * wpp;
@@ -245,16 +245,14 @@ cs_user_lagr_extra_operations([[maybe_unused]] const cs_real_t  dt[])
       for (cs_lnum_t p_id = 0; p_id < p_set.n_particles; p_id++) {
 
         const cs_real_t *part_coords
-          = p_set.attr_real_const_ptr(p_id, CS_LAGR_COORDS);
+          = p_set.coords(p_id);
         const cs_real_t *prev_part_coords
-          = p_set.attr_n_real_const_ptr(p_id, 1, CS_LAGR_COORDS);
+          = p_set.coords_prev(p_id);
 
         if (    part_coords[0] > zz[iplan]
             && prev_part_coords[0] <= zz[iplan])
-          _m_flow[iplan] += p_set.attr_real( p_id,
-                                                       CS_LAGR_STAT_WEIGHT)
-                           * p_set.attr_real( p_id,
-                                                       CS_LAGR_MASS);
+          _m_flow[iplan] += p_set.stat_weight(p_id)
+                           * p_set.mass(p_id);
 
       }
 
@@ -358,7 +356,7 @@ cs_user_lagr_in_force_coords
 {
   cs_real_t dest[3]  = {0., 0., 0.};
   for (cs_lnum_t p_id = particle_range[0]; p_id < particle_range[1]; p_id++) {
-    cs_real_t *part_coord = p_set.attr_real_ptr(p_id, CS_LAGR_COORDS);
+    cs_real_t *part_coord = p_set.coords(p_id);
     for (int i = 0; i < 3; i++) {
       part_coord[i] = dest[i];
     }
@@ -410,14 +408,14 @@ cs_user_lagr_in
 
     /* velocity */
 
-    auto part_vel = p_set.attr_n_real_ptr(p_id, 1, CS_LAGR_VELOCITY);
+    auto part_vel = p_set.velocity_prev(p_id);
     part_vel[0] = 1.0;
     part_vel[1] = 0.0;
     part_vel[2] = 0.0;
 
     /* diameter */
 
-    p_set.attr_real(p_id, CS_LAGR_DIAMETER) = 5e-05;
+    p_set.diameter(p_id) = 5e-05;
 
     /* Temperature profile */
 
@@ -425,7 +423,7 @@ cs_user_lagr_in
 
     /* Statistical weight profile */
 
-    p_set.attr_real(p_id, CS_LAGR_STAT_WEIGHT) = 0.01;
+    p_set.stat_weight(p_id) = 0.01;
 
     /* User variables */
 
@@ -525,7 +523,7 @@ cs_user_lagr_rt
 )
 {
 
-  cs_real_t p_diam = p_set.attr_real( p_id, CS_LAGR_DIAMETER);
+  cs_real_t p_diam = p_set.diameter(p_id);
 
   /*===============================================================================
    * Relaxation time with the standard (Wen-Yu) formulation of the drag coefficient
@@ -627,7 +625,7 @@ cs_user_lagr_rt_t
 
   cs_real_t fnus = 2.0 + 0.55 * sqrt(re_p) * cbrt(prt);
 
-  cs_real_t diam = p_set.attr_real( p_id, CS_LAGR_DIAMETER);
+  cs_real_t diam = p_set.diameter(p_id);
   cs_real_t cp_p = p_set.attr_real( p_id, CS_LAGR_CP);
 
   tempct[0] = diam * diam * rho_p * cp_p  / ( fnus * 6.0 * rho_f * cp_f * k_f);

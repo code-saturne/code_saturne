@@ -661,7 +661,7 @@ _init_particles(cs_lagr_particle_set_t         &p_set,
       p_set.attr_lnum(p_id, CS_LAGR_P_FLAG) = 0;
 
       p_set.attr_lnum(p_id, CS_LAGR_REBOUND_ID) = -1;
-      p_set.attr_real(p_id, CS_LAGR_TR_TRUNCATE) = 0;
+      p_set.tr_truncate(p_id) = 0;
 
       /* Random value associated with each particle */
 
@@ -671,7 +671,7 @@ _init_particles(cs_lagr_particle_set_t         &p_set,
 
       /* Particle velocity components */
 
-      auto *part_vel = p_set.attr_real_ptr(p_id, CS_LAGR_VELOCITY);
+      auto *part_vel = p_set.velocity(p_id);
 
       /* prescribed components */
       if (zis->velocity_profile == CS_LAGR_IN_IMPOSED_COMPONENTS) {
@@ -694,10 +694,10 @@ _init_particles(cs_lagr_particle_set_t         &p_set,
       /* Residence time (may be negative to ensure continuous injection) */
       if (zis->injection_frequency == 1) {
         cs_real_t res_time = - part_random *cs_glob_lagr_time_step->dtp;
-        p_set.attr_real(p_id, CS_LAGR_RESIDENCE_TIME) = res_time;
+        p_set.residence_time(p_id) = res_time;
       }
       else
-        p_set.attr_real(p_id, CS_LAGR_RESIDENCE_TIME) = 0.0;
+        p_set.residence_time(p_id) = 0.0;
 
     }
   }
@@ -1123,9 +1123,9 @@ cs_lagr_injection(int        time_id,
 
             cs_lnum_t i = p_id + n_inject - p_set.n_particles;
 
-            saved_cell_id[i] = p_set.attr_lnum(p_id, CS_LAGR_CELL_ID);
+            saved_cell_id[i] = p_set.cell_id(p_id);
             const cs_real_t *p_coords
-              = p_set.attr_n_get_const_ptr<cs_real_t>(p_id, 0, CS_LAGR_COORDS);
+              = p_set.coords(p_id);
 
             for (cs_lnum_t j = 0; j < 3; j++)
               saved_coords[i][j] = p_coords[j];
@@ -1148,15 +1148,15 @@ cs_lagr_injection(int        time_id,
 
             cs_lnum_t i = p_id + n_inject - p_set.n_particles;
 
-            p_set.attr_lnum(p_id, CS_LAGR_CELL_ID) = saved_cell_id[i];
+            p_set.cell_id(p_id) = saved_cell_id[i];
 
             p_set.attr_n_lnum(p_id, 1, CS_LAGR_RANK_ID) = cs_glob_rank_id;
 
             const cs_real_t *p_coords
-              = p_set.attr_n_get_const_ptr<cs_real_t>(p_id, 0, CS_LAGR_COORDS);
+              = p_set.coords(p_id);
 
             cs_real_t *p_coords_prev
-              = p_set.attr_n_get_ptr<cs_real_t>(p_id, 1, CS_LAGR_COORDS);
+              = p_set.coords_prev(p_id);
 
             for (cs_lnum_t j = 0; j < 3; j++)
               p_coords_prev[j] = saved_coords[i][j];
@@ -1213,9 +1213,9 @@ cs_lagr_injection(int        time_id,
 
             cs_lnum_t i = p_id + n_inject - p_set.n_particles;
 
-            saved_cell_id[i] = p_set.attr_lnum(p_id, CS_LAGR_CELL_ID);
+            saved_cell_id[i] = p_set.cell_id(p_id);
             const cs_real_t *p_coords
-              = p_set.attr_n_get_const_ptr<cs_real_t>(p_id, 0, CS_LAGR_COORDS);
+              = p_set.coords(p_id);
 
             for (cs_lnum_t j = 0; j < 3; j++)
               saved_coords[i][j] = p_coords[j];
@@ -1236,9 +1236,9 @@ cs_lagr_injection(int        time_id,
 
             cs_lnum_t i = p_id + n_inject - p_set.n_particles;
 
-            p_set.attr_lnum(p_id, CS_LAGR_CELL_ID) = saved_cell_id[i];
+            p_set.cell_id(p_id) = saved_cell_id[i];
             cs_real_t *p_coords_prev
-              = p_set.attr_n_get_ptr<cs_real_t>(p_id, 1, CS_LAGR_COORDS);
+              = p_set.coords_prev(p_id);
 
             for (cs_lnum_t j = 0; j < 3; j++)
               p_coords_prev[j] = saved_coords[i][j];
@@ -1247,16 +1247,14 @@ cs_lagr_injection(int        time_id,
              * a reduce integration time so as to simulate continuous injection
              */
             cs_real_t res_time
-              = p_set.attr_real(p_id, CS_LAGR_RESIDENCE_TIME);
+              = p_set.residence_time(p_id);
 
             if (res_time < 0) {
 
               cs_real_t *p_coords
-                = p_set.attr_n_get_ptr<cs_real_t>(p_id, 0, CS_LAGR_COORDS);
+                = p_set.coords(p_id);
               cs_real_t *p_vel =
-                p_set.attr_n_get_ptr<cs_real_t>(p_id,
-                                                    0,
-                                                    CS_LAGR_VELOCITY);
+                p_set.velocity(p_id);
               cs_real_t t_fraction = (cs_glob_lagr_time_step->dtp + res_time);
 
               for (cs_lnum_t j = 0; j < 3; j++)
@@ -1331,9 +1329,9 @@ cs_lagr_injection(int        time_id,
         for (cs_lnum_t p_id = p_set.n_particles - n_inject;
             p_id < p_set.n_particles;
             p_id++) {
-          cs_real_t s_weight = p_set.attr_real(p_id, CS_LAGR_STAT_WEIGHT);
+          cs_real_t s_weight = p_set.stat_weight(p_id);
           cs_real_t mass_flow = ( s_weight
-                                 * p_set.attr_real(p_id, CS_LAGR_MASS));
+                                 * p_set.mass(p_id));
 
           zd->particle_mass_balance[z_id*n_stats] += mass_flow;
 

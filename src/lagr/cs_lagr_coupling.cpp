@@ -286,7 +286,7 @@ cs_lagr_coupling_increment_part_contrib(cs_lagr_particle_set_t       &p_set,
   /* WARNING : Only based on the first continuous phase */
 
   /* The cell_id incremented is the cell_id at the begining of the time step */
-  cs_lnum_t c_id = p_set.attr_n_lnum(p_id, 1, CS_LAGR_CELL_ID);
+  cs_lnum_t c_id = p_set.cell_id_prev(p_id);
   cs_mesh_quantities_t *mq = cs_glob_mesh_quantities;
   cs_real_t *cell_f_vol = mq->cell_vol;
   const int *restrict c_disable_flag = mq->c_disable_flag;
@@ -313,13 +313,13 @@ cs_lagr_coupling_increment_part_contrib(cs_lagr_particle_set_t       &p_set,
   cs_real_t    *volp = lag_st->volp;
   cs_real_t    *volm = lag_st->volm;
 
-  cs_real_t  p_stat_w = p_set.attr_real(p_id, CS_LAGR_STAT_WEIGHT);
-  cs_real_t *p_vel = p_set.attr_real_ptr(p_id, CS_LAGR_VELOCITY);
+  cs_real_t  p_stat_w = p_set.stat_weight(p_id);
+  cs_real_t *p_vel = p_set.velocity(p_id);
 
   cs_real_t *prev_p_vel =
-    p_set.attr_n_get_ptr<cs_real_t>(p_id, 1, CS_LAGR_VELOCITY);
-  cs_real_t p_mass = p_set.attr_real( p_id, CS_LAGR_MASS);
-  cs_real_t prev_p_mass = p_set.attr_n_real(p_id, 1, CS_LAGR_MASS);
+    p_set.velocity_prev(p_id);
+  cs_real_t p_mass = p_set.mass(p_id);
+  cs_real_t prev_p_mass = p_set.mass_prev(p_id);
   cs_real_t dtp = cs_glob_lagr_time_step->dtp;
 
   cs_real_t rel_dt = dt_part / dtp;
@@ -351,7 +351,7 @@ cs_lagr_coupling_increment_part_contrib(cs_lagr_particle_set_t       &p_set,
 
   if (lag_st->has_twoway_dyn == 1) {
 
-    cs_real_t prev_p_diam = p_set.attr_n_real(p_id, 1, CS_LAGR_DIAMETER);
+    cs_real_t prev_p_diam = p_set.diameter_prev(p_id);
 
     volp[c_id] += p_stat_w * cs_math_pi * pow(prev_p_diam, 3) / 6.0 * rel_dt;
     volm[c_id] += p_stat_w * prev_p_mass * rel_dt;
@@ -367,10 +367,10 @@ cs_lagr_coupling_increment_part_contrib(cs_lagr_particle_set_t       &p_set,
        ======================= */
 
     cs_real_t *prev_vel_s =
-      p_set.attr_n_get_ptr<cs_real_t>(p_id, 1, CS_LAGR_VELOCITY_SEEN);
+      p_set.velocity_seen_prev(p_id);
 
     cs_real_t *new_vel_s   =
-      p_set.attr_real_ptr(p_id, CS_LAGR_VELOCITY_SEEN);
+      p_set.velocity_seen(p_id);
 
     cs_real_3_t vel_s= {0.5 * (prev_vel_s[0] + new_vel_s[0]),
                         0.5 * (prev_vel_s[1] + new_vel_s[1]),
@@ -406,7 +406,7 @@ cs_lagr_coupling_increment_part_contrib(cs_lagr_particle_set_t       &p_set,
   const bool is_bulk_droplet
     = (   cs_glob_atmo_option->lagrangian_microphysics == 1
        && cs_glob_lagr_model->physical_model == CS_LAGR_PHYS_CTWR
-       && (  p_set.attr_real(p_id, CS_LAGR_DIAMETER)
+       && (  p_set.diameter(p_id)
            <= cs_glob_atmo_option->bulk_droplet_d_max));
 
   if (    lag_st->has_twoway_mass == 1
@@ -449,7 +449,7 @@ cs_lagr_coupling_increment_part_contrib(cs_lagr_particle_set_t       &p_set,
         && cs_glob_lagr_specific_physics->solve_temperature == 1
         && extra->radiative_model > 0) {
 
-      cs_real_t p_diam = p_set.attr_n_real(p_id, 0, CS_LAGR_DIAMETER);
+      cs_real_t p_diam = p_set.diameter(p_id);
 
       cs_real_t p_eps = p_set.attr_n_real(p_id, 0, CS_LAGR_EMISSIVITY);
 
@@ -607,7 +607,7 @@ cs_lagr_coupling_increment_all(cs_lagr_particle_set_t  &p_set,
         const cs_real_t *p_vel = pv.velocity(p_id);
         const cs_real_t *prev_p_vel = pv.velocity_prev(p_id);
         const cs_real_t p_mass = pv.mass(p_id);
-        const cs_real_t prev_p_mass = pv.attr_n_real(p_id, 1, CS_LAGR_MASS);
+        const cs_real_t prev_p_mass = pv.mass_prev(p_id);
         const cs_real_t taup = list_taup[p_id];
         const cs_real_t *force_p = list_force_p[p_id];
 
@@ -623,7 +623,7 @@ cs_lagr_coupling_increment_all(cs_lagr_particle_set_t  &p_set,
 
         if (st_dyn) {
           const cs_real_t prev_p_diam
-            = pv.attr_n_real(p_id, 1, CS_LAGR_DIAMETER);
+            = pv.diameter_prev(p_id);
           a[0] += p_stat_w * cs_math_pi * pow(prev_p_diam, 3) / 6.0 * rel_dt;
           a[1] += p_stat_w * prev_p_mass * rel_dt;
           for (int i = 0; i < 3; i++)

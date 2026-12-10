@@ -535,6 +535,14 @@ struct particle_view {
   velocity_seen_prev(cs_lnum_t p_id) const
   { return attr_n_real_ptr(p_id, 1, CS_LAGR_VELOCITY_SEEN); }
 
+  CS_F_HOST_DEVICE inline cs_real_t &
+  mass_prev(cs_lnum_t p_id) const
+  { return attr_n_real(p_id, 1, CS_LAGR_MASS); }
+
+  CS_F_HOST_DEVICE inline cs_real_t &
+  diameter_prev(cs_lnum_t p_id) const
+  { return attr_n_real(p_id, 1, CS_LAGR_DIAMETER); }
+
   /* Flags */
   /*-------*/
 
@@ -884,7 +892,7 @@ typedef struct cs_lagr_particle_set_t {
   (
     cs_lnum_t p_id,  /*!<[in] particle id */
     int       mask   /*!<[in] mask */
-  )
+  ) const
   {
     int flag = get_const_ptr_<cs_lnum_t>(p_id, 0, CS_LAGR_P_FLAG)[0];
 
@@ -1411,6 +1419,38 @@ typedef struct cs_lagr_particle_set_t {
   velocity_seen_prev(cs_lnum_t p_id) const
   {
     return attr_n_real_const_ptr(p_id, 1, CS_LAGR_VELOCITY_SEEN);
+  }
+
+  CS_F_HOST_DEVICE
+  inline
+  cs_real_t &
+  mass_prev(cs_lnum_t p_id)
+  {
+    return attr_n_real(p_id, 1, CS_LAGR_MASS);
+  }
+
+  CS_F_HOST_DEVICE
+  inline
+  const cs_real_t &
+  mass_prev(cs_lnum_t p_id) const
+  {
+    return *attr_n_real_const_ptr(p_id, 1, CS_LAGR_MASS);
+  }
+
+  CS_F_HOST_DEVICE
+  inline
+  cs_real_t &
+  diameter_prev(cs_lnum_t p_id)
+  {
+    return attr_n_real(p_id, 1, CS_LAGR_DIAMETER);
+  }
+
+  CS_F_HOST_DEVICE
+  inline
+  const cs_real_t &
+  diameter_prev(cs_lnum_t p_id) const
+  {
+    return *attr_n_real_const_ptr(p_id, 1, CS_LAGR_DIAMETER);
   }
 
   /*--------------------------------------------------------------------------*/
@@ -2174,6 +2214,42 @@ inline const cs_real_t *
 velocity_seen_prev(const cs_lagr_particle_set_t &p_set, cs_lnum_t p_id)
 {
   return p_set.velocity_seen_prev(p_id);
+}
+
+/*----------------------------------------------------------------------------*/
+/*!
+ * \brief Mass of a particle at time n-1.
+ *
+ * \param[in]  p_set  particle set
+ * \param[in]  p_id   particle id
+ *
+ * \return reference to particle mass at time n-1
+ */
+/*----------------------------------------------------------------------------*/
+
+CS_F_HOST_DEVICE
+inline cs_real_t &
+mass_prev(cs_lagr_particle_set_t &p_set, cs_lnum_t p_id)
+{
+  return p_set.mass_prev(p_id);
+}
+
+/*----------------------------------------------------------------------------*/
+/*!
+ * \brief Diameter of a particle at time n-1.
+ *
+ * \param[in]  p_set  particle set
+ * \param[in]  p_id   particle id
+ *
+ * \return reference to particle diameter at time n-1
+ */
+/*----------------------------------------------------------------------------*/
+
+CS_F_HOST_DEVICE
+inline cs_real_t &
+diameter_prev(cs_lagr_particle_set_t &p_set, cs_lnum_t p_id)
+{
+  return p_set.diameter_prev(p_id);
 }
 
 /*----------------------------------------------------------------------------*/

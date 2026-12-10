@@ -2912,9 +2912,9 @@ cs_lagr_stat_update_all_incr(cs_lagr_particle_set_t &p_set,
    * and the starting cell when a cell-wise-integration is considered */
   cs_lnum_t cell_id;
   if (cs_glob_lagr_time_scheme->cell_wise_integ == 0)
-    cell_id = p_set.attr_lnum(p_id, CS_LAGR_CELL_ID);
+    cell_id = p_set.cell_id(p_id);
   else
-    cell_id = p_set.attr_n_lnum(p_id, 1, CS_LAGR_CELL_ID);
+    cell_id = p_set.cell_id_prev(p_id);
   int p_class = 0;
   if (p_set.p_am->displ[0][CS_LAGR_STAT_CLASS] > 0)
     p_class = p_set.attr_lnum(p_id, CS_LAGR_STAT_CLASS);
@@ -2952,7 +2952,7 @@ cs_lagr_stat_update_all_incr(cs_lagr_particle_set_t &p_set,
     cs_real_t p_weight;
 
     if (mwa->p_data_func == nullptr)
-      p_weight = p_set.attr_real(p_id, CS_LAGR_STAT_WEIGHT);
+      p_weight = p_set.stat_weight(p_id);
     else
       mwa->p_data_func(mwa->data_input,
                        particle_record(),

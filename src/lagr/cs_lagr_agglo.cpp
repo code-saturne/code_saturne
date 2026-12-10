@@ -470,8 +470,8 @@ cs_lagr_agglomeration(cs_lnum_t  cell_id,
     cs_real_t cker = 0, lambda = 0;
     cs_real_2_t stat_weights;  /* Weights of the two particles */
 
-    stat_weights[0] = p_set.attr_real(p1+start_particle, CS_LAGR_STAT_WEIGHT);
-    stat_weights[1] = p_set.attr_real(p2+start_particle, CS_LAGR_STAT_WEIGHT);
+    stat_weights[0] = p_set.stat_weight(p1+start_particle);
+    stat_weights[1] = p_set.stat_weight(p2+start_particle);
 
     cker = cs_glob_lagr_agglomeration_model->scalar_kernel;
 
@@ -511,11 +511,11 @@ cs_lagr_agglomeration(cs_lnum_t  cell_id,
     if (vp > 0) {
 
       /* Remove elements from parcels p1 and p2 */
-      p_set.attr_real(p1+start_particle, CS_LAGR_STAT_WEIGHT)
+      p_set.stat_weight(p1+start_particle)
         = round(stat_weights[0])- vp;
-      stat_weights[1] = p_set.attr_real(p2+start_particle, CS_LAGR_STAT_WEIGHT);
+      stat_weights[1] = p_set.stat_weight(p2+start_particle);
 
-      p_set.attr_real(p2+start_particle, CS_LAGR_STAT_WEIGHT)
+      p_set.stat_weight(p2+start_particle)
         = round(stat_weights[1]) - vp;
 
       /* Add elements for parcel (p1+p2)
@@ -539,10 +539,10 @@ cs_lagr_agglomeration(cs_lnum_t  cell_id,
 
       if (position >= 0) {
         cs_lnum_t found_idx = interf(position, 1);
-        cs_real_t stat_weight = p_set.attr_real(found_idx, CS_LAGR_STAT_WEIGHT);
+        cs_real_t stat_weight = p_set.stat_weight(found_idx);
 
         if (stat_weight + vp <= agglo_max_weight) {
-          p_set.attr_real(found_idx, CS_LAGR_STAT_WEIGHT)
+          p_set.stat_weight(found_idx)
             = round(stat_weight)+vp;
 
           kk--;
@@ -559,10 +559,10 @@ cs_lagr_agglomeration(cs_lnum_t  cell_id,
           indx < p_set.n_particles + newpart;
           indx++) {
         cs_lnum_t stat_class = p_set.attr_lnum(indx, CS_LAGR_AGGLO_CLASS_ID);
-        cs_real_t stat_weight = p_set.attr_real(indx, CS_LAGR_STAT_WEIGHT);
+        cs_real_t stat_weight = p_set.stat_weight(indx);
         if (   (stat_class == n_classes_new)
             && (stat_weight + vp <= agglo_max_weight)) {
-          p_set.attr_real(indx, CS_LAGR_STAT_WEIGHT) = round(stat_weight)+vp;
+          p_set.stat_weight(indx) = round(stat_weight)+vp;
 
           add_to_end = 0;
           break;
@@ -582,41 +582,41 @@ cs_lagr_agglomeration(cs_lnum_t  cell_id,
         cs_lagr_part_copy(inserted_parts-1, p1+start_particle);
 
         /* Set statistical weight*/
-        p_set.attr_real(inserted_parts-1, CS_LAGR_STAT_WEIGHT) = vp;
+        p_set.stat_weight(inserted_parts-1) = vp;
 
         /* Set diameter (using a law based on fractal dimension of aggregates) */
         cs_real_t fractal_dim
           = p_set.attr_real(inserted_parts-1, CS_LAGR_AGGLO_FRACTAL_DIM);
         cs_real_t diam = minimum_particle_diam * pow((cs_real_t)n_classes_new,
                                                      1./fractal_dim);
-        p_set.attr_real(inserted_parts-1, CS_LAGR_DIAMETER) = diam;
+        p_set.diameter(inserted_parts-1) = diam;
 
         /* Set mass (equal to the sum of the two mass) */
-        cs_real_t mass1 = p_set.attr_real(p1+start_particle, CS_LAGR_MASS);
-        cs_real_t mass2 = p_set.attr_real(p2+start_particle, CS_LAGR_MASS);
+        cs_real_t mass1 = p_set.mass(p1+start_particle);
+        cs_real_t mass2 = p_set.mass(p2+start_particle);
 
-        p_set.attr_real(inserted_parts-1, CS_LAGR_MASS) = mass1 +mass2;
+        p_set.mass(inserted_parts-1) = mass1 +mass2;
 
         /* Set cell_id and Class_id */
-        p_set.attr_lnum(inserted_parts-1, CS_LAGR_CELL_ID) = cell_id;
+        p_set.cell_id(inserted_parts-1) = cell_id;
 
         p_set.attr_lnum(inserted_parts-1, CS_LAGR_AGGLO_CLASS_ID) = n_classes_new;
 
         /* Set particle velocity */
 
         cs_real_t *inserted_vel
-          = p_set.attr_real_ptr(inserted_parts-1, CS_LAGR_VELOCITY);
+          = p_set.velocity(inserted_parts-1);
         cs_real_t * p1_vel =
-          p_set.attr_real_ptr(p1+start_particle, CS_LAGR_VELOCITY);
+          p_set.velocity(p1+start_particle);
         inserted_vel[0] = p1_vel[0];
         inserted_vel[1] = p1_vel[1];
         inserted_vel[2] = p1_vel[2];
 
         /* Set particle velocity seen*/
         cs_real_t * inserted_vel_seen
-          = p_set.attr_real_ptr(inserted_parts-1, CS_LAGR_VELOCITY_SEEN);
+          = p_set.velocity_seen(inserted_parts-1);
         cs_real_t * p1_vel_seen
-          = p_set.attr_real_ptr(p1+start_particle, CS_LAGR_VELOCITY_SEEN);
+          = p_set.velocity_seen(p1+start_particle);
 
         inserted_vel_seen[0] = p1_vel_seen[0];
         inserted_vel_seen[1] = p1_vel_seen[1];
@@ -668,11 +668,11 @@ cs_lagr_agglomeration(cs_lnum_t  cell_id,
     /* Only one particle of current class */
     if (end_gap - start_gap == 1) {
       cs_lnum_t part_idx = interf_tot(start_gap, 1);
-      cs_real_t weight = p_set.attr_real(part_idx, CS_LAGR_STAT_WEIGHT);
+      cs_real_t weight = p_set.stat_weight(part_idx);
       /* Delete particle (if weight < 0) */
       if (weight <= 0.) {
         p_set.attr_lnum(part_idx, CS_LAGR_AGGLO_CLASS_ID) = 0;
-        p_set.attr_real(part_idx, CS_LAGR_STAT_WEIGHT) = 0;
+        p_set.stat_weight(part_idx) = 0;
         p_set.attr_lnum(part_idx, CS_LAGR_P_FLAG) = CS_LAGR_PART_TO_DELETE;
       }
 
@@ -686,7 +686,7 @@ cs_lagr_agglomeration(cs_lnum_t  cell_id,
 
     for (cs_lnum_t idx = start_gap; idx < end_gap; ++idx) {
       cs_lnum_t part_idx = interf_tot(idx, 1);
-      cs_real_t weight = p_set.attr_real(part_idx, CS_LAGR_STAT_WEIGHT);
+      cs_real_t weight = p_set.stat_weight(part_idx);
 
       if (weight > 0. && weight < agglo_min_weight) {
         last_small = idx;
@@ -700,11 +700,11 @@ cs_lagr_agglomeration(cs_lnum_t  cell_id,
       cs_lnum_t put_in_large = 0;
       for (cs_lnum_t idx = start_gap; idx < end_gap; ++idx) {
         cs_lnum_t part_idx = interf_tot(idx, 1);
-        cs_real_t weight = p_set.attr_real(part_idx, CS_LAGR_STAT_WEIGHT);
+        cs_real_t weight = p_set.stat_weight(part_idx);
 
         if (weight >= agglo_min_weight && sum + weight < agglo_max_weight) {
           put_in_large = 1;
-          p_set.attr_real(part_idx, CS_LAGR_STAT_WEIGHT) = sum+weight;
+          p_set.stat_weight(part_idx) = sum+weight;
           break;
         }
       }
@@ -715,15 +715,15 @@ cs_lagr_agglomeration(cs_lnum_t  cell_id,
         last_small = -1;
       }
       else {
-        p_set.attr_real(interf_tot(last_small, 1), CS_LAGR_STAT_WEIGHT) = sum;
+        p_set.stat_weight(interf_tot(last_small, 1)) = sum;
       }
 
       for (cs_lnum_t idx = start_gap; idx < end_gap; ++idx) {
         cs_lnum_t part_idx = interf_tot(idx, 1);
-        cs_real_t weight = p_set.attr_real(part_idx, CS_LAGR_STAT_WEIGHT);
+        cs_real_t weight = p_set.stat_weight(part_idx);
         if (weight > 0. && weight < agglo_min_weight && idx != last_small) {
           p_set.attr_lnum(part_idx, CS_LAGR_AGGLO_CLASS_ID) = 0;
-          p_set.attr_real(part_idx, CS_LAGR_STAT_WEIGHT) = 0;
+          p_set.stat_weight(part_idx) = 0;
           p_set.attr_lnum(part_idx, CS_LAGR_P_FLAG) = CS_LAGR_PART_TO_DELETE;
 
         }
@@ -733,11 +733,11 @@ cs_lagr_agglomeration(cs_lnum_t  cell_id,
     /* Eliminate particles (if statistical weight < 0) */
     for (cs_lnum_t idx = start_gap; idx < end_gap; ++idx) {
       cs_lnum_t part_idx = interf_tot(idx, 1);
-      cs_real_t weight = p_set.attr_real(part_idx, CS_LAGR_STAT_WEIGHT);
+      cs_real_t weight = p_set.stat_weight(part_idx);
 
       if (weight <= 0.) {
         p_set.attr_lnum(part_idx, CS_LAGR_AGGLO_CLASS_ID) = 0;
-        p_set.attr_real(part_idx, CS_LAGR_STAT_WEIGHT) = 0;
+        p_set.stat_weight(part_idx) = 0;
         p_set.attr_lnum(part_idx, CS_LAGR_P_FLAG) = CS_LAGR_PART_TO_DELETE;
 
       }

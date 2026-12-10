@@ -347,10 +347,10 @@ cs_lagr_new(cs_lagr_particle_set_t   &p_set,
 
       cs_lnum_t p_id = p_s_id + i;
 
-      p_set.attr_lnum(p_id, CS_LAGR_CELL_ID) =  c_id;
+      p_set.cell_id(p_id) =  c_id;
 
       cs_real_t *part_coord
-        = p_set.attr_real_ptr(p_id, CS_LAGR_COORDS);
+        = p_set.coords(p_id);
 
       _random_point_in_face(n_vertices,
                             vertex_ids,
@@ -553,10 +553,10 @@ cs_lagr_new_v(cs_lagr_particle_set_t  &p_set,
 
       cs_lnum_t p_id = p_s_id + c_i;
 
-      p_set.attr_lnum(p_id, CS_LAGR_CELL_ID) = cell_id;
+      p_set.cell_id(p_id) = cell_id;
 
       cs_real_t *part_coord
-        = p_set.attr_real_ptr(p_id, CS_LAGR_COORDS);
+        = p_set.coords(p_id);
 
       /* search for matching center-to-face cone */
 
@@ -942,13 +942,13 @@ cs_lagr_new_particle_init(const cs_lnum_t                 particle_range[2],
 
   for (cs_lnum_t p_id = particle_range[0]; p_id < particle_range[1]; p_id++) {
 
-    cs_lnum_t c_id = p_set.attr_lnum(p_id, CS_LAGR_CELL_ID);
+    cs_lnum_t c_id = p_set.cell_id(p_id);
     cs_lnum_t l_id = p_id - particle_range[0];
 
     /* Particle velocity components */
 
     cs_real_t *part_vel =
-      p_set.attr_real_ptr(p_id, CS_LAGR_VELOCITY);
+      p_set.velocity(p_id);
 
     for (int phase_id = 0; phase_id < n_phases; phase_id++) {
       for (int i = 0; i < 3; i++)
@@ -960,7 +960,7 @@ cs_lagr_new_particle_init(const cs_lnum_t                 particle_range[2],
         /* gradients have been computed*/
         /* TODO compute gradient before injection */
         cs_real_t *part_coord
-          = p_set.attr_real_ptr(p_id, CS_LAGR_COORDS);
+          = p_set.coords(p_id);
         for (int i = 0; i < 3; i++) {
           for (int j = 0; j < 3; j++)
             loc_fluid_vel[phase_id][i] +=
@@ -1010,7 +1010,7 @@ cs_lagr_new_particle_init(const cs_lnum_t                 particle_range[2],
     /* velocity as seen from fluid */
 
     cs_real_t  *vel_seen
-      = p_set.attr_real_ptr(p_id, CS_LAGR_VELOCITY_SEEN);
+      = p_set.velocity_seen(p_id);
     cs_real_t *vel_seen_vel_cov
       = p_set.attr_real_ptr(p_id, CS_LAGR_VELOCITY_SEEN_VELOCITY_COV);
 
@@ -1034,7 +1034,7 @@ cs_lagr_new_particle_init(const cs_lnum_t                 particle_range[2],
 
     /* Diameter (always set base) */
 
-    p_set.attr_real(p_id, CS_LAGR_DIAMETER) = zis->diameter;
+    p_set.diameter(p_id) = zis->diameter;
 
     if (zis->diameter_variance > 0.0) {
 
@@ -1047,7 +1047,7 @@ cs_lagr_new_particle_init(const cs_lnum_t                 particle_range[2],
       cs_real_t diam = m2 / (sqrt(m2 + v))
         * exp(sqrt(log(1. + v/m2)) * random);
 
-      p_set.attr_real(p_id, CS_LAGR_DIAMETER) = diam;
+      p_set.diameter(p_id) = diam;
     }
 
     /* Shape for spheroids without inertia */
@@ -1214,10 +1214,10 @@ cs_lagr_new_particle_init(const cs_lnum_t                 particle_range[2],
     }
 
     /* Other parameters */
-    cs_real_t diam = p_set.attr_real(p_id, CS_LAGR_DIAMETER);
+    cs_real_t diam = p_set.diameter(p_id);
     cs_real_t mporos = cs_glob_lagr_clogging_model->mporos;
     if (cs_glob_lagr_model->clogging == 1) {
-      p_set.attr_real(p_id, CS_LAGR_DIAMETER) = diam/(1.-mporos);
+      p_set.diameter(p_id) = diam/(1.-mporos);
       if (p_set.p_am->count[0][CS_LAGR_HEIGHT] > 0)
         p_set.attr_real(p_id, CS_LAGR_HEIGHT) = diam;
     }
@@ -1248,9 +1248,9 @@ cs_lagr_new_particle_init(const cs_lnum_t                 particle_range[2],
         || cs_glob_lagr_model->physical_model == CS_LAGR_PHYS_HEAT) {
 
       if (cs_glob_lagr_model->clogging == 0)
-        p_set.attr_real(p_id, CS_LAGR_MASS) = zis->density * pis6 * d3;
+        p_set.mass(p_id) = zis->density * pis6 * d3;
       else
-        p_set.attr_real(p_id, CS_LAGR_MASS) = zis->density * pis6 * d3
+        p_set.mass(p_id) = zis->density * pis6 * d3
           * pow(1.0-mporos, 3);
 
       if (cs_glob_lagr_specific_physics->solve_temperature_seen == 1
@@ -1262,7 +1262,7 @@ cs_lagr_new_particle_init(const cs_lnum_t                 particle_range[2],
                != CS_LAGR_INTERPOL_NONE
             && extra->grad_tempf != nullptr) {
           cs_real_t *part_coord
-            = p_set.attr_real_ptr(p_id, CS_LAGR_COORDS);
+            = p_set.coords(p_id);
           for (int i = 0; i < 3; i++)
             loc_fluid_temp += extra->grad_tempf[c_id][i]
               * (part_coord[i] - cell_cen[c_id][i]);
@@ -1297,7 +1297,7 @@ cs_lagr_new_particle_init(const cs_lnum_t                 particle_range[2],
              != CS_LAGR_INTERPOL_NONE
           && extra->grad_tempf != nullptr) { /* gradients have been computed */
         cs_real_t *part_coord
-          = p_set.attr_real_ptr(p_id, CS_LAGR_COORDS);
+          = p_set.coords(p_id);
         for (int i = 0; i < 3; i++)
           loc_fluid_temp +=   extra->grad_tempf[c_id][i]
                             * (part_coord[i] - cell_cen[c_id][i]);
@@ -1317,7 +1317,7 @@ cs_lagr_new_particle_init(const cs_lnum_t                 particle_range[2],
 
       cs_real_t mass = rho0ch[coal_id] * pis6 * d3;
 
-      p_set.attr_real(p_id, CS_LAGR_MASS) =  mass;
+      p_set.mass(p_id) =  mass;
       p_set.attr_real(p_id, CS_LAGR_WATER_MASS) = xwatch[coal_id] * mass;
 
       cs_real_t *particle_coal_mass
@@ -1331,16 +1331,16 @@ cs_lagr_new_particle_init(const cs_lnum_t                 particle_range[2],
         particle_coal_mass[ilayer]
           =    (1.0 - xwatch[coal_id]
                     - xashch[coal_id])
-            * p_set.attr_real(p_id, CS_LAGR_MASS)
+            * p_set.mass(p_id)
             / cs_glob_lagr_model->n_temperature_layers;
         particle_coke_mass[ilayer] = 0.0;
 
       }
 
       p_set.attr_real(p_id,CS_LAGR_SHRINKING_DIAMETER)
-         = p_set.attr_real(p_id, CS_LAGR_DIAMETER);
+         = p_set.diameter(p_id);
       p_set.attr_real(p_id, CS_LAGR_INITIAL_DIAMETER)
-         = p_set.attr_real(p_id, CS_LAGR_DIAMETER);
+         = p_set.diameter(p_id);
 
       cs_real_t *particle_coal_density
         = p_set.attr_real_ptr(p_id, CS_LAGR_COAL_DENSITY);
@@ -1354,7 +1354,7 @@ cs_lagr_new_particle_init(const cs_lnum_t                 particle_range[2],
     /* Cooling tower model*/
     if (cs_glob_lagr_model->physical_model == CS_LAGR_PHYS_CTWR) {
 
-      p_set.attr_real(p_id, CS_LAGR_MASS) = zis->density * pis6 * d3;
+      p_set.mass(p_id) = zis->density * pis6 * d3;
 
       p_set.attr_real(p_id, CS_LAGR_CP) = zis->cp;
 
@@ -1365,7 +1365,7 @@ cs_lagr_new_particle_init(const cs_lnum_t                 particle_range[2],
                != CS_LAGR_INTERPOL_NONE
             && extra->grad_tempf != nullptr) { /* gradients computed */
           cs_real_t *part_coord
-            = p_set.attr_real_ptr(p_id, CS_LAGR_COORDS);
+            = p_set.coords(p_id);
           for (int i = 0; i < 3; i++)
             loc_fluid_temp +=   extra->grad_tempf[c_id][i]
                               * (part_coord[i] - cell_cen[c_id][i]);
@@ -1389,7 +1389,7 @@ cs_lagr_new_particle_init(const cs_lnum_t                 particle_range[2],
 
       const bool is_bulk_droplet
         = (   cs_glob_atmo_option->lagrangian_microphysics == 1
-           && (  p_set.attr_real(p_id, CS_LAGR_DIAMETER)
+           && (  p_set.diameter(p_id)
                <= cs_glob_atmo_option->bulk_droplet_d_max));
 
       if (is_bulk_droplet || cval_t_l == nullptr)
@@ -1424,7 +1424,7 @@ cs_lagr_new_particle_init(const cs_lnum_t                 particle_range[2],
         temp_seen;
     }
     /* statistical weight */
-    p_set.attr_real(p_id, CS_LAGR_STAT_WEIGHT) = zis->stat_weight;
+    p_set.stat_weight(p_id) = zis->stat_weight;
 
     fflush(stdout);
     /* Fouling index */
@@ -1572,7 +1572,7 @@ cs_lagr_new_particle_init(const cs_lnum_t                 particle_range[2],
     cs_lnum_t p_e_id = particle_range[1];
 
     for (cs_lnum_t p_id = p_s_id; p_id < p_e_id; p_id++)
-      dmass += p_set.attr_real(p_id, CS_LAGR_MASS);
+      dmass += p_set.mass(p_id);
 
     cs_parall_sum(1, CS_REAL_TYPE, &dmass);
 
@@ -1582,7 +1582,7 @@ cs_lagr_new_particle_init(const cs_lnum_t                 particle_range[2],
       cs_real_t s_weight =   zis->flow_rate * cs_glob_lagr_time_step->dtp
         / dmass;
       for (cs_lnum_t p_id = p_s_id; p_id < p_e_id; p_id++)
-        p_set.attr_real(p_id, CS_LAGR_STAT_WEIGHT) = s_weight;
+        p_set.stat_weight(p_id) = s_weight;
     }
 
     else {

@@ -872,10 +872,10 @@ _get_n_occupied_cells(cs_lagr_particle_set_t  &p_set,
   if (end - start > 1) {
     counter_particle_cells = 1;
     cs_lnum_t prev_cell_id
-      = p_set.attr_lnum(start, CS_LAGR_CELL_ID);
+      = p_set.cell_id(start);
     cs_lnum_t curr_cell_id = prev_cell_id;
     for (cs_lnum_t p = start + 1; p < end; ++p) {
-      curr_cell_id = p_set.attr_lnum(p, CS_LAGR_CELL_ID);
+      curr_cell_id = p_set.cell_id(p);
       if (prev_cell_id != curr_cell_id)
         counter_particle_cells++;
       prev_cell_id = curr_cell_id;
@@ -922,7 +922,7 @@ _occupied_cells(cs_lagr_particle_set_t  &p_set,
   if (end - start >= 1) {
     /* Initialization */
     cs_lnum_t prev_cell_id
-      = p_set.attr_lnum(start, CS_LAGR_CELL_ID);
+      = p_set.cell_id(start);
     cs_lnum_t curr_cell_id = prev_cell_id;
     cs_lnum_t counter = 0;
     occupied_cell_ids[0] = curr_cell_id;
@@ -933,7 +933,7 @@ _occupied_cells(cs_lagr_particle_set_t  &p_set,
     /* Update lists */
     for (cs_lnum_t part = start + 1; part < end; ++part) {
       curr_cell_id
-        = p_set.attr_lnum( part, CS_LAGR_CELL_ID);
+        = p_set.cell_id(part);
       if (prev_cell_id != curr_cell_id) {
         occupied_cell_ids[counter] = curr_cell_id;
         particle_gaps[counter] = part;
@@ -2357,8 +2357,8 @@ cs_lagr_solve_time_step(const int         itypfb[],
 
     for (cs_lnum_t p_id = 0; p_id < p_set.n_particles; p_id++) {
 
-      p_set.attr_n_lnum(p_id, 1, CS_LAGR_CELL_ID) =
-        p_set.attr_lnum(p_id, CS_LAGR_CELL_ID);
+      p_set.cell_id_prev(p_id) =
+        p_set.cell_id(p_id);
 
       p_set.attr_n_lnum(p_id, 1, CS_LAGR_RANK_ID) = cs_glob_rank_id;
 
@@ -2367,7 +2367,7 @@ cs_lagr_solve_time_step(const int         itypfb[],
       if (rebound_id >= 0)
         p_set.attr_lnum( p_id, CS_LAGR_REBOUND_ID) = rebound_id + 1;
       if (cs_glob_lagr_time_scheme->cell_wise_integ == 1)
-        p_set.attr_real(p_id, CS_LAGR_REMAINING_INTEG_TIME) = 1.;
+        p_set.remaining_integ_time(p_id) = 1.;
     }
 
     /* Compute the Lagrangian time */
@@ -2893,7 +2893,7 @@ cs_lagr_solve_time_step(const int         itypfb[],
 
           cs_lnum_t face_id = p_set.attr_lnum(npt, CS_LAGR_NEIGHBOR_FACE_ID);
 
-          cs_real_t p_diam = p_set.attr_real(npt, CS_LAGR_DIAMETER);
+          cs_real_t p_diam = p_set.diameter(npt);
 
           bound_stat[lag_bdi->iclogt * n_b_faces + face_id]
             += p_set.attr_real(npt, CS_LAGR_DEPO_TIME);

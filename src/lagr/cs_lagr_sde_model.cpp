@@ -210,8 +210,8 @@ _lagtmp(cs_lnum_t         p_id,
 
   /* Initialization */
 
-  cs_real_t p_diam = p_set.attr_real(p_id, CS_LAGR_DIAMETER);
-  cs_real_t p_mass = p_set.attr_real(p_id, CS_LAGR_MASS);
+  cs_real_t p_diam = p_set.diameter(p_id);
+  cs_real_t p_mass = p_set.mass(p_id);
   cs_real_t p_init_diam = p_set.attr_real(p_id, CS_LAGR_INITIAL_DIAMETER);
   cs_real_t p_shrink_diam = p_set.attr_real(p_id, CS_LAGR_SHRINKING_DIAMETER);
   cs_real_t part_cp = p_set.attr_real(p_id, CS_LAGR_CP);
@@ -269,7 +269,7 @@ _lagtmp(cs_lnum_t         p_id,
     cs_real_t tpscara = tempct[0] * diamp2 / dd2;
 
     cs_real_t coefh
-      =   p_set.attr_n_real(p_id, 1, CS_LAGR_MASS)
+      =   p_set.mass_prev(p_id)
         * p_set.attr_n_real(p_id, 1, CS_LAGR_CP)
         / (tpscara * cs_math_pi * diamp2);
 
@@ -466,7 +466,7 @@ _lagsec(cs_lnum_t         p_id,
   cs_lagr_particle_set_t& p_set = cs_lagr_get_particle_set_ref();
 
   cs_real_t prev_p_diam
-    = p_set.attr_n_real(p_id, 1, CS_LAGR_DIAMETER);
+    = p_set.diameter_prev(p_id);
 
   cs_real_t prev_p_cp
     = p_set.attr_n_real(p_id, 1, CS_LAGR_CP);
@@ -734,7 +734,7 @@ _lagimp(cs_lagr_particle_set_t  &p_set,
    * yet a fixed particle's mass might still evolve */
 
   tcarac = 1.0;
-  pip    = p_set.attr_real(p_id, CS_LAGR_MASS);
+  pip    = p_set.mass(p_id);
   cs_lagr_sde_attr(CS_LAGR_MASS, p_id, nor, dt_part, tcarac, pip);
 }
 
@@ -755,7 +755,7 @@ _lagidp(cs_lagr_particle_set_t  &p_set,
    * yet a fixed particle's mass might still evolve */
 
   tcarac = 1.0;
-  pip    = p_set.attr_real(p_id, CS_LAGR_DIAMETER);
+  pip    = p_set.diameter(p_id);
   cs_lagr_sde_attr(CS_LAGR_DIAMETER, p_id, nor, dt_part, tcarac, pip);
 }
 
@@ -794,13 +794,13 @@ _lagitp(cs_lagr_particle_set_t  &p_set,
      * and current one for correction step */
     cs_lnum_t cell_id = p_set.attr_n_lnum(p_id, 2-nor, CS_LAGR_CELL_ID);
 
-    cs_real_t p_mass = p_set.attr_real(p_id, CS_LAGR_MASS);
+    cs_real_t p_mass = p_set.mass(p_id);
     cs_real_t p_cp   = p_set.attr_real(p_id, CS_LAGR_CP);
     cs_real_t p_eps  = p_set.attr_real(p_id, CS_LAGR_EMISSIVITY);
 
     if (nor == 1) {
 
-      cs_real_t prev_p_diam = p_set.attr_n_real(p_id, 1, CS_LAGR_DIAMETER);
+      cs_real_t prev_p_diam = p_set.diameter_prev(p_id);
       cs_real_t prev_p_temp = p_set.attr_n_real(p_id, 1, CS_LAGR_TEMPERATURE);
 
       cs_real_t srad =    cs_math_pi * pow(prev_p_diam, 2.0) * p_eps
@@ -812,7 +812,7 @@ _lagitp(cs_lagr_particle_set_t  &p_set,
     }
     else {
 
-      cs_real_t p_diam = p_set.attr_n_real(p_id, 0, CS_LAGR_DIAMETER);
+      cs_real_t p_diam = p_set.diameter(p_id);
       cs_real_t p_temp = p_set.attr_n_real(p_id, 0, CS_LAGR_TEMPERATURE);
 
       cs_real_t srad =    cs_math_pi * pow(p_diam, 2.0) * p_eps
@@ -873,7 +873,7 @@ _sde_i_temp_seen(cs_lagr_particle_set_t  &p_set,
   if (   cs_glob_lagr_time_scheme->interpol_field != CS_LAGR_INTERPOL_NONE
       && extra->grad_tempf != nullptr) {
     cs_real_t *old_part_coords =
-      p_set.attr_n_real_ptr(p_id, 1, CS_LAGR_COORDS);
+      p_set.coords_prev(p_id);
     /* linear interpolation */
     for (int i = 0; i < 3; i++)
       loc_tempf += extra->grad_tempf[cell_id][i]
@@ -1033,14 +1033,14 @@ _lagich(cs_lagr_particle_set_t  &p_set,
   cs_real_t aux1, aux2, aux3, aux4, aux5;
 
   /* Variables generiques */
-  cs_real_t diam           = p_set.attr_real(p_id, CS_LAGR_DIAMETER);
+  cs_real_t diam           = p_set.diameter(p_id);
   cs_real_t init_diam      = p_set.attr_real(p_id, CS_LAGR_INITIAL_DIAMETER);
   cs_real_t shrink_diam    = p_set.attr_real(p_id, CS_LAGR_SHRINKING_DIAMETER);
 
   cs_real_t *part_vel_seen =
-    p_set.attr_real_ptr(p_id, CS_LAGR_VELOCITY_SEEN);
+    p_set.velocity_seen(p_id);
   cs_real_t *part_vel      =
-    p_set.attr_real_ptr(p_id, CS_LAGR_VELOCITY);
+    p_set.velocity(p_id);
 
   cs_real_t *part_temp     =
     p_set.attr_real_ptr(p_id, CS_LAGR_TEMPERATURE);
@@ -1524,7 +1524,7 @@ _lagich(cs_lagr_particle_set_t  &p_set,
 
   aux1 += mwat + coal_model->xashch[co_id] * mp0;
 
-  p_set.attr_real(p_id, CS_LAGR_MASS) = aux1;
+  p_set.mass(p_id) = aux1;
 
 }
 
@@ -1597,7 +1597,7 @@ _sde_i_ct(cs_lagr_particle_set_t  &p_set,
      tracking, which owns the cooling tower rain. Each droplet is integrated
      by exactly one of the two. */
 
-  if (_is_bulk_droplet(p_set.attr_n_real(p_id, 1, CS_LAGR_DIAMETER))
+  if (_is_bulk_droplet(p_set.diameter_prev(p_id))
       != bulk_pass)
     return;
 
@@ -1643,16 +1643,16 @@ _sde_i_ct(cs_lagr_particle_set_t  &p_set,
    * and current one for correction step */
   cs_lnum_t cell_id = p_set.attr_n_lnum(p_id, 2-nor, CS_LAGR_CELL_ID);
   /* Calculating the current particle surface */
-  cs_real_t dia = p_set.attr_n_real(p_id, 1, CS_LAGR_DIAMETER);
+  cs_real_t dia = p_set.diameter_prev(p_id);
   assert(isfinite(dia));
   //assert(dia > 0.0);
   //cs_real_t surf_p = cs_math_pi*cs_math_pow2(dia) * 0.25;
 
   /* Drop diameter based Reynolds number */
   const cs_real_t *vel_p
-    = p_set.attr_real_ptr(p_id, CS_LAGR_VELOCITY);
+    = p_set.velocity(p_id);
   const cs_real_t *vel_s
-    = p_set.attr_real_ptr(p_id, CS_LAGR_VELOCITY_SEEN);
+    = p_set.velocity_seen(p_id);
   cs_real_t rho_h = extra->cromf->val[cell_id];
   cs_real_t mu_h  = extra->viscl->val[cell_id];
 
@@ -1705,17 +1705,17 @@ _sde_i_ct(cs_lagr_particle_set_t  &p_set,
 
   /* Droplet diameter */
 
-  cs_real_t mass_p = p_set.attr_n_real(p_id, 1, CS_LAGR_MASS);
+  cs_real_t mass_p = p_set.mass_prev(p_id);
 
   // TODO use rho_p instead
   cs_real_t droplet_dia = cbrt(6.*mass_p/(cs_math_pi * rho_l));
-  p_set.attr_real(p_id, CS_LAGR_DIAMETER) = droplet_dia;
+  p_set.diameter(p_id) = droplet_dia;
 
   /* Evaporation
      -------------------------- */
 
   /* Particle's mass */
-  cs_real_t mass = p_set.attr_n_real(p_id, 1, CS_LAGR_MASS);
+  cs_real_t mass = p_set.mass_prev(p_id);
 
   /* Vapour diffusion coefficient in the carrier phase */
   cs_real_t Dv = lambda_h / (rho_h * cp_h * xlew);
@@ -1805,8 +1805,8 @@ _sde_i_ct(cs_lagr_particle_set_t  &p_set,
      coupling, and the parcel is then removed. */
 
   if (a_p <= 0.) {
-    p_set.attr_real(p_id, CS_LAGR_DIAMETER) = 0.;
-    p_set.attr_real(p_id, CS_LAGR_MASS) = 0.;
+    p_set.diameter(p_id) = 0.;
+    p_set.mass(p_id) = 0.;
     p_set.set_flag(p_id, CS_LAGR_PART_TO_DELETE);
     return;
   }
@@ -1839,7 +1839,7 @@ _sde_i_ct(cs_lagr_particle_set_t  &p_set,
   if (_vapour_budget != nullptr) {
 
     const cs_real_t w_p
-      = cs::max(p_set.attr_real(p_id, CS_LAGR_STAT_WEIGHT), 0.);
+      = cs::max(p_set.stat_weight(p_id), 0.);
 
     if (new_mass > mass) { /* condensation: draw from the cell */
 
@@ -1861,7 +1861,7 @@ _sde_i_ct(cs_lagr_particle_set_t  &p_set,
   }
 
   assert(isfinite(dia));
-  p_set.attr_real(p_id, CS_LAGR_DIAMETER) = dia;
+  p_set.diameter(p_id) = dia;
 
   /* Mass transfer rate, positive for evaporation, negative for
      condensation */
@@ -1877,7 +1877,7 @@ _sde_i_ct(cs_lagr_particle_set_t  &p_set,
   /* Particle's temperature
      -------------------------- */
 
-  p_set.attr_real(p_id, CS_LAGR_MASS) = new_mass;
+  p_set.mass(p_id) = new_mass;
 
   /* Temperature of the particle seen by the fluid */
   cs_real_t cp = p_set.attr_n_real(p_id, 1, CS_LAGR_CP);
@@ -2139,7 +2139,7 @@ cs_lagr_droplet_bulk_microphysics(const cs_real_t  dt)
 
     if (p_set.flag(p_id, CS_LAGR_PART_TO_DELETE))
       continue;
-    if (p_set.attr_lnum(p_id, CS_LAGR_CELL_ID) < 0)
+    if (p_set.cell_id(p_id) < 0)
       continue;
 
     _sde_i_ct(p_set, p_id, dt, 1, true /* bulk droplets only */);
@@ -2173,17 +2173,17 @@ cs_lagr_droplet_liquid_concentration(cs_real_t  m_l[])
 
   for (cs_lnum_t p_id = 0; p_id < p_set.n_particles; p_id++) {
 
-    const cs_lnum_t c_id = p_set.attr_lnum(p_id, CS_LAGR_CELL_ID);
+    const cs_lnum_t c_id = p_set.cell_id(p_id);
     if (c_id < 0 || c_id >= n_cells)
       continue;
 
     /* Only the plume condensate is part of the humid air bulk; the
        cooling tower rain is a separate phase. */
-    if (!_is_bulk_droplet(p_set.attr_real(p_id, CS_LAGR_DIAMETER)))
+    if (!_is_bulk_droplet(p_set.diameter(p_id)))
       continue;
 
-    m_l[c_id] +=   p_set.attr_real(p_id, CS_LAGR_STAT_WEIGHT)
-                 * p_set.attr_real(p_id, CS_LAGR_MASS);
+    m_l[c_id] +=   p_set.stat_weight(p_id)
+                 * p_set.mass(p_id);
   }
 
   for (cs_lnum_t c_id = 0; c_id < n_cells; c_id++) {

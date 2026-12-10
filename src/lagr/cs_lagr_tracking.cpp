@@ -821,9 +821,9 @@ _manage_error(cs_lnum_t                       failsafe_mode,
               cs_lagr_tracking_error_t        error_type)
 {
   cs_real_t *prev_part_coord
-    = p_set.attr_n_real_ptr(p_id, 1, CS_LAGR_COORDS);
+    = p_set.coords_prev(p_id);
   cs_real_t *part_coord
-    = p_set.attr_real_ptr(p_id, CS_LAGR_COORDS);
+    = p_set.coords(p_id);
 
   const cs_real_t  *prev_location
     = _tracking_info(p_set, p_id)->start_coords;
@@ -835,10 +835,10 @@ _manage_error(cs_lnum_t                       failsafe_mode,
   if (d0 > DBL_MIN)
     d1d0 = d1 / d0;
 
-  p_set.attr_real(p_id, CS_LAGR_TR_TRUNCATE) = d1d0;
+  p_set.tr_truncate(p_id) = d1d0;
 
   if (error_type == CS_LAGR_TRACKING_ERR_LOST_PIC)
-    p_set.attr_real(p_id, CS_LAGR_TR_TRUNCATE) = 2.0;
+    p_set.tr_truncate(p_id) = 2.0;
 
   if (    error_type != CS_LAGR_TRACKING_OK
       && (failsafe_mode != 0 || cs_glob_lagr_model->verbosity > 0)) {
@@ -996,12 +996,10 @@ _decide_loops_on_device(const cs_lagr_particle_set_t  &p_set)
   if (cs_glob_lagr_model->deposition > 0) {
     for (cs_lnum_t p_id = 0; p_id < p_set.n_particles; p_id++) {
       const cs_lnum_t face_id
-        = cs_lagr_particles_get_lnum(&p_set, p_id, CS_LAGR_NEIGHBOR_FACE_ID);
-      const cs_real_t yplus
-        = cs_lagr_particles_get_real(&p_set, p_id, CS_LAGR_YPLUS);
+        = p_set.attr_lnum(p_id, CS_LAGR_NEIGHBOR_FACE_ID);
+      const cs_real_t yplus = p_set.attr_real(p_id, CS_LAGR_YPLUS);
       const int depo_flags
-        = cs_lagr_particles_get_flag(&p_set, p_id,
-                                     CS_LAGR_PART_DEPOSITION_FLAGS);
+        = p_set.flag(p_id, CS_LAGR_PART_DEPOSITION_FLAGS);
       if (face_id > -1 && (yplus <= 100.0 || depo_flags != 0))
         counts[1] += 1;
     }
@@ -1128,7 +1126,7 @@ _integ_particle_quantities(const cs_lagr_sde_context_t     &sde_ctx,
     return;
 
   if (    !p_set.flag(p_id, CS_LAGR_PART_FIXED)
-      &&  (  p_set.attr_real(p_id, CS_LAGR_RESIDENCE_TIME)
+      &&  (  p_set.residence_time(p_id)
                   > 1.e-12 * dtp
            || cs_glob_lagr_time_scheme->cell_wise_integ == 1)) {
 
@@ -1167,7 +1165,7 @@ _integ_particle_quantities(const cs_lagr_sde_context_t     &sde_ctx,
         && nor == 1
         && !p_set.flag(p_id, CS_LAGR_PART_IMPOSED_MOTION)) {
 
-      const cs_lnum_t cell_id = p_set.attr_lnum(p_id, CS_LAGR_CELL_ID);
+      const cs_lnum_t cell_id = p_set.cell_id(p_id);
       const cs_real_t nu = extra->viscl->val[cell_id]
                          / extra->cromf->val[cell_id];
       const cs_real_t c_diff
@@ -1176,7 +1174,7 @@ _integ_particle_quantities(const cs_lagr_sde_context_t     &sde_ctx,
       cs_real_t xi[3];
       cs_random_normal(rs, 3, xi);
 
-      cs_real_t *part_coords = p_set.attr_real_ptr(p_id, CS_LAGR_COORDS);
+      cs_real_t *part_coords = p_set.coords(p_id);
       cs_real_t dx_m[3];
       for (int i = 0; i < 3; i++) {
         dx_m[i] = c_diff * xi[i];
@@ -1185,7 +1183,7 @@ _integ_particle_quantities(const cs_lagr_sde_context_t     &sde_ctx,
 
       if (extra->grad_vel != nullptr) {
         cs_real_t *part_vel_seen
-          = p_set.attr_real_ptr(p_id, CS_LAGR_VELOCITY_SEEN);
+          = p_set.velocity_seen(p_id);
         for (int i = 0; i < 3; i++)
           for (int j = 0; j < 3; j++)
             part_vel_seen[i] += extra->grad_vel[cell_id][i][j] * dx_m[j];
@@ -1270,19 +1268,19 @@ _internal_treatment(cs_lagr_particle_set_t  &p_set,
   cs_lagr_tracking_info_t *p_info = _tracking_info(p_set, p_id);
 
   cs_real_t  *particle_coord
-    = p_set.attr_real_ptr(p_id, CS_LAGR_COORDS);
+    = p_set.coords(p_id);
   cs_real_t  *particle_velocity
-    = p_set.attr_real_ptr(p_id, CS_LAGR_VELOCITY);
+    = p_set.velocity(p_id);
   cs_real_t  *particle_velocity_seen
-    = p_set.attr_real_ptr(p_id, CS_LAGR_VELOCITY_SEEN);
+    = p_set.velocity_seen(p_id);
 
   cs_real_t particle_stat_weight
-    = p_set.attr_real(p_id, CS_LAGR_STAT_WEIGHT);
+    = p_set.stat_weight(p_id);
   cs_real_t particle_mass
-    = p_set.attr_real(p_id, CS_LAGR_MASS);
+    = p_set.mass(p_id);
 
   cs_lnum_t cell_id
-    = p_set.attr_lnum(p_id, CS_LAGR_CELL_ID);
+    = p_set.cell_id(p_id);
 
   /* In most cases, we just have to stop the integration at the face */
 
@@ -1343,7 +1341,7 @@ _internal_treatment(cs_lagr_particle_set_t  &p_set,
     p_info->tracking_step_id = CS_LAGR_TRACK_STEP_COMPLETED;
 
     if (cs_glob_lagr_time_scheme->cell_wise_integ == 1)
-      p_set.attr_real(p_id, CS_LAGR_REMAINING_INTEG_TIME) = -1.;
+      p_set.remaining_integ_time(p_id) = -1.;
 
     for (int k = 0; k < 3; k++)
       particle_coord[k] = intersect_pt[k];
@@ -1351,7 +1349,7 @@ _internal_treatment(cs_lagr_particle_set_t  &p_set,
   else if (internal_conditions->i_face_zone_id[face_id] == CS_LAGR_DEPO_DLVO) {
 
     cs_real_t particle_diameter
-      = p_set.attr_real(p_id, CS_LAGR_DIAMETER);
+      = p_set.diameter(p_id);
 
     cs_real_t uxn = particle_velocity[0] * face_norm[0];
     cs_real_t vyn = particle_velocity[1] * face_norm[1];
@@ -1389,7 +1387,7 @@ _internal_treatment(cs_lagr_particle_set_t  &p_set,
       particle_state = CS_LAGR_PART_TREATED;
       p_info->tracking_step_id = CS_LAGR_TRACK_STEP_COMPLETED;
       if (cs_glob_lagr_time_scheme->cell_wise_integ == 1)
-        p_set.attr_real(p_id, CS_LAGR_REMAINING_INTEG_TIME) = -1.;
+        p_set.remaining_integ_time(p_id) = -1.;
 
       p_set.n_part_dep += 1;
       p_set.weight_dep += particle_stat_weight;
@@ -1455,7 +1453,7 @@ _roll_off_event(cs_lagr_particle_set_t    &p_set,
                           b_face_id);
 
   cs_real_t *p_vel =
-    p_set.attr_real_ptr(p_id, CS_LAGR_VELOCITY);
+    p_set.velocity(p_id);
   cs_real_t *e_vel_post =
     cs_lagr_events_attr_get_ptr<cs_real_t>(events, event_id,
                                            CS_LAGR_E_VELOCITY);
@@ -1528,16 +1526,16 @@ _boundary_treatment(cs_lagr_particle_set_t    &p_set,
   cs_lagr_tracking_info_t *p_info = _tracking_info(p_set, p_id);
 
   cs_real_t *particle_coord
-    = p_set.attr_real_ptr(p_id, CS_LAGR_COORDS);
+    = p_set.coords(p_id);
   cs_real_t *particle_velocity
-    = p_set.attr_real_ptr(p_id, CS_LAGR_VELOCITY);
+    = p_set.velocity(p_id);
   cs_real_t *particle_velocity_seen
-    = p_set.attr_real_ptr(p_id, CS_LAGR_VELOCITY_SEEN);
+    = p_set.velocity_seen(p_id);
 
   cs_real_t particle_stat_weight
-    = p_set.attr_real(p_id, CS_LAGR_STAT_WEIGHT);
+    = p_set.stat_weight(p_id);
   cs_real_t particle_mass
-    = p_set.attr_real(p_id, CS_LAGR_MASS);
+    = p_set.mass(p_id);
 
   const cs_mesh_quantities_t  *fvq = cs_glob_mesh_quantities;
 
@@ -1556,7 +1554,7 @@ _boundary_treatment(cs_lagr_particle_set_t    &p_set,
   cs_real_t face_area  = fvq->b_face_surf[face_id];
 
   cs_lnum_t  cell_id
-    = p_set.attr_lnum(p_id, CS_LAGR_CELL_ID);
+    = p_set.cell_id(p_id);
   const cs_real_t  *cell_vol = cs_glob_mesh_quantities->cell_vol;
   CS_NO_WARN_IF_UNUSED(cell_vol);
 
@@ -1619,7 +1617,7 @@ _boundary_treatment(cs_lagr_particle_set_t    &p_set,
     particle_state = CS_LAGR_PART_OUT;
     p_info->tracking_step_id = CS_LAGR_TRACK_STEP_COMPLETED;
     if (cs_glob_lagr_time_scheme->cell_wise_integ == 1)
-      p_set.attr_real(p_id, CS_LAGR_REMAINING_INTEG_TIME) = -1.;
+      p_set.remaining_integ_time(p_id) = -1.;
 
     if (b_type == CS_LAGR_DEPO1) {
       p_set.n_part_dep += 1;
@@ -1638,7 +1636,7 @@ _boundary_treatment(cs_lagr_particle_set_t    &p_set,
 
     p_info->tracking_step_id = CS_LAGR_TRACK_STEP_COMPLETED;
     if (cs_glob_lagr_time_scheme->cell_wise_integ == 1)
-      p_set.attr_real(p_id, CS_LAGR_REMAINING_INTEG_TIME) = -1.;
+      p_set.remaining_integ_time(p_id) = -1.;
     cs_real_t *cell_cen = fvq->cell_cen[cell_id];
     cs_real_3_t vect_cen;
     for (int k = 0; k < 3; k++) {
@@ -1663,14 +1661,14 @@ _boundary_treatment(cs_lagr_particle_set_t    &p_set,
       p_set.set_flag(p_id, CS_LAGR_PART_FIXED);
       particle_state = CS_LAGR_PART_STUCK;
       if (cs_glob_lagr_time_scheme->cell_wise_integ == 1)
-        p_set.attr_real(p_id, CS_LAGR_REMAINING_INTEG_TIME) = -1.;
+        p_set.remaining_integ_time(p_id) = -1.;
       p_info->tracking_step_id = CS_LAGR_TRACK_STEP_COMPLETED;
 
     }
     else {
       particle_state = CS_LAGR_PART_TREATED;
       if (cs_glob_lagr_time_scheme->cell_wise_integ == 1)
-        p_set.attr_real(p_id, CS_LAGR_REMAINING_INTEG_TIME) = -1.;
+        p_set.remaining_integ_time(p_id) = -1.;
       p_info->tracking_step_id = CS_LAGR_TRACK_STEP_COMPLETED;
     }
 
@@ -1681,7 +1679,7 @@ _boundary_treatment(cs_lagr_particle_set_t    &p_set,
   else if (b_type == CS_LAGR_DEPO_DLVO) {
 
     cs_real_t particle_diameter
-      = p_set.attr_real(p_id, CS_LAGR_DIAMETER);
+      = p_set.diameter(p_id);
 
     cs_real_t uxn = particle_velocity[0] * face_norm[0];
     cs_real_t vyn = particle_velocity[1] * face_norm[1];
@@ -1743,7 +1741,7 @@ _boundary_treatment(cs_lagr_particle_set_t    &p_set,
 
       p_info->tracking_step_id = CS_LAGR_TRACK_STEP_COMPLETED;
       if (cs_glob_lagr_time_scheme->cell_wise_integ == 1)
-        p_set.attr_real(p_id, CS_LAGR_REMAINING_INTEG_TIME) = -1.;
+        p_set.remaining_integ_time(p_id) = -1.;
       cs_real_t *cell_cen = fvq->cell_cen[cell_id];
       cs_real_3_t vect_cen;
       for (int k = 0; k < 3; k++)
@@ -1759,7 +1757,7 @@ _boundary_treatment(cs_lagr_particle_set_t    &p_set,
         p_set.set_flag(p_id, CS_LAGR_PART_FIXED);
         particle_state = CS_LAGR_PART_STUCK;
         if (cs_glob_lagr_time_scheme->cell_wise_integ == 1)
-          p_set.attr_real(p_id, CS_LAGR_REMAINING_INTEG_TIME) = -1.;
+          p_set.remaining_integ_time(p_id) = -1.;
         p_info->tracking_step_id = CS_LAGR_TRACK_STEP_COMPLETED;
       }
 
@@ -1779,7 +1777,7 @@ _boundary_treatment(cs_lagr_particle_set_t    &p_set,
         p_set.weight_dep += particle_stat_weight;
         particle_state = CS_LAGR_PART_TREATED;
         if (cs_glob_lagr_time_scheme->cell_wise_integ == 1)
-          p_set.attr_real(p_id, CS_LAGR_REMAINING_INTEG_TIME) = -1.;
+          p_set.remaining_integ_time(p_id) = -1.;
         p_info->tracking_step_id = CS_LAGR_TRACK_STEP_COMPLETED;
       }
 
@@ -1830,7 +1828,7 @@ _boundary_treatment(cs_lagr_particle_set_t    &p_set,
           p_set.weight_dep += particle_stat_weight;
           particle_state = CS_LAGR_PART_TREATED;
           if (cs_glob_lagr_time_scheme->cell_wise_integ == 1)
-            p_set.attr_real(p_id, CS_LAGR_REMAINING_INTEG_TIME) = -1.;
+            p_set.remaining_integ_time(p_id) = -1.;
           p_info->tracking_step_id = CS_LAGR_TRACK_STEP_COMPLETED;
         }
         else {
@@ -1875,10 +1873,10 @@ _boundary_treatment(cs_lagr_particle_set_t    &p_set,
               = p_set.attr_lnum(cur_p_id, CS_LAGR_NEIGHBOR_FACE_ID);
 
             cs_real_t cur_part_stat_weight
-              = p_set.attr_real( cur_p_id, CS_LAGR_STAT_WEIGHT);
+              = p_set.stat_weight(cur_p_id);
 
             cs_real_t cur_part_diameter
-              = p_set.attr_real( cur_p_id, CS_LAGR_DIAMETER);
+              = p_set.diameter(cur_p_id);
 
             if (   (cur_part_flag & CS_LAGR_PART_DEPOSITED)
                 && (cur_part_close_face_id == face_id)) {
@@ -1909,13 +1907,13 @@ _boundary_treatment(cs_lagr_particle_set_t    &p_set,
           /* The depositing particle is merged with the existing one */
           /* Statistical weight obtained conserving weight*mass*/
           cs_real_t cur_part_stat_weight
-            = p_set.attr_real( cur_p_id, CS_LAGR_STAT_WEIGHT);
+            = p_set.stat_weight(cur_p_id);
 
           cs_real_t cur_part_mass
-            = p_set.attr_real( cur_p_id, CS_LAGR_MASS);
+            = p_set.mass(cur_p_id);
 
           cs_real_t cur_part_diameter
-            = p_set.attr_real( cur_p_id, CS_LAGR_DIAMETER);
+            = p_set.diameter(cur_p_id);
 
           cs_real_t cur_part_height = cur_part_diameter;
           if (p_set.p_am->count[0][CS_LAGR_HEIGHT] > 0)
@@ -1946,14 +1944,13 @@ _boundary_treatment(cs_lagr_particle_set_t    &p_set,
             *surface_coverage -= (pi * pow(cur_part_diameter,2)/4.)
               * cur_part_stat_weight / face_area;
 
-            p_set.attr_real(cur_p_id, CS_LAGR_DIAMETER)
+            p_set.diameter(cur_p_id)
               = cbrt( cs_math_pow3(cur_part_diameter)
                     + cs_math_pow3(particle_diameter)
                     * particle_stat_weight
                     / cur_part_stat_weight);
 
-            cur_part_diameter = p_set.attr_real( cur_p_id,
-                                                           CS_LAGR_DIAMETER);
+            cur_part_diameter = p_set.diameter(cur_p_id);
 
             *surface_coverage +=   (pi * pow(cur_part_diameter,2)/4.)
                                  * cur_part_stat_weight / face_area;
@@ -1963,7 +1960,7 @@ _boundary_treatment(cs_lagr_particle_set_t    &p_set,
               p_set.attr_real(cur_p_id, CS_LAGR_HEIGHT) = cur_part_diameter;
           }
 
-          p_set.attr_real(cur_p_id, CS_LAGR_MASS)
+          p_set.mass(cur_p_id)
             = cur_part_mass + (  particle_mass
                               * particle_stat_weight
                               / cur_part_stat_weight);
@@ -1974,7 +1971,7 @@ _boundary_treatment(cs_lagr_particle_set_t    &p_set,
 
           particle_state = CS_LAGR_PART_OUT;
           if (cs_glob_lagr_time_scheme->cell_wise_integ == 1)
-            p_set.attr_real(p_id, CS_LAGR_REMAINING_INTEG_TIME) = -1.;
+            p_set.remaining_integ_time(p_id) = -1.;
           p_info->tracking_step_id = CS_LAGR_TRACK_STEP_COMPLETED;
           p_set.n_part_dep += 1;
           p_set.weight_dep += particle_stat_weight;
@@ -2309,7 +2306,7 @@ _boundary_treatment(cs_lagr_particle_set_t    &p_set,
 
         particle_state = CS_LAGR_PART_OUT;
         if (cs_glob_lagr_time_scheme->cell_wise_integ == 1)
-          p_set.attr_real(p_id, CS_LAGR_REMAINING_INTEG_TIME) = -1.;
+          p_set.remaining_integ_time(p_id) = -1.;
         p_info->tracking_step_id = CS_LAGR_TRACK_STEP_COMPLETED;
 
         /* Recording for log/lagrangian.log */
@@ -2432,7 +2429,7 @@ _boundary_treatment(cs_lagr_particle_set_t    &p_set,
     int n_stats = cs_glob_lagr_model->n_stat_classes + 1;
 
     cs_real_t fr =   particle_stat_weight
-                   * p_set.attr_real(p_id, CS_LAGR_MASS);
+                   * p_set.mass(p_id);
 
     bdy_conditions->particle_mass_balance[b_z_id*n_stats] -= fr;
 
@@ -2446,7 +2443,7 @@ _boundary_treatment(cs_lagr_particle_set_t    &p_set,
 
     if (bdy_conditions->particle_heat_flow != nullptr) {
       cs_real_t hf =   particle_stat_weight
-        * p_set.attr_real(p_id, CS_LAGR_MASS)
+        * p_set.mass(p_id)
         * p_set.attr_real(p_id, CS_LAGR_TEMPERATURE)
         * p_set.attr_real(p_id, CS_LAGR_CP);
       bdy_conditions->particle_heat_flow[b_z_id*n_stats] -= hf;
@@ -2585,7 +2582,7 @@ _local_propagation(cs_lagr_particle_set_t         &p_set,
 
   /* integrated location */
   cs_real_t  *particle_coord
-    = p_set.attr_real_ptr(p_id, CS_LAGR_COORDS);
+    = p_set.coords(p_id);
 
   /* starting point for the tracking*/
   cs_real_t  *prev_location = p_info->start_coords;
@@ -2623,7 +2620,7 @@ _local_propagation(cs_lagr_particle_set_t         &p_set,
   int nor = 1;
 
   cs_real_t  *particle_velocity_seen
-    = p_set.attr_real_ptr(p_id, CS_LAGR_VELOCITY_SEEN);
+    = p_set.velocity_seen(p_id);
 
   const cs_real_3_t *vtx_coord
     = (const cs_real_3_t *)(cs_glob_mesh->vtx_coord);
@@ -2667,8 +2664,8 @@ _local_propagation(cs_lagr_particle_set_t         &p_set,
       particle_state == CS_LAGR_PART_TO_SYNC;
       n_loops_local++) {
 
-    cs_lnum_t cell_id = p_set.attr_lnum(p_id, CS_LAGR_CELL_ID);
-    p_set.attr_n_lnum(p_id, 1, CS_LAGR_CELL_ID) = cell_id;
+    cs_lnum_t cell_id = p_set.cell_id(p_id);
+    p_set.cell_id_prev(p_id) = cell_id;
 
     assert(cell_id < mesh->n_cells);
     assert(cell_id > -1);
@@ -2690,7 +2687,7 @@ _local_propagation(cs_lagr_particle_set_t         &p_set,
         particle_coord[k] = cell_cen[k];
       }
 
-      p_set.attr_lnum(p_id, CS_LAGR_TR_REPOSITION) += 1;
+      p_set.tr_reposition(p_id) += 1;
 
       return particle_state;
     }
@@ -2702,7 +2699,7 @@ _local_propagation(cs_lagr_particle_set_t         &p_set,
        * No new integration if the last face crossed this iteration is
        * is boundary condition resulting on a rebound*/
       dt_part =   cs_glob_lagr_time_step->dtp
-                * p_set.attr_real(p_id, CS_LAGR_REMAINING_INTEG_TIME);
+                * p_set.remaining_integ_time(p_id);
       for (int phase_id = 0; phase_id < n_phases; phase_id ++)
         cs_lagr_car(car_ctx_prev, /* fields at previous time step */
                     phase_id,
@@ -2795,7 +2792,7 @@ _local_propagation(cs_lagr_particle_set_t         &p_set,
       if (p_info->tracking_step_id == CS_LAGR_TRACK_STEP_VIRTUAL_PARTNER) {
         /* deterministic virtual partner tracked */
         dt_part =   cs_glob_lagr_time_step->dtp
-                  * p_set.attr_real(p_id, CS_LAGR_REMAINING_INTEG_TIME);
+                  * p_set.remaining_integ_time(p_id);
         _integ_particle_quantities(sde_ctx,
                                    p_set,
                                    p_id,
@@ -2819,7 +2816,7 @@ _local_propagation(cs_lagr_particle_set_t         &p_set,
                                    n_new_particles,
                                    false /* loc_rebound */);
 
-        p_set.attr_real(p_id, CS_LAGR_REMAINING_INTEG_TIME) = -1;
+        p_set.remaining_integ_time(p_id) = -1;
         p_info->tracking_step_id = CS_LAGR_TRACK_STEP_STOCHASTIC_FINAL;
       }
       else if (p_info->tracking_step_id == CS_LAGR_TRACK_STEP_STOCHASTIC_WALL_SYNC) {
@@ -2995,7 +2992,7 @@ _local_propagation(cs_lagr_particle_set_t         &p_set,
       for (int k = 0; k < 3; k++)
         prev_location[k] = cell_cen[k];
 
-      p_set.attr_lnum(p_id, CS_LAGR_TR_REPOSITION) += 1;
+      p_set.tr_reposition(p_id) += 1;
 
       if (!(restart))
         restart = true;
@@ -3006,7 +3003,7 @@ _local_propagation(cs_lagr_particle_set_t         &p_set,
                       CS_LAGR_TRACKING_ERR_LOST_PIC);
         particle_state = CS_LAGR_PART_TREATED;
         if (cell_wise_integ)
-          p_set.attr_real(p_id, CS_LAGR_REMAINING_INTEG_TIME) = -1.;
+          p_set.remaining_integ_time(p_id) = -1.;
         return particle_state;
       }
       goto reloop_cen;
@@ -3034,8 +3031,7 @@ _local_propagation(cs_lagr_particle_set_t         &p_set,
     if (p_info->tracking_step_id == CS_LAGR_TRACK_STEP_VIRTUAL_PARTNER) {
       /* we have tracked the deterministic virtual partner, the remaining time
        * is obtained thank to the linear interp. based on the previous state */
-      remain_time = p_set.attr_real(p_id,
-                                    CS_LAGR_REMAINING_INTEG_TIME);
+      remain_time = p_set.remaining_integ_time(p_id);
       dt_part = remain_time * sum_t_intersect * cs_glob_lagr_time_step->dtp;
     }
 
@@ -3068,7 +3064,7 @@ _local_propagation(cs_lagr_particle_set_t         &p_set,
          ------------------      boundary condition
          K
       */
-      assert(!isnan(p_set.attr_real(p_id, CS_LAGR_MASS)));
+      assert(!isnan(p_set.mass(p_id)));
 
       particle_state
         = _internal_treatment(p_set,
@@ -3085,7 +3081,7 @@ _local_propagation(cs_lagr_particle_set_t         &p_set,
         else
           cell_id = c_id1;
 
-        p_set.attr_lnum(p_id, CS_LAGR_CELL_ID) = cell_id;
+        p_set.cell_id(p_id) = cell_id;
 
         /* Particle changes rank */
 
@@ -3155,7 +3151,7 @@ _local_propagation(cs_lagr_particle_set_t         &p_set,
 
       cs_lnum_t face_id = exit_face - mesh->n_i_faces;
 
-      assert(!isnan(p_set.attr_real(p_id, CS_LAGR_MASS)));
+      assert(!isnan(p_set.mass(p_id)));
 
       if (p_info->tracking_step_id == CS_LAGR_TRACK_STEP_VIRTUAL_PARTNER) {
         const char b_type = cs_glob_lagr_boundary_conditions->elt_type[face_id];
@@ -3203,7 +3199,7 @@ _local_propagation(cs_lagr_particle_set_t         &p_set,
         /* Update previous state */
         p_set.current_to_previous(p_id);
 
-        if (p_set.attr_real(p_id, CS_LAGR_REMAINING_INTEG_TIME) <= 0.) {
+        if (p_set.remaining_integ_time(p_id) <= 0.) {
           particle_state = CS_LAGR_PART_TREATED;
           p_info->tracking_step_id = CS_LAGR_TRACK_STEP_COMPLETED;
         }
@@ -3244,7 +3240,7 @@ _local_propagation(cs_lagr_particle_set_t         &p_set,
           && !is_micro_crossing
           && (   cell_id != save_old_cell_id || exit_face < 0
               || vp_specular_rebound)) {
-        assert(!isnan(p_set.attr_real(p_id, CS_LAGR_MASS)));
+        assert(!isnan(p_set.mass(p_id)));
 
         _integ_particle_quantities(sde_ctx,
                                    p_set,
@@ -3333,7 +3329,7 @@ _local_propagation(cs_lagr_particle_set_t         &p_set,
       assert(dt_incr >= 0.);
       /* Increment two-way-coupling source terms */
       if (cs_glob_lagr_time_scheme->iilagr == CS_LAGR_TWOWAY_COUPLING) {
-        assert(!isnan(p_set.attr_real(p_id, CS_LAGR_MASS)));
+        assert(!isnan(p_set.mass(p_id)));
 
         cs_lagr_coupling_increment_part_contrib(p_set,
                                                 p_id,
@@ -3346,7 +3342,7 @@ _local_propagation(cs_lagr_particle_set_t         &p_set,
 
       /* Increment stat in the previous cell */
       if (cs_glob_time_step->nt_cur >= cs_glob_lagr_stat_options->idstnt) {
-        assert(!isnan(p_set.attr_real(p_id, CS_LAGR_MASS)));
+        assert(!isnan(p_set.mass(p_id)));
 
         cs_lagr_stat_update_all_incr(p_set, p_id,
                                      dt_incr / cs_glob_lagr_time_step->dtp);
@@ -3378,12 +3374,12 @@ _local_propagation(cs_lagr_particle_set_t         &p_set,
          * until next face to avoid spurious oscillation around a face */
         dt_incremented_in_subiter = dt_part;
 
-        save_old_cell_id = p_set.attr_n_lnum(p_id, 1, CS_LAGR_CELL_ID);
-        p_set.attr_n_lnum(p_id, 1, CS_LAGR_CELL_ID) = cell_id;
+        save_old_cell_id = p_set.cell_id_prev(p_id);
+        p_set.cell_id_prev(p_id) = cell_id;
 
         if ((1. - sum_t_intersect) < 1. / max_propagation_loops) {
           remain_time = -1.;
-          p_set.attr_real(p_id, CS_LAGR_REMAINING_INTEG_TIME) = -1.;
+          p_set.remaining_integ_time(p_id) = -1.;
           p_info->tracking_step_id = CS_LAGR_TRACK_STEP_STOCHASTIC_FINAL;
         }
       }
@@ -3394,22 +3390,22 @@ _local_propagation(cs_lagr_particle_set_t         &p_set,
           p_info->tracking_step_id = CS_LAGR_TRACK_STEP_STOCHASTIC_WALL_SYNC;
 
         dt_incremented_in_subiter = dt_part;
-        save_old_cell_id = p_set.attr_n_lnum(p_id, 1, CS_LAGR_CELL_ID);
-        p_set.attr_n_lnum(p_id, 1, CS_LAGR_CELL_ID) = cell_id;
+        save_old_cell_id = p_set.cell_id_prev(p_id);
+        p_set.cell_id_prev(p_id) = cell_id;
 
         /* Strictly deduct the time spent reaching the boundary */
         if (   (1. - sum_t_intersect) < 1. / max_propagation_loops
             || remain_time * (1. - sum_t_intersect) <= 0.) {
           remain_time = -1.;
-          p_set.attr_real(p_id, CS_LAGR_REMAINING_INTEG_TIME) = -1.;
+          p_set.remaining_integ_time(p_id) = -1.;
         }
         else {
           remain_time = remain_time * (1. - sum_t_intersect);
-          p_set.attr_real(p_id, CS_LAGR_REMAINING_INTEG_TIME) = remain_time;
+          p_set.remaining_integ_time(p_id) = remain_time;
         }
       }
       else {
-        save_old_cell_id = p_set.attr_n_lnum(p_id, 1, CS_LAGR_CELL_ID);
+        save_old_cell_id = p_set.cell_id_prev(p_id);
 
         /* Update previous state after integration */
         p_set.current_to_previous(p_id);
@@ -3419,7 +3415,7 @@ _local_propagation(cs_lagr_particle_set_t         &p_set,
             || (1. - sum_t_intersect) < 1. / max_propagation_loops) {
           /* deterministic local partner has reached its final location no
            * new integration on the position occur */
-          p_set.attr_real(p_id, CS_LAGR_REMAINING_INTEG_TIME) = -1.;
+          p_set.remaining_integ_time(p_id) = -1.;
           /* search directly the final stochastic particle location
            * without intermediate step */
           p_info->tracking_step_id = CS_LAGR_TRACK_STEP_STOCHASTIC_FINAL;
@@ -3428,7 +3424,7 @@ _local_propagation(cs_lagr_particle_set_t         &p_set,
           /* continue tracking the deterministic virtual partner */
           remain_time = remain_time * (1. - sum_t_intersect);
 
-          p_set.attr_real(p_id, CS_LAGR_REMAINING_INTEG_TIME) = remain_time;
+          p_set.remaining_integ_time(p_id) = remain_time;
         }
         sum_t_intersect = 0.;
       }
@@ -3666,7 +3662,7 @@ _exchange_particles(const cs_halo_t         *halo,
     cs_lnum_t j = p_set.n_particles + i;
 
     cs_real_t cur_part_stat_weight
-      = p_set.attr_real( j, CS_LAGR_STAT_WEIGHT);
+      = p_set.stat_weight(j);
 
     tot_weight += cur_part_stat_weight;
     _tracking_info(p_set, j)->state = CS_LAGR_PART_TO_SYNC;
@@ -3713,7 +3709,7 @@ _lagr_halo_count(const cs_mesh_t               *mesh,
 
     if (_get_tracking_info(p_set, p_id)->state == CS_LAGR_PART_TO_SYNC_NEXT) {
 
-      ghost_id =   p_set.attr_lnum(p_id, CS_LAGR_CELL_ID)
+      ghost_id =   p_set.cell_id(p_id)
                  - mesh->n_cells;
 
       assert(ghost_id >= 0);
@@ -3813,7 +3809,7 @@ _sync_particle_set(cs_lagr_particle_set_t  &p_set,
     cs_lagr_tracking_state_t cur_part_state = p_info->state;
 
     cs_real_t cur_part_stat_weight
-      = p_set.attr_real(p_id, CS_LAGR_STAT_WEIGHT);
+      = p_set.stat_weight(p_id);
 
     /* Particle changes domain */
 
@@ -3821,12 +3817,12 @@ _sync_particle_set(cs_lagr_particle_set_t  &p_set,
 
       continue_displacement = 1;
 
-      ghost_id =   p_set.attr_lnum(p_id, CS_LAGR_CELL_ID)
+      ghost_id =   p_set.cell_id(p_id)
                  - halo->n_local_elts;
       rank = lag_halo->rank[ghost_id];
       tr_id = lag_halo->transform_id[ghost_id];
 
-      p_set.attr_lnum(p_id, CS_LAGR_CELL_ID) = lag_halo->dist_cell_id[ghost_id];
+      p_set.cell_id(p_id) = lag_halo->dist_cell_id[ghost_id];
 
       shift = lag_halo->send_shift[rank] + lag_halo->send_count[rank];
 
@@ -3909,7 +3905,7 @@ _sync_particle_set(cs_lagr_particle_set_t  &p_set,
         /* Apply transformation to the coordinates in any case */
 
         _apply_vector_transfo((const cs_real_t (*)[4])matrix,
-          p_set.attr_real_ptr(p_id, CS_LAGR_COORDS));
+          p_set.coords(p_id));
 
         _apply_vector_transfo((const cs_real_t (*)[4])matrix,
                               _tracking_info(p_set, p_id)->start_coords);
@@ -3919,7 +3915,7 @@ _sync_particle_set(cs_lagr_particle_set_t  &p_set,
            _tracking_info(p_set, p_id)->end_coords);
 
         _apply_vector_transfo((const cs_real_t (*)[4])matrix,
-          p_set.attr_n_real_ptr(p_id, 1, CS_LAGR_COORDS));
+          p_set.coords_prev(p_id));
 
         /* Apply rotation to velocity vectors in case of rotation */
 
@@ -3928,18 +3924,18 @@ _sync_particle_set(cs_lagr_particle_set_t  &p_set,
           /* Rotation of the velocity */
 
           _apply_vector_rotation((const cs_real_t (*)[4])matrix,
-            p_set.attr_real_ptr(p_id, CS_LAGR_VELOCITY));
+            p_set.velocity(p_id));
 
           _apply_vector_rotation((const cs_real_t (*)[4])matrix,
-              p_set.attr_n_real_ptr(p_id, 1, CS_LAGR_VELOCITY));
+              p_set.velocity_prev(p_id));
 
           /* Rotation of the velocity seen */
 
           _apply_vector_rotation((const cs_real_t (*)[4])matrix,
-            p_set.attr_real_ptr(p_id, CS_LAGR_VELOCITY_SEEN));
+            p_set.velocity_seen(p_id));
 
           _apply_vector_rotation((const cs_real_t (*)[4])matrix,
-            p_set.attr_n_real_ptr(p_id, 1, CS_LAGR_VELOCITY_SEEN));
+            p_set.velocity_seen_prev(p_id));
 
         } /* Specific treatment in case of rotation for the velocities */
 
@@ -4502,7 +4498,7 @@ _finalize_displacement(cs_lagr_particle_set_t &p_set)
     assert(   cur_part_state < CS_LAGR_PART_OUT
            && cur_part_state != CS_LAGR_PART_TO_SYNC);
 
-    cs_lnum_t cell_id = p_set.attr_lnum(p_id, CS_LAGR_CELL_ID);
+    cs_lnum_t cell_id = p_set.cell_id(p_id);
 
     cell_idx[cell_id+1] += 1;
 
@@ -4519,7 +4515,7 @@ _finalize_displacement(cs_lagr_particle_set_t &p_set)
 
   for (cs_lnum_t p_id = 0; p_id < n_particles; p_id++) {
 
-    cs_lnum_t cell_id = p_set.attr_lnum(p_id, CS_LAGR_CELL_ID);
+    cs_lnum_t cell_id = p_set.cell_id(p_id);
 
     assert(cell_id > -1);
 
@@ -6661,7 +6657,7 @@ cs_lagr_integ_track_particles(const cs_real_t  visc_length[],
         }
 
         cs_real_t  *particle_coord
-          = p_set.attr_real_ptr(p_id, CS_LAGR_COORDS);
+          = p_set.coords(p_id);
         /* starting point for the tracking*/
         cs_real_t  *prev_location = p_info->start_coords;
 
@@ -6670,7 +6666,7 @@ cs_lagr_integ_track_particles(const cs_real_t  visc_length[],
         for (int k = 0; k < 3; k++)
           disp[k] = particle_coord[k] - prev_location[k];
 
-        cs_lnum_t cell_id = p_set.attr_lnum(p_id, CS_LAGR_CELL_ID);
+        cs_lnum_t cell_id = p_set.cell_id(p_id);
         cs_real_t inv_ref_length = 1. / cbrt(cell_vol[cell_id]);
 
         if (   fabs(disp[0] * inv_ref_length) < 1e-15
@@ -6793,7 +6789,7 @@ cs_lagr_integ_track_particles(const cs_real_t  visc_length[],
       /* assert if there is still particles to track and if so propage them*/
       if (cur_part_state == CS_LAGR_PART_TO_SYNC) {
 
-        cs_lnum_t c_id_preloc = p_set.attr_lnum(p_id, CS_LAGR_CELL_ID);
+        cs_lnum_t c_id_preloc = p_set.cell_id(p_id);
 
         /* Main particle displacement stage */
         cur_part_state = _local_propagation(p_set,
@@ -6821,9 +6817,9 @@ cs_lagr_integ_track_particles(const cs_real_t  visc_length[],
         if(displacement_step_id >= max_perio_or_rank_crossed -1
             && cur_part_state == CS_LAGR_PART_TO_SYNC_NEXT) {
           cs_real_t  *particle_coord
-            = p_set.attr_real_ptr(p_id, CS_LAGR_COORDS);
+            = p_set.coords(p_id);
 
-          p_set.attr_lnum(p_id, CS_LAGR_CELL_ID) = c_id_preloc;
+          p_set.cell_id(p_id) = c_id_preloc;
           cs_real_t *cell_cen = fvq->cell_cen[c_id_preloc];
 
           _manage_error(failsafe_mode,
@@ -6833,7 +6829,7 @@ cs_lagr_integ_track_particles(const cs_real_t  visc_length[],
 
           cur_part_state = CS_LAGR_PART_TREATED;
 
-          p_set.attr_lnum(p_id, CS_LAGR_TR_REPOSITION) += 1;
+          p_set.tr_reposition(p_id) += 1;
 
           for (int k = 0; k < 3; k++) {
             p_info->start_coords[k] = cell_cen[k];
@@ -6847,7 +6843,7 @@ cs_lagr_integ_track_particles(const cs_real_t  visc_length[],
 
           /* The remaining trajectory is abandoned only for the current
            * displacement stage.*/
-          p_set.attr_real(p_id, CS_LAGR_REMAINING_INTEG_TIME) = -1.;
+          p_set.remaining_integ_time(p_id) = -1.;
         }
         p_info->state = cur_part_state;
 
@@ -6890,7 +6886,7 @@ cs_lagr_integ_track_particles(const cs_real_t  visc_length[],
   if (cs_glob_lagr_model->verbosity > 0) {
     cs_lnum_t n_rep = 0;
     for (cs_lnum_t p_id = 0; p_id < p_set.n_particles; p_id++) {
-      n_rep += p_set.attr_lnum(p_id, CS_LAGR_TR_REPOSITION);
+      n_rep += p_set.tr_reposition(p_id);
     }
 
     cs_parall_sum(1, CS_INT_TYPE, &n_rep);
@@ -7178,7 +7174,7 @@ cs_lagr_test_wall_cell(cs_lagr_particle_set_t         &p_set,
                        cs_lnum_t                      *face_id)
 {
   cs_lnum_t cell_id
-    = p_set.attr_lnum(p_id, CS_LAGR_CELL_ID);
+    = p_set.cell_id(p_id);
 
   *yplus = 10000;
   *face_id = -1;
@@ -7190,7 +7186,7 @@ cs_lagr_test_wall_cell(cs_lagr_particle_set_t         &p_set,
   const cs_real_3_t *restrict b_face_cog = cs_glob_mesh_quantities->b_face_cog;
 
   const cs_real_t  *particle_coord
-    = p_set.attr_real_const_ptr(p_id, CS_LAGR_COORDS);
+    = p_set.coords(p_id);
 
   cs_lnum_t  start = cell_b_face_idx[cell_id];
   cs_lnum_t  end =  cell_b_face_idx[cell_id + 1];
