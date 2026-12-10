@@ -4022,6 +4022,9 @@ _sync_particle_set(cs_lagr_particle_set_t  &p_set,
  * parameters:
  *   p_set          <-> reference to particle set
  *   particle_range <-> start and past-the-end ids of tracked particles
+ *   recv_s_id      --> id of the first transferred particle (particles
+ *                      to propagate at the next displacement step are in
+ *                      [recv_s_id, particle_range[1][)
  *
  * returns:
  *   1 if displacement needs to continue, 0 if finished
@@ -4029,7 +4032,8 @@ _sync_particle_set(cs_lagr_particle_set_t  &p_set,
 
 static int
 _sync_particle_set_dispatch(cs_lagr_particle_set_t  &p_set,
-                            cs_lnum_t                particle_range[2])
+                            cs_lnum_t                particle_range[2],
+                            cs_lnum_t               *recv_s_id)
 {
   CS_PROFILE_FUNC_RANGE();
 
@@ -4196,12 +4200,17 @@ _sync_particle_set_dispatch(cs_lagr_particle_set_t  &p_set,
     ctx.wait();
   }
 
-  /* Compact kept particles and append transferred ones */
+  /* Compact kept particles and append transferred ones (particles
+     already at their place are skipped) */
 
-  if (particle_count + n_sync < n_r || n_sync > 0) {
-    if (n_sync == 0)
-      cs_lagr_prefetch_h2d(src_id, particle_count * sizeof(cs_lnum_t));
-    p_set.gather(r_s, particle_count + n_sync, src_id, true);
+  const cs_lnum_t n_dest = particle_count + n_sync;
+  cs_lnum_t k_s = 0;
+  while (k_s < n_dest && src_id[k_s] == r_s + k_s)
+    k_s++;
+
+  if (k_s < n_dest) {
+    cs_lagr_prefetch_h2d(src_id + k_s, (n_dest - k_s) * sizeof(cs_lnum_t));
+    p_set.gather(r_s + k_s, n_dest - k_s, src_id + k_s, true);
   }
 
   if (n_sync > 0) {
@@ -4231,6 +4240,8 @@ _sync_particle_set_dispatch(cs_lagr_particle_set_t  &p_set,
   p_set.n_particles += n_sync;
   p_set.weight += recv_weight;
   particle_range[1] += n_sync;
+
+  *recv_s_id = r_s + particle_count;
 
   CS_FREE(tr_rotation);
   CS_FREE(tr_matrix);
@@ -6736,6 +6747,10 @@ cs_lagr_integ_track_particles(const cs_real_t  visc_length[],
   /* Particle data brought back to host during the displacement loop */
   bool data_on_host = false;
 
+  /* Start of particles to propagate on device (after a device
+     synchronization, the transferred particles at the end of the set) */
+  cs_lnum_t dev_s_id = particle_range[0];
+
   /* Main loop on particles: global propagation */
   while (continue_displacement) {
 
@@ -6747,11 +6762,12 @@ cs_lagr_integ_track_particles(const cs_real_t  visc_length[],
              && displacement_step_id < max_perio_or_rank_crossed - 1));
 
     if ((track_on_device || cw_on_device) && device_step) {
+      const cs_lnum_t dev_range[2] = {dev_s_id, particle_range[1]};
       cs_gnum_t n_host = 0;
       if (track_on_device)
-        n_host = _track_dispatch(p_set, particle_range, visc_length);
+        n_host = _track_dispatch(p_set, dev_range, visc_length);
       else
-        n_host = _cw_dispatch(p_set, particle_range, displacement_step_id,
+        n_host = _cw_dispatch(p_set, dev_range, displacement_step_id,
                               visc_length, car_ctx_prev, sde_ctx);
       host_propagation = (n_host > 0);
       if (! device_sync || host_propagation) {
@@ -6850,10 +6866,13 @@ cs_lagr_integ_track_particles(const cs_real_t  visc_length[],
         data_on_host = false;
       }
       continue_displacement = _sync_particle_set_dispatch(p_set,
-                                                          particle_range);
+                                                          particle_range,
+                                                          &dev_s_id);
     }
-    else
+    else {
       continue_displacement = _sync_particle_set(p_set, particle_range);
+      dev_s_id = particle_range[0];
+    }
 
     if (cs_glob_lagr_model->verbosity >= 2) {
       bft_printf("\n Particle set after sync\n");
