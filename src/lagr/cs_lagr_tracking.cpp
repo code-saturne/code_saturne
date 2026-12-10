@@ -4540,6 +4540,24 @@ _finalize_displacement(cs_lagr_particle_set_t &p_set)
 }
 
 /*----------------------------------------------------------------------------
+ * Check whether the physical model reduces to the temperature seen by
+ * particles (thermal model without particle temperature, diameter or mass
+ * equations), available in device loops.
+ *----------------------------------------------------------------------------*/
+
+static bool
+_temperature_seen_only(void)
+{
+  const cs_lagr_specific_physics_t *sp = cs_glob_lagr_specific_physics;
+
+  return (   cs_glob_lagr_model->physical_model == CS_LAGR_PHYS_HEAT
+          && sp->solve_temperature == 0
+          && sp->solve_diameter == 0
+          && sp->solve_mass == 0
+          && cs_glob_lagr_extra_module->temperature != nullptr);
+}
+
+/*----------------------------------------------------------------------------
  * Check whether the particle SDEs of the non cell-wise scheme can be
  * integrated with device-callable functions only.
  *
@@ -4559,7 +4577,8 @@ _sde_dispatch_is_available(void)
           && cs_glob_lagr_time_scheme->t_order == 1
           && lagr_model->cs_used == 1
           && lagr_model->shape == CS_LAGR_SHAPE_SPHERE_MODEL
-          && lagr_model->physical_model == CS_LAGR_PHYS_OFF
+          && (   lagr_model->physical_model == CS_LAGR_PHYS_OFF
+              || _temperature_seen_only())
           && !lagr_model->molecular_diffusion_position);
 }
 
@@ -4754,6 +4773,12 @@ _integ_sde_dispatch(const cs_lagr_car_context_t  &car_ctx,
       }
     }
 
+    /* Temperature seen (thermal model), for all particles as in
+       _integ_particle_quantities */
+
+    if (c_sde->solve_temperature_seen)
+      cs::lagr::sde_temperature_seen(*c_sde, pv, p_id, dtp);
+
     /* Save particle characteristics for the SDEs of user variables */
 
     if (u_taup != nullptr) {
@@ -4839,6 +4864,10 @@ struct _track_context_t {
   const char         *b_type;
   const int          *i_face_zone_id;      /* or nullptr */
 
+  /* With a physical model, rebound boundary faces also modify the
+     temperature seen: they are treated on host */
+  bool                rebound_on_host;
+
   /* Deposition model (closest deposition face and y+ in wall cells) */
   bool                deposition;
   const cs_nreal_3_t *b_face_u_normal;
@@ -4893,6 +4922,8 @@ _track_context_build(const cs_real_t  visc_length[])
   tc.b_type = cs_glob_lagr_boundary_conditions->elt_type;
   tc.i_face_zone_id = (ic != nullptr) ? ic->i_face_zone_id : nullptr;
 
+  tc.rebound_on_host
+    = (cs_glob_lagr_model->physical_model != CS_LAGR_PHYS_OFF);
   tc.deposition = (cs_glob_lagr_model->deposition > 0);
   tc.b_face_u_normal = mq->b_face_u_normal;
   tc.visc_length = visc_length;
@@ -5251,7 +5282,8 @@ _track_particle(const _track_context_t         &tc,
       const cs_lnum_t face_id = exit_face - tc.n_i_faces;
       const char b_type = tc.b_type[face_id];
 
-      if (b_type != CS_LAGR_SYM && b_type != CS_LAGR_REBOUND)
+      if (   (b_type != CS_LAGR_SYM && b_type != CS_LAGR_REBOUND)
+          || (b_type == CS_LAGR_REBOUND && tc.rebound_on_host))
         return false;  /* other boundary types: host treatment */
 
       cs_real_t intersect_pt[3];
@@ -5295,7 +5327,8 @@ _track_dispatch_is_available(const cs_lagr_event_set_t  *events)
           && time_scheme->cell_wise_integ == 0
           && time_scheme->t_order == 1
           && time_scheme->max_perio_or_rank_crossed > 1
-          && lagr_model->physical_model == CS_LAGR_PHYS_OFF
+          && (   lagr_model->physical_model == CS_LAGR_PHYS_OFF
+              || _temperature_seen_only())
           && events == nullptr
           && cs_glob_lagr_boundary_interactions->has_part_impact_nbr == 0);
 }
@@ -5520,6 +5553,10 @@ _cw_integ_particle(const _cw_context_t            &cw,
     part_vel[i] = vel[i];
     part_vel_seen[i] = vel_seen[i];
   }
+
+  /* Temperature seen (thermal model) */
+  if (cw.sde->solve_temperature_seen)
+    cs::lagr::sde_temperature_seen(*cw.sde, pv, p_id, dt_part);
 
   return true;
 }
@@ -5885,7 +5922,8 @@ _cw_propagate_particle(const _cw_context_t            &cw,
       const cs_lnum_t face_id = exit_face - tc.n_i_faces;
       const char b_type = tc.b_type[face_id];
 
-      if (b_type != CS_LAGR_SYM && b_type != CS_LAGR_REBOUND)
+      if (   (b_type != CS_LAGR_SYM && b_type != CS_LAGR_REBOUND)
+          || (b_type == CS_LAGR_REBOUND && tc.rebound_on_host))
         return false;  /* other boundary types: host treatment */
 
       const bool is_vp

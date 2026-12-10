@@ -79,6 +79,12 @@ struct sde_context {
   /* Viscous diffusion of the Reynolds stresses (visc_noise) */
   cs_span_2d<cs_real_t>  rij_visc_diff;
 
+  /* Temperature seen (thermal model) */
+  int                    solve_temperature_seen;
+  bool                   temp_seen_interp;   /* gradient interpolation */
+  cs_real_t              temp_seen_shift;    /* Kelvin to Celsius shift */
+  cs_real_t              ct;                 /* thermal turbulence constant */
+
 };
 
 } // namespace cs::lagr

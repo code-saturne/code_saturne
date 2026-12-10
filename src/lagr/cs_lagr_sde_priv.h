@@ -536,6 +536,51 @@ namespace cs::lagr {
 
 /*----------------------------------------------------------------------------*/
 /*!
+ * \brief Integrate the temperature seen by a particle (first order, same
+ *        formulas as _sde_i_temp_seen in cs_lagr_sde_model.cpp).
+ *
+ * \param[in]  c        SDE context
+ * \param[in]  pv       particle view
+ * \param[in]  p_id     particle id
+ * \param[in]  dt_part  time step associated to the particle
+ */
+/*----------------------------------------------------------------------------*/
+
+CS_F_HOST_DEVICE inline void
+sde_temperature_seen(const sde_context    &c,
+                     const particle_view  &pv,
+                     cs_lnum_t             p_id,
+                     cs_real_t             dt_part)
+{
+  const carrier_view &f = c.carrier.phase[0];
+
+  /* Cell at the previous time step (first order) */
+  const cs_lnum_t cell_id = pv.cell_id_prev(p_id);
+
+  /* Mean temperature seen in degrees C */
+  cs_real_t loc_tempf = f.temperature[cell_id] - c.temp_seen_shift;
+
+  if (c.temp_seen_interp) {
+    const cs_real_t *old_part_coords = pv.coords_prev(p_id);
+    for (int i = 0; i < 3; i++)
+      loc_tempf +=   f.grad_temp_f(cell_id, i)
+                   * (old_part_coords[i] - c.cell_cen(cell_id, i));
+  }
+
+  const cs_real_t daux1 =   (0.5 + 0.75 * c.c0) / c.ct
+                          * f.lagr_time[cell_id] / dt_part;
+  cs_real_t aux2 = 0.;
+  if (daux1 > cs_math_epzero)
+    aux2 = exp(-1. / daux1);
+
+  const cs_real_t ter1
+    = aux2 * pv.attr_n_real(p_id, 1, CS_LAGR_TEMPERATURE_SEEN);
+  const cs_real_t ter2 = loc_tempf * (1.0 - aux2);
+  pv.attr_real(p_id, CS_LAGR_TEMPERATURE_SEEN) = ter1 + ter2;
+}
+
+/*----------------------------------------------------------------------------*/
+/*!
  * \brief Integrate the velocity seen, velocity and position SDEs of a
  *        particle over a time step with the 1st order exponential scheme
  *        (Minier & Peirano 2006), for the first carrier phase.

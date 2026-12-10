@@ -1107,6 +1107,20 @@ cs_lagr_sde_context(void)
   c.t0 = cs_glob_fluid_properties->t0;
   c.c0 = cs_turb_crij_c0;
 
+  /* Temperature seen (see _sde_i_temp_seen) */
+  c.solve_temperature_seen
+    = (   cs_glob_lagr_specific_physics->solve_temperature_seen == 1
+       && extra->temperature != nullptr) ? 1 : 0;
+  c.temp_seen_interp
+    = (   time_scheme->interpol_field != CS_LAGR_INTERPOL_NONE
+       && extra->grad_tempf != nullptr);
+  c.temp_seen_shift
+    = (   extra->temperature != nullptr
+       && cs_glob_thermal_model->temperature_scale
+          == CS_TEMPERATURE_SCALE_KELVIN)
+    ? cs_physical_constants_celsius_to_kelvin : 0.;
+  c.ct = cs_turb_crij_ct;
+
   /* Change of reference frame only available for these shape models */
 
   if (   !c.visc_noise
