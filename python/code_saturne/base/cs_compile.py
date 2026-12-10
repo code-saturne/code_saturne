@@ -369,6 +369,14 @@ class cs_compile(object):
 
         if count == 0:
             retval = ""
+        elif sys.platform.startswith('darwin'):
+            # Apple's linker does not split rpath lists on ':'.
+            rpath_args = separate_args(self.pkg.config.rpath)
+            dirs = retval[i][len(rpath_args[i]):].split(':')
+            retval = []
+            for d in dirs:
+                if d:
+                    retval += rpath_args[:i] + [rpath_args[i] + d]
 
         return retval
 

@@ -186,6 +186,37 @@ def build_archive(output,
     return retcode
 
 #-------------------------------------------------------------------------------
+# Split rpath lists for Apple's linker
+#-------------------------------------------------------------------------------
+
+def split_darwin_rpaths(cmd):
+    """
+    Expand colon-separated rpath lists into one rpath option per directory.
+    """
+
+    cmd_new = []
+    rpaths = []
+    i = 0
+    while i < len(cmd):
+        c = cmd[i]
+        dirs = None
+        if c == "-Wl,-rpath" and i+1 < len(cmd) and cmd[i+1][:4] == "-Wl,":
+            dirs = cmd[i+1][4:]
+            i += 1
+        elif c[:11] == "-Wl,-rpath,":
+            dirs = c[11:]
+        if dirs is None:
+            cmd_new.append(c)
+        else:
+            for d in dirs.split(":"):
+                if d and d not in rpaths:
+                    rpaths.append(d)
+                    cmd_new += ["-Wl,-rpath", "-Wl," + d]
+        i += 1
+
+    return cmd_new
+
+#-------------------------------------------------------------------------------
 # Build shared library archive.
 #-------------------------------------------------------------------------------
 
@@ -247,7 +278,11 @@ def build_shared_library(linker,
         if not is_darwin_23_plus:
             cmd.append("-Wl,-whole-archive")
         for a in archives:
-            cmd.append(a)
+            if is_darwin_23_plus:
+                # Apple's linker has no -whole-archive option.
+                cmd.append("-Wl,-force_load," + a)
+            else:
+                cmd.append(a)
         if not is_darwin_23_plus:
             cmd.append("-Wl,-no-whole-archive")
 
@@ -267,6 +302,11 @@ def build_shared_library(linker,
             cmd += ["-Wl,-rpath", "-Wl,"+o[2:]]
         else:
             cmd.append(o)
+
+    # Apple's linker does not split rpath lists on ':'.
+
+    if is_darwin_23_plus:
+        cmd = split_darwin_rpaths(cmd)
 
     # Now call linker
 
