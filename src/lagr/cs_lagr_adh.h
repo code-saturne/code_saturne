@@ -28,6 +28,7 @@
 /*----------------------------------------------------------------------------*/
 
 #include "base/cs_defs.h"
+#include "base/cs_random.h"
 
 /*=============================================================================
  * Macro definitions
@@ -49,6 +50,7 @@
 /*!
  * \brief  Calculation of the adhesion force and adhesion energy
  *
+ * \param[in, out]  rs        random stream, or nullptr (global generator)
  * \param[in]  p_id             particle id
  * \param[in]  tempf            thermal scalar value at current time step
  * \param[out] adhesion_energ   particle adhesion energy
@@ -56,9 +58,10 @@
 /*----------------------------------------------------------------------------*/
 
 void
-cs_lagr_adh(cs_lnum_t   p_id,
-            cs_real_t   tempf,
-            cs_real_t  *adhesion_energ);
+cs_lagr_adh(cs_random_stream_t  *rs,
+            cs_lnum_t            p_id,
+            cs_real_t            tempf,
+            cs_real_t           *adhesion_energ);
 
 /*----------------------------------------------------------------------------*/
 /*!

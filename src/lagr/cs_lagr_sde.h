@@ -29,6 +29,7 @@
 
 #include "base/cs_defs.h"
 #include "base/cs_mdspan.h"
+#include "base/cs_random.h"
 #include "lagr/cs_lagr.h"
 #include "lagr/cs_lagr_particle.h"
 
@@ -175,6 +176,7 @@ cs_lagr_sde_predict_virtual_partner(const cs_lagr_sde_context_t     &sde_ctx,
  *
  * \param[in]  p_set            reference to particle set
  * \param[in]  p_id             particle index in set
+ * \param[in,out] rs            random stream, or nullptr (global generator)
  * \param[in]  dt_part          remaining time step associated to the particle
  * \param[in]  nor              current step id (for 2nd order scheme)
  * \param[in]  taup             dynamic characteristic time
@@ -195,6 +197,7 @@ void
 cs_lagr_sde(const cs_lagr_sde_context_t     &sde_ctx,
             cs_lagr_particle_set_t          &p_set,
             cs_lnum_t                        p_id,
+            cs_random_stream_t              *rs,
             cs_real_t                        dt_part,
             int                              nor,
             const cs_array<cs_real_t>&       taup,

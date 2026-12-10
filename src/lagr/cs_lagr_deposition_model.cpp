@@ -77,6 +77,7 @@ static const double _k_boltz = 1.38e-23;
  * Management of the diffusion in the internal zone (y^+ < dintrf)
  *
  * parameters:
+ *   rs        <->    random stream, or nullptr (global generator)
  *   dx        -->    wall-normal displacement
  *   vvue      <->    wall-normal velocity of the flow seen
  *   vpart     <->    particle wall-normal velocity
@@ -106,7 +107,8 @@ static const double _k_boltz = 1.38e-23;
  *----------------------------------------------------------------------------*/
 
 static void
-_dep_inner_zone_diffusion(cs_real_t *dx,
+_dep_inner_zone_diffusion(cs_random_stream_t *rs,
+                          cs_real_t *dx,
                           cs_real_t *vvue,
                           cs_real_t *vpart,
                           cs_lnum_t *marko,
@@ -215,6 +217,7 @@ _dep_ejection(cs_lnum_t *marko,
  * Management of the sweep coherent structure (marko = CS_LAGR_COHERENCE_STRUCT_SWEEP)
  *
  * parameters:
+ *   rs        <->    random stream, or nullptr (global generator)
  *   dx        <->    wall-normal displacement
  *   vvue      <->    wall-normal velocity of the flow seen
  *   vpart     <->    particle wall-normal velocity
@@ -244,7 +247,8 @@ _dep_ejection(cs_lnum_t *marko,
  *----------------------------------------------------------------------------*/
 
 static void
-_dep_sweep(cs_real_t *dx,
+_dep_sweep(cs_random_stream_t *rs,
+           cs_real_t *dx,
            cs_real_t *vvue,
            cs_real_t *vpart,
            cs_lnum_t *marko,
@@ -306,7 +310,8 @@ _dep_sweep(cs_real_t *dx,
     *marko    = CS_LAGR_COHERENCE_STRUCT_INNER_ZONE_DIFF;
     cs_lnum_t indint    = 1;
 
-    _dep_inner_zone_diffusion(dx,
+    _dep_inner_zone_diffusion(rs,
+                              dx,
                               vvue,
                               vpart,
                               marko,
@@ -377,6 +382,7 @@ _dep_sweep(cs_real_t *dx,
  * Management of the diffusion phases (marko = CS_LAGR_COHERENCE_STRUCT_DIFFUSION)
  *
  * parameters:
+ *   rs        <->    random stream, or nullptr (global generator)
  *   dx        -->    wall-normal displacement
  *   vvue      <->    wall-normal velocity of the flow seen
  *   vpart     <->    particle wall-normal velocity
@@ -407,7 +413,8 @@ _dep_sweep(cs_real_t *dx,
  *----------------------------------------------------------------------------*/
 
 static void
-_dep_diffusion_phases(cs_real_t *dx,
+_dep_diffusion_phases(cs_random_stream_t *rs,
+                      cs_real_t *dx,
                       cs_real_t *vvue,
                       cs_real_t *vpart,
                       cs_lnum_t *marko,
@@ -442,7 +449,7 @@ _dep_diffusion_phases(cs_real_t *dx,
   cs_real_t  p33, grga2, gagam, gaome, yplusa, dxaux, dtp1;
 
   cs_real_t vagaus[4];
-  cs_random_normal(4, vagaus);
+  cs_random_normal(rs, 4, vagaus);
 
   cs_real_t vpart0 = *vpart;
 
@@ -586,7 +593,8 @@ _dep_diffusion_phases(cs_real_t *dx,
 
     /* Y+ is overwriten at the interface */
     *yplus = *dintrf;
-    _dep_inner_zone_diffusion(dx,
+    _dep_inner_zone_diffusion(rs,
+                              dx,
                               vvue,
                               vpart,
                               marko,
@@ -644,6 +652,7 @@ _dep_diffusion_phases(cs_real_t *dx,
  * Management of the diffusion in the internal zone (y^+ < dintrf)
  *
  * parameters:
+ *   rs        <->    random stream, or nullptr (global generator)
  *   dx        -->    wall-normal displacement
  *   vvue      <->    wall-normal velocity of the flow seen
  *   vpart     <->    particle wall-normal velocity
@@ -673,7 +682,8 @@ _dep_diffusion_phases(cs_real_t *dx,
  *----------------------------------------------------------------------------*/
 
 static void
-_dep_inner_zone_diffusion(cs_real_t *dx,
+_dep_inner_zone_diffusion(cs_random_stream_t *rs,
+                          cs_real_t *dx,
                           cs_real_t *vvue,
                           cs_real_t *vpart,
                           cs_lnum_t *marko,
@@ -702,8 +712,8 @@ _dep_inner_zone_diffusion(cs_real_t *dx,
                           cs_real_t *piiln)
 {
   cs_real_t vagaus[3], vagausbr[2];
-  cs_random_normal(3, vagaus);
-  cs_random_normal(2, vagausbr);
+  cs_random_normal(rs, 3, vagaus);
+  cs_random_normal(rs, 2, vagausbr);
 
   cs_real_t v_lim = *force_p_r * taup;
   cs_real_t vvue0  = *vvue;
@@ -898,7 +908,8 @@ _dep_inner_zone_diffusion(cs_real_t *dx,
     /* Y+ is overwriten at the interface */
     *yplus = *dintrf;
 
-    _dep_diffusion_phases(dx,
+    _dep_diffusion_phases(rs,
+                          dx,
                           vvue,
                           vpart,
                           marko,
@@ -1027,6 +1038,7 @@ _dep_inner_zone_diffusion(cs_real_t *dx,
  *   2/ Call of the different subroutines with respect to the marko indicator
  *
  * parameters:
+ *   rs        <->    random stream, or nullptr (global generator)
  *   marko     <->    state of the jump process
  *   tempf     <--    temperature of the fluid
  *   lvisq     <--    wall-unit lenghtscale
@@ -1048,7 +1060,8 @@ _dep_inner_zone_diffusion(cs_real_t *dx,
  *----------------------------------------------------------------------------*/
 
 void
-cs_lagr_deposition(cs_real_t  dtp,
+cs_lagr_deposition(cs_random_stream_t *rs,
+                   cs_real_t  dtp,
                    cs_lnum_t *marko,
                    cs_real_t  tempf,
                    cs_real_t  lvisq,
@@ -1115,7 +1128,7 @@ cs_lagr_deposition(cs_real_t  dtp,
   cs_real_t kdifcl = kdif * (tdiffu / ttotal);
 
   cs_real_t unif[2];
-  cs_random_uniform(2, unif);
+  cs_random_uniform(rs, 2, unif);
 
   cs_lnum_t indint = 0;
 
@@ -1136,7 +1149,7 @@ cs_lagr_deposition(cs_real_t  dtp,
   }
   else if (*marko == CS_LAGR_COHERENCE_STRUCT_DEGEN_SWEEP) {
 
-    cs_random_uniform(1, &unif1);
+    cs_random_uniform(rs, 1, &unif1);
 
     if (unif1 < paux)
       *marko  = CS_LAGR_COHERENCE_STRUCT_SWEEP;
@@ -1147,7 +1160,7 @@ cs_lagr_deposition(cs_real_t  dtp,
   }
   else if (*marko == CS_LAGR_COHERENCE_STRUCT_DEGEN_EJECTION) {
 
-    cs_random_uniform(1, &unif1);
+    cs_random_uniform(rs, 1, &unif1);
 
     if (unif1 < 0.5)
       *marko  = CS_LAGR_COHERENCE_STRUCT_SWEEP;
@@ -1169,7 +1182,8 @@ cs_lagr_deposition(cs_real_t  dtp,
   cs_real_t rpart = *diamp * 0.5;
 
   if (*marko == CS_LAGR_COHERENCE_STRUCT_SWEEP)
-    _dep_sweep(dx,
+    _dep_sweep(rs,
+               dx,
                vvue,
                vpart,
                marko,
@@ -1198,7 +1212,8 @@ cs_lagr_deposition(cs_real_t  dtp,
 
   else if (   *marko == CS_LAGR_COHERENCE_STRUCT_DIFFUSION
            || *marko == CS_LAGR_COHERENCE_STRUCT_DEGEN_DIFFUSION)
-    _dep_diffusion_phases(dx,
+    _dep_diffusion_phases(rs,
+                          dx,
                           vvue,
                           vpart,
                           marko,
@@ -1244,7 +1259,8 @@ cs_lagr_deposition(cs_real_t  dtp,
                   vnorm);
 
   else if (*marko == CS_LAGR_COHERENCE_STRUCT_INNER_ZONE_DIFF)
-    _dep_inner_zone_diffusion(dx,
+    _dep_inner_zone_diffusion(rs,
+                              dx,
                               vvue,
                               vpart,
                               marko,

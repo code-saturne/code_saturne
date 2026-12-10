@@ -898,12 +898,50 @@ _lagr_compute_rv_gaussian(cs_lagr_particle_set_t     &p_set,
 }
 
 /*----------------------------------------------------------------------------
+ * Initialize the random stream used by the sub-models of the SDE
+ * integration of a particle (deposition, adhesion, molecular diffusion).
+ *
+ * With particle loops on device, draws are stateless, so that the results
+ * do not depend on where and in which order particles are processed;
+ * otherwise, the global generator is used.
+ *
+ * parameters:
+ *   rs                    --> random stream
+ *   p_id                  <-- particle id
+ *   displacement_step_id  <-- displacement step in current time step
+ *                             (offset by 1 << 16 for the 2nd order
+ *                             correction step)
+ *
+ * returns:
+ *   pointer to the random stream, or nullptr (global generator)
+ *----------------------------------------------------------------------------*/
+
+static inline cs_random_stream_t *
+_sde_random_stream(cs_random_stream_t  *rs,
+                   cs_lnum_t            p_id,
+                   int                  displacement_step_id)
+{
+  if (cs_glob_lagr_time_scheme->particles_on_device <= 0)
+    return nullptr;
+
+  cs_random_stream_init(rs,
+                        cs::max(cs_glob_rank_id, 0),
+                        0x4c616744u,
+                        cs_glob_time_step->nt_cur,
+                        p_id,
+                        displacement_step_id);
+  return rs;
+}
+
+/*----------------------------------------------------------------------------
  * Integrate SDEs associated to a particle
  *
  * parameters:
  *   sde_ctx         <-- SDE context
  *   p_set           <-> ref to particle set
  *   p_id            <-- particle index in set
+ *   rs              <-> random stream of sub-models, or nullptr (global
+ *                       generator)
  *   nor             <-- current step id (for 2nd order scheme)
  *   dt_part         <-- remaining time step associated to the particle
  *   taup            <-- dynamic characteristic time
@@ -931,6 +969,7 @@ static void
 _integ_particle_quantities(const cs_lagr_sde_context_t     &sde_ctx,
                            cs_lagr_particle_set_t          &p_set,
                            cs_lnum_t                        p_id,
+                           cs_random_stream_t              *rs,
                            int                              nor,
                            cs_real_t                        dt_part,
                            const cs_array<cs_real_t>&       taup,
@@ -977,6 +1016,7 @@ _integ_particle_quantities(const cs_lagr_sde_context_t     &sde_ctx,
       cs_lagr_sde(sde_ctx,
                   p_set,
                   p_id,
+                  rs,
                   dt_part,
                   nor,
                   taup,
@@ -1011,7 +1051,7 @@ _integ_particle_quantities(const cs_lagr_sde_context_t     &sde_ctx,
         = sqrt(2. * nu / lagr_model->sc_molecular * dt_part);
 
       cs_real_t xi[3];
-      cs_random_normal(3, xi);
+      cs_random_normal(rs, 3, xi);
 
       cs_real_t *part_coords = p_set.attr_real_ptr(p_id, CS_LAGR_COORDS);
       cs_real_t dx_m[3];
@@ -2448,6 +2488,12 @@ _local_propagation(cs_lagr_particle_set_t         &p_set,
   int draw_id = 0;
   cs_real_t rv_sl[3*(CS_LAGR_MAX_CARRIER_PHASES + 2) + 6];
 
+  /* Random stream of SDE sub-models (stateless with particle loops on
+     device) */
+  cs_random_stream_t rs_buf;
+  cs_random_stream_t *rs = _sde_random_stream(&rs_buf, p_id,
+                                              displacement_step_id);
+
  /* trajectory step for (2nd order scheme)
   * 1: 1st order scheme or prediction step for second order moment
   * 2: correction step for second order moment */
@@ -2630,6 +2676,7 @@ _local_propagation(cs_lagr_particle_set_t         &p_set,
         _integ_particle_quantities(sde_ctx,
                                    p_set,
                                    p_id,
+                                   rs,
                                    nor, // 1
                                    dt_part,
                                    taup,
@@ -3079,6 +3126,7 @@ _local_propagation(cs_lagr_particle_set_t         &p_set,
         _integ_particle_quantities(sde_ctx,
                                    p_set,
                                    p_id,
+                                   rs,
                                    nor, // 1
                                    dt_part,
                                    taup,
@@ -3133,6 +3181,7 @@ _local_propagation(cs_lagr_particle_set_t         &p_set,
           _integ_particle_quantities(sde_ctx,
                                      p_set,
                                      p_id,
+                                     rs,
                                      nor, // 2
                                      dt_part, // rel_integ_time
                                      taup,
@@ -5897,9 +5946,12 @@ cs_lagr_integ_track_particles(const cs_real_t  visc_length[],
                             taup, tlag, piil, bx, tsfext, force_p);
 
         /* Integrate the particle associated SDEs */
+        cs_random_stream_t rs_buf;
+        cs_random_stream_t *rs = _sde_random_stream(&rs_buf, p_id, 0);
         _integ_particle_quantities(sde_ctx,
                                    p_set,
                                    p_id,
+                                   rs,
                                    nor, // 1
                                    dtp,
                                    taup,
@@ -6178,10 +6230,13 @@ cs_lagr_integ_track_particles(const cs_real_t  visc_length[],
       cs_lagr_get_force_p(car_ctx_cur, dtp, p_set, p_id,
                           taup, tlag, piil, bx, tsfext, force_p);
 
+      cs_random_stream_t rs_buf;
+      cs_random_stream_t *rs = _sde_random_stream(&rs_buf, p_id, 1 << 16);
       if (!has_rebound_occured)
         _integ_particle_quantities(sde_ctx,
                                    p_set,
                                    p_id,
+                                   rs,
                                    nor, // 2
                                    dtp,
                                    taup,

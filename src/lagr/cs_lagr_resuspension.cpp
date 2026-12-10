@@ -91,6 +91,36 @@
  *============================================================================*/
 
 
+/*----------------------------------------------------------------------------
+ * Initialize the random stream used for a particle in the resuspension
+ * model.
+ *
+ * With particle loops on device, draws are stateless (see
+ * cs_lagr_time_scheme_t::particles_on_device); otherwise, the global
+ * generator is used.
+ *
+ * parameters:
+ *   rs    --> random stream
+ *   p_id  <-- particle id
+ *   salt  <-- key distinguishing the calling algorithm
+ *
+ * returns:
+ *   pointer to the random stream, or nullptr (global generator)
+ *----------------------------------------------------------------------------*/
+
+static inline cs_random_stream_t *
+_resusp_random_stream(cs_random_stream_t  *rs,
+                      cs_lnum_t            p_id,
+                      uint32_t             salt)
+{
+  if (cs_glob_lagr_time_scheme->particles_on_device <= 0)
+    return nullptr;
+
+  cs_random_stream_init(rs, cs::max(cs_glob_rank_id, 0), salt,
+                        cs_glob_time_step->nt_cur, p_id, 0);
+  return rs;
+}
+
 /*! (DOXYGEN_SHOULD_SKIP_THIS) \endcond */
 
 /*=============================================================================
@@ -263,8 +293,12 @@ cs_lagr_resuspension_init_deposited(void)
     else
       temp = cs_glob_fluid_properties->t0 + xmtk;
 
+    cs_random_stream_t rs_buf;
+    cs_random_stream_t *rs = _resusp_random_stream(&rs_buf, p_id,
+                                                   0x4c616749u);
+
     cs_real_t adhesion_energ;
-    cs_lagr_adh(p_id, temp, &adhesion_energ);
+    cs_lagr_adh(rs, p_id, temp, &adhesion_energ);
 
   }
 }
@@ -317,6 +351,10 @@ cs_lagr_resuspension(void)
     xmtk = cs_physical_constants_celsius_to_kelvin;
 
   for (cs_lnum_t p_id = 0; p_id < p_set.n_particles; p_id++) {
+
+    cs_random_stream_t rs_buf;
+    cs_random_stream_t *rs = _resusp_random_stream(&rs_buf, p_id,
+                                                   0x4c616752u);
 
     cs_lnum_t face_id = p_set.attr_lnum(p_id, CS_LAGR_NEIGHBOR_FACE_ID);
     cs_real_t p_mass = p_set.attr_real(p_id, CS_LAGR_MASS);
@@ -441,7 +479,7 @@ cs_lagr_resuspension(void)
            A particle at rest (deposited, or stopped after rolling) keeps its
            adhesion force, since its contact area does not change */
         if (p_set.attr_real(p_id, CS_LAGR_ADHESION_FORCE) <= 0.)
-          cs_lagr_adh(p_id, temp, &adhesion_energ);
+          cs_lagr_adh(rs, p_id, temp, &adhesion_energ);
 
       }
       else if (flag & CS_LAGR_PART_ROLLING) {
@@ -466,11 +504,11 @@ cs_lagr_resuspension(void)
 
             /* Henry & Minier (2014), Sec. 3.4: number of large-scale
                asperities hit over the distance d_cont (Poisson law) */
-            cs_lagr_adh(p_id, temp, &adhesion_energ);
+            cs_lagr_adh(rs, p_id, temp, &adhesion_energ);
 
             int n_rock = 0;
             if (n_mean_rock > 0.)
-              cs_random_poisson(1, n_mean_rock, &n_rock);
+              cs_random_poisson(rs, 1, n_mean_rock, &n_rock);
             rocking = (n_rock > 0);
 
           }
@@ -482,7 +520,7 @@ cs_lagr_resuspension(void)
               = p_set.attr_lnum(p_id, CS_LAGR_N_LARGE_ASPERITIES);
             test_colli = (n_large == 0) ? 1 : 0;
 
-            cs_lagr_adh(p_id, temp, &adhesion_energ);
+            cs_lagr_adh(rs, p_id, temp, &adhesion_energ);
 
             rocking = (   test_colli == 1
                        && p_set.attr_lnum(p_id,
@@ -550,7 +588,7 @@ cs_lagr_resuspension(void)
       if (flag == CS_LAGR_PART_DEPOSITED)
         /* The particle has just deposited     */
         /* The adhesion force is calculated    */
-        cs_lagr_adh(p_id, temp, &adhesion_energ);
+        cs_lagr_adh(rs, p_id, temp, &adhesion_energ);
 
       else if (flag == CS_LAGR_PART_ROLLING) {
 
@@ -604,11 +642,11 @@ cs_lagr_resuspension(void)
 
           if (ncont_pp > 600.0) {
             cs_real_t rtmp;
-            cs_random_normal(1, &rtmp);
+            cs_random_normal(rs, 1, &rtmp);
             ncont = (int)ncont_pp + sqrt(ncont_pp) * rtmp;
           }
           else {
-            cs_random_poisson(1, ncont_pp, &ncont);
+            cs_random_poisson(rs, 1, ncont_pp, &ncont);
           }
           ncont = cs::max(1, ncont);
           p_set.attr_lnum(p_id, CS_LAGR_N_SMALL_ASPERITIES) = ncont;

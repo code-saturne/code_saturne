@@ -28,6 +28,7 @@
 /*----------------------------------------------------------------------------*/
 
 #include "base/cs_defs.h"
+#include "base/cs_random.h"
 
 /*============================================================================
  * Type definitions
@@ -67,6 +68,7 @@ enum {
  *   2/ Call of the different functions with respect to the marko indicator
  *
  * parameters:
+ *   rs        <->    random stream, or nullptr (global generator)
  *   marko     <->    state of the jump process
  *   tempf     <--    temperature of the fluid
  *   lvisq     <--    wall-unit lenghtscale
@@ -88,7 +90,8 @@ enum {
  *----------------------------------------------------------------------------*/
 
 void
-cs_lagr_deposition(cs_real_t  dtp,
+cs_lagr_deposition(cs_random_stream_t *rs,
+                   cs_real_t  dtp,
                    cs_lnum_t *marko,
                    cs_real_t  tempf,
                    cs_real_t  lvisq,

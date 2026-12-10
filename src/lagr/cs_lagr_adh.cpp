@@ -263,6 +263,7 @@ _edlss(cs_real_t *distcc,
 /*!
  * \brief Calculation of the adhesion force and adhesion energy
  *
+ * \param[in, out]  rs        random stream, or nullptr (global generator)
  * \param[in]  p_id             particle id
  * \param[in]  tempf            thermal scalar value at current time step
  * \param[out] adhesion_energ   particle adhesion energy
@@ -270,9 +271,10 @@ _edlss(cs_real_t *distcc,
 /*----------------------------------------------------------------------------*/
 
 void
-cs_lagr_adh(cs_lnum_t   p_id,
-            cs_real_t   tempf,
-            cs_real_t  *adhesion_energ)
+cs_lagr_adh(cs_random_stream_t  *rs,
+            cs_lnum_t            p_id,
+            cs_real_t            tempf,
+            cs_real_t           *adhesion_energ)
 {
   /* ================================================================  */
   /* 0.    initialization */
@@ -327,7 +329,7 @@ cs_lagr_adh(cs_lnum_t   p_id,
       cs_lnum_t tmp = 1;
       cs_real_t rtmp;
 
-      cs_random_normal(1, &rtmp);
+      cs_random_normal(rs, 1, &rtmp);
 
       tmp = (int)nmoyag + sqrt(nmoyag) * rtmp;
       tmp = cs::max(0, tmp);
@@ -339,7 +341,7 @@ cs_lagr_adh(cs_lnum_t   p_id,
 
       int ntmp;
 
-      cs_random_poisson(1, nmoyag, &ntmp);
+      cs_random_poisson(rs, 1, nmoyag, &ntmp);
 
       p_set.attr_lnum(p_id, CS_LAGR_N_LARGE_ASPERITIES) = ntmp;
 
@@ -356,7 +358,7 @@ cs_lagr_adh(cs_lnum_t   p_id,
 
         cs_real_t rtmp;
 
-        cs_random_normal(1, &rtmp);
+        cs_random_normal(rs, 1, &rtmp);
 
         nbasg = (int)nmoyag + sqrt (nmoyag) * rtmp;
         nbasg = cs::max(0, nbasg);
@@ -366,7 +368,7 @@ cs_lagr_adh(cs_lnum_t   p_id,
 
         int ntmp;
 
-        cs_random_poisson(1, nmoyag, &ntmp);
+        cs_random_poisson(rs, 1, nmoyag, &ntmp);
 
         nbasg = ntmp;
 
@@ -398,7 +400,7 @@ cs_lagr_adh(cs_lnum_t   p_id,
       cs_lnum_t tmp = 1;
       cs_real_t rtmp;
 
-      cs_random_normal(1, &rtmp);
+      cs_random_normal(rs, 1, &rtmp);
 
       tmp = (int)nmoyap + sqrt(nmoyap) * rtmp;
       tmp = cs::max(0, tmp);
@@ -410,7 +412,7 @@ cs_lagr_adh(cs_lnum_t   p_id,
 
       int ntmp;
 
-      cs_random_poisson(1, nmoyap, &ntmp);
+      cs_random_poisson(rs, 1, nmoyap, &ntmp);
 
       p_set.attr_lnum(p_id, CS_LAGR_N_SMALL_ASPERITIES) = ntmp;
 
@@ -426,7 +428,7 @@ cs_lagr_adh(cs_lnum_t   p_id,
 
         cs_real_t rtmp;
 
-        cs_random_normal(1, &rtmp);
+        cs_random_normal(rs, 1, &rtmp);
 
         nbasp = (int)nmoyap + sqrt (nmoyap) * rtmp;
         nbasp = cs::max(0, nbasp);
@@ -438,7 +440,7 @@ cs_lagr_adh(cs_lnum_t   p_id,
 
         int ntmp;
 
-        cs_random_poisson(1, nmoyap, &ntmp);
+        cs_random_poisson(rs, 1, nmoyap, &ntmp);
         nbasp = ntmp;
 
       }
@@ -468,7 +470,7 @@ cs_lagr_adh(cs_lnum_t   p_id,
       cs_lnum_t tmp = 1;
       cs_real_t rtmp;
 
-      cs_random_normal(1, &rtmp);
+      cs_random_normal(rs, 1, &rtmp);
 
       tmp = (int)nmoyap + sqrt(nmoyap) * rtmp;
       tmp = cs::max(0, tmp);
@@ -480,7 +482,7 @@ cs_lagr_adh(cs_lnum_t   p_id,
 
       int ntmp;
 
-      cs_random_poisson(1, nmoyap, &ntmp);
+      cs_random_poisson(rs, 1, nmoyap, &ntmp);
 
       p_set.attr_lnum(p_id, CS_LAGR_N_SMALL_ASPERITIES) = ntmp;
 
@@ -496,7 +498,7 @@ cs_lagr_adh(cs_lnum_t   p_id,
 
         cs_real_t rtmp;
 
-        cs_random_normal(1, &rtmp);
+        cs_random_normal(rs, 1, &rtmp);
 
         nbasp = (int)nmoyap + sqrt (nmoyap) * rtmp;
         nbasp = cs::max(0, nbasp);
@@ -506,7 +508,7 @@ cs_lagr_adh(cs_lnum_t   p_id,
 
         int ntmp;
 
-        cs_random_poisson(1, nmoyap, &ntmp);
+        cs_random_poisson(rs, 1, nmoyap, &ntmp);
 
         nbasp = ntmp;
 
@@ -612,7 +614,7 @@ cs_lagr_adh(cs_lnum_t   p_id,
 
   /*  Calculation of adhesion torques exerted on the particle */
   cs_real_t rtmp;
-  cs_random_uniform(1, &rtmp);
+  cs_random_uniform(rs, 1, &rtmp);
 
   cs_real_t dismom = rtmp;
   if (nbasp > 0)

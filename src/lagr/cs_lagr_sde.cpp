@@ -1595,6 +1595,7 @@ _wall_rolling_torque(const cs_real_t force[3],
  *
  * \param[in]  p_set     reference to particle set
  * \param[in]  p_id      particle index in set
+ * \param[in,out] rs     random stream, or nullptr (global generator)
  * \param[in]  dt_part   remaining time step associated to the particle
  * \param[in]  nor       current step id (for 2nd order scheme)
  * \param[in]  taup      dynamic characteristic time
@@ -1614,6 +1615,7 @@ _wall_rolling_torque(const cs_real_t force[3],
 static void
 _sde_vels_pos_near_wall_submodel(cs_lagr_particle_set_t         &p_set,
                                  cs_lnum_t                       p_id,
+                                 cs_random_stream_t             *rs,
                                  cs_real_t                       dt_part,
                                  int                             nor,
                                  const cs_real_t                 taup,
@@ -1826,7 +1828,8 @@ _sde_vels_pos_near_wall_submodel(cs_lagr_particle_set_t         &p_set,
   cs_real_t interf = p_set.attr_real(p_id, CS_LAGR_INTERF);
   cs_real_t depl[3];
 
-  cs_lagr_deposition(dt_part,
+  cs_lagr_deposition(rs,
+                     dt_part,
                      &marko,
                      tempf,
                      lvisq,
@@ -2417,14 +2420,14 @@ _sde_vels_pos_near_wall_submodel(cs_lagr_particle_set_t         &p_set,
 
             cs_real_t rtmp;
 
-            cs_random_normal(1, &rtmp);
+            cs_random_normal(rs, 1, &rtmp);
 
             ncont = (int)ncont_pp + sqrt(ncont_pp) * rtmp;
 
           }
           else {
 
-            cs_random_poisson(1, ncont_pp, &ncont);
+            cs_random_poisson(rs, 1, ncont_pp, &ncont);
 
           }
           ncont = cs::max(1, ncont);
@@ -2643,7 +2646,7 @@ _sde_vels_pos_near_wall_submodel(cs_lagr_particle_set_t         &p_set,
 
               /* Sample of a possible break line */
               if (consol_h < diam_mean) {
-                cs_random_uniform(1, &random);
+                cs_random_uniform(rs, 1, &random);
                 clust_consol_height = 0.0;
               }
               else {
@@ -2662,7 +2665,7 @@ _sde_vels_pos_near_wall_submodel(cs_lagr_particle_set_t         &p_set,
                     * (1 + cs_glob_lagr_consolidation_model->slope_consol
                        * 0.5 * log((1.0+param)/(1.0-param) ) );
               }
-              cs_random_uniform(1, &random);
+              cs_random_uniform(rs, 1, &random);
               height_reent = random * (p_height - clust_consol_height);
               height_reent = cs::min(height_reent, p_height);
               height_reent = cs::max(height_reent, 0.0);
@@ -2894,6 +2897,7 @@ _sde_vels_pos_near_wall_submodel(cs_lagr_particle_set_t         &p_set,
  *
  * \param[in]  p_set     reference to particle set
  * \param[in]  p_id      particle index in set
+ * \param[in,out] rs     random stream, or nullptr (global generator)
  * \param[in]  dt_part   remaining time step associated to the particle
  * \param[in]  nor       current step id (for 2nd order scheme)
  * \param[in]  taup      dynamic characteristic time
@@ -2913,6 +2917,7 @@ static void
 _sde_vels_pos_time_integ_depot(const cs_lagr_sde_context_t   &sde_ctx,
                                cs_lagr_particle_set_t         &p_set,
                                cs_lnum_t                       p_id,
+                               cs_random_stream_t             *rs,
                                cs_real_t                       dt_part,
                                int                             nor,
                                const cs_array<cs_real_t>&      taup,
@@ -3019,6 +3024,7 @@ _sde_vels_pos_time_integ_depot(const cs_lagr_sde_context_t   &sde_ctx,
 
       _sde_vels_pos_near_wall_submodel(p_set,
                                        p_id,
+                                       rs,
                                        dt_part,
                                        nor,
                                        taup[phase_id],
@@ -3082,6 +3088,7 @@ _sde_vels_pos_time_integ_depot(const cs_lagr_sde_context_t   &sde_ctx,
  *
  * \param[in]  p_set            reference to particle set
  * \param[in]  p_id             particle index in set
+ * \param[in,out] rs            random stream, or nullptr (global generator)
  * \param[in]  dt_part          remaining time step associated to the particle
  * \param[in]  nor              current step id (for 2nd order scheme)
  * \param[in]  taup             dynamic characteristic time
@@ -3102,6 +3109,7 @@ void
 cs_lagr_sde(const cs_lagr_sde_context_t     &sde_ctx,
             cs_lagr_particle_set_t          &p_set,
             cs_lnum_t                        p_id,
+            cs_random_stream_t              *rs,
             cs_real_t                        dt_part,
             int                              nor,
             const cs_array<cs_real_t>&       taup,
@@ -3168,6 +3176,7 @@ cs_lagr_sde(const cs_lagr_sde_context_t     &sde_ctx,
       _sde_vels_pos_time_integ_depot(sde_ctx,
                                      p_set,
                                      p_id,
+                                     rs,
                                      dt_part,
                                      nor,
                                      taup,
