@@ -47,6 +47,19 @@
  * Type definitions
  *============================================================================*/
 
+/*! Stateless random stream: successive draws use successive Philox4x32-10
+    blocks of a given key and counter, so that a stream may be created
+    anywhere (for example for a given particle and time step) and give the
+    same values, on host or device */
+
+typedef struct {
+
+  uint32_t  key[2];   /*!< key (stream identifier) */
+  uint32_t  ctr[3];   /*!< first three counter words */
+  uint32_t  n;        /*!< number of blocks already used */
+
+} cs_random_stream_t;
+
 /*=============================================================================
  * Global variables
  *============================================================================*/
@@ -140,6 +153,116 @@ cs_random_normal_stateless(const uint32_t  key[2],
   }
 }
 
+/*----------------------------------------------------------------------------*/
+/*!
+ * \brief Initialize a stateless random stream.
+ *
+ * \param[out]  rs    random stream
+ * \param[in]   key0  first key word
+ * \param[in]   key1  second key word
+ * \param[in]   ctr0  first counter word
+ * \param[in]   ctr1  second counter word
+ * \param[in]   ctr2  third counter word
+ */
+/*----------------------------------------------------------------------------*/
+
+CS_F_HOST_DEVICE inline void
+cs_random_stream_init(cs_random_stream_t  *rs,
+                      uint32_t             key0,
+                      uint32_t             key1,
+                      uint32_t             ctr0,
+                      uint32_t             ctr1,
+                      uint32_t             ctr2)
+{
+  rs->key[0] = key0;
+  rs->key[1] = key1;
+  rs->ctr[0] = ctr0;
+  rs->ctr[1] = ctr1;
+  rs->ctr[2] = ctr2;
+  rs->n = 0;
+}
+
+/*----------------------------------------------------------------------------*/
+/*!
+ * \brief Uniform random number in [0, 1[ from a stateless random stream.
+ *
+ * \param[in, out]  rs  random stream
+ *
+ * \return  pseudo-random number
+ */
+/*----------------------------------------------------------------------------*/
+
+CS_F_HOST_DEVICE inline cs_real_t
+cs_random_stream_uniform(cs_random_stream_t  *rs)
+{
+  const uint32_t c[4] = {rs->ctr[0], rs->ctr[1], rs->ctr[2], rs->n};
+  uint32_t b[4];
+  cs_random_philox4x32(rs->key, c, b);
+  rs->n += 1;
+
+  const uint64_t a = ((uint64_t)b[0] << 32 | b[1]) >> 11;
+  return (double)a * (1.0 / 9007199254740992.0);  /* 2^-53 */
+}
+
+/*----------------------------------------------------------------------------*/
+/*!
+ * \brief Normal (Gaussian) random number from a stateless random stream
+ *        (Box-Muller transform, one block per value).
+ *
+ * \param[in, out]  rs  random stream
+ *
+ * \return  pseudo-random number
+ */
+/*----------------------------------------------------------------------------*/
+
+CS_F_HOST_DEVICE inline cs_real_t
+cs_random_stream_normal(cs_random_stream_t  *rs)
+{
+  const uint32_t c[4] = {rs->ctr[0], rs->ctr[1], rs->ctr[2], rs->n};
+  uint32_t b[4];
+  cs_random_philox4x32(rs->key, c, b);
+  rs->n += 1;
+
+  const double r53 = 1.0 / 9007199254740992.0;
+  const uint64_t a0 = ((uint64_t)b[0] << 32 | b[1]) >> 11;
+  const uint64_t a1 = ((uint64_t)b[2] << 32 | b[3]) >> 11;
+  const double u0 = ((double)a0 + 1.) * r53;  /* in ]0, 1] */
+  const double u1 = (double)a1 * r53;         /* in [0, 1[ */
+
+  return sqrt(-2. * log(u0)) * cos(6.28318530717958647692 * u1);
+}
+
+/*----------------------------------------------------------------------------*/
+/*!
+ * \brief Poisson distributed random number from a stateless random stream
+ *        (product of uniforms, as cs_random_poisson).
+ *
+ * q(mu,p) = exp(-mu) mu**p/p!
+ *
+ * \param[in, out]  rs  random stream
+ * \param[in]       mu  Poisson distribution parameter
+ *
+ * \return  pseudo-random number following the Poisson distribution
+ */
+/*----------------------------------------------------------------------------*/
+
+CS_F_HOST_DEVICE inline int
+cs_random_stream_poisson(cs_random_stream_t  *rs,
+                         cs_real_t            mu)
+{
+  const double pmu = exp(-mu);
+  int p = 0;
+  double q = 1.;
+  for (;;) {
+    q *= cs_random_stream_uniform(rs);
+    if (q > pmu)
+      p++;
+    else
+      break;
+  }
+  return p;
+}
+
 /*=============================================================================
  * Public function prototypes
  *============================================================================*/
@@ -228,6 +351,83 @@ cs_random_save(cs_real_t  save_block[1634]);
 
 void
 cs_random_restore(cs_real_t  save_block[1634]);
+
+/*----------------------------------------------------------------------------*/
+/*!
+ * \brief Uniform distribution random numbers from a stateless random stream,
+ *        or from the global generator (cs_random_uniform) if the stream is
+ *        null.
+ *
+ * \param[in, out]  rs  random stream, or nullptr
+ * \param[in]       n   number of values to compute
+ * \param[out]      a   pseudo-random numbers following uniform distribution
+ */
+/*----------------------------------------------------------------------------*/
+
+inline void
+cs_random_uniform(cs_random_stream_t  *rs,
+                  cs_lnum_t            n,
+                  cs_real_t            a[])
+{
+  if (rs == nullptr)
+    cs_random_uniform(n, a);
+  else {
+    for (cs_lnum_t i = 0; i < n; i++)
+      a[i] = cs_random_stream_uniform(rs);
+  }
+}
+
+/*----------------------------------------------------------------------------*/
+/*!
+ * \brief Normal distribution random numbers from a stateless random stream,
+ *        or from the global generator (cs_random_normal) if the stream is
+ *        null.
+ *
+ * \param[in, out]  rs  random stream, or nullptr
+ * \param[in]       n   number of values to compute
+ * \param[out]      x   pseudo-random numbers following normal distribution
+ */
+/*----------------------------------------------------------------------------*/
+
+inline void
+cs_random_normal(cs_random_stream_t  *rs,
+                 cs_lnum_t            n,
+                 cs_real_t            x[])
+{
+  if (rs == nullptr)
+    cs_random_normal(n, x);
+  else {
+    for (cs_lnum_t i = 0; i < n; i++)
+      x[i] = cs_random_stream_normal(rs);
+  }
+}
+
+/*----------------------------------------------------------------------------*/
+/*!
+ * \brief Poisson distribution random numbers from a stateless random stream,
+ *        or from the global generator (cs_random_poisson) if the stream is
+ *        null.
+ *
+ * \param[in, out]  rs  random stream, or nullptr
+ * \param[in]       n   number of values to compute
+ * \param[in]       mu  Poisson distribution parameter
+ * \param[out]      p   pseudo-random numbers following Poisson distribution
+ */
+/*----------------------------------------------------------------------------*/
+
+inline void
+cs_random_poisson(cs_random_stream_t  *rs,
+                  cs_lnum_t            n,
+                  cs_real_t            mu,
+                  int                  p[])
+{
+  if (rs == nullptr)
+    cs_random_poisson(n, mu, p);
+  else {
+    for (cs_lnum_t i = 0; i < n; i++)
+      p[i] = cs_random_stream_poisson(rs, mu);
+  }
+}
 
 /*----------------------------------------------------------------------------*/
 

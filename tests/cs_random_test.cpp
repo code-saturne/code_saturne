@@ -363,6 +363,40 @@ _stateless_test(void)
     }
   }
 
+  /* Random streams: moments of uniform, normal and Poisson draws */
+
+  {
+    const int n_streams = 20000, n_draws = 10;
+    const double mu = 3.5;
+    double su = 0, su2 = 0, sn = 0, sn2 = 0, sp = 0, sp2 = 0;
+    for (int i = 0; i < n_streams; i++) {
+      cs_random_stream_t rs;
+      cs_random_stream_init(&rs, 12345, 1, 7, (uint32_t)i, 0);
+      for (int j = 0; j < n_draws; j++) {
+        const double u = cs_random_stream_uniform(&rs);
+        const double x = cs_random_stream_normal(&rs);
+        const double p = cs_random_stream_poisson(&rs, mu);
+        su += u; su2 += u*u;
+        sn += x; sn2 += x*x;
+        sp += p; sp2 += p*p;
+      }
+    }
+    const double n_v = (double)n_streams * n_draws;
+    su /= n_v; su2 /= n_v; sn /= n_v; sn2 /= n_v; sp /= n_v; sp2 /= n_v;
+    printf("\n    Random streams (%d values per distribution):\n"
+           "    uniform mean %f, variance %f (1/12 = %f)\n"
+           "    normal mean %f, variance %f\n"
+           "    Poisson (mu = %g) mean %f, variance %f\n",
+           (int)n_v, su, su2 - su*su, 1./12., sn, sn2 - sn*sn,
+           mu, sp, sp2 - sp*sp);
+    if (   fabs(su - 0.5) > 0.005 || fabs(su2 - su*su - 1./12.) > 0.002
+        || fabs(sn) > 0.01 || fabs(sn2 - sn*sn - 1.) > 0.015
+        || fabs(sp - mu) > 0.03 || fabs(sp2 - sp*sp - mu) > 0.08) {
+      printf("ERROR in random stream moments\n");
+      retval = 1;
+    }
+  }
+
   return retval;
 }
 
