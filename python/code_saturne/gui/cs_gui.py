@@ -185,10 +185,6 @@ def main(argv, pkg):
         splash = QSplashScreen(pixmap, Qt.WindowType.WindowStaysOnTopHint)
         splash.setMask(pixmap.mask()) # this is useful if the splashscreen is not a regular rectangle...
         splash.show()
-        if pkg.name == 'neptune_cfd':
-            splash.showMessage("%(name)s %(vers)s starting..." \
-                               % {'name': pkg.name, 'vers':pkg.version},
-                               Qt.AlignmentFlag.AlignHCenter | Qt.AlignmentFlag.AlignVCenter, Qt.GlobalColor.black)
         app.processEvents()
         QTimer.singleShot(1500, splash.hide)
 
