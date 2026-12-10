@@ -4291,7 +4291,8 @@ _update_all_incr_dispatch(cs_lagr_particle_set_t  &p_set,
   CS_FREE(cell_e);
   CS_FREE(_sc);
 
-  p_set.prefetch_d2h(n_particles);
+  /* Particle data remains on the device (migrated on access by host
+     operations, block by block) */
 
   return true;
 }

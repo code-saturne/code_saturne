@@ -1533,6 +1533,22 @@ typedef struct cs_lagr_particle_set_t {
 
   /*--------------------------------------------------------------------------*/
   /*!
+   * \brief Copy current values to previous values for the first particles
+   *        of the set (same as current_to_previous for each), block by
+   *        block in dispatch loops (on the accelerator if use_gpu is true).
+   *
+   * \param[in]  n        number of particles
+   * \param[in]  use_gpu  use the accelerator if available
+   */
+  /*--------------------------------------------------------------------------*/
+
+  CS_F_HOST
+  void
+  current_to_previous_all(cs_lnum_t  n,
+                          bool       use_gpu);
+
+  /*--------------------------------------------------------------------------*/
+  /*!
    * \brief Copy the data of a particle to another one in the set.
    *
    * \param[in]  dest  id of destination particle

@@ -2602,9 +2602,10 @@ cs_lagr_solve_time_step(const int         itypfb[],
     cs_lnum_t n_particles_prev = p_set.n_particles - p_set.n_part_new;
 
     /* Current to previous but not on new particles at the first time
-     * because the user may have changed their position */
-    for (cs_lnum_t ip = 0; ip < n_particles_prev; ip++)
-      p_set.current_to_previous(ip);
+     * because the user may have changed their position (on device if the
+     * particle data is there, from the previous time step) */
+    p_set.current_to_previous_all(n_particles_prev,
+                                  cs_lagr_tracking_loops_on_device());
 
     n_particles_prev = p_set.n_particles;
 
@@ -2807,10 +2808,10 @@ cs_lagr_solve_time_step(const int         itypfb[],
       const cs_real_t dtp = cs_glob_lagr_time_step->dtp;
       const cs::lagr::particle_view pv = p_set.view();
 
-      /* Kept on host while the tracking runs on host, which avoids
-         transferring the particle data for this loop only */
+      /* On device if particle loops run there at this time step (particle
+         data remaining on the device after the displacement) */
       cs_dispatch_context p_ctx;
-      p_ctx.set_use_gpu(false);
+      p_ctx.set_use_gpu(cs_lagr_tracking_loops_on_device());
 
       p_ctx.parallel_for(pv.n_particles, [=] CS_F_HOST_DEVICE (cs_lnum_t p_id) {
         if (pv.cell_id(p_id) >= 0)

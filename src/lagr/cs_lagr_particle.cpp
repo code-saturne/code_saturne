@@ -1116,6 +1116,56 @@ cs_lagr_particle_set_t::gather(cs_lnum_t        r_s,
 
 /*----------------------------------------------------------------------------*/
 /*!
+ * \brief Copy current values to previous values for the first particles of
+ *        the set (same as current_to_previous for each), block by block in
+ *        dispatch loops (on the accelerator if use_gpu is true).
+ *
+ * \param[in]  n        number of particles
+ * \param[in]  use_gpu  use the accelerator if available
+ */
+/*----------------------------------------------------------------------------*/
+
+void
+cs_lagr_particle_set_t::current_to_previous_all(cs_lnum_t  n,
+                                                bool       use_gpu)
+{
+  if (n < 1)
+    return;
+
+  cs_dispatch_context ctx;
+  ctx.set_use_gpu(use_gpu);
+
+  unsigned char *buf = _p_buffer.data();
+  const size_t n_max = n_particles_max;
+
+  for (int i_attr = 0; i_attr < CS_LAGR_N_ATTRIBUTES; i_attr++) {
+    auto attr = static_cast<cs_lagr_attribute_t>(i_attr);
+    if (_p_am._count(1, attr) < 1 || _p_am._count(0, attr) < 1)
+      continue;
+    assert(_p_am.size[attr] % 4 == 0);
+    const uint32_t *src
+      = reinterpret_cast<const uint32_t *>(buf + n_max*_p_am._displ(0, attr));
+    uint32_t *dst
+      = reinterpret_cast<uint32_t *>(buf + n_max*_p_am._displ(1, attr));
+    const cs_lnum_t n_w = n * (_p_am.size[attr] / 4);
+    ctx.parallel_for(n_w, [=] CS_F_HOST_DEVICE (cs_lnum_t k) {
+      dst[k] = src[k];
+    });
+  }
+
+  cs_lnum_t *rank_id
+    = reinterpret_cast<cs_lnum_t *>(  buf
+                                    + n_max*_p_am._displ(1, CS_LAGR_RANK_ID));
+  const cs_lnum_t r = cs_glob_rank_id;
+  ctx.parallel_for(n, [=] CS_F_HOST_DEVICE (cs_lnum_t p_id) {
+    rank_id[p_id] = r;
+  });
+
+  ctx.wait();
+}
+
+/*----------------------------------------------------------------------------*/
+/*!
  * \brief Prefetch the data of the first particles of the set to the device,
  *        on the stream of the dispatch loops on particles.
  *
