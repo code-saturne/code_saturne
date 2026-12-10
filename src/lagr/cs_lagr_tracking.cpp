@@ -4010,6 +4010,299 @@ _sync_particle_set(cs_lagr_particle_set_t  &p_set,
 }
 
 /*----------------------------------------------------------------------------
+ * Update particle set structures with dispatch loops (single rank, at most
+ * periodicity): same result as _sync_particle_set, whose counts and weights
+ * are computed on host from small arrays (in the same order), the particle
+ * data remaining on the device.
+ *
+ * Particles changing cell through a periodicity are transformed, then
+ * appended after the kept particles, in their initial order (as in the
+ * local exchange of _exchange_particles).
+ *
+ * parameters:
+ *   p_set          <-> reference to particle set
+ *   particle_range <-> start and past-the-end ids of tracked particles
+ *
+ * returns:
+ *   1 if displacement needs to continue, 0 if finished
+ *----------------------------------------------------------------------------*/
+
+static int
+_sync_particle_set_dispatch(cs_lagr_particle_set_t  &p_set,
+                            cs_lnum_t                particle_range[2])
+{
+  CS_PROFILE_FUNC_RANGE();
+
+  const cs_mesh_t *mesh = cs_glob_mesh;
+  const cs_halo_t *halo = mesh->halo;
+  const fvm_periodicity_t *periodicity = mesh->periodicity;
+  cs_lagr_halo_t *lag_halo = _particle_track_builder->halo;
+
+  const cs_lnum_t r_s = particle_range[0];
+  const cs_lnum_t n_r = particle_range[1] - particle_range[0];
+
+  cs_dispatch_context ctx;
+  ctx.set_use_gpu(true);
+
+  /* Particle states, weights and cells, for the host part */
+
+  cs_lnum_t *p_state = nullptr, *p_cell = nullptr;
+  cs_real_t *p_weight = nullptr;
+  CS_MALLOC_HD(p_state, n_r, cs_lnum_t, cs_alloc_mode);
+  CS_MALLOC_HD(p_cell, n_r, cs_lnum_t, cs_alloc_mode);
+  CS_MALLOC_HD(p_weight, n_r, cs_real_t, cs_alloc_mode);
+
+  {
+    const cs::lagr::particle_view pv = p_set.view();
+    ctx.parallel_for(n_r, [=] CS_F_HOST_DEVICE (cs_lnum_t i) {
+      const cs_lnum_t p_id = r_s + i;
+      const cs_lagr_tracking_info_t *p_info
+        = reinterpret_cast<const cs_lagr_tracking_info_t *>(pv.data(p_id));
+      p_state[i] = p_info->state;
+      p_cell[i] = pv.cell_id(p_id);
+      p_weight[i] = pv.stat_weight(p_id);
+    });
+    ctx.wait();
+  }
+
+  cs_lagr_prefetch_d2h(p_state, n_r * sizeof(cs_lnum_t));
+  cs_lagr_prefetch_d2h(p_cell, n_r * sizeof(cs_lnum_t));
+  cs_lagr_prefetch_d2h(p_weight, n_r * sizeof(cs_real_t));
+
+  /* Counts, weights and destinations (as in _sync_particle_set) */
+
+  cs_lnum_t *src_id = nullptr, *s_tr = nullptr, *s_cell = nullptr;
+  CS_MALLOC_HD(src_id, n_r, cs_lnum_t, cs_alloc_mode);
+  CS_MALLOC_HD(s_tr, n_r, cs_lnum_t, cs_alloc_mode);
+  CS_MALLOC_HD(s_cell, n_r, cs_lnum_t, cs_alloc_mode);
+
+  cs_lnum_t particle_count = 0, n_sync = 0;
+  cs_lnum_t n_merged_particles = 0, n_exit_particles = 0;
+  cs_lnum_t n_failed_particles = 0;
+  cs_real_t exit_weight = 0., merged_weight = 0., fail_weight = 0.;
+  cs_real_t tot_weight = 0.;
+  int continue_displacement = 0;
+
+  /* First pass: kept particles */
+  for (cs_lnum_t i = 0; i < n_r; i++) {
+    const cs_lnum_t state = p_state[i];
+    const cs_real_t w = p_weight[i];
+    if (state == CS_LAGR_PART_TO_SYNC_NEXT) {
+      continue_displacement = 1;
+      n_sync++;
+    }
+    else if (state == CS_LAGR_PART_MERGED) {
+      n_merged_particles++;
+      merged_weight += w;
+    }
+    else if (state < CS_LAGR_PART_OUT) {
+      src_id[particle_count] = r_s + i;
+      particle_count += 1;
+      tot_weight += w;
+    }
+    else if (state < CS_LAGR_PART_ERR) {
+      n_exit_particles++;
+      exit_weight += w;
+    }
+    else {
+      n_failed_particles++;
+      fail_weight += w;
+    }
+  }
+
+  /* Second pass: particles changing cell through a periodicity, appended
+     in their initial order */
+  cs_real_t recv_weight = 0.;
+  cs_lnum_t j = 0;
+  for (cs_lnum_t i = 0; i < n_r; i++) {
+    if (p_state[i] != CS_LAGR_PART_TO_SYNC_NEXT)
+      continue;
+    const cs_lnum_t ghost_id = p_cell[i] - halo->n_local_elts;
+    s_tr[j] = lag_halo->transform_id[ghost_id];
+    s_cell[j] = lag_halo->dist_cell_id[ghost_id];
+    src_id[particle_count + j] = r_s + i;
+    recv_weight += p_weight[i];
+    j++;
+  }
+
+  /* Periodicity transformations (reverse matrices) */
+
+  const int n_tr = (periodicity != nullptr) ? halo->n_transforms : 0;
+  cs_real_t *tr_matrix = nullptr;
+  int *tr_rotation = nullptr;
+  CS_MALLOC_HD(tr_matrix, 12*cs::max(n_tr, 1), cs_real_t, cs_alloc_mode);
+  CS_MALLOC_HD(tr_rotation, cs::max(n_tr, 1), int, cs_alloc_mode);
+  for (int tr_id = 0; tr_id < n_tr; tr_id++) {
+    cs_real_t matrix[3][4];
+    const int rev_id = fvm_periodicity_get_reverse_id(periodicity, tr_id);
+    fvm_periodicity_get_matrix(periodicity, rev_id, matrix);
+    for (int k = 0; k < 3; k++)
+      for (int l = 0; l < 4; l++)
+        tr_matrix[12*tr_id + 4*k + l] = matrix[k][l];
+    tr_rotation[tr_id]
+      = (   fvm_periodicity_get_type(periodicity, tr_id)
+         >= FVM_PERIODICITY_ROTATION) ? 1 : 0;
+  }
+
+  if (n_sync > 0) {
+    cs_lagr_prefetch_h2d(src_id, n_r * sizeof(cs_lnum_t));
+    cs_lagr_prefetch_h2d(s_tr, n_sync * sizeof(cs_lnum_t));
+    cs_lagr_prefetch_h2d(s_cell, n_sync * sizeof(cs_lnum_t));
+    cs_lagr_prefetch_h2d(tr_matrix, 12*cs::max(n_tr, 1) * sizeof(cs_real_t));
+    cs_lagr_prefetch_h2d(tr_rotation, cs::max(n_tr, 1) * sizeof(int));
+
+    const cs::lagr::particle_view pv = p_set.view();
+    const cs_lnum_t *sync_src = src_id + particle_count;
+
+    ctx.parallel_for(n_sync, [=] CS_F_HOST_DEVICE (cs_lnum_t k) {
+      const cs_lnum_t p_id = sync_src[k];
+      cs_lagr_tracking_info_t *p_info
+        = reinterpret_cast<cs_lagr_tracking_info_t *>(pv.data(p_id));
+
+      pv.cell_id(p_id) = s_cell[k];
+
+      const int tr_id = s_tr[k];
+      if (tr_id >= 0) {
+        p_info->last_face_id = -1;
+
+        const cs_real_t *m = tr_matrix + 12*tr_id;
+        cs_real_t *v_t[4] = {pv.coords(p_id), p_info->start_coords,
+                             p_info->end_coords, pv.coords_prev(p_id)};
+        for (int l = 0; l < 4; l++) {
+          cs_real_t *v = v_t[l];
+          const cs_real_t t[4] = {v[0], v[1], v[2], 1};
+          for (int a = 0; a < 3; a++)
+            v[a] = 0.;
+          for (int a = 0; a < 3; a++) {
+            for (int b = 0; b < 4; b++)
+              v[a] += m[4*a + b]*t[b];
+          }
+        }
+
+        if (tr_rotation[tr_id]) {
+          cs_real_t *v_r[4] = {pv.velocity(p_id), pv.velocity_prev(p_id),
+                               pv.velocity_seen(p_id),
+                               pv.velocity_seen_prev(p_id)};
+          for (int l = 0; l < 4; l++) {
+            cs_real_t *v = v_r[l];
+            const cs_real_t v_in[3] = {v[0], v[1], v[2]};
+            v[0] = m[0]*v_in[0] + m[1]*v_in[1] + m[2]*v_in[2];
+            v[1] = m[4]*v_in[0] + m[5]*v_in[1] + m[6]*v_in[2];
+            v[2] = m[8]*v_in[0] + m[9]*v_in[1] + m[10]*v_in[2];
+          }
+        }
+      }
+    });
+    ctx.wait();
+  }
+
+  /* Compact kept particles and append transferred ones */
+
+  if (particle_count + n_sync < n_r || n_sync > 0) {
+    if (n_sync == 0)
+      cs_lagr_prefetch_h2d(src_id, particle_count * sizeof(cs_lnum_t));
+    p_set.gather(r_s, particle_count + n_sync, src_id, true);
+  }
+
+  if (n_sync > 0) {
+    const cs::lagr::particle_view pv = p_set.view();
+    const cs_lnum_t r_recv = r_s + particle_count;
+    ctx.parallel_for(n_sync, [=] CS_F_HOST_DEVICE (cs_lnum_t k) {
+      cs_lagr_tracking_info_t *p_info
+        = reinterpret_cast<cs_lagr_tracking_info_t *>(pv.data(r_recv + k));
+      p_info->state = CS_LAGR_PART_TO_SYNC;
+    });
+    ctx.wait();
+  }
+
+  p_set.n_particles += particle_count - n_r;
+  particle_range[1] = particle_range[0] + particle_count;
+
+  p_set.weight = tot_weight;
+  p_set.n_part_out += n_exit_particles;
+  p_set.weight_out += exit_weight;
+  p_set.n_failed_part += n_failed_particles;
+  p_set.weight_failed += fail_weight;
+  p_set.n_part_merged += n_merged_particles;
+  p_set.weight_merged += merged_weight;
+
+  /* Received particles (as in _exchange_particles) */
+
+  p_set.n_particles += n_sync;
+  p_set.weight += recv_weight;
+  particle_range[1] += n_sync;
+
+  CS_FREE(tr_rotation);
+  CS_FREE(tr_matrix);
+  CS_FREE(s_cell);
+  CS_FREE(s_tr);
+  CS_FREE(src_id);
+  CS_FREE(p_weight);
+  CS_FREE(p_cell);
+  CS_FREE(p_state);
+
+  return continue_displacement;
+}
+
+/*----------------------------------------------------------------------------
+ * Update particle set structures: stable ordering of particles by cell
+ * (same result as _finalize_displacement), the particle data remaining on
+ * the device (ordering computed on host from cell ids).
+ *
+ * parameters:
+ *   p_set      <-> reference to particle set structure
+ *----------------------------------------------------------------------------*/
+
+static void
+_finalize_displacement_dispatch(cs_lagr_particle_set_t &p_set)
+{
+  CS_PROFILE_FUNC_RANGE();
+
+  const cs_lnum_t n_cells = cs_glob_mesh->n_cells;
+  const cs_lnum_t n_particles = p_set.n_particles;
+
+  cs_dispatch_context ctx;
+  ctx.set_use_gpu(true);
+
+  cs_lnum_t *p_cell = nullptr, *src_id = nullptr, *cell_idx = nullptr;
+  CS_MALLOC_HD(p_cell, n_particles, cs_lnum_t, cs_alloc_mode);
+  CS_MALLOC_HD(src_id, n_particles, cs_lnum_t, cs_alloc_mode);
+  CS_MALLOC(cell_idx, n_cells+1, cs_lnum_t);
+
+  {
+    const cs::lagr::particle_view pv = p_set.view();
+    ctx.parallel_for(n_particles, [=] CS_F_HOST_DEVICE (cs_lnum_t p_id) {
+      p_cell[p_id] = pv.cell_id(p_id);
+    });
+    ctx.wait();
+  }
+  cs_lagr_prefetch_d2h(p_cell, n_particles * sizeof(cs_lnum_t));
+
+  /* Stable counting sort by cell (as in _finalize_displacement) */
+
+  cs_array_lnum_fill_zero(n_cells + 1, cell_idx);
+  for (cs_lnum_t p_id = 0; p_id < n_particles; p_id++)
+    cell_idx[p_cell[p_id] + 1] += 1;
+  for (cs_lnum_t i = 1; i < n_cells; i++)
+    cell_idx[i+1] += cell_idx[i];
+  for (cs_lnum_t p_id = 0; p_id < n_particles; p_id++) {
+    const cs_lnum_t c_id = p_cell[p_id];
+    src_id[cell_idx[c_id]] = p_id;
+    cell_idx[c_id] += 1;
+  }
+
+  cs_lagr_prefetch_h2d(src_id, n_particles * sizeof(cs_lnum_t));
+  p_set.gather(0, n_particles, src_id, true);
+
+  CS_FREE(cell_idx);
+  CS_FREE(src_id);
+  CS_FREE(p_cell);
+
+  if (cs_glob_mesh->time_dep == CS_MESH_TRANSIENT_CONNECT)
+    _particle_track_builder = _destroy_track_builder(_particle_track_builder);
+}
+
+/*----------------------------------------------------------------------------
  * Append to the particle set the particles created during the integration
  * of the SDEs (split of a deposited cluster in the multilayer resuspension
  * model, see cs_lagr_sde): they are stored after the last particle, are not
@@ -5078,6 +5371,7 @@ struct _cw_context_t {
   bool        draw_br_gaus;              /* Brownian motion draws */
   uint32_t    rank_id;                   /* rank id (random draws) */
   uint32_t    nt_cur;                    /* time step number (random draws) */
+  int         displacement_step_id;      /* displacement step (random draws) */
 
   /* Particle data layout (blocks of n_max values, see particle_view) */
 
@@ -5366,8 +5660,8 @@ _cw_propagate_particle(const _cw_context_t            &cw,
       const int n_rv =   ((cw.draw_vagaus) ? 3 * n_vagaus : 0)
                        + ((cw.draw_br_gaus) ? 6 : 0);
       cs_real_t rv[3*(CS_LAGR_MAX_CARRIER_PHASES + 2) + 6];
-      _stateless_rv_gaussian(cw.rank_id, cw.nt_cur, p_id, 0, draw_id,
-                             n_rv, rv);
+      _stateless_rv_gaussian(cw.rank_id, cw.nt_cur, p_id,
+                             cw.displacement_step_id, draw_id, n_rv, rv);
       draw_id += 1;
       for (int k = 0; k < n_vagaus; k++)
         for (int i = 0; i < 3; i++)
@@ -5788,6 +6082,7 @@ _cw_dispatch_is_available(const cs_lagr_event_set_t  *events)
  * parameters:
  *   p_set           <-> particle set
  *   particle_range  <-- range of particles to propagate
+ *   displacement_step_id  <-- displacement step in current time step
  *   visc_length     <-- viscous layer thickness (per boundary face)
  *   car_ctx         <-- characteristics context (fields at previous step)
  *   sde_ctx         <-- SDE context
@@ -5799,6 +6094,7 @@ _cw_dispatch_is_available(const cs_lagr_event_set_t  *events)
 static cs_gnum_t
 _cw_dispatch(cs_lagr_particle_set_t       &p_set,
              const cs_lnum_t               particle_range[2],
+             int                           displacement_step_id,
              const cs_real_t               visc_length[],
              const cs_lagr_car_context_t  &car_ctx,
              const cs_lagr_sde_context_t  &sde_ctx)
@@ -5839,6 +6135,7 @@ _cw_dispatch(cs_lagr_particle_set_t       &p_set,
   cw.draw_br_gaus = (cs_glob_lagr_brownian->lamvbr == 1);
   cw.rank_id = cs::max(cs_glob_rank_id, 0);
   cw.nt_cur = cs_glob_time_step->nt_cur;
+  cw.displacement_step_id = displacement_step_id;
 
   cw.n_max = p_set.n_particles_max;
   cw.extents = p_am->extents;
@@ -6426,28 +6723,47 @@ cs_lagr_integ_track_particles(const cs_real_t  visc_length[],
   if (!resol_sde)
     max_perio_or_rank_crossed = cs::max(cs_glob_n_ranks,
                                         max_perio_or_rank_crossed);
+  /* With device propagation on a single rank, the particle set is also
+     synchronized and reordered on the device, so that particle data
+     remains there (and following displacement steps also run on device) */
+
+  const bool device_sync
+    = (   (track_on_device || cw_on_device)
+       && cs_glob_n_ranks == 1
+       && particle_range[1] == p_set.n_particles
+       && cs_glob_lagr_model->verbosity < 2);
+
+  /* Particle data brought back to host during the displacement loop */
+  bool data_on_host = false;
+
   /* Main loop on particles: global propagation */
   while (continue_displacement) {
 
     bool host_propagation = true;
 
-    if (track_on_device && displacement_step_id == 0) {
-      cs_gnum_t n_host = _track_dispatch(p_set, particle_range,
-                                         visc_length);
-      {
+    const bool device_step
+      = (   displacement_step_id == 0
+         || (   device_sync
+             && displacement_step_id < max_perio_or_rank_crossed - 1));
+
+    if ((track_on_device || cw_on_device) && device_step) {
+      cs_gnum_t n_host = 0;
+      if (track_on_device)
+        n_host = _track_dispatch(p_set, particle_range, visc_length);
+      else
+        n_host = _cw_dispatch(p_set, particle_range, displacement_step_id,
+                              visc_length, car_ctx_prev, sde_ctx);
+      host_propagation = (n_host > 0);
+      if (! device_sync || host_propagation) {
         CS_PROFILE_RANGE("lagr_particles_d2h");
         p_set.prefetch_d2h(p_set.n_particles);
+        data_on_host = true;
       }
-      host_propagation = (n_host > 0);
     }
-    else if (cw_on_device && displacement_step_id == 0) {
-      cs_gnum_t n_host = _cw_dispatch(p_set, particle_range, visc_length,
-                                      car_ctx_prev, sde_ctx);
-      {
-        CS_PROFILE_RANGE("lagr_particles_d2h");
-        p_set.prefetch_d2h(p_set.n_particles);
-      }
-      host_propagation = (n_host > 0);
+    else if (device_sync) {
+      CS_PROFILE_RANGE("lagr_particles_d2h");
+      p_set.prefetch_d2h(p_set.n_particles);
+      data_on_host = true;
     }
 
     /* Local propagation */
@@ -6527,7 +6843,17 @@ cs_lagr_integ_track_particles(const cs_real_t  visc_length[],
     /* Update of the particle set structure. Delete exited particles,
      update for particles which change domain. */
 
-    continue_displacement = _sync_particle_set(p_set, particle_range);
+    if (device_sync && particle_range[1] == p_set.n_particles) {
+      if (data_on_host) {
+        CS_PROFILE_RANGE("lagr_particles_h2d");
+        p_set.prefetch_h2d(p_set.n_particles);
+        data_on_host = false;
+      }
+      continue_displacement = _sync_particle_set_dispatch(p_set,
+                                                          particle_range);
+    }
+    else
+      continue_displacement = _sync_particle_set(p_set, particle_range);
 
     if (cs_glob_lagr_model->verbosity >= 2) {
       bft_printf("\n Particle set after sync\n");
@@ -6715,8 +7041,12 @@ cs_lagr_integ_track_particles(const cs_real_t  visc_length[],
   }
 
   /* If the whole set of particles is tracked rearrange particles */
-  if (particle_range[1] - particle_range[0] == p_set.n_particles)
-    _finalize_displacement(p_set);
+  if (particle_range[1] - particle_range[0] == p_set.n_particles) {
+    if (device_sync)
+      _finalize_displacement_dispatch(p_set);
+    else
+      _finalize_displacement(p_set);
+  }
 
   if (   cs_glob_porous_model == 3
       && lagr_model->deposition == 1)
