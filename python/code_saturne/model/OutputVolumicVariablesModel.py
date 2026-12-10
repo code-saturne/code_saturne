@@ -294,6 +294,11 @@ class OutputVolumicVariablesModel(Variables, Model):
         """
         nodeList = []
 
+        # Currently Rules are not deployed in NCFD. Once it is, this line
+        # should be removed
+        if self.case.module_name() == 'neptune_cfd':
+            return nodeList
+
         # Delete nodes previously created (marker from_rules="1")
         for tag in ('variable', 'property'):
             for node in self.node_output.xmlGetNodeList(tag):
