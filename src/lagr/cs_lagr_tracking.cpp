@@ -4123,8 +4123,9 @@ _finalize_displacement(cs_lagr_particle_set_t &p_set)
  *
  * This requires the particle loops on device option, and excludes the
  * user per-particle functions (characteristic times, external forces,
- * SDEs of user variables), the physical models, deposition, non-spherical
- * particles, molecular diffusion, the 2nd order scheme and NEPTUNE_CFD.
+ * SDEs of user variables, called afterwards on host), the physical models,
+ * non-spherical particles, molecular diffusion, the 2nd order scheme and
+ * NEPTUNE_CFD.
  *----------------------------------------------------------------------------*/
 
 static bool
@@ -4137,8 +4138,7 @@ _sde_dispatch_is_available(void)
           && lagr_model->cs_used == 1
           && lagr_model->shape == CS_LAGR_SHAPE_SPHERE_MODEL
           && lagr_model->physical_model == CS_LAGR_PHYS_OFF
-          && !lagr_model->molecular_diffusion_position
-          && lagr_model->n_user_variables == 0);
+          && !lagr_model->molecular_diffusion_position);
 }
 
 /*----------------------------------------------------------------------------
@@ -4167,6 +4167,12 @@ _sde_dispatch_is_available(void)
  *                      or nullptr
  *   host_flag      --> 1 for particles left to the host, 0 otherwise
  *                      (with the deposition model), or nullptr
+ *   u_taup         --> dynamic characteristic times (all phases) for the
+ *                      SDEs of user variables, or nullptr
+ *   u_tlag         --> fluid characteristic times (all phases) for the
+ *                      SDEs of user variables, or nullptr
+ *   u_tempct       --> thermal characteristic times for the SDEs of user
+ *                      variables, or nullptr
  *
  * returns:
  *   number of particles with an imposed motion
@@ -4184,7 +4190,10 @@ _integ_sde_dispatch(const cs_lagr_car_context_t  &car_ctx,
                     cs_real_t                    *list_taup,
                     cs_real_3_t                  *list_force_p,
                     cs_real_2_t                  *list_tempct,
-                    char                         *host_flag)
+                    char                         *host_flag,
+                    cs_real_t                    *u_taup,
+                    cs_real_3_t                  *u_tlag,
+                    cs_real_2_t                  *u_tempct)
 {
   CS_PROFILE_FUNC_RANGE();
 
@@ -4321,6 +4330,18 @@ _integ_sde_dispatch(const cs_lagr_car_context_t  &car_ctx,
         part_vel[i] = vel[i];
         part_vel_seen[i] = vel_seen[i];
       }
+    }
+
+    /* Save particle characteristics for the SDEs of user variables */
+
+    if (u_taup != nullptr) {
+      for (int phase_id = 0; phase_id < n_phases; phase_id++) {
+        u_taup[n_phases*p_id + phase_id] = taup[phase_id];
+        for (int i = 0; i < 3; i++)
+          u_tlag[n_phases*p_id + phase_id][i] = tlag[phase_id][i];
+      }
+      u_tempct[p_id][0] = tempct[0];
+      u_tempct[p_id][1] = tempct[1];
     }
 
     /* Save particle quantities still needed for two-way coupling */
@@ -5624,6 +5645,7 @@ _cw_dispatch_is_available(const cs_lagr_event_set_t  *events)
   cs_lagr_stat_contrib_desc_t desc;
 
   return (   _sde_dispatch_is_available()
+          && cs_glob_lagr_model->n_user_variables == 0
           && time_scheme->cell_wise_integ == 1
           && time_scheme->max_perio_or_rank_crossed > 1
           && time_scheme->iilagr != CS_LAGR_TWOWAY_COUPLING
@@ -6033,6 +6055,19 @@ cs_lagr_integ_track_particles(const cs_real_t  visc_length[],
       if (cs_glob_lagr_model->deposition > 0)
         CS_MALLOC_HD(host_flag, p_set.n_particles, char, cs_alloc_mode);
 
+      /* With user variables, their SDEs are integrated on host afterwards
+         (cs_user_lagr_sde), with saved particle characteristics */
+      const int n_user_vars = cs_glob_lagr_model->n_user_variables;
+      cs_real_t *u_taup = nullptr;
+      cs_real_3_t *u_tlag = nullptr;
+      cs_real_2_t *u_tempct = nullptr;
+      if (n_user_vars > 0) {
+        const cs_lnum_t n_p = p_set.n_particles;
+        CS_MALLOC_HD(u_taup, n_p * n_phases, cs_real_t, cs_alloc_mode);
+        CS_MALLOC_HD(u_tlag, n_p * n_phases, cs_real_3_t, cs_alloc_mode);
+        CS_MALLOC_HD(u_tempct, n_p, cs_real_2_t, cs_alloc_mode);
+      }
+
       cs_gnum_t n_imposed = _integ_sde_dispatch(car_ctx_prev,
                                                 sde_ctx,
                                                 p_set,
@@ -6044,7 +6079,33 @@ cs_lagr_integ_track_particles(const cs_real_t  visc_length[],
                                                 list_taup,
                                                 list_force_p,
                                                 list_tempct,
-                                                host_flag);
+                                                host_flag,
+                                                u_taup,
+                                                u_tlag,
+                                                u_tempct);
+
+      if (n_user_vars > 0) {
+        const cs_lnum_t n_p = p_set.n_particles;
+        if (host_flag != nullptr)
+          cs_lagr_prefetch_d2h(host_flag, n_p);
+        cs_lagr_prefetch_d2h(u_taup, n_p * n_phases * sizeof(cs_real_t));
+        cs_lagr_prefetch_d2h(u_tlag, n_p * n_phases * sizeof(cs_real_3_t));
+        cs_lagr_prefetch_d2h(u_tempct, n_p * sizeof(cs_real_2_t));
+        if (particles_on_device)
+          p_set.prefetch_d2h(n_p);
+        for (cs_lnum_t p_id = 0; p_id < n_p; p_id++) {
+          if (   p_set.flag(p_id, CS_LAGR_PART_FIXED)
+              || (host_flag != nullptr && host_flag[p_id]))
+            continue;
+          cs_user_lagr_sde(dtp, p_id, u_taup + n_phases*p_id,
+                           u_tlag + n_phases*p_id, u_tempct[p_id], nor);
+        }
+        if (particles_on_device)
+          p_set.prefetch_h2d(n_p);
+        CS_FREE(u_tempct);
+        CS_FREE(u_tlag);
+        CS_FREE(u_taup);
+      }
 
       if (host_flag != nullptr) {
         cs_lagr_prefetch_d2h(host_flag, p_set.n_particles);
