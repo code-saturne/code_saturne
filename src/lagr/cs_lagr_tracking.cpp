@@ -4396,6 +4396,11 @@ struct _track_context_t {
   const char         *b_type;
   const int          *i_face_zone_id;      /* or nullptr */
 
+  /* Deposition model (closest deposition face and y+ in wall cells) */
+  bool                deposition;
+  const cs_nreal_3_t *b_face_u_normal;
+  const cs_real_t    *visc_length;         /* viscous length per b. face */
+
   /* Carrier fields at the current time step */
   cs::lagr::carrier_bundle_view  carrier;
 
@@ -4403,10 +4408,13 @@ struct _track_context_t {
 
 /*----------------------------------------------------------------------------
  * Build the device tracking context.
+ *
+ * parameters:
+ *   visc_length  <-- viscous layer thickness (per boundary face)
  *----------------------------------------------------------------------------*/
 
 static _track_context_t
-_track_context_build(void)
+_track_context_build(const cs_real_t  visc_length[])
 {
   const cs_mesh_t *m = cs_glob_mesh;
   const cs_mesh_quantities_t *mq = cs_glob_mesh_quantities;
@@ -4442,6 +4450,10 @@ _track_context_build(void)
   tc.b_type = cs_glob_lagr_boundary_conditions->elt_type;
   tc.i_face_zone_id = (ic != nullptr) ? ic->i_face_zone_id : nullptr;
 
+  tc.deposition = (cs_glob_lagr_model->deposition > 0);
+  tc.b_face_u_normal = mq->b_face_u_normal;
+  tc.visc_length = visc_length;
+
   tc.carrier = cs_lagr_get_carrier_bundle_view(cs_get_lagr_extra_module(), 0);
 
   return tc;
@@ -4458,6 +4470,75 @@ _reflect(const cs_real_t  n[3],
   const cs_real_t tmp = 2. * cs_math_3_dot_product(v, n);
   for (int k = 0; k < 3; k++)
     v[k] -= tmp * n[k];
+}
+
+/*----------------------------------------------------------------------------
+ * Update the closest deposition face and wall-normal distance (y+) of a
+ * particle in a cell, and project its velocity seen in the near-wall
+ * region (same treatment as cs_lagr_test_wall_cell and _local_propagation
+ * for the deposition model).
+ *
+ * parameters:
+ *   tc       <-- device tracking context
+ *   pv       <-- particle view
+ *   p_id     <-- particle id
+ *   cell_id  <-- current cell id
+ *----------------------------------------------------------------------------*/
+
+CS_F_HOST_DEVICE static inline void
+_track_wall_cell(const _track_context_t         &tc,
+                 const cs::lagr::particle_view  &pv,
+                 cs_lnum_t                       p_id,
+                 cs_lnum_t                       cell_id)
+{
+  cs_real_t yplus = 10000;
+  cs_lnum_t face_id = -1;
+
+  const cs_real_t *particle_coord = pv.coords(p_id);
+
+  for (cs_lnum_t i = tc.cell_b_faces_idx[cell_id];
+       i < tc.cell_b_faces_idx[cell_id + 1];
+       i++) {
+    const cs_lnum_t f_id = tc.cell_b_faces[i];
+    const char b_type = tc.b_type[f_id];
+    if (   b_type == CS_LAGR_DEPO1
+        || b_type == CS_LAGR_DEPO2
+        || b_type == CS_LAGR_DEPO_DLVO) {
+      const cs_nreal_t *normal = tc.b_face_u_normal[f_id];
+      const cs_real_t dist_norm
+        =   cs::abs(cs_math_3_distance_dot_product(tc.b_face_cog[f_id],
+                                                   particle_coord,
+                                                   normal))
+          / tc.visc_length[f_id];
+      if (dist_norm < yplus) {
+        yplus = dist_norm;
+        face_id = f_id;
+      }
+    }
+  }
+
+  pv.attr_real(p_id, CS_LAGR_YPLUS) = yplus;
+  pv.attr_lnum(p_id, CS_LAGR_NEIGHBOR_FACE_ID) = face_id;
+
+  if (yplus < 100.) {
+    cs_real_t *particle_velocity_seen = pv.velocity_seen(p_id);
+    const cs_nreal_t *normal = tc.b_face_u_normal[face_id];
+    for (int phase_id = 0; phase_id < tc.carrier.n_phases; phase_id++) {
+      const cs::lagr::carrier_view &f = tc.carrier.phase[phase_id];
+      cs_real_t fluid_vel[3], fluid_vel_proj[3];
+      for (int i = 0; i < 3; i++)
+        fluid_vel[i] = f.vel(cell_id, i);
+      /* (V . n) * n */
+      const cs_real_t v_dot_n
+        = cs_math_3_dot_product(particle_velocity_seen + 3 * phase_id,
+                                normal);
+      /* tangential projection to the wall: (Id -n (x) n) U */
+      cs_math_3_orthogonal_projection(normal, fluid_vel, fluid_vel_proj);
+      for (int i = 0; i < 3; i++)
+        particle_velocity_seen[3 * phase_id + i] =   v_dot_n * normal[i]
+                                                   + fluid_vel_proj[i];
+    }
+  }
 }
 
 /*----------------------------------------------------------------------------
@@ -4607,6 +4688,11 @@ _track_particle(const _track_context_t         &tc,
       return true;
     }
 
+    /* Deposition model: particle entering a local cell */
+
+    if (tc.deposition && pv.attr_real(p_id, CS_LAGR_YPLUS) < 0.)
+      _track_wall_cell(tc, pv, p_id, cell_id);
+
     /* Loop on faces to see if the particle trajectory crosses it */
 
     cs_lnum_t exit_face = -1; /* id in [interior faces + boundary faces] */
@@ -4710,6 +4796,10 @@ _track_particle(const _track_context_t         &tc,
         return true;
       }
 
+      /* Deposition model: update in the new cell */
+      if (tc.deposition)
+        _track_wall_cell(tc, pv, p_id, cell_id);
+
     }
     else if (exit_face >= tc.n_i_faces) {
 
@@ -4762,7 +4852,6 @@ _track_dispatch_is_available(const cs_lagr_event_set_t  *events)
           && time_scheme->cell_wise_integ == 0
           && time_scheme->t_order == 1
           && time_scheme->max_perio_or_rank_crossed > 1
-          && lagr_model->deposition <= 0
           && lagr_model->physical_model == CS_LAGR_PHYS_OFF
           && events == nullptr
           && cs_glob_lagr_boundary_interactions->has_part_impact_nbr == 0);
@@ -4775,6 +4864,7 @@ _track_dispatch_is_available(const cs_lagr_event_set_t  *events)
  * parameters:
  *   p_set           <-> particle set
  *   particle_range  <-- range of particles to track
+ *   visc_length     <-- viscous layer thickness (per boundary face)
  *
  * returns:
  *   number of particles left to the host tracking
@@ -4782,7 +4872,8 @@ _track_dispatch_is_available(const cs_lagr_event_set_t  *events)
 
 static cs_gnum_t
 _track_dispatch(cs_lagr_particle_set_t  &p_set,
-                const cs_lnum_t          particle_range[2])
+                const cs_lnum_t          particle_range[2],
+                const cs_real_t          visc_length[])
 {
   CS_PROFILE_FUNC_RANGE();
 
@@ -4798,7 +4889,7 @@ _track_dispatch(cs_lagr_particle_set_t  &p_set,
 
   _track_context_t *_tc = nullptr;
   CS_MALLOC_HD(_tc, 1, _track_context_t, cs_alloc_mode);
-  new (_tc) _track_context_t(_track_context_build());
+  new (_tc) _track_context_t(_track_context_build(visc_length));
   const _track_context_t *tc = _tc;
 
   cs_gnum_t n_host = 0;
@@ -5521,6 +5612,7 @@ _cw_dispatch_is_available(const cs_lagr_event_set_t  *events)
  * parameters:
  *   p_set           <-> particle set
  *   particle_range  <-- range of particles to propagate
+ *   visc_length     <-- viscous layer thickness (per boundary face)
  *   car_ctx         <-- characteristics context (fields at previous step)
  *   sde_ctx         <-- SDE context
  *
@@ -5531,6 +5623,7 @@ _cw_dispatch_is_available(const cs_lagr_event_set_t  *events)
 static cs_gnum_t
 _cw_dispatch(cs_lagr_particle_set_t       &p_set,
              const cs_lnum_t               particle_range[2],
+             const cs_real_t               visc_length[],
              const cs_lagr_car_context_t  &car_ctx,
              const cs_lagr_sde_context_t  &sde_ctx)
 {
@@ -5555,7 +5648,7 @@ _cw_dispatch(cs_lagr_particle_set_t       &p_set,
   CS_MALLOC_HD(_car_ctx, 1, cs_lagr_car_context_t, cs_alloc_mode);
   CS_MALLOC_HD(_sde_ctx, 1, cs_lagr_sde_context_t, cs_alloc_mode);
   CS_MALLOC_HD(_cw, 1, _cw_context_t, cs_alloc_mode);
-  new (_tc) _track_context_t(_track_context_build());
+  new (_tc) _track_context_t(_track_context_build(visc_length));
   new (_car_ctx) cs_lagr_car_context_t(car_ctx);
   new (_sde_ctx) cs_lagr_sde_context_t(sde_ctx);
 
@@ -6126,7 +6219,8 @@ cs_lagr_integ_track_particles(const cs_real_t  visc_length[],
     bool host_propagation = true;
 
     if (track_on_device && displacement_step_id == 0) {
-      cs_gnum_t n_host = _track_dispatch(p_set, particle_range);
+      cs_gnum_t n_host = _track_dispatch(p_set, particle_range,
+                                         visc_length);
       {
         CS_PROFILE_RANGE("lagr_particles_d2h");
         p_set.prefetch_d2h(p_set.n_particles);
@@ -6134,7 +6228,7 @@ cs_lagr_integ_track_particles(const cs_real_t  visc_length[],
       host_propagation = (n_host > 0);
     }
     else if (cw_on_device && displacement_step_id == 0) {
-      cs_gnum_t n_host = _cw_dispatch(p_set, particle_range,
+      cs_gnum_t n_host = _cw_dispatch(p_set, particle_range, visc_length,
                                       car_ctx_prev, sde_ctx);
       {
         CS_PROFILE_RANGE("lagr_particles_d2h");
