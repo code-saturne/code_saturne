@@ -6265,15 +6265,17 @@ cs_lagr_integ_track_particles(const cs_real_t  visc_length[],
     if (   cs_glob_lagr_time_scheme->iilagr == CS_LAGR_TWOWAY_COUPLING
         && cs_glob_lagr_time_scheme->t_order == 1) {
       cs_lagr_coupling_initialize();
-      for (cs_lnum_t p_id = 0; p_id < p_set.n_particles; p_id++) {
-        cs_lagr_coupling_increment_part_contrib(p_set,
-                                                p_id,
-                                                dtp,
-                                                false,
-                                                list_taup[p_id],
-                                                list_force_p[p_id],
-                                                list_tempct[p_id]);
-
+      if (! cs_lagr_coupling_increment_all(p_set, dtp, list_taup,
+                                           list_force_p, list_tempct)) {
+        for (cs_lnum_t p_id = 0; p_id < p_set.n_particles; p_id++) {
+          cs_lagr_coupling_increment_part_contrib(p_set,
+                                                  p_id,
+                                                  dtp,
+                                                  false,
+                                                  list_taup[p_id],
+                                                  list_force_p[p_id],
+                                                  list_tempct[p_id]);
+        }
       }
       CS_FREE(list_taup);
       CS_FREE(list_force_p);

@@ -463,6 +463,257 @@ cs_lagr_coupling_increment_part_contrib(cs_lagr_particle_set_t       &p_set,
 
 /*----------------------------------------------------------------------------*/
 /*!
+ * \brief  Increment the source terms for Lagrangian 2-way coupling with the
+ *         contributions of all particles (non cell-wise scheme, first
+ *         order), in a dispatch loop over cells.
+ *
+ * Each cell processes the particles starting the time step in it in the
+ * same order as successive calls to cs_lagr_coupling_increment_part_contrib
+ * (with the same formulas), so that the results are identical. Source
+ * terms must have just been initialized (cs_lagr_coupling_initialize).
+ *
+ * \param[in]  p_set         particle set
+ * \param[in]  dt_part       time step associated to the particles
+ * \param[in]  list_taup     dynamic characteristic times
+ * \param[in]  list_force_p  forces per mass unit on particles (m/s^2)
+ * \param[in]  list_tempct   thermal characteristic times
+ *
+ * \return  true if done, false if not available (radiative transfer with
+ *          the heat model, or particle loops not on device)
+ */
+/*----------------------------------------------------------------------------*/
+
+bool
+cs_lagr_coupling_increment_all(cs_lagr_particle_set_t  &p_set,
+                               const cs_real_t          dt_part,
+                               const cs_real_t          list_taup[],
+                               const cs_real_3_t        list_force_p[],
+                               const cs_real_2_t        list_tempct[])
+{
+  const cs_lagr_extra_module_t *extra = cs_glob_lagr_extra_module;
+  const cs_lagr_source_terms_t *lag_st = cs_glob_lagr_source_terms;
+  const cs_lagr_model_t *lagr_model = cs_glob_lagr_model;
+  const cs_lagr_specific_physics_t *sp = cs_glob_lagr_specific_physics;
+
+  const bool solve_heat_t
+    = (   lagr_model->physical_model == CS_LAGR_PHYS_HEAT
+       && sp->solve_temperature == 1);
+
+  if (   cs_glob_lagr_time_scheme->particles_on_device <= 0
+      || cs_glob_lagr_time_scheme->t_order != 1
+      || (solve_heat_t && extra->radiative_model > 0))
+    return false;
+
+  CS_PROFILE_FUNC_RANGE();
+
+  const cs_mesh_t *m = cs_glob_mesh;
+  const cs_mesh_quantities_t *mq = cs_glob_mesh_quantities;
+  const cs_lnum_t n_cells = m->n_cells;
+  const cs_lnum_t n_particles = p_set.n_particles;
+
+  /* Active source terms (same conditions as
+     cs_lagr_coupling_increment_part_contrib) */
+
+  const bool st_dyn = (lag_st->has_twoway_dyn == 1);
+  const bool st_k = (   extra->itytur == 2 || extra->itytur == 4
+                     || extra->itytur == 5
+                     || extra->iturb == CS_TURB_K_OMEGA);
+  const bool st_rij = (!st_k && extra->itytur == 3);
+  const bool microphys_ctwr
+    = (   cs_glob_atmo_option->lagrangian_microphysics == 1
+       && lagr_model->physical_model == CS_LAGR_PHYS_CTWR);
+  const cs_real_t bulk_d_max = cs_glob_atmo_option->bulk_droplet_d_max;
+  const bool st_mass
+    = (    lag_st->has_twoway_mass == 1
+       && (   sp->solve_mass == 1 || sp->solve_diameter == 1
+           || lagr_model->physical_model == CS_LAGR_PHYS_CTWR));
+  const bool st_evap = (lag_st->t_st_evap != nullptr);
+  const bool st_thermal
+    = (    lag_st->has_twoway_thermal == 1
+       && (   solve_heat_t
+           || lagr_model->physical_model == CS_LAGR_PHYS_COAL
+           || lagr_model->physical_model == CS_LAGR_PHYS_CTWR));
+
+  const cs_real_t dtp = cs_glob_lagr_time_step->dtp;
+  const cs_real_t *cell_f_vol = mq->cell_vol;
+  const int *c_disable_flag = mq->c_disable_flag;
+  const cs_lnum_t has_dc = mq->has_disable_flag;
+  const cs::lagr::particle_view pv = p_set.view();
+
+  cs_dispatch_context ctx;
+  ctx.set_use_gpu(true);
+
+  /* Stable ordering of particles by starting cell (on host) */
+
+  cs_lnum_t *p_cell = nullptr, *cell_s = nullptr, *cell_e = nullptr;
+  cs_lnum_t *order = nullptr;
+  CS_MALLOC_HD(p_cell, n_particles, cs_lnum_t, cs_alloc_mode);
+  CS_MALLOC_HD(cell_s, n_cells, cs_lnum_t, cs_alloc_mode);
+  CS_MALLOC_HD(cell_e, n_cells, cs_lnum_t, cs_alloc_mode);
+  CS_MALLOC_HD(order, n_particles, cs_lnum_t, cs_alloc_mode);
+
+  ctx.parallel_for(n_particles, [=] CS_F_HOST_DEVICE (cs_lnum_t p_id) {
+    p_cell[p_id] = pv.cell_id_prev(p_id);
+  });
+  ctx.wait();
+  cs_lagr_prefetch_d2h(p_cell, n_particles * sizeof(cs_lnum_t));
+
+  for (cs_lnum_t c_id = 0; c_id < n_cells; c_id++)
+    cell_e[c_id] = 0;
+  for (cs_lnum_t p_id = 0; p_id < n_particles; p_id++)
+    cell_e[p_cell[p_id]] += 1;
+  cs_lnum_t shift = 0;
+  for (cs_lnum_t c_id = 0; c_id < n_cells; c_id++) {
+    cell_s[c_id] = shift;
+    shift += cell_e[c_id];
+    cell_e[c_id] = cell_s[c_id];
+  }
+  for (cs_lnum_t p_id = 0; p_id < n_particles; p_id++) {
+    const cs_lnum_t c_id = p_cell[p_id];
+    order[cell_e[c_id]] = p_id;
+    cell_e[c_id] += 1;
+  }
+
+  cs_lagr_prefetch_h2d(cell_s, n_cells * sizeof(cs_lnum_t));
+  cs_lagr_prefetch_h2d(cell_e, n_cells * sizeof(cs_lnum_t));
+  cs_lagr_prefetch_h2d(order, n_particles * sizeof(cs_lnum_t));
+
+  /* Accumulators per cell: volp, volm, st_vel (3), st_imp_vel, st_k,
+     st_rij (6), st_p, st_evap, st_t_e, st_t_i */
+
+  const int n_acc = 17;
+  cs_real_t *acc = nullptr;
+  CS_MALLOC_HD(acc, (size_t)n_cells * n_acc, cs_real_t, cs_alloc_mode);
+
+  ctx.parallel_for(n_cells, [=] CS_F_HOST_DEVICE (cs_lnum_t c_id) {
+
+    const int iv2t[6] = {0, 1, 2, 0, 1, 0};
+    const int jv2t[6] = {0, 1, 2, 1, 2, 2};
+
+    cs_real_t a[17];
+    for (int j = 0; j < 17; j++)
+      a[j] = 0.;
+
+    if (has_dc * c_disable_flag[has_dc * c_id] == 0) {
+
+      const cs_real_t dvol = 1. / cell_f_vol[c_id];
+
+      for (cs_lnum_t k = cell_s[c_id]; k < cell_e[c_id]; k++) {
+
+        const cs_lnum_t p_id = order[k];
+
+        const cs_real_t p_stat_w = pv.stat_weight(p_id);
+        const cs_real_t *p_vel = pv.velocity(p_id);
+        const cs_real_t *prev_p_vel = pv.velocity_prev(p_id);
+        const cs_real_t p_mass = pv.mass(p_id);
+        const cs_real_t prev_p_mass = pv.attr_n_real(p_id, 1, CS_LAGR_MASS);
+        const cs_real_t taup = list_taup[p_id];
+        const cs_real_t *force_p = list_force_p[p_id];
+
+        const cs_real_t rel_dt = dt_part / dtp;
+        const cs_real_t aux1 = dt_part / taup;
+        const cs_real_t tsfext = (1.0 - exp(-aux1)) * p_mass * taup;
+
+        cs_real_t auxl[3];
+        for (int i = 0; i < 3; i++)
+          auxl[i] = p_stat_w * (  (  p_mass * p_vel[i]
+                                   - prev_p_mass * prev_p_vel[i])
+                                - force_p[i] * tsfext) / dtp * rel_dt;
+
+        if (st_dyn) {
+          const cs_real_t prev_p_diam
+            = pv.attr_n_real(p_id, 1, CS_LAGR_DIAMETER);
+          a[0] += p_stat_w * cs_math_pi * pow(prev_p_diam, 3) / 6.0 * rel_dt;
+          a[1] += p_stat_w * prev_p_mass * rel_dt;
+          for (int i = 0; i < 3; i++)
+            a[2+i] -= dvol * auxl[i];
+          a[5] -= 2.0 * dvol * p_stat_w * p_mass / taup * rel_dt;
+
+          const cs_real_t *prev_vel_s = pv.velocity_seen_prev(p_id);
+          const cs_real_t *new_vel_s = pv.velocity_seen(p_id);
+          const cs_real_t vel_s[3] = {0.5 * (prev_vel_s[0] + new_vel_s[0]),
+                                      0.5 * (prev_vel_s[1] + new_vel_s[1]),
+                                      0.5 * (prev_vel_s[2] + new_vel_s[2])};
+          if (st_k)
+            a[6] -= dvol * cs_math_3_dot_product(vel_s, auxl);
+          else if (st_rij) {
+            for (int ij = 0; ij < 6; ij++) {
+              const int i = iv2t[ij];
+              const int j = jv2t[ij];
+              a[7+ij] -= (vel_s[i] * auxl[j] + vel_s[j] * auxl[i])*dvol;
+            }
+          }
+        }
+
+        const bool is_bulk_droplet
+          = (microphys_ctwr && (pv.diameter(p_id) <= bulk_d_max));
+
+        if (st_mass && !is_bulk_droplet)
+          a[13] += - p_stat_w * (p_mass - prev_p_mass) / dtp * dvol * rel_dt;
+
+        if (st_evap && !is_bulk_droplet)
+          a[14] += - p_stat_w * (p_mass - prev_p_mass) / dtp * dvol * rel_dt;
+
+        if (st_thermal) {
+          const cs_real_t p_cp = pv.attr_n_real(p_id, 0, CS_LAGR_CP);
+          const cs_real_t prev_p_cp = pv.attr_n_real(p_id, 1, CS_LAGR_CP);
+          const cs_real_t p_tmp = pv.attr_n_real(p_id, 0, CS_LAGR_TEMPERATURE);
+          const cs_real_t prev_p_tmp
+            = pv.attr_n_real(p_id, 1, CS_LAGR_TEMPERATURE);
+          a[15] += - (p_mass * p_tmp * p_cp
+                      - prev_p_mass * prev_p_tmp * prev_p_cp
+                     ) / dtp * p_stat_w * dvol * rel_dt;
+          a[16] += p_stat_w * p_mass * p_cp * dvol
+                   / list_tempct[p_id][0] * rel_dt;
+        }
+      }
+    }
+
+    for (int j = 0; j < 17; j++)
+      acc[(size_t)17*c_id + j] = a[j];
+  });
+  ctx.wait();
+
+  cs_lagr_prefetch_d2h(acc, (size_t)n_cells * n_acc * sizeof(cs_real_t));
+
+  /* Add to source terms (initialized to zero) */
+
+  for (cs_lnum_t c_id = 0; c_id < n_cells; c_id++) {
+    const cs_real_t *a = acc + (size_t)n_acc*c_id;
+    if (st_dyn) {
+      lag_st->volp[c_id] += a[0];
+      lag_st->volm[c_id] += a[1];
+      for (int i = 0; i < 3; i++)
+        lag_st->t_st_vel[c_id][i] += a[2+i];
+      lag_st->t_st_imp_vel[c_id] += a[5];
+      if (st_k)
+        lag_st->t_st_k[c_id] += a[6];
+      else if (st_rij) {
+        for (int ij = 0; ij < 6; ij++)
+          lag_st->t_st_rij[c_id][ij] += a[7+ij];
+      }
+    }
+    if (st_mass)
+      lag_st->t_st_p[c_id] += a[13];
+    if (st_evap)
+      lag_st->t_st_evap[c_id] += a[14];
+    if (st_thermal) {
+      lag_st->t_st_t_e[c_id] += a[15];
+      lag_st->t_st_t_i[c_id] += a[16];
+    }
+  }
+
+  CS_FREE(acc);
+  CS_FREE(order);
+  CS_FREE(cell_e);
+  CS_FREE(cell_s);
+  CS_FREE(p_cell);
+
+  return true;
+}
+
+/*----------------------------------------------------------------------------*/
+/*!
  * \brief  Finalize source terms for Lagrangian 2-way coupling by treating
  *         cell-attached properties.
  *

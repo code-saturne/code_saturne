@@ -88,6 +88,37 @@ cs_lagr_coupling_increment_part_contrib(cs_lagr_particle_set_t       &p_set,
                                         const cs_real_t               taup,
                                         const cs_real_3_t             force_p,
                                         const cs_real_2_t             tempct);
+#endif
+
+/*----------------------------------------------------------------------------*/
+/*!
+ * \brief  Increment the source terms for Lagrangian 2-way coupling with the
+ *         contributions of all particles (non cell-wise scheme, first
+ *         order), in a dispatch loop over cells.
+ *
+ * Each cell processes the particles starting the time step in it in the
+ * same order as successive calls to cs_lagr_coupling_increment_part_contrib
+ * (with the same formulas), so that the results are identical. Source
+ * terms must have just been initialized (cs_lagr_coupling_initialize).
+ *
+ * \param[in]  p_set         particle set
+ * \param[in]  dt_part       time step associated to the particles
+ * \param[in]  list_taup     dynamic characteristic times
+ * \param[in]  list_force_p  forces per mass unit on particles (m/s^2)
+ * \param[in]  list_tempct   thermal characteristic times
+ *
+ * \return  true if done, false if not available (radiative transfer with
+ *          the heat model, or particle loops not on device)
+ */
+/*----------------------------------------------------------------------------*/
+
+#if defined(__cplusplus)
+bool
+cs_lagr_coupling_increment_all(cs_lagr_particle_set_t  &p_set,
+                               const cs_real_t          dt_part,
+                               const cs_real_t          list_taup[],
+                               const cs_real_3_t        list_force_p[],
+                               const cs_real_2_t        list_tempct[]);
 #endif // defined(__cplusplus)
 
 /*----------------------------------------------------------------------------*/
