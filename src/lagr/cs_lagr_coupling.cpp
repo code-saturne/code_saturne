@@ -66,6 +66,7 @@
 #include "atmo/cs_atmo.h"
 #include "lagr/cs_lagr.h"
 #include "lagr/cs_lagr_particle.h"
+#include "lagr/cs_lagr_tracking.h"
 
 /*----------------------------------------------------------------------------
  *  Header for the current file
@@ -499,7 +500,7 @@ cs_lagr_coupling_increment_all(cs_lagr_particle_set_t  &p_set,
     = (   lagr_model->physical_model == CS_LAGR_PHYS_HEAT
        && sp->solve_temperature == 1);
 
-  if (   cs_glob_lagr_time_scheme->particles_on_device <= 0
+  if (   !cs_lagr_tracking_loops_on_device()
       || cs_glob_lagr_time_scheme->t_order != 1
       || (solve_heat_t && extra->radiative_model > 0))
     return false;

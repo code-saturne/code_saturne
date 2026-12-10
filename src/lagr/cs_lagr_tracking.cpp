@@ -220,6 +220,10 @@ typedef enum {
 
 } _work_buf_id_t;
 
+/* Particle loops on device at the current time step */
+
+static bool  _loops_on_device = false;
+
 static unsigned char    *_work_buf_p[_N_WORK_BUFS];
 static size_t            _work_buf_size[_N_WORK_BUFS];
 static cs_alloc_mode_t   _work_buf_mode[_N_WORK_BUFS];
@@ -961,6 +965,59 @@ _lagr_compute_rv_gaussian(cs_lagr_particle_set_t     &p_set,
       br_gaus[id] = 0.;
   }
 
+}
+
+/*----------------------------------------------------------------------------
+ * Decide whether particle loops run on device at the current time step.
+ *
+ * With particle loops on device, they remain on host if the (global)
+ * number of particles is below device_min_particles, or, with the
+ * deposition model, if the fraction of particles in the near-wall region
+ * (near-wall sub-model on host) exceeds device_max_near_wall_fraction.
+ * Particle data is on host at this stage.
+ *
+ * parameters:
+ *   p_set  <-- particle set
+ *
+ * returns:
+ *   true if particle loops run on device
+ *----------------------------------------------------------------------------*/
+
+static bool
+_decide_loops_on_device(const cs_lagr_particle_set_t  &p_set)
+{
+  const cs_lagr_time_scheme_t *ts = cs_glob_lagr_time_scheme;
+
+  if (ts->particles_on_device <= 0)
+    return false;
+
+  cs_gnum_t counts[2] = {(cs_gnum_t)p_set.n_particles, 0};
+
+  if (cs_glob_lagr_model->deposition > 0) {
+    for (cs_lnum_t p_id = 0; p_id < p_set.n_particles; p_id++) {
+      const cs_lnum_t face_id
+        = cs_lagr_particles_get_lnum(&p_set, p_id, CS_LAGR_NEIGHBOR_FACE_ID);
+      const cs_real_t yplus
+        = cs_lagr_particles_get_real(&p_set, p_id, CS_LAGR_YPLUS);
+      const int depo_flags
+        = cs_lagr_particles_get_flag(&p_set, p_id,
+                                     CS_LAGR_PART_DEPOSITION_FLAGS);
+      if (face_id > -1 && (yplus <= 100.0 || depo_flags != 0))
+        counts[1] += 1;
+    }
+  }
+
+  cs_parall_counter(counts, 2);
+
+  if (counts[0] < ts->device_min_particles)
+    return false;
+
+  if (   cs_glob_lagr_model->deposition > 0
+      &&   (double)counts[1]
+         > ts->device_max_near_wall_fraction * (double)counts[0])
+    return false;
+
+  return true;
 }
 
 /*----------------------------------------------------------------------------
@@ -4039,8 +4096,7 @@ _initialize_displacement(cs_lagr_particle_set_t  &p_set,
 
   /* Rotor-stator rotation matrices are host arrays */
   cs_dispatch_context ctx;
-  ctx.set_use_gpu(   cs_glob_lagr_time_scheme->particles_on_device > 0
-                  && cell_rotor_num == nullptr);
+  ctx.set_use_gpu(_loops_on_device && cell_rotor_num == nullptr);
   const cs_real_34_t *_rot_m = rot_m;
 
   ctx.parallel_for(n_p, [=] CS_F_HOST_DEVICE (cs_lnum_t i) {
@@ -4199,7 +4255,7 @@ _sde_dispatch_is_available(void)
 {
   const cs_lagr_model_t *lagr_model = cs_glob_lagr_model;
 
-  return (   cs_glob_lagr_time_scheme->particles_on_device > 0
+  return (   _loops_on_device
           && cs_glob_lagr_time_scheme->t_order == 1
           && lagr_model->cs_used == 1
           && lagr_model->shape == CS_LAGR_SHAPE_SPHERE_MODEL
@@ -4935,7 +4991,7 @@ _track_dispatch_is_available(const cs_lagr_event_set_t  *events)
   const cs_lagr_model_t *lagr_model = cs_glob_lagr_model;
   const cs_lagr_time_scheme_t *time_scheme = cs_glob_lagr_time_scheme;
 
-  return (   time_scheme->particles_on_device > 0
+  return (   _loops_on_device
           && time_scheme->cell_wise_integ == 0
           && time_scheme->t_order == 1
           && time_scheme->max_perio_or_rank_crossed > 1
@@ -6043,8 +6099,10 @@ cs_lagr_integ_track_particles(const cs_real_t  visc_length[],
      whole before the device loops, and back before the (host) tracking,
      rather than migrated page by page on access */
 
-  const bool particles_on_device
-    = (cs_glob_lagr_time_scheme->particles_on_device > 0);
+  /* Particle loops on device at this time step */
+  _loops_on_device = (resol_sde) ? _decide_loops_on_device(p_set) : false;
+
+  const bool particles_on_device = _loops_on_device;
 
   if (particles_on_device) {
     CS_PROFILE_RANGE("lagr_particles_h2d");
@@ -6730,6 +6788,22 @@ cs_lagr_tracking_finalize(void)
 #if defined(HAVE_MPI)
   if (cs_glob_n_ranks > 1)  _delete_particle_datatypes();
 #endif
+}
+
+/*----------------------------------------------------------------------------*/
+/*!
+ * \brief Return whether particle loops run on device at the current time
+ *        step (see cs_lagr_time_scheme_t::particles_on_device,
+ *        device_min_particles and device_max_near_wall_fraction).
+ *
+ * \return  true if particle loops run on device
+ */
+/*----------------------------------------------------------------------------*/
+
+bool
+cs_lagr_tracking_loops_on_device(void)
+{
+  return _loops_on_device;
 }
 
 /*----------------------------------------------------------------------------*/

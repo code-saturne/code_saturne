@@ -132,6 +132,19 @@ cs_lagr_integ_track_particles(const cs_real_t  visc_length[],
 void
 cs_lagr_tracking_finalize(void);
 
+/*----------------------------------------------------------------------------*/
+/*!
+ * \brief Return whether particle loops run on device at the current time
+ *        step (see cs_lagr_time_scheme_t::particles_on_device,
+ *        device_min_particles and device_max_near_wall_fraction).
+ *
+ * \return  true if particle loops run on device
+ */
+/*----------------------------------------------------------------------------*/
+
+bool
+cs_lagr_tracking_loops_on_device(void);
+
 #if defined(__cplusplus)
 
 /*=============================================================================

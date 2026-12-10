@@ -4208,7 +4208,7 @@ static bool
 _update_all_incr_dispatch(cs_lagr_particle_set_t  &p_set,
                           const cs_time_step_t    *ts)
 {
-  if (   cs_glob_lagr_time_scheme->particles_on_device <= 0
+  if (   !cs_lagr_tracking_loops_on_device()
       || cs_glob_lagr_time_scheme->cell_wise_integ != 0)
     return false;
 

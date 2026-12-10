@@ -638,6 +638,14 @@ cs_lagr_log_setup(void)
      _status(cs_glob_lagr_model->failsafe_mode),
      _status(cs_glob_lagr_time_scheme->particles_on_device));
 
+  if (cs_glob_lagr_time_scheme->particles_on_device > 0)
+    cs_log_printf
+      (CS_LOG_SETUP,
+       _("    Min. particles for loops on device:           %llu\n"
+         "    Max. near-wall fraction for loops on device:  %g\n"),
+       (unsigned long long)cs_glob_lagr_time_scheme->device_min_particles,
+       cs_glob_lagr_time_scheme->device_max_near_wall_fraction);
+
   cs_log_printf
     (CS_LOG_SETUP,
      _("\n  Trajectory/particle postprocessing options:\n"));

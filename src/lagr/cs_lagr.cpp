@@ -197,7 +197,9 @@ static cs_lagr_time_scheme_t _lagr_time_scheme
      .cell_wise_integ = 1,
      .max_track_propagation_loops = 100,
      .max_perio_or_rank_crossed = 100,
-     .particles_on_device = 0
+     .particles_on_device = 0,
+     .device_min_particles = 10000,
+     .device_max_near_wall_fraction = 0.5
   };
 
 /* Main Lagrangian physical model parameters */

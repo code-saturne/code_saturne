@@ -306,6 +306,16 @@ typedef struct {
    *  where and in which order particles are processed. */
   int particles_on_device;
 
+  /*! with particle loops on device, minimum (global) number of particles
+   *  for a time step to run them on device (default 10000); below, the
+   *  transfers and kernel launches are not worthwhile */
+  cs_gnum_t device_min_particles;
+
+  /*! with particle loops on device and the deposition model, maximum
+   *  fraction of particles in the near-wall region (handled on host) for a
+   *  time step to run them on device (default 0.5) */
+  cs_real_t device_max_near_wall_fraction;
+
 } cs_lagr_time_scheme_t;
 
 /*! Main physical model parameters for the Lagrangian module */
