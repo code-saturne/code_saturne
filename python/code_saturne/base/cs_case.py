@@ -2340,10 +2340,29 @@ class case:
             else:
                 self.init_prepared_data()
 
+            # -------------------------
+            # Check if run is necessary
+            # -------------------------
+            # Done here because compute is updated in "prepare_data" function
+            n_dom_runs = 0
+            for d in self.domains:
+                if d.exec_solver:
+                    n_dom_runs += 1
+
+            # If only some of domains are not in compute mode, raise error
+            if n_dom_runs != 0 and n_dom_runs != len(self.domains):
+                sys.stderr.write("At least one of the compute domains is not in compute mode")
+                retcode = 1
+
+            # If no compute ensure solver does not run
+            if n_dom_runs == 0:
+                stages['run_solver'] = False
+
             if stages['initialize'] and  retcode == 0:
                 retcode = self.preprocess(n_procs,
                                           n_threads,
                                           mpiexec_options)
+
             if stages['run_solver'] == True and retcode == 0:
                 self.run_solver()
 
