@@ -2073,13 +2073,14 @@ _velocity_prediction(const cs_mesh_t             *m,
       c_st_vel = (cs_real_3_t *)cs_field_by_id(istprv)->val;
   }
 
-  /* Get user source terms */
+  /* Get user source terms (filled on host by the GUI and user functions,
+     so not allocated on device only) */
   cs_field_t *f = cs_field_by_name_try("velocity_source_term_exp");
   cs_real_3_t *loctsexp = nullptr, *tsexp = nullptr;
   if (f != nullptr)
     tsexp = (cs_real_3_t *)f->val;
   else {
-    CS_MALLOC_HD(loctsexp, n_cells_ext, cs_real_3_t, cs_alloc_mode_device);
+    CS_MALLOC_HD(loctsexp, n_cells_ext, cs_real_3_t, cs_alloc_mode);
     tsexp = loctsexp;
   }
 
@@ -2088,7 +2089,7 @@ _velocity_prediction(const cs_mesh_t             *m,
   if (f != nullptr)
     tsimp = (cs_real_33_t *)f->val;
   else {
-    CS_MALLOC_HD(loctsimp, n_cells_ext, cs_real_33_t, cs_alloc_mode_device);
+    CS_MALLOC_HD(loctsimp, n_cells_ext, cs_real_33_t, cs_alloc_mode);
     tsimp = loctsimp;
   }
 
