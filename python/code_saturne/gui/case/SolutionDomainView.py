@@ -918,7 +918,7 @@ class SolutionDomainView(QWidget, Ui_SolutionDomainForm):
 
         self.modelArg_cs_verif.setItem(str_model=self.case['run_type'])
 
-        if self.mesh_input != None:
+        if self.mesh_input != None or self.mesh_origin == "mesh_cartesian":
             self.modelArg_cs_verif.disableItem(str_model='none')
         else:
             self.modelArg_cs_verif.enableItem(str_model='none')
