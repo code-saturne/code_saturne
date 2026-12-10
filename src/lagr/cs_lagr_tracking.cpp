@@ -5028,9 +5028,15 @@ _cw_record_copy(const _cw_context_t            &cw,
  * Integrate the SDEs of a particle (1st order), on host or device (same as
  * _integ_particle_quantities in the configuration of the device
  * propagation).
+ *
+ * With the deposition model, particles in the near-wall region or
+ * deposited are not handled (near-wall sub-model on host).
+ *
+ * returns:
+ *   true if the particle was integrated, false if left to the host
  *----------------------------------------------------------------------------*/
 
-CS_F_HOST_DEVICE static inline void
+CS_F_HOST_DEVICE static inline bool
 _cw_integ_particle(const _cw_context_t            &cw,
                    const cs::lagr::particle_view  &pv,
                    cs_lnum_t                       p_id,
@@ -5044,6 +5050,18 @@ _cw_integ_particle(const _cw_context_t            &cw,
                    const cs_real_t                 force_p[3],
                    const cs_real_t                 beta[3])
 {
+  /* Deposition model: standard model outside the near-wall region (see
+     _sde_vels_pos_time_integ_depot, interface at y+ = 100) */
+  if (cw.tc->deposition) {
+    const cs_lnum_t face_id = pv.attr_lnum(p_id, CS_LAGR_NEIGHBOR_FACE_ID);
+    const cs_real_t yplus = pv.attr_real(p_id, CS_LAGR_YPLUS);
+    const int depo_flags = pv.flag(p_id, CS_LAGR_PART_DEPOSITION_FLAGS);
+    if (face_id < 0 || (yplus > 100.0 && depo_flags == 0))
+      pv.attr_lnum(p_id, CS_LAGR_MARKO_VALUE) = CS_LAGR_COHERENCE_STRUCT_BULK;
+    else
+      return false;
+  }
+
   cs_real_t coords[3], vel[3], vel_seen[3];
   cs::lagr::sde_vels_pos_1st_order(*cw.sde, pv, p_id, dt_part, 1,
                                    taup, tlag, piil, bx, vagaus,
@@ -5058,6 +5076,8 @@ _cw_integ_particle(const _cw_context_t            &cw,
     part_vel[i] = vel[i];
     part_vel_seen[i] = vel_seen[i];
   }
+
+  return true;
 }
 
 /*----------------------------------------------------------------------------
@@ -5068,7 +5088,8 @@ _cw_integ_particle(const _cw_context_t            &cw,
  * Only the configuration checked by _cw_dispatch_is_available is handled,
  * with interior faces without internal condition, symmetry and rebound
  * boundary faces. In any other situation (other boundary type, internal
- * condition, imposed motion, tracking error or loop limit), false is
+ * condition, imposed motion, near-wall region with the deposition model,
+ * tracking error or loop limit), false is
  * returned: the caller restores the particle, which is then propagated
  * from the start by _local_propagation, with the same random draws.
  *
@@ -5234,8 +5255,9 @@ _cw_propagate_particle(const _cw_context_t            &cw,
 
       if (p_info->tracking_step_id == CS_LAGR_TRACK_STEP_VIRTUAL_PARTNER) {
         dt_part = dtp * pv.remaining_integ_time(p_id);
-        _cw_integ_particle(cw, pv, p_id, dt_part, taup, tlag, piil, bx,
-                           vagaus, br_gaus, force_p, beta);
+        if (! _cw_integ_particle(cw, pv, p_id, dt_part, taup, tlag, piil, bx,
+                                 vagaus, br_gaus, force_p, beta))
+          return false;
         pv.remaining_integ_time(p_id) = -1;
         p_info->tracking_step_id = CS_LAGR_TRACK_STEP_STOCHASTIC_FINAL;
       }
@@ -5254,6 +5276,11 @@ _cw_propagate_particle(const _cw_context_t            &cw,
 
       continue;
     }
+
+    /* Deposition model: particle entering a local cell */
+
+    if (tc.deposition && pv.attr_real(p_id, CS_LAGR_YPLUS) < 0.)
+      _track_wall_cell(tc, pv, p_id, cell_id);
 
     /* Loop on faces connected to the current cell (with a single
        repositioning at the cell center if the particle is not truly
@@ -5402,6 +5429,10 @@ _cw_propagate_particle(const _cw_context_t            &cw,
           pv.attr_real(p_id, CS_LAGR_YPLUS) = - 1.;
       }
 
+      /* Deposition model: update in the new cell */
+      else if (tc.deposition)
+        _track_wall_cell(tc, pv, p_id, cell_id);
+
     }
     else if (exit_face >= tc.n_i_faces) {
 
@@ -5486,9 +5517,11 @@ _cw_propagate_particle(const _cw_context_t            &cw,
       if (   (!specific_face_interaction || vp_specular_rebound)
           && !is_micro_crossing
           && (   cell_id != save_old_cell_id || exit_face < 0
-              || vp_specular_rebound))
-        _cw_integ_particle(cw, pv, p_id, dt_part, taup, tlag, piil, bx,
-                           vagaus, br_gaus, force_p, beta);
+              || vp_specular_rebound)) {
+        if (! _cw_integ_particle(cw, pv, p_id, dt_part, taup, tlag, piil, bx,
+                                 vagaus, br_gaus, force_p, beta))
+          return false;
+      }
 
       /* Contribution to statistics in the previous cell (no two-way
          coupling in this configuration, see _cw_dispatch_is_available) */
@@ -5591,7 +5624,6 @@ _cw_dispatch_is_available(const cs_lagr_event_set_t  *events)
   cs_lagr_stat_contrib_desc_t desc;
 
   return (   _sde_dispatch_is_available()
-          && cs_glob_lagr_model->deposition <= 0
           && time_scheme->cell_wise_integ == 1
           && time_scheme->max_perio_or_rank_crossed > 1
           && time_scheme->iilagr != CS_LAGR_TWOWAY_COUPLING
