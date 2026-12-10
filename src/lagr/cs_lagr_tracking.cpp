@@ -4135,7 +4135,6 @@ _sde_dispatch_is_available(void)
   return (   cs_glob_lagr_time_scheme->particles_on_device > 0
           && cs_glob_lagr_time_scheme->t_order == 1
           && lagr_model->cs_used == 1
-          && lagr_model->deposition <= 0
           && lagr_model->shape == CS_LAGR_SHAPE_SPHERE_MODEL
           && lagr_model->physical_model == CS_LAGR_PHYS_OFF
           && !lagr_model->molecular_diffusion_position
@@ -4146,7 +4145,10 @@ _sde_dispatch_is_available(void)
  * Integrate the particle SDEs of the non cell-wise scheme (first order) in
  * a single dispatch loop, on the accelerator if available.
  *
- * Particles with an imposed motion (user function) are not handled.
+ * Particles with an imposed motion (user function) are not handled. With
+ * the deposition model, particles in the near-wall region or deposited
+ * are left to the host (host_flag set to 1), the others follow the
+ * standard model (as in _sde_vels_pos_time_integ_depot).
  *
  * parameters:
  *   car_ctx        <-- characteristics context (fields at previous step)
@@ -4163,6 +4165,8 @@ _sde_dispatch_is_available(void)
  *   list_force_p   --> forces for two-way coupling, or nullptr
  *   list_tempct    --> thermal characteristic times for two-way coupling,
  *                      or nullptr
+ *   host_flag      --> 1 for particles left to the host, 0 otherwise
+ *                      (with the deposition model), or nullptr
  *
  * returns:
  *   number of particles with an imposed motion
@@ -4179,7 +4183,8 @@ _integ_sde_dispatch(const cs_lagr_car_context_t  &car_ctx,
                     bool                          draw_br_gaus,
                     cs_real_t                    *list_taup,
                     cs_real_3_t                  *list_force_p,
-                    cs_real_2_t                  *list_tempct)
+                    cs_real_2_t                  *list_tempct,
+                    char                         *host_flag)
 {
   CS_PROFILE_FUNC_RANGE();
 
@@ -4213,6 +4218,9 @@ _integ_sde_dispatch(const cs_lagr_car_context_t  &car_ctx,
     cs_lagr_tracking_info_t *p_info
       = reinterpret_cast<cs_lagr_tracking_info_t *>(pv.data(p_id));
 
+    if (host_flag != nullptr)
+      host_flag[p_id] = 0;
+
     if (pv.flag(p_id, CS_LAGR_PART_FIXED)) {
       p_info->state = CS_LAGR_PART_STUCK;
       return;
@@ -4220,6 +4228,24 @@ _integ_sde_dispatch(const cs_lagr_car_context_t  &car_ctx,
     if (pv.flag(p_id, CS_LAGR_PART_IMPOSED_MOTION)) {
       n_imp += 1;
       return;
+    }
+
+    /* Deposition model: near-wall sub-model on host (see
+       _sde_vels_pos_time_integ_depot, interface at y+ = 100) */
+
+    const bool integrate = (pv.residence_time(p_id) > 1.e-12 * dtp);
+
+    if (host_flag != nullptr && integrate) {
+      const cs_lnum_t face_id = pv.attr_lnum(p_id, CS_LAGR_NEIGHBOR_FACE_ID);
+      const cs_real_t yplus = pv.attr_real(p_id, CS_LAGR_YPLUS);
+      const int depo_flags = pv.flag(p_id, CS_LAGR_PART_DEPOSITION_FLAGS);
+      if (face_id < 0 || (yplus > 100.0 && depo_flags == 0))
+        pv.attr_lnum(p_id, CS_LAGR_MARKO_VALUE)
+          = CS_LAGR_COHERENCE_STRUCT_BULK;
+      else {
+        host_flag[p_id] = 1;
+        return;
+      }
     }
 
     /* Particle characteristics for each carrier phase; tempct and beta
@@ -4280,7 +4306,7 @@ _integ_sde_dispatch(const cs_lagr_car_context_t  &car_ctx,
     /* Integration of the SDEs (particles injected during this time step
        have a zero residence time and are integrated at the next one) */
 
-    if (pv.residence_time(p_id) > 1.e-12 * dtp) {
+    if (integrate) {
       cs_real_t coords[3], vel[3], vel_seen[3];
       cs::lagr::sde_vels_pos_1st_order(*c_sde, pv, p_id, dtp, 1,
                                        taup, tlag, piil, bx, vagaus,
@@ -5474,6 +5500,7 @@ _cw_dispatch_is_available(const cs_lagr_event_set_t  *events)
   cs_lagr_stat_contrib_desc_t desc;
 
   return (   _sde_dispatch_is_available()
+          && cs_glob_lagr_model->deposition <= 0
           && time_scheme->cell_wise_integ == 1
           && time_scheme->max_perio_or_rank_crossed > 1
           && time_scheme->iilagr != CS_LAGR_TWOWAY_COUPLING
@@ -5864,6 +5891,9 @@ cs_lagr_integ_track_particles(const cs_real_t  visc_length[],
     }
 
 
+    cs_lnum_t n_host_ids = 0;
+    cs_lnum_t *host_ids = nullptr;
+
     if (_sde_dispatch_is_available()) {
 
       /* Device-callable functions only, single dispatch loop */
@@ -5871,6 +5901,12 @@ cs_lagr_integ_track_particles(const cs_real_t  visc_length[],
       if (rv_pre != nullptr)
         cs_lagr_prefetch_h2d(rv_pre,
                              n_rv * n_rv_particles * sizeof(cs_real_t));
+
+      /* With the deposition model, particles of the near-wall region are
+         integrated on host afterwards */
+      char *host_flag = nullptr;
+      if (cs_glob_lagr_model->deposition > 0)
+        CS_MALLOC_HD(host_flag, p_set.n_particles, char, cs_alloc_mode);
 
       cs_gnum_t n_imposed = _integ_sde_dispatch(car_ctx_prev,
                                                 sde_ctx,
@@ -5882,7 +5918,25 @@ cs_lagr_integ_track_particles(const cs_real_t  visc_length[],
                                                 draw_br_gaus,
                                                 list_taup,
                                                 list_force_p,
-                                                list_tempct);
+                                                list_tempct,
+                                                host_flag);
+
+      if (host_flag != nullptr) {
+        cs_lagr_prefetch_d2h(host_flag, p_set.n_particles);
+        for (cs_lnum_t p_id = 0; p_id < p_set.n_particles; p_id++) {
+          if (host_flag[p_id])
+            n_host_ids++;
+        }
+        if (n_host_ids > 0) {
+          CS_MALLOC(host_ids, n_host_ids, cs_lnum_t);
+          n_host_ids = 0;
+          for (cs_lnum_t p_id = 0; p_id < p_set.n_particles; p_id++) {
+            if (host_flag[p_id])
+              host_ids[n_host_ids++] = p_id;
+          }
+        }
+        CS_FREE(host_flag);
+      }
 
       if (list_taup != nullptr) {
         const size_t n_p = p_set.n_particles;
@@ -5899,9 +5953,19 @@ cs_lagr_integ_track_particles(const cs_real_t  visc_length[],
                   __func__, (unsigned long long)n_imposed);
 
     }
-    else {
+    else
+      n_host_ids = p_set.n_particles;
 
-      for (cs_lnum_t p_id = 0; p_id < p_set.n_particles; p_id++) {
+    /* Particles integrated on host (all, or those left by the dispatch
+       loop) */
+
+    if (host_ids != nullptr && particles_on_device)
+      p_set.prefetch_d2h(p_set.n_particles);
+
+    {
+      const cs_lnum_t n_loop = n_host_ids;
+      for (cs_lnum_t h_id = 0; h_id < n_loop; h_id++) {
+        const cs_lnum_t p_id = (host_ids != nullptr) ? host_ids[h_id] : h_id;
         cs_lagr_tracking_info_t *p_info = _tracking_info(p_set, p_id);
 
         if (p_set.flag(p_id, CS_LAGR_PART_FIXED)) {
@@ -6006,6 +6070,10 @@ cs_lagr_integ_track_particles(const cs_real_t  visc_length[],
 
     }
 
+    if (host_ids != nullptr && particles_on_device)
+      p_set.prefetch_h2d(p_set.n_particles);
+
+    CS_FREE(host_ids);
     CS_FREE(rv_pre);
 
     if (   cs_glob_lagr_time_scheme->iilagr == CS_LAGR_TWOWAY_COUPLING
