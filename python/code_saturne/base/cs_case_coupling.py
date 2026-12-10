@@ -54,7 +54,7 @@ def coupling(package,
     # Use alternate compute (back-end) package if defined
 
     config = configparser.ConfigParser()
-    config.read(package.get_global_configfile())
+    config.read(package.get_configfiles())
 
     if package_compute is None:
         package_compute = package
