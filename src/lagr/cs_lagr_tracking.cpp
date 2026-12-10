@@ -203,6 +203,27 @@ typedef struct {
 
 static  cs_lagr_track_builder_t  *_particle_track_builder = nullptr;
 
+/* Work buffers of the device loops, kept between time steps (allocations,
+   in particular in shared memory, are costly) */
+
+typedef enum {
+
+  _WB_CW_BACKUP,        /* particle records for restoration */
+  _WB_CW_N_CHUNKS,      /* contributions: number of used chunks */
+  _WB_CW_C_NEXT,        /* contributions: next chunk */
+  _WB_CW_C_CELL_ID,     /* contributions: cell id */
+  _WB_CW_C_WEIGHT,      /* contributions: statistical weight */
+  _WB_CW_C_REL_TIME,    /* contributions: relative time */
+  _WB_CW_C_VALS,        /* contributions: values */
+  _WB_CW_SEQ,           /* contributions: ordered ids */
+  _N_WORK_BUFS
+
+} _work_buf_id_t;
+
+static unsigned char    *_work_buf_p[_N_WORK_BUFS];
+static size_t            _work_buf_size[_N_WORK_BUFS];
+static cs_alloc_mode_t   _work_buf_mode[_N_WORK_BUFS];
+
 /* MPI datatype associated to each particle "structure" */
 
 #if defined(HAVE_MPI)
@@ -251,6 +272,51 @@ _get_tracking_info(cs_lagr_particle_set_t   &p_set,
                    cs_lnum_t                 p_id)
 {
   return (const cs_lagr_tracking_info_t *)(p_set.tracking_info_ptr(p_id));
+}
+
+/*----------------------------------------------------------------------------
+ * Return a work buffer of the device loops of a given minimum size,
+ * (re)allocated only if larger than the current one or with a different
+ * allocation mode. Contents are not preserved.
+ *
+ * parameters:
+ *   wb_id  <-- work buffer id
+ *   n      <-- minimum number of elements
+ *   mode   <-- allocation mode
+ *
+ * returns:
+ *   pointer to the work buffer
+ *----------------------------------------------------------------------------*/
+
+template <typename T>
+static T *
+_work_buf(_work_buf_id_t   wb_id,
+          size_t           n,
+          cs_alloc_mode_t  mode)
+{
+  const size_t size = n * sizeof(T);
+  if (   _work_buf_size[wb_id] < size || _work_buf_mode[wb_id] != mode
+      || _work_buf_p[wb_id] == nullptr) {
+    CS_FREE(_work_buf_p[wb_id]);
+    const size_t a_size = size + size/4 + 1;
+    CS_MALLOC_HD(_work_buf_p[wb_id], a_size, unsigned char, mode);
+    _work_buf_size[wb_id] = a_size;
+    _work_buf_mode[wb_id] = mode;
+  }
+  return reinterpret_cast<T *>(_work_buf_p[wb_id]);
+}
+
+/*----------------------------------------------------------------------------
+ * Free the work buffers of the device loops.
+ *----------------------------------------------------------------------------*/
+
+static void
+_work_bufs_free(void)
+{
+  for (int i = 0; i < _N_WORK_BUFS; i++) {
+    CS_FREE(_work_buf_p[i]);
+    _work_buf_size[i] = 0;
+  }
 }
 
 /*----------------------------------------------------------------------------
@@ -5750,13 +5816,16 @@ _cw_dispatch(cs_lagr_particle_set_t       &p_set,
   cw.c_vals = nullptr;
   if (cw.stat_active) {
     cs_lagr_stat_contrib_desc(&(cw.stat_desc));
-    CS_MALLOC_HD(cw.n_chunks, 1, cs_lnum_t, cs_alloc_mode);
-    CS_MALLOC_HD(cw.c_next, cw.n_chunks_max, cs_lnum_t, cs_alloc_mode);
-    CS_MALLOC_HD(cw.c_cell_id, n_c, cs_lnum_t, cs_alloc_mode);
-    CS_MALLOC_HD(cw.c_weight, n_c, cs_real_t, cs_alloc_mode);
-    CS_MALLOC_HD(cw.c_rel_time, n_c, cs_real_t, cs_alloc_mode);
-    CS_MALLOC_HD(cw.c_vals, (size_t)n_c * cw.stat_desc.n_vals, cs_real_t,
-                 cs_alloc_mode);
+    cw.n_chunks = _work_buf<cs_lnum_t>(_WB_CW_N_CHUNKS, 1, cs_alloc_mode);
+    cw.c_next = _work_buf<cs_lnum_t>(_WB_CW_C_NEXT, cw.n_chunks_max,
+                                     cs_alloc_mode);
+    cw.c_cell_id = _work_buf<cs_lnum_t>(_WB_CW_C_CELL_ID, n_c, cs_alloc_mode);
+    cw.c_weight = _work_buf<cs_real_t>(_WB_CW_C_WEIGHT, n_c, cs_alloc_mode);
+    cw.c_rel_time = _work_buf<cs_real_t>(_WB_CW_C_REL_TIME, n_c,
+                                         cs_alloc_mode);
+    cw.c_vals = _work_buf<cs_real_t>(_WB_CW_C_VALS,
+                                     (size_t)n_c * cw.stat_desc.n_vals,
+                                     cs_alloc_mode);
     cw.n_chunks[0] = n_p;
     cs_lnum_t *c_next = cw.c_next, *c_cell_id = cw.c_cell_id;
     ctx.parallel_for(cw.n_chunks_max, [=] CS_F_HOST_DEVICE (cs_lnum_t i) {
@@ -5770,9 +5839,9 @@ _cw_dispatch(cs_lagr_particle_set_t       &p_set,
 
   /* Particle records for restoration */
 
-  unsigned char *backup = nullptr;
-  CS_MALLOC_HD(backup, (size_t)n_p * p_am->extents, unsigned char,
-               cs_alloc_mode_device);
+  unsigned char *backup
+    = _work_buf<unsigned char>(_WB_CW_BACKUP, (size_t)n_p * p_am->extents,
+                               cs_alloc_mode_device);
   const size_t extents = p_am->extents;
 
   cs_gnum_t n_host = 0;
@@ -5805,7 +5874,6 @@ _cw_dispatch(cs_lagr_particle_set_t       &p_set,
 
   ctx.wait();
 
-  CS_FREE(backup);
 
   /* Statistics, in the same order as with the host propagation (particles
      left to the host contribute afterwards) */
@@ -5817,8 +5885,7 @@ _cw_dispatch(cs_lagr_particle_set_t       &p_set,
     cs_lagr_prefetch_d2h(cw.c_next, cw.n_chunks_max * sizeof(cs_lnum_t));
     cs_lagr_prefetch_d2h(cw.c_cell_id, n_c * sizeof(cs_lnum_t));
 
-    cs_lnum_t *seq = nullptr;
-    CS_MALLOC(seq, n_c, cs_lnum_t);
+    cs_lnum_t *seq = _work_buf<cs_lnum_t>(_WB_CW_SEQ, n_c, CS_ALLOC_HOST);
     cs_lnum_t n_seq = 0;
     for (cs_lnum_t i = 0; i < n_p; i++) {
       for (cs_lnum_t c = i; c > -1; c = cw.c_next[c]) {
@@ -5833,13 +5900,6 @@ _cw_dispatch(cs_lagr_particle_set_t       &p_set,
     cs_lagr_stat_apply_contribs(&(cw.stat_desc), n_seq, seq, cw.c_cell_id,
                                 cw.c_weight, cw.c_rel_time, cw.c_vals);
 
-    CS_FREE(seq);
-    CS_FREE(cw.c_vals);
-    CS_FREE(cw.c_rel_time);
-    CS_FREE(cw.c_weight);
-    CS_FREE(cw.c_cell_id);
-    CS_FREE(cw.c_next);
-    CS_FREE(cw.n_chunks);
   }
 
   _tc->~_track_context_t();
@@ -6630,6 +6690,10 @@ cs_lagr_tracking_finalize(void)
 {
   if (cs_glob_lagr_particle_set == nullptr)
     return;
+
+  /* Free work buffers of the device loops */
+
+  _work_bufs_free();
 
   /* Destroy event structures */
 
