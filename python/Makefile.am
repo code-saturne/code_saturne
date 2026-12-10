@@ -73,7 +73,8 @@ imagesdir = ${pkgdatadir}/images
 images_DATA = \
 ${abs_top_srcdir}/python/code_saturne/data/icons/splashscreen.png \
 ${abs_top_srcdir}/python/code_saturne/data/icons/logo_salome_cfd.png \
-${abs_top_srcdir}/python/code_saturne/data/icons/code_saturne_logo.png
+${abs_top_srcdir}/python/code_saturne/data/icons/code_saturne_logo.png \
+${abs_top_srcdir}/python/code_saturne/data/icons/neptune_cfd_logo.png
 
 
 themesdir = ${pkgdatadir}/themes

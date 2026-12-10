@@ -181,7 +181,10 @@ def main(argv, pkg):
 
     if spl:
         app.setOverrideCursor(QCursor(Qt.CursorShape.WaitCursor))
-        pixmap = QPixmap('%s/splashscreen.png' % images_path)
+        if pkg.name == "code_saturne":
+            pixmap = QPixmap('%s/splashscreen.png' % images_path)
+        elif pkg.name == "neptune_cfd":
+            pixmap = QPixmap('%s/neptune_cfd_logo.png' % images_path)
         splash = QSplashScreen(pixmap, Qt.WindowType.WindowStaysOnTopHint)
         splash.setMask(pixmap.mask()) # this is useful if the splashscreen is not a regular rectangle...
         splash.show()
