@@ -85,6 +85,9 @@ struct sde_context {
   cs_real_t              temp_seen_shift;    /* Kelvin to Celsius shift */
   cs_real_t              ct;                 /* thermal turbulence constant */
 
+  /* Particle temperature (thermal model without radiative transfer) */
+  bool                   solve_temperature;
+
   /* Molecular diffusion of particle positions */
   bool                   molecular_diffusion;
   cs_real_t              sc_molecular;       /* molecular Schmidt number */

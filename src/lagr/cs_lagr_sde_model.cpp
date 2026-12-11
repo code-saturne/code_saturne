@@ -67,6 +67,7 @@
 #include "lagr/cs_lagr_prototypes.h"
 
 #include "lagr/cs_lagr_sde.h"
+#include "lagr/cs_lagr_sde_priv.h"
 
 #include "base/cs_prototypes.h"
 
@@ -764,11 +765,11 @@ _lagidp(cs_lagr_particle_set_t  &p_set,
  *----------------------------------------------------------------------------*/
 
 static void
-_lagitp(cs_lagr_particle_set_t  &p_set,
-        const cs_lnum_t          p_id,
-        const cs_real_t          dt_part,
-        int                      nor,
-        const cs_real_2_t        tempct)
+_sde_i_temp(cs_lagr_particle_set_t  &p_set,
+            const cs_lnum_t          p_id,
+            const cs_real_t          dt_part,
+            int                      nor,
+            const cs_real_2_t        tempct)
 {
   cs_real_t tcarac;
   cs_real_t pip;
@@ -823,6 +824,22 @@ _lagitp(cs_lagr_particle_set_t  &p_set,
 
     }
 
+  }
+
+  /* First order without radiative transfer: same function as in device
+     loops */
+
+  else if (nor == 1 && cs_glob_lagr_time_scheme->t_order == 1) {
+    if (! cs::lagr::sde_particle_temperature
+            (cs_glob_lagr_time_scheme->cell_wise_integ, p_set.view(), p_id,
+             dt_part, tcarac))
+      bft_error
+        (__FILE__, __LINE__, 0,
+         _("The characteristic time for the stochastic differential equation\n"
+           "of variable %d should be > 0.\n\n"
+           "Here, for particle %ld, its value is %e11.4."),
+         CS_LAGR_TEMPERATURE, (long)p_id, tcarac);
+    return;
   }
 
   cs_lagr_sde_attr(CS_LAGR_TEMPERATURE, p_id, nor, dt_part, tcarac, pip);
@@ -1983,7 +2000,7 @@ cs_lagr_sde_model(cs_lagr_particle_set_t  &p_set,
 
   if (   cs_glob_lagr_model->physical_model == CS_LAGR_PHYS_HEAT
       && cs_glob_lagr_specific_physics->solve_temperature == 1)
-    _lagitp(p_set, p_id, dt_part, nor, tempct);
+    _sde_i_temp(p_set, p_id, dt_part, nor, tempct);
 
   /* Integration of particles diameter (CTWR and COAL done after) */
 

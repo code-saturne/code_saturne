@@ -1121,6 +1121,12 @@ cs_lagr_sde_context(void)
     ? cs_physical_constants_celsius_to_kelvin : 0.;
   c.ct = cs_turb_crij_ct;
 
+  /* Particle temperature (see _sde_i_temp) */
+  c.solve_temperature
+    = (   cs_glob_lagr_model->physical_model == CS_LAGR_PHYS_HEAT
+       && cs_glob_lagr_specific_physics->solve_temperature == 1
+       && extra->radiative_model == 0);
+
   /* Molecular diffusion of particle positions */
   c.molecular_diffusion = cs_glob_lagr_model->molecular_diffusion_position;
   c.sc_molecular = cs_glob_lagr_model->sc_molecular;

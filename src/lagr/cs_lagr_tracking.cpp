@@ -4519,18 +4519,19 @@ _finalize_displacement(cs_lagr_particle_set_t &p_set)
 }
 
 /*----------------------------------------------------------------------------
- * Check whether the physical model reduces to the temperature seen by
- * particles (thermal model without particle temperature, diameter or mass
- * equations), available in device loops.
+ * Check whether the physical model is available in device loops: thermal
+ * model with the temperature seen and the particle temperature (without
+ * radiative transfer), but no diameter or mass equations.
  *----------------------------------------------------------------------------*/
 
 static bool
-_temperature_seen_only(void)
+_thermal_model_on_device(void)
 {
   const cs_lagr_specific_physics_t *sp = cs_glob_lagr_specific_physics;
 
   return (   cs_glob_lagr_model->physical_model == CS_LAGR_PHYS_HEAT
-          && sp->solve_temperature == 0
+          && (   sp->solve_temperature == 0
+              || cs_glob_lagr_extra_module->radiative_model == 0)
           && sp->solve_diameter == 0
           && sp->solve_mass == 0
           && cs_glob_lagr_extra_module->temperature != nullptr);
@@ -4557,7 +4558,7 @@ _sde_dispatch_is_available(void)
           && lagr_model->cs_used == 1
           && lagr_model->shape == CS_LAGR_SHAPE_SPHERE_MODEL
           && (   lagr_model->physical_model == CS_LAGR_PHYS_OFF
-              || _temperature_seen_only())
+              || _thermal_model_on_device())
           && !(   lagr_model->molecular_diffusion_position
                && lagr_model->deposition > 0));
 }
@@ -4640,6 +4641,11 @@ _integ_sde_dispatch(const cs_lagr_car_context_t  &car_ctx,
   const cs_lagr_sde_context_t *c_sde = _sde_ctx;
   const uint32_t rank_id = cs::max(cs_glob_rank_id, 0);
   const uint32_t nt_cur = cs_glob_time_step->nt_cur;
+
+  /* Particles with a non-positive thermal characteristic time */
+  cs_lnum_t *n_temp_err = nullptr;
+  CS_MALLOC_HD(n_temp_err, 1, cs_lnum_t, cs_alloc_mode);
+  n_temp_err[0] = 0;
 
   cs_gnum_t n_imposed = 0;
 
@@ -4771,6 +4777,13 @@ _integ_sde_dispatch(const cs_lagr_car_context_t  &car_ctx,
     if (c_sde->solve_temperature_seen)
       cs::lagr::sde_temperature_seen(*c_sde, pv, p_id, dtp);
 
+    /* Particle temperature (thermal model) */
+
+    if (c_sde->solve_temperature) {
+      if (! cs::lagr::sde_particle_temperature(0, pv, p_id, dtp, tempct[0]))
+        cs::atomic::fetch_add(n_temp_err, (cs_lnum_t)1);
+    }
+
     /* Save particle characteristics for the SDEs of user variables */
 
     if (u_taup != nullptr) {
@@ -4812,6 +4825,13 @@ _integ_sde_dispatch(const cs_lagr_car_context_t  &car_ctx,
   });
 
   ctx.wait();
+
+  if (n_temp_err[0] > 0)
+    bft_error(__FILE__, __LINE__, 0,
+              _("%s: the thermal characteristic time should be > 0\n"
+                "(%ld particles with a non-positive value)."),
+              __func__, (long)n_temp_err[0]);
+  CS_FREE(n_temp_err);
 
   _car_ctx->~cs_lagr_car_context_t();
   _sde_ctx->~cs_lagr_sde_context_t();
@@ -5320,7 +5340,7 @@ _track_dispatch_is_available(const cs_lagr_event_set_t  *events)
           && time_scheme->t_order == 1
           && time_scheme->max_perio_or_rank_crossed > 1
           && (   lagr_model->physical_model == CS_LAGR_PHYS_OFF
-              || _temperature_seen_only())
+              || _thermal_model_on_device())
           && events == nullptr
           && cs_glob_lagr_boundary_interactions->has_part_impact_nbr == 0);
 }
@@ -5529,6 +5549,7 @@ _cw_integ_particle(const _cw_context_t            &cw,
                    const cs_real_t                 br_gaus[6],
                    const cs_real_t                 force_p[3],
                    const cs_real_t                 beta[3],
+                   cs_real_t                       tempct,
                    cs_random_stream_t             *rs)
 {
   /* Deposition model: standard model outside the near-wall region (see
@@ -5566,9 +5587,14 @@ _cw_integ_particle(const _cw_context_t            &cw,
     cs::lagr::sde_molecular_diffusion(*cw.sde, pv, p_id, dt_part, xi);
   }
 
-  /* Temperature seen (thermal model) */
+  /* Temperature seen and particle temperature (thermal model; a
+     non-positive characteristic time is reported by the host) */
   if (cw.sde->solve_temperature_seen)
     cs::lagr::sde_temperature_seen(*cw.sde, pv, p_id, dt_part);
+  if (cw.sde->solve_temperature) {
+    if (! cs::lagr::sde_particle_temperature(1, pv, p_id, dt_part, tempct))
+      return false;
+  }
 
   return true;
 }
@@ -5827,7 +5853,8 @@ _cw_propagate_particle(const _cw_context_t            &cw,
       if (p_info->tracking_step_id == CS_LAGR_TRACK_STEP_VIRTUAL_PARTNER) {
         dt_part = dtp * pv.remaining_integ_time(p_id);
         if (! _cw_integ_particle(cw, pv, p_id, dt_part, taup, tlag, piil, bx,
-                                 vagaus, br_gaus, force_p, beta, &rs))
+                                 vagaus, br_gaus, force_p, beta,
+                                 tempct[0], &rs))
           return false;
         pv.remaining_integ_time(p_id) = -1;
         p_info->tracking_step_id = CS_LAGR_TRACK_STEP_STOCHASTIC_FINAL;
@@ -6091,7 +6118,8 @@ _cw_propagate_particle(const _cw_context_t            &cw,
           && (   cell_id != save_old_cell_id || exit_face < 0
               || vp_specular_rebound)) {
         if (! _cw_integ_particle(cw, pv, p_id, dt_part, taup, tlag, piil, bx,
-                                 vagaus, br_gaus, force_p, beta, &rs))
+                                 vagaus, br_gaus, force_p, beta,
+                                 tempct[0], &rs))
           return false;
       }
 
