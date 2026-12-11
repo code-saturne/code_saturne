@@ -44,6 +44,9 @@
   #define _CS_CPP_LIB_ATOMIC_REF 0 // To simplify further tests
 #endif
 
+#if defined(__HIP_DEVICE_COMPILE__)
+#include "hip/hip_runtime.h"
+#endif
 /*============================================================================
  * Macro definitions
  *============================================================================*/

@@ -83,21 +83,7 @@
 #endif
 
 /* Warp size and lane mask definitions */
-#if defined(__AMDGCN__)
-  #if defined(__AMDGCN_WAVEFRONT_SIZE) && (__AMDGCN_WAVEFRONT_SIZE == 64)
-    #define CS_HIP_WARP_SIZE 64
-    using cs_hip_mask_t = uint64_t;
-  #elif defined(__AMDGCN_WAVEFRONT_SIZE) && (__AMDGCN_WAVEFRONT_SIZE == 32)
-    #define CS_HIP_WARP_SIZE 32
-    using cs_hip_mask_t = uint32_t;
-  #elif defined(CS_HIP_TARGET_IS_CDNA) && (CS_HIP_TARGET_IS_CDNA == 1)
-    #define CS_HIP_WARP_SIZE 64
-    using cs_hip_mask_t = uint64_t;
-  #else
-    #define CS_HIP_WARP_SIZE 32
-    using cs_hip_mask_t = uint32_t;
-  #endif
-#elif defined(CS_HIP_TARGET_IS_CDNA) && (CS_HIP_TARGET_IS_CDNA == 1)
+#if defined(CS_HIP_TARGET_IS_CDNA) && (CS_HIP_TARGET_IS_CDNA == 1)
   #define CS_HIP_WARP_SIZE 64
   using cs_hip_mask_t = uint64_t;
 #else

@@ -1292,6 +1292,11 @@ public:
 
   //! Get associated stream
 
+  hipStream_t
+  stream(void) {
+    return this->stream_;
+  }
+
   //! Change HIP device
 
   void

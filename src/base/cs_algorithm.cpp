@@ -44,6 +44,9 @@
 #include <cub/cub.cuh>
 #elif defined(HAVE_HIP)
 #include <rocprim/rocprim.hpp>
+#if defined(__HIP_DEVICE_COMPILE__)
+#include "hip/hip_runtime.h"
+#endif
 #endif
 
 /*----------------------------------------------------------------------------
@@ -626,8 +629,7 @@ count_to_index(cs_dispatch_context       &ctx,
 
 #if defined(HAVE_HIP)
   if (ctx.use_gpu()) {
-    _count_to_index_inplace_rocm(ctx.stream(), n, a,
-                                 tmp_size, tmp_storage);
+    _count_to_index_inplace_rocm(ctx.stream(), n, a);
     return;
   }
 #endif

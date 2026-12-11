@@ -60,15 +60,13 @@
 
 #elif defined(HAVE_HIP)                 /* For HIP devices (use warp size) */
 
-#if defined(__AMDGCN_WAVEFRONT_SIZE)
-#  define CS_NUMBERING_SIMD_SIZE __AMDGCN_WAVEFRONT_SIZE
-#elif defined(__gfx908__) || defined(__gfx90a__) || \
+#if defined(__gfx908__) || defined(__gfx90a__) || \
       defined(__gfx940__) || defined(__gfx941__) || defined(__gfx942__) || \
       defined(__gfx950__) || defined(__gfx906__) || \
       defined(__GFX8__) || defined(__GFX9__)
 #  define CS_NUMBERING_SIMD_SIZE 64
 #else
-#  define CS_NUMBERING_SIMD_SIZE 64
+#  define CS_NUMBERING_SIMD_SIZE 32
 #endif
 
 #else

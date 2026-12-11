@@ -249,6 +249,7 @@ cs_gradient_strided_gg_r_cuda
  *                      of rotation)
  *----------------------------------------------------------------------------*/
 
+template <typename T>
 void
 cs_gradient_scalar_lsq_hip(const cs_mesh_t              *m,
                            const cs_mesh_quantities_t   *fvq,
@@ -257,7 +258,7 @@ cs_gradient_scalar_lsq_hip(const cs_mesh_t              *m,
                            const cs_real_t              *pvar,
                            const cs_real_t     *restrict c_weight,
                            cs_cocg_6_t         *restrict cocg,
-                           cs_real_3_t         *restrict grad);
+                           T                  (*restrict grad)[3]);
 
 /*----------------------------------------------------------------------------
  * Compute cell gradient of a vector or tensor using least-squares
@@ -279,7 +280,7 @@ cs_gradient_scalar_lsq_hip(const cs_mesh_t              *m,
  *   grad           --> gradient of pvar (du_i/dx_j : grad[][i][j])
  *----------------------------------------------------------------------------*/
 
-template <cs_lnum_t stride>
+template <cs_lnum_t stride, typename T>
 void
 cs_gradient_strided_lsq_hip
 (
@@ -291,7 +292,7 @@ cs_gradient_strided_lsq_hip
  const cs_real_t                pvar[][stride],
  const cs_real_t               *c_weight,
  cs_cocg_6_t                   *cocg,
- cs_real_t                      grad[][stride][3]
+ T                              grad[][stride][3]
 );
 
 /*----------------------------------------------------------------------------
@@ -311,7 +312,7 @@ cs_gradient_strided_lsq_hip
  *   grad              --> gradient of pvar (du_i/dx_j : grad[][i][j])
  *----------------------------------------------------------------------------*/
 
-template <cs_lnum_t stride>
+template <cs_lnum_t stride, typename T>
 void
 cs_gradient_strided_gg_r_hip
 (
@@ -323,8 +324,8 @@ cs_gradient_strided_gg_r_hip
  const cs_real_t               val_f[][stride],
  const cs_real_t               pvar[][stride],
  const cs_real_t              *c_weight,
- const cs_real_t               r_grad[][stride][3],
- cs_real_t                     grad[][stride][3]
+ const T                       r_grad[][stride][3],
+ T                             grad[][stride][3]
 );
 
 #endif /* defined(HAVE_HIP) */

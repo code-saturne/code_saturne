@@ -38,6 +38,10 @@
 #include "base/cs_defs.h"
 #include "bft/bft_error.h"
 
+#if defined(__HIP_DEVICE_COMPILE__)
+#include <hip/hip_runtime.h>
+#endif
+
 /*----------------------------------------------------------------------------*/
 
 /*!
@@ -64,8 +68,15 @@
 
 #if defined(CS_DEVICE_COMPILE)
 
+#if defined(HAVE_HIP)
+
+#define cs_assert(expr) \
+if (!(expr)) __builtin_trap()
+#else
 #define cs_assert(expr) \
 if (!(expr)) __assert_fail(# expr, __FILE__, __LINE__, __func__)
+
+#endif
 
 #else
 

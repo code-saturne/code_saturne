@@ -168,10 +168,10 @@ public:
 
 // Start profiling, when activated by code.
 
-#define CS_PROFILE_START() {roctxProfilerResume();}
+#define CS_PROFILE_START() {roctxProfilerResume(0);}
 
 // Stop profiling, when activated by code.
-#define CS_PROFILE_STOP() {roctxProfilerPause();}
+#define CS_PROFILE_STOP() {roctxProfilerPause(0);}
 
 /// Annotates a whole function.
 #define CS_PROFILE_FUNC_RANGE() \

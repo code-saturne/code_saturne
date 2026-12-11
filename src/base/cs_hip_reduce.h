@@ -393,8 +393,8 @@ cs_hip_reduce_sum_single_block(size_t   n,
 
 template <size_t blockSize, typename R, typename T>
 __device__ static void __forceinline__
-cs_hip_reduce_warp_reduce(volatile T  *stmp,
-                           size_t       tid)
+cs_hip_reduce_warp_reduce(T  *stmp,
+                          size_t       tid)
 {
   R reducer;
 

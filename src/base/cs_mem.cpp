@@ -2446,8 +2446,13 @@ cs_mem_malloc_hd(cs_alloc_mode_t   mode,
                                  file_name,
                                  line_num);
     me.device_ptr = me.host_ptr;
+#if defined(HAVE_CUDA)
     cs_mem_cuda_unset_advise_read_mostly(me.device_ptr,
                                          me.size);
+#elif defined(HAVE_HIP)
+    cs_mem_hip_unset_advise_read_mostly(me.device_ptr,
+                                        me.size);
+#endif
   }
 
   else if (mode == CS_ALLOC_DEVICE) {

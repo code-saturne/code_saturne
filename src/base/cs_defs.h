@@ -134,6 +134,7 @@ extern "C" {
 #if defined(HAVE_CUDA) && defined(__CUDACC__)
 using cs_stream_t = cudaStream_t;
 #elif defined(HAVE_HIP) && defined(__HIPCC__)
+#include <hip/hip_runtime.h>
 using cs_stream_t = hipStream_t;
 #else
 using cs_stream_t = void *;
