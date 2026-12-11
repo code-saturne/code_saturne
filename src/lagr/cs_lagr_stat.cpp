@@ -4305,7 +4305,22 @@ _update_all_incr_dispatch(cs_lagr_particle_set_t  &p_set,
   });
   ctx.wait();
 
-  if (n_unsorted > 0) {
+  /* With one thread per cell, cells containing many particles (such as a
+     point or line release) serialize the update: use the host loop */
+
+  cs_gnum_t n_crowded = 0;
+  if (n_unsorted == 0) {
+    ctx.parallel_for_reduce_sum
+      (n_cells, n_crowded, [=] CS_F_HOST_DEVICE
+       (cs_lnum_t c_id, CS_DISPATCH_REDUCER_TYPE(cs_gnum_t) &n_c)
+    {
+      if (cell_e[c_id] - cell_s[c_id] > _DISPATCH_MAX_PARTICLES_CELL)
+        n_c += 1;
+    });
+    ctx.wait();
+  }
+
+  if (n_unsorted > 0 || n_crowded > 0) {
     CS_FREE(cell_s);
     CS_FREE(cell_e);
     CS_FREE(_sc);
@@ -4442,10 +4457,11 @@ cs_lagr_stat_apply_contribs(const cs_lagr_stat_contrib_desc_t  *desc,
     cell_e[c_id] = 0;
   for (cs_lnum_t k = 0; k < n; k++)
     cell_e[cell_id[seq[k]]] += 1;
-  cs_lnum_t shift = 0;
+  cs_lnum_t shift = 0, n_max_cell = 0;
   for (cs_lnum_t c_id = 0; c_id < n_cells; c_id++) {
     cell_s[c_id] = shift;
     shift += cell_e[c_id];
+    n_max_cell = cs::max(n_max_cell, cell_e[c_id]);
     cell_e[c_id] = cell_s[c_id];
   }
   for (cs_lnum_t k = 0; k < n; k++) {
@@ -4461,7 +4477,7 @@ cs_lagr_stat_apply_contribs(const cs_lagr_stat_contrib_desc_t  *desc,
   const bool use_gpu
     = (   cs_glob_lagr_time_scheme->particles_on_device > 0
        && n_cells >= _DISPATCH_MIN_CELLS
-       && n <= _DISPATCH_MAX_PARTICLES_CELL * n_cells);
+       && n_max_cell <= _DISPATCH_MAX_PARTICLES_CELL);
   ctx.set_use_gpu(use_gpu);
 
   int *offset = nullptr;
