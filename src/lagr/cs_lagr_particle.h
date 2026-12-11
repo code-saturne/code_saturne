@@ -2588,6 +2588,7 @@ cs_lagr_get_particle_set_ref(void);
  */
 /*----------------------------------------------------------------------------*/
 
+[[deprecated("use the methods of cs_lagr_particle_set_t")]]
 inline static void *
 cs_lagr_particles_attr(cs_lagr_particle_set_t  *particle_set,
                        cs_lnum_t                particle_id,
@@ -2614,6 +2615,7 @@ cs_lagr_particles_attr(cs_lagr_particle_set_t  *particle_set,
  */
 /*----------------------------------------------------------------------------*/
 
+[[deprecated("use the methods of cs_lagr_particle_set_t")]]
 inline static const void *
 cs_lagr_particles_attr_const(const cs_lagr_particle_set_t  *particle_set,
                              cs_lnum_t                      particle_id,
@@ -2641,6 +2643,7 @@ cs_lagr_particles_attr_const(const cs_lagr_particle_set_t  *particle_set,
  */
 /*----------------------------------------------------------------------------*/
 
+[[deprecated("use the methods of cs_lagr_particle_set_t")]]
 inline static void *
 cs_lagr_particles_attr_n(cs_lagr_particle_set_t  *particle_set,
                          cs_lnum_t                particle_id,
@@ -2669,6 +2672,7 @@ cs_lagr_particles_attr_n(cs_lagr_particle_set_t  *particle_set,
  */
 /*----------------------------------------------------------------------------*/
 
+[[deprecated("use the methods of cs_lagr_particle_set_t")]]
 inline static const void *
 cs_lagr_particles_attr_n_const(const cs_lagr_particle_set_t  *particle_set,
                                cs_lnum_t                      particle_id,
@@ -2695,6 +2699,7 @@ cs_lagr_particles_attr_n_const(const cs_lagr_particle_set_t  *particle_set,
  */
 /*----------------------------------------------------------------------------*/
 
+[[deprecated("use the methods of cs_lagr_particle_set_t")]]
 inline static int
 cs_lagr_particles_get_flag(const cs_lagr_particle_set_t  *particle_set,
                            cs_lnum_t                      particle_id,
@@ -2720,6 +2725,7 @@ cs_lagr_particles_get_flag(const cs_lagr_particle_set_t  *particle_set,
  */
 /*----------------------------------------------------------------------------*/
 
+[[deprecated("use the methods of cs_lagr_particle_set_t")]]
 inline static void
 cs_lagr_particles_set_flag(const cs_lagr_particle_set_t  *particle_set,
                            cs_lnum_t                      particle_id,
@@ -2751,6 +2757,7 @@ cs_lagr_particles_set_flag(const cs_lagr_particle_set_t  *particle_set,
  */
 /*----------------------------------------------------------------------------*/
 
+[[deprecated("use the methods of cs_lagr_particle_set_t")]]
 inline static void
 cs_lagr_particles_unset_flag(const cs_lagr_particle_set_t  *particle_set,
                              cs_lnum_t                      particle_id,
@@ -2784,6 +2791,7 @@ cs_lagr_particles_unset_flag(const cs_lagr_particle_set_t  *particle_set,
  */
 /*----------------------------------------------------------------------------*/
 
+[[deprecated("use the methods of cs_lagr_particle_set_t")]]
 inline static cs_lnum_t
 cs_lagr_particles_get_lnum(const cs_lagr_particle_set_t  *particle_set,
                            cs_lnum_t                      particle_id,
@@ -2811,6 +2819,7 @@ cs_lagr_particles_get_lnum(const cs_lagr_particle_set_t  *particle_set,
  */
 /*----------------------------------------------------------------------------*/
 
+[[deprecated("use the methods of cs_lagr_particle_set_t")]]
 inline static cs_lnum_t
 cs_lagr_particles_get_lnum_n(const cs_lagr_particle_set_t  *particle_set,
                              cs_lnum_t                      particle_id,
@@ -2836,6 +2845,7 @@ cs_lagr_particles_get_lnum_n(const cs_lagr_particle_set_t  *particle_set,
  */
 /*----------------------------------------------------------------------------*/
 
+[[deprecated("use the methods of cs_lagr_particle_set_t")]]
 inline static void
 cs_lagr_particles_set_lnum(cs_lagr_particle_set_t  *particle_set,
                            cs_lnum_t                particle_id,
@@ -2863,6 +2873,7 @@ cs_lagr_particles_set_lnum(cs_lagr_particle_set_t  *particle_set,
  */
 /*----------------------------------------------------------------------------*/
 
+[[deprecated("use the methods of cs_lagr_particle_set_t")]]
 inline static void
 cs_lagr_particles_set_lnum_n(cs_lagr_particle_set_t  *particle_set,
                              cs_lnum_t                particle_id,
@@ -2890,6 +2901,7 @@ cs_lagr_particles_set_lnum_n(cs_lagr_particle_set_t  *particle_set,
  */
 /*----------------------------------------------------------------------------*/
 
+[[deprecated("use the methods of cs_lagr_particle_set_t")]]
 inline static cs_gnum_t
 cs_lagr_particles_get_gnum(const cs_lagr_particle_set_t  *particle_set,
                            cs_lnum_t                      particle_id,
@@ -2917,6 +2929,7 @@ cs_lagr_particles_get_gnum(const cs_lagr_particle_set_t  *particle_set,
  */
 /*----------------------------------------------------------------------------*/
 
+[[deprecated("use the methods of cs_lagr_particle_set_t")]]
 inline static cs_gnum_t
 cs_lagr_particles_get_gnum_n(const cs_lagr_particle_set_t  *particle_set,
                              cs_lnum_t                      particle_id,
@@ -2942,6 +2955,7 @@ cs_lagr_particles_get_gnum_n(const cs_lagr_particle_set_t  *particle_set,
  */
 /*----------------------------------------------------------------------------*/
 
+[[deprecated("use the methods of cs_lagr_particle_set_t")]]
 inline static void
 cs_lagr_particles_set_gnum(cs_lagr_particle_set_t  *particle_set,
                            cs_lnum_t                particle_id,
@@ -2969,6 +2983,7 @@ cs_lagr_particles_set_gnum(cs_lagr_particle_set_t  *particle_set,
  */
 /*----------------------------------------------------------------------------*/
 
+[[deprecated("use the methods of cs_lagr_particle_set_t")]]
 inline static void
 cs_lagr_particles_set_gnum_n(cs_lagr_particle_set_t  *particle_set,
                              cs_lnum_t                particle_id,
@@ -2996,6 +3011,7 @@ cs_lagr_particles_set_gnum_n(cs_lagr_particle_set_t  *particle_set,
  */
 /*----------------------------------------------------------------------------*/
 
+[[deprecated("use the methods of cs_lagr_particle_set_t")]]
 inline static cs_real_t
 cs_lagr_particles_get_real(const cs_lagr_particle_set_t  *particle_set,
                            cs_lnum_t                      particle_id,
@@ -3023,6 +3039,7 @@ cs_lagr_particles_get_real(const cs_lagr_particle_set_t  *particle_set,
  */
 /*----------------------------------------------------------------------------*/
 
+[[deprecated("use the methods of cs_lagr_particle_set_t")]]
 inline static cs_real_t
 cs_lagr_particles_get_real_n(const cs_lagr_particle_set_t  *particle_set,
                              cs_lnum_t                      particle_id,
@@ -3048,6 +3065,7 @@ cs_lagr_particles_get_real_n(const cs_lagr_particle_set_t  *particle_set,
  */
 /*----------------------------------------------------------------------------*/
 
+[[deprecated("use the methods of cs_lagr_particle_set_t")]]
 inline static void
 cs_lagr_particles_set_real(cs_lagr_particle_set_t  *particle_set,
                            cs_lnum_t                particle_id,
@@ -3075,6 +3093,7 @@ cs_lagr_particles_set_real(cs_lagr_particle_set_t  *particle_set,
  */
 /*----------------------------------------------------------------------------*/
 
+[[deprecated("use the methods of cs_lagr_particle_set_t")]]
 inline static void
 cs_lagr_particles_set_real_n(cs_lagr_particle_set_t  *particle_set,
                              cs_lnum_t                particle_id,
@@ -3099,6 +3118,7 @@ cs_lagr_particles_set_real_n(cs_lagr_particle_set_t  *particle_set,
  */
 /*----------------------------------------------------------------------------*/
 
+[[deprecated("use the methods of cs_lagr_particle_set_t")]]
 inline static void
 cs_lagr_particles_attributes_fill_zero(cs_lagr_particle_set_t  *p_set,//TODO C++ by ref
                                        cs_lnum_t                p_id)
@@ -3158,6 +3178,7 @@ cs_lagr_set_n_g_particles_max(unsigned long long  n_g_particles_max);
  */
 /*----------------------------------------------------------------------------*/
 
+[[deprecated("use the methods of cs_lagr_particle_set_t")]]
 void
 cs_lagr_particles_current_to_previous(cs_lagr_particle_set_t  &p_set,
                                       cs_lnum_t                p_id);
@@ -3233,6 +3254,7 @@ cs_lagr_set_n_user_variables(int  n_user_variables);
  *============================================================================*/
 
 template <typename T>
+[[deprecated("use the methods of cs_lagr_particle_set_t")]]
 T *
 cs_lagr_particles_attr_get_ptr(cs_lagr_particle_set_t  *particle_set,
                                cs_lnum_t                particle_id,
@@ -3247,6 +3269,7 @@ cs_lagr_particles_attr_get_ptr(cs_lagr_particle_set_t  *particle_set,
 }
 
 template <typename T>
+[[deprecated("use the methods of cs_lagr_particle_set_t")]]
 const T *
 cs_lagr_particles_attr_get_const_ptr(const cs_lagr_particle_set_t  *particle_set,
                                      cs_lnum_t                      particle_id,
@@ -3261,6 +3284,7 @@ cs_lagr_particles_attr_get_const_ptr(const cs_lagr_particle_set_t  *particle_set
 }
 
 template <typename T>
+[[deprecated("use the methods of cs_lagr_particle_set_t")]]
 T *
 cs_lagr_particles_attr_n_get_ptr(cs_lagr_particle_set_t  *particle_set,
                                  cs_lnum_t                particle_id,
@@ -3276,6 +3300,7 @@ cs_lagr_particles_attr_n_get_ptr(cs_lagr_particle_set_t  *particle_set,
 }
 
 template <typename T>
+[[deprecated("use the methods of cs_lagr_particle_set_t")]]
 const T *
 cs_lagr_particles_attr_n_get_const_ptr(const cs_lagr_particle_set_t *particle_set,
                                        cs_lnum_t                     particle_id,
@@ -3291,6 +3316,7 @@ cs_lagr_particles_attr_n_get_const_ptr(const cs_lagr_particle_set_t *particle_se
 }
 
 template <typename T>
+[[deprecated("use the methods of cs_lagr_particle_set_t")]]
 T
 cs_lagr_particles_attr_get_val(const cs_lagr_particle_set_t  *particle_set,
                                cs_lnum_t                      particle_id,
@@ -3305,6 +3331,7 @@ cs_lagr_particles_attr_get_val(const cs_lagr_particle_set_t  *particle_set,
 }
 
 template <typename T>
+[[deprecated("use the methods of cs_lagr_particle_set_t")]]
 void
 cs_lagr_particles_attr_set_val(cs_lagr_particle_set_t  *particle_set,
                                cs_lnum_t                particle_id,
@@ -3320,6 +3347,7 @@ cs_lagr_particles_attr_set_val(cs_lagr_particle_set_t  *particle_set,
 }
 
 template <typename T>
+[[deprecated("use the methods of cs_lagr_particle_set_t")]]
 T
 cs_lagr_particles_attr_n_get_val(const cs_lagr_particle_set_t  *particle_set,
                                  cs_lnum_t                      particle_id,
@@ -3335,6 +3363,7 @@ cs_lagr_particles_attr_n_get_val(const cs_lagr_particle_set_t  *particle_set,
 }
 
 template <typename T>
+[[deprecated("use the methods of cs_lagr_particle_set_t")]]
 void
 cs_lagr_particles_attr_n_set_val(cs_lagr_particle_set_t  *particle_set,
                                  cs_lnum_t                particle_id,
