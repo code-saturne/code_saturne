@@ -1065,6 +1065,11 @@ cs_lagr_injection(int        time_id,
                     "  resizing of particle set impossible but previous\n"
                     "  size computation did not detect this issue.");
 
+        /* With particle data on the device, migrate the new particle slots
+           in bulk (instead of page by page when written on host) */
+        if (cs_glob_lagr_time_scheme->particles_on_device > 0)
+          p_set.prefetch_d2h(particle_range[0], n_inject);
+
         for (cs_lnum_t p_id = particle_range[0];
              p_id < particle_range[1];
              p_id++)
@@ -1366,6 +1371,13 @@ cs_lagr_injection(int        time_id,
     } /* end of loop on zones */
 
   } /* end of loop on zone types (boundary/volume) */
+
+  /* With particle data on the device, migrate the new particles back in
+     bulk */
+
+  if (cs_glob_lagr_time_scheme->particles_on_device > 0)
+    p_set.prefetch_h2d(p_set.n_particles - p_set.n_part_new,
+                       p_set.n_part_new);
 
   /* Update global particle counters */
 

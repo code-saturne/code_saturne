@@ -1524,6 +1524,36 @@ typedef struct cs_lagr_particle_set_t {
 
   /*--------------------------------------------------------------------------*/
   /*!
+   * \brief Prefetch the data of a range of particles of the set to the
+   *        device, on the stream of the dispatch loops on particles.
+   *
+   * \param[in]  p_s  first particle id
+   * \param[in]  n    number of particles
+   */
+  /*--------------------------------------------------------------------------*/
+
+  CS_F_HOST
+  void
+  prefetch_h2d(cs_lnum_t  p_s,
+               cs_lnum_t  n) const;
+
+  /*--------------------------------------------------------------------------*/
+  /*!
+   * \brief Prefetch the data of a range of particles of the set to the host
+   *        after the dispatch loops on particles, and wait for completion.
+   *
+   * \param[in]  p_s  first particle id
+   * \param[in]  n    number of particles
+   */
+  /*--------------------------------------------------------------------------*/
+
+  CS_F_HOST
+  void
+  prefetch_d2h(cs_lnum_t  p_s,
+               cs_lnum_t  n);
+
+  /*--------------------------------------------------------------------------*/
+  /*!
    * \brief Prefetch the data of the first particles of the set to the host
    *        after the dispatch loops on particles, and wait for completion.
    *

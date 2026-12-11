@@ -1281,13 +1281,31 @@ cs_lagr_particle_set_t::current_to_previous_all(cs_lnum_t  n,
 void
 cs_lagr_particle_set_t::prefetch_h2d(cs_lnum_t  n) const
 {
+  prefetch_h2d(0, n);
+}
+
+/*----------------------------------------------------------------------------*/
+/*!
+ * \brief Prefetch the data of a range of particles of the set to the device,
+ *        on the stream of the dispatch loops on particles.
+ *
+ * \param[in]  p_s  first particle id
+ * \param[in]  n    number of particles
+ */
+/*----------------------------------------------------------------------------*/
+
+void
+cs_lagr_particle_set_t::prefetch_h2d(cs_lnum_t  p_s,
+                                     cs_lnum_t  n) const
+{
   if (n < 1)
     return;
 
   const unsigned char *buf = _p_buffer.data();
   const size_t n_max = n_particles_max;
   for_each_field_([&](ptrdiff_t f_displ, size_t f_size) {
-    cs_prefetch_h2d(buf + n_max*f_displ, n*f_size, _particle_loops_stream());
+    cs_prefetch_h2d(buf + n_max*f_displ + f_size*p_s, n*f_size,
+                    _particle_loops_stream());
   });
 }
 
@@ -1303,13 +1321,31 @@ cs_lagr_particle_set_t::prefetch_h2d(cs_lnum_t  n) const
 void
 cs_lagr_particle_set_t::prefetch_d2h(cs_lnum_t  n)
 {
+  prefetch_d2h(0, n);
+}
+
+/*----------------------------------------------------------------------------*/
+/*!
+ * \brief Prefetch the data of a range of particles of the set to the host
+ *        after the dispatch loops on particles, and wait for completion.
+ *
+ * \param[in]  p_s  first particle id
+ * \param[in]  n    number of particles
+ */
+/*----------------------------------------------------------------------------*/
+
+void
+cs_lagr_particle_set_t::prefetch_d2h(cs_lnum_t  p_s,
+                                     cs_lnum_t  n)
+{
   if (n < 1)
     return;
 
   unsigned char *buf = _p_buffer.data();
   const size_t n_max = n_particles_max;
   for_each_field_([&](ptrdiff_t f_displ, size_t f_size) {
-    cs_prefetch_d2h(buf + n_max*f_displ, n*f_size, _particle_loops_stream());
+    cs_prefetch_d2h(buf + n_max*f_displ + f_size*p_s, n*f_size,
+                    _particle_loops_stream());
   });
 
   cs_dispatch_context ctx;
