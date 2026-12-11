@@ -35,6 +35,11 @@
  * Macro definitions
  *============================================================================*/
 
+/*! Number of terms of a recorded contribution to 2-way coupling source
+    terms (see cs_lagr_coupling_apply_contribs) */
+
+#define CS_LAGR_COUPLING_N_CONTRIB_TERMS  13
+
 /*============================================================================
  * Type definitions
  *============================================================================*/
@@ -120,6 +125,49 @@ cs_lagr_coupling_increment_all(cs_lagr_particle_set_t  &p_set,
                                const cs_real_3_t        list_force_p[],
                                const cs_real_2_t        list_tempct[]);
 #endif // defined(__cplusplus)
+
+/*----------------------------------------------------------------------------*/
+/*!
+ * \brief  Check if the source terms for Lagrangian 2-way coupling may be
+ *         updated from recorded contributions
+ *         (see \ref cs_lagr_coupling_apply_contribs).
+ *
+ * This is the case for momentum and turbulence source terms only (no mass
+ * or thermal source terms), without disabled cells.
+ *
+ * \return  true if available
+ */
+/*----------------------------------------------------------------------------*/
+
+bool
+cs_lagr_coupling_contribs_available(void);
+
+/*----------------------------------------------------------------------------*/
+/*!
+ * \brief  Increment the source terms for Lagrangian 2-way coupling with
+ *         recorded contributions.
+ *
+ * A contribution holds the terms computed by
+ * cs_lagr_coupling_increment_part_contrib for a particle and a sub-step
+ * (\ref CS_LAGR_COUPLING_N_CONTRIB_TERMS values): particle volume and mass,
+ * explicit momentum (3), implicit momentum, then k or Rij (6). Terms are
+ * added to (volume, mass) or subtracted from (others) the source terms.
+ * Contributions seq[0], ..., seq[n-1] are applied in this order for each
+ * cell, with the same results as successive calls to
+ * cs_lagr_coupling_increment_part_contrib. Arrays may be in shared memory.
+ *
+ * \param[in]  n        number of contributions to apply
+ * \param[in]  seq      ids of contributions to apply, in order
+ * \param[in]  cell_id  cell id of contributions
+ * \param[in]  terms    terms of contributions
+ */
+/*----------------------------------------------------------------------------*/
+
+void
+cs_lagr_coupling_apply_contribs(cs_lnum_t        n,
+                                const cs_lnum_t  seq[],
+                                const cs_lnum_t  cell_id[],
+                                const cs_real_t  terms[]);
 
 /*----------------------------------------------------------------------------*/
 /*!

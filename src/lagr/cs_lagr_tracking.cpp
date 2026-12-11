@@ -215,6 +215,7 @@ typedef enum {
   _WB_CW_C_WEIGHT,      /* contributions: statistical weight */
   _WB_CW_C_REL_TIME,    /* contributions: relative time */
   _WB_CW_C_VALS,        /* contributions: values */
+  _WB_CW_C_CPL,         /* contributions: 2-way coupling terms */
   _WB_CW_SEQ,           /* contributions: ordered ids */
   _N_WORK_BUFS
 
@@ -5434,6 +5435,7 @@ struct _cw_context_t {
      the i-th particle, further chunks are taken from a common pool and
      chained */
 
+  bool                          record;         /* stat_active or twoway */
   bool                          stat_active;
   cs_lagr_stat_contrib_desc_t   stat_desc;
   cs_lnum_t                     n_chunks_max;   /* number of chunks */
@@ -5443,6 +5445,16 @@ struct _cw_context_t {
   cs_real_t                    *c_weight;
   cs_real_t                    *c_rel_time;
   cs_real_t                    *c_vals;
+
+  /* Contributions to 2-way coupling source terms (same slots, see
+     cs_lagr_coupling_apply_contribs) */
+
+  bool                          twoway;
+  bool                          twoway_dyn;
+  bool                          cpl_k;          /* k source term */
+  bool                          cpl_rij;        /* Rij source terms */
+  const cs_real_t              *cell_vol;
+  cs_real_t                    *c_cpl;
 
 };
 
@@ -5559,6 +5571,79 @@ _cw_integ_particle(const _cw_context_t            &cw,
     cs::lagr::sde_temperature_seen(*cw.sde, pv, p_id, dt_part);
 
   return true;
+}
+
+/*----------------------------------------------------------------------------
+ * Compute the terms of a contribution to 2-way coupling source terms (same
+ * formulas as cs_lagr_coupling_increment_part_contrib, first order, see
+ * cs_lagr_coupling_apply_contribs for the layout).
+ *
+ * parameters:
+ *   cw       <-- cell-wise propagation context
+ *   pv       <-- particle view
+ *   p_id     <-- particle id
+ *   dt_part  <-- time spent in the previous cell
+ *   taup     <-- dynamic characteristic time (first carrier phase)
+ *   force_p  <-- forces per mass unit on the particle
+ *   t        --> contribution terms
+ *----------------------------------------------------------------------------*/
+
+CS_F_HOST_DEVICE static inline void
+_cw_coupling_terms(const _cw_context_t            &cw,
+                   const cs::lagr::particle_view  &pv,
+                   cs_lnum_t                       p_id,
+                   cs_real_t                       dt_part,
+                   cs_real_t                       taup,
+                   const cs_real_t                 force_p[3],
+                   cs_real_t                       t[])
+{
+  const cs_lnum_t c_id = pv.cell_id_prev(p_id);
+  const cs_real_t dvol = 1. / cw.cell_vol[c_id];
+
+  const cs_real_t p_stat_w = pv.stat_weight(p_id);
+  const cs_real_t *p_vel = pv.velocity(p_id);
+  const cs_real_t *prev_p_vel = pv.velocity_prev(p_id);
+  const cs_real_t p_mass = pv.mass(p_id);
+  const cs_real_t prev_p_mass = pv.mass_prev(p_id);
+  const cs_real_t dtp = cw.dtp;
+
+  const cs_real_t rel_dt = dt_part / dtp;
+  const cs_real_t aux1 = dt_part / taup;
+  const cs_real_t tsfext = (1.0 - exp(-aux1)) * p_mass * taup;
+
+  cs_real_t auxl[3];
+  for (int i = 0; i < 3; i++)
+    auxl[i] = p_stat_w * ((p_mass * p_vel[i] - prev_p_mass * prev_p_vel[i])
+                          - force_p[i] * tsfext) / dtp * rel_dt;
+
+  const cs_real_t prev_p_diam = pv.diameter_prev(p_id);
+
+  t[0] = p_stat_w * cs_math_pi * pow(prev_p_diam, 3) / 6.0 * rel_dt;
+  t[1] = p_stat_w * prev_p_mass * rel_dt;
+  for (int i = 0; i < 3; i++)
+    t[2+i] = dvol * auxl[i];
+  t[5] = 2.0 * dvol * p_stat_w * p_mass / taup * rel_dt;
+
+  const cs_real_t *prev_vel_s = pv.velocity_seen_prev(p_id);
+  const cs_real_t *new_vel_s = pv.velocity_seen(p_id);
+  const cs_real_t vel_s[3] = {0.5 * (prev_vel_s[0] + new_vel_s[0]),
+                              0.5 * (prev_vel_s[1] + new_vel_s[1]),
+                              0.5 * (prev_vel_s[2] + new_vel_s[2])};
+
+  for (int j = 6; j < CS_LAGR_COUPLING_N_CONTRIB_TERMS; j++)
+    t[j] = 0.;
+
+  if (cw.cpl_k)
+    t[6] = dvol * cs_math_3_dot_product(vel_s, auxl);
+  else if (cw.cpl_rij) {
+    const int iv2t[6] = {0, 1, 2, 0, 1, 0};
+    const int jv2t[6] = {0, 1, 2, 1, 2, 2};
+    for (int ij = 0; ij < 6; ij++) {
+      const int i = iv2t[ij];
+      const int j = jv2t[ij];
+      t[7+ij] = (vel_s[i] * auxl[j] + vel_s[j] * auxl[i])*dvol;
+    }
+  }
 }
 
 /*----------------------------------------------------------------------------
@@ -6005,12 +6090,12 @@ _cw_propagate_particle(const _cw_context_t            &cw,
           return false;
       }
 
-      /* Contribution to statistics in the previous cell (no two-way
-         coupling in this configuration, see _cw_dispatch_is_available) */
+      /* Contributions to 2-way coupling source terms and statistics in the
+         previous cell */
 
       const cs_real_t dt_incr = dt_part - dt_incremented_in_subiter;
 
-      if (cw.stat_active) {
+      if (cw.record) {
         if (n_contribs == _CW_CHUNK_SIZE) {
           const cs_lnum_t next = cs::atomic::fetch_add(cw.n_chunks,
                                                        (cs_lnum_t)1);
@@ -6023,20 +6108,26 @@ _cw_propagate_particle(const _cw_context_t            &cw,
         const cs_lnum_t c_id = chunk_id*_CW_CHUNK_SIZE + n_contribs;
         n_contribs += 1;
         cw.c_cell_id[c_id] = pv.cell_id_prev(p_id);
-        cw.c_weight[c_id] = pv.stat_weight(p_id);
-        cw.c_rel_time[c_id] = dt_incr / dtp;
-        cs_real_t *c_v = cw.c_vals + (size_t)cw.stat_desc.n_vals*c_id;
-        for (int j = 0; j < cw.stat_desc.n_attrs; j++) {
-          const cs_real_t *p_v
-            = pv.attr_real_ptr(p_id,
-                               (cs_lagr_attribute_t)cw.stat_desc.attr[j]);
-          const int o = cw.stat_desc.offset[cw.stat_desc.attr[j]];
-          for (int l = 0; l < cw.stat_desc.n_comp[j]; l++)
-            c_v[o + l] = p_v[l];
+        if (cw.twoway_dyn)
+          _cw_coupling_terms(cw, pv, p_id, dt_incr, taup[0], force_p,
+                             cw.c_cpl + (size_t)c_id
+                                        * CS_LAGR_COUPLING_N_CONTRIB_TERMS);
+        if (cw.stat_active) {
+          cw.c_weight[c_id] = pv.stat_weight(p_id);
+          cw.c_rel_time[c_id] = dt_incr / dtp;
+          cs_real_t *c_v = cw.c_vals + (size_t)cw.stat_desc.n_vals*c_id;
+          for (int j = 0; j < cw.stat_desc.n_attrs; j++) {
+            const cs_real_t *p_v
+              = pv.attr_real_ptr(p_id,
+                                 (cs_lagr_attribute_t)cw.stat_desc.attr[j]);
+            const int o = cw.stat_desc.offset[cw.stat_desc.attr[j]];
+            for (int l = 0; l < cw.stat_desc.n_comp[j]; l++)
+              c_v[o + l] = p_v[l];
+          }
+          if (cw.stat_desc.class_offset > -1)
+            c_v[cw.stat_desc.class_offset]
+              = pv.attr_lnum(p_id, CS_LAGR_STAT_CLASS);
         }
-        if (cw.stat_desc.class_offset > -1)
-          c_v[cw.stat_desc.class_offset]
-            = pv.attr_lnum(p_id, CS_LAGR_STAT_CLASS);
       }
 
       if (  (   cell_id == save_old_cell_id && exit_face >= 0
@@ -6112,7 +6203,8 @@ _cw_dispatch_is_available(const cs_lagr_event_set_t  *events)
           && cs_glob_lagr_model->n_user_variables == 0
           && time_scheme->cell_wise_integ == 1
           && time_scheme->max_perio_or_rank_crossed > 1
-          && time_scheme->iilagr != CS_LAGR_TWOWAY_COUPLING
+          && (   time_scheme->iilagr != CS_LAGR_TWOWAY_COUPLING
+              || cs_lagr_coupling_contribs_available())
           && events == nullptr
           && cs_glob_lagr_boundary_interactions->has_part_impact_nbr == 0
           && (   cs_glob_time_step->nt_cur < cs_glob_lagr_stat_options->idstnt
@@ -6207,6 +6299,19 @@ _cw_dispatch(cs_lagr_particle_set_t       &p_set,
 
   cw.stat_active
     = (cs_glob_time_step->nt_cur >= cs_glob_lagr_stat_options->idstnt);
+  cw.twoway
+    = (cs_glob_lagr_time_scheme->iilagr == CS_LAGR_TWOWAY_COUPLING);
+  cw.twoway_dyn
+    = (cw.twoway && cs_glob_lagr_source_terms->has_twoway_dyn == 1);
+  {
+    const cs_lagr_extra_module_t *extra = cs_glob_lagr_extra_module;
+    cw.cpl_k = (   extra->itytur == 2 || extra->itytur == 4
+                || extra->itytur == 5 || extra->iturb == CS_TURB_K_OMEGA);
+    cw.cpl_rij = (!cw.cpl_k && extra->itytur == 3);
+  }
+  cw.cell_vol = cs_glob_mesh_quantities->cell_vol;
+  cw.c_cpl = nullptr;
+  cw.record = (cw.stat_active || cw.twoway);
   cw.n_chunks_max = n_p + n_p/2 + 64;
   const cs_lnum_t n_c = cw.n_chunks_max * _CW_CHUNK_SIZE;
   cw.n_chunks = nullptr;
@@ -6215,18 +6320,26 @@ _cw_dispatch(cs_lagr_particle_set_t       &p_set,
   cw.c_weight = nullptr;
   cw.c_rel_time = nullptr;
   cw.c_vals = nullptr;
-  if (cw.stat_active) {
-    cs_lagr_stat_contrib_desc(&(cw.stat_desc));
+  if (cw.record) {
     cw.n_chunks = _work_buf<cs_lnum_t>(_WB_CW_N_CHUNKS, 1, cs_alloc_mode);
     cw.c_next = _work_buf<cs_lnum_t>(_WB_CW_C_NEXT, cw.n_chunks_max,
                                      cs_alloc_mode);
     cw.c_cell_id = _work_buf<cs_lnum_t>(_WB_CW_C_CELL_ID, n_c, cs_alloc_mode);
-    cw.c_weight = _work_buf<cs_real_t>(_WB_CW_C_WEIGHT, n_c, cs_alloc_mode);
-    cw.c_rel_time = _work_buf<cs_real_t>(_WB_CW_C_REL_TIME, n_c,
+    if (cw.stat_active) {
+      cs_lagr_stat_contrib_desc(&(cw.stat_desc));
+      cw.c_weight = _work_buf<cs_real_t>(_WB_CW_C_WEIGHT, n_c,
                                          cs_alloc_mode);
-    cw.c_vals = _work_buf<cs_real_t>(_WB_CW_C_VALS,
-                                     (size_t)n_c * cw.stat_desc.n_vals,
-                                     cs_alloc_mode);
+      cw.c_rel_time = _work_buf<cs_real_t>(_WB_CW_C_REL_TIME, n_c,
+                                           cs_alloc_mode);
+      cw.c_vals = _work_buf<cs_real_t>(_WB_CW_C_VALS,
+                                       (size_t)n_c * cw.stat_desc.n_vals,
+                                       cs_alloc_mode);
+    }
+    if (cw.twoway_dyn)
+      cw.c_cpl = _work_buf<cs_real_t>(_WB_CW_C_CPL,
+                                      (size_t)n_c
+                                      * CS_LAGR_COUPLING_N_CONTRIB_TERMS,
+                                      cs_alloc_mode);
     cw.n_chunks[0] = n_p;
     cs_lnum_t *c_next = cw.c_next, *c_cell_id = cw.c_cell_id;
     ctx.parallel_for(cw.n_chunks_max, [=] CS_F_HOST_DEVICE (cs_lnum_t i) {
@@ -6263,7 +6376,7 @@ _cw_dispatch(cs_lagr_particle_set_t       &p_set,
 
     if (! _cw_propagate_particle(*c_cw, pv, p_id, i)) {
       _cw_record_copy(*c_cw, pv, p_id, record, false);
-      if (c_cw->stat_active) {
+      if (c_cw->record) {
         for (cs_lnum_t c = i; c > -1; c = c_cw->c_next[c]) {
           for (int j = 0; j < _CW_CHUNK_SIZE; j++)
             c_cw->c_cell_id[c*_CW_CHUNK_SIZE + j] = -1;
@@ -6275,11 +6388,11 @@ _cw_dispatch(cs_lagr_particle_set_t       &p_set,
 
   ctx.wait();
 
+  /* 2-way coupling source terms and statistics, in the same order as with
+     the host propagation (particles left to the host contribute
+     afterwards) */
 
-  /* Statistics, in the same order as with the host propagation (particles
-     left to the host contribute afterwards) */
-
-  if (cw.stat_active) {
+  if (cw.record) {
 
     /* Order of contributions: by particle, then by chunk */
 
@@ -6298,8 +6411,12 @@ _cw_dispatch(cs_lagr_particle_set_t       &p_set,
       }
     }
 
-    cs_lagr_stat_apply_contribs(&(cw.stat_desc), n_seq, seq, cw.c_cell_id,
-                                cw.c_weight, cw.c_rel_time, cw.c_vals);
+    if (cw.twoway_dyn)
+      cs_lagr_coupling_apply_contribs(n_seq, seq, cw.c_cell_id, cw.c_cpl);
+
+    if (cw.stat_active)
+      cs_lagr_stat_apply_contribs(&(cw.stat_desc), n_seq, seq, cw.c_cell_id,
+                                  cw.c_weight, cw.c_rel_time, cw.c_vals);
 
   }
 

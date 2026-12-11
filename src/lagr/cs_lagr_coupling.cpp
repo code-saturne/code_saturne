@@ -715,6 +715,197 @@ cs_lagr_coupling_increment_all(cs_lagr_particle_set_t  &p_set,
 
 /*----------------------------------------------------------------------------*/
 /*!
+ * \brief  Check if the source terms for Lagrangian 2-way coupling may be
+ *         updated from recorded contributions
+ *         (see \ref cs_lagr_coupling_apply_contribs).
+ *
+ * This is the case for momentum and turbulence source terms only (no mass
+ * or thermal source terms), without disabled cells.
+ *
+ * \return  true if available
+ */
+/*----------------------------------------------------------------------------*/
+
+bool
+cs_lagr_coupling_contribs_available(void)
+{
+  const cs_lagr_source_terms_t *lag_st = cs_glob_lagr_source_terms;
+  const cs_lagr_model_t *lagr_model = cs_glob_lagr_model;
+  const cs_lagr_specific_physics_t *sp = cs_glob_lagr_specific_physics;
+
+  /* Same conditions as in cs_lagr_coupling_increment_part_contrib */
+
+  const bool st_mass
+    = (    lag_st->has_twoway_mass == 1
+       && (   sp->solve_mass == 1 || sp->solve_diameter == 1
+           || lagr_model->physical_model == CS_LAGR_PHYS_CTWR));
+  const bool st_thermal
+    = (    lag_st->has_twoway_thermal == 1
+       && (   (   lagr_model->physical_model == CS_LAGR_PHYS_HEAT
+               && sp->solve_temperature == 1)
+           || lagr_model->physical_model == CS_LAGR_PHYS_COAL
+           || lagr_model->physical_model == CS_LAGR_PHYS_CTWR));
+
+  return (   cs_glob_mesh_quantities->has_disable_flag == 0
+          && !st_mass
+          && !st_thermal
+          && cs_field_try("lagr_st_evaporation") == nullptr);
+}
+
+/*----------------------------------------------------------------------------*/
+/*!
+ * \brief  Increment the source terms for Lagrangian 2-way coupling with
+ *         recorded contributions.
+ *
+ * A contribution holds the terms computed by
+ * cs_lagr_coupling_increment_part_contrib for a particle and a sub-step
+ * (\ref CS_LAGR_COUPLING_N_CONTRIB_TERMS values): particle volume and mass,
+ * explicit momentum (3), implicit momentum, then k or Rij (6). Terms are
+ * added to (volume, mass) or subtracted from (others) the source terms.
+ * Contributions seq[0], ..., seq[n-1] are applied in this order for each
+ * cell, with the same results as successive calls to
+ * cs_lagr_coupling_increment_part_contrib. Arrays may be in shared memory.
+ *
+ * \param[in]  n        number of contributions to apply
+ * \param[in]  seq      ids of contributions to apply, in order
+ * \param[in]  cell_id  cell id of contributions
+ * \param[in]  terms    terms of contributions
+ */
+/*----------------------------------------------------------------------------*/
+
+void
+cs_lagr_coupling_apply_contribs(cs_lnum_t        n,
+                                const cs_lnum_t  seq[],
+                                const cs_lnum_t  cell_id[],
+                                const cs_real_t  terms[])
+{
+  cs_lagr_source_terms_t *lag_st = cs_glob_lagr_source_terms;
+
+  if (lag_st->has_twoway_dyn != 1)
+    return;
+
+  CS_PROFILE_FUNC_RANGE();
+
+  const cs_lagr_extra_module_t *extra = cs_glob_lagr_extra_module;
+  const cs_lnum_t n_cells = cs_glob_mesh->n_cells;
+
+  const bool st_k = (   extra->itytur == 2 || extra->itytur == 4
+                     || extra->itytur == 5
+                     || extra->iturb == CS_TURB_K_OMEGA);
+  const bool st_rij = (!st_k && extra->itytur == 3);
+
+  const int n_t = CS_LAGR_COUPLING_N_CONTRIB_TERMS;
+
+  /* Stable ordering of contributions by cell (on host) */
+
+  cs_lnum_t *cell_s = nullptr, *cell_e = nullptr, *order = nullptr;
+  CS_MALLOC_HD(cell_s, n_cells, cs_lnum_t, cs_alloc_mode);
+  CS_MALLOC_HD(cell_e, n_cells, cs_lnum_t, cs_alloc_mode);
+  CS_MALLOC_HD(order, n, cs_lnum_t, cs_alloc_mode);
+
+  for (cs_lnum_t c_id = 0; c_id < n_cells; c_id++)
+    cell_e[c_id] = 0;
+  for (cs_lnum_t k = 0; k < n; k++)
+    cell_e[cell_id[seq[k]]] += 1;
+  cs_lnum_t shift = 0, n_max_cell = 0;
+  for (cs_lnum_t c_id = 0; c_id < n_cells; c_id++) {
+    cell_s[c_id] = shift;
+    shift += cell_e[c_id];
+    n_max_cell = cs::max(n_max_cell, cell_e[c_id]);
+    cell_e[c_id] = cell_s[c_id];
+  }
+  for (cs_lnum_t k = 0; k < n; k++) {
+    const cs_lnum_t c_id = cell_id[seq[k]];
+    order[cell_e[c_id]] = seq[k];
+    cell_e[c_id] += 1;
+  }
+
+  /* Current source terms (accumulated in the same order as the host
+     update, for identical results) */
+
+  cs_real_t *acc = nullptr;
+  CS_MALLOC_HD(acc, (size_t)n_cells * n_t, cs_real_t, cs_alloc_mode);
+
+  for (cs_lnum_t c_id = 0; c_id < n_cells; c_id++) {
+    cs_real_t *a = acc + (size_t)n_t*c_id;
+    for (int j = 0; j < n_t; j++)
+      a[j] = 0.;
+    a[0] = lag_st->volp[c_id];
+    a[1] = lag_st->volm[c_id];
+    for (int i = 0; i < 3; i++)
+      a[2+i] = lag_st->t_st_vel[c_id][i];
+    a[5] = lag_st->t_st_imp_vel[c_id];
+    if (st_k)
+      a[6] = lag_st->t_st_k[c_id];
+    else if (st_rij) {
+      for (int ij = 0; ij < 6; ij++)
+        a[7+ij] = lag_st->t_st_rij[c_id][ij];
+    }
+  }
+
+  /* One thread per cell, contributions of a cell processed sequentially:
+     worthwhile on an accelerator only with enough cells, none of them
+     crowded */
+
+  cs_dispatch_context ctx;
+  const bool use_gpu
+    = (   cs_glob_lagr_time_scheme->particles_on_device > 0
+       && n_cells >= 4096
+       && n_max_cell <= 64);
+  ctx.set_use_gpu(use_gpu);
+
+  if (use_gpu) {
+    cs_lagr_prefetch_h2d(cell_s, n_cells * sizeof(cs_lnum_t));
+    cs_lagr_prefetch_h2d(cell_e, n_cells * sizeof(cs_lnum_t));
+    cs_lagr_prefetch_h2d(order, n * sizeof(cs_lnum_t));
+    cs_lagr_prefetch_h2d(acc, (size_t)n_cells * n_t * sizeof(cs_real_t));
+  }
+
+  ctx.parallel_for(n_cells, [=] CS_F_HOST_DEVICE (cs_lnum_t c_id) {
+    cs_real_t *a = acc + (size_t)n_t*c_id;
+    for (cs_lnum_t k = cell_s[c_id]; k < cell_e[c_id]; k++) {
+      const cs_real_t *t = terms + (size_t)n_t*order[k];
+      a[0] += t[0];
+      a[1] += t[1];
+      for (int i = 0; i < 3; i++)
+        a[2+i] -= t[2+i];
+      a[5] -= t[5];
+      if (st_k)
+        a[6] -= t[6];
+      else if (st_rij) {
+        for (int ij = 0; ij < 6; ij++)
+          a[7+ij] -= t[7+ij];
+      }
+    }
+  });
+  ctx.wait();
+
+  if (use_gpu)
+    cs_lagr_prefetch_d2h(acc, (size_t)n_cells * n_t * sizeof(cs_real_t));
+
+  for (cs_lnum_t c_id = 0; c_id < n_cells; c_id++) {
+    const cs_real_t *a = acc + (size_t)n_t*c_id;
+    lag_st->volp[c_id] = a[0];
+    lag_st->volm[c_id] = a[1];
+    for (int i = 0; i < 3; i++)
+      lag_st->t_st_vel[c_id][i] = a[2+i];
+    lag_st->t_st_imp_vel[c_id] = a[5];
+    if (st_k)
+      lag_st->t_st_k[c_id] = a[6];
+    else if (st_rij) {
+      for (int ij = 0; ij < 6; ij++)
+        lag_st->t_st_rij[c_id][ij] = a[7+ij];
+    }
+  }
+
+  CS_FREE(acc);
+  CS_FREE(order);
+  CS_FREE(cell_e);
+  CS_FREE(cell_s);
+}
+
+/*----------------------------------------------------------------------------*/
+/*!
  * \brief  Finalize source terms for Lagrangian 2-way coupling by treating
  *         cell-attached properties.
  *
