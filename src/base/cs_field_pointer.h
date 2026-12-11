@@ -106,7 +106,6 @@ typedef enum {
   CS_ENUMF_(th_diff),      /*!< Dynamic thermal diffusivity */
 
   CS_ENUMF_(poro),         /*!< porosity */
-  CS_ENUMF_(if_poro),      /*!< internal faces porosity */
   CS_ENUMF_(t_poro),       /*!< tensorial porosity */
 
   /* Specific physics variables and properties */
