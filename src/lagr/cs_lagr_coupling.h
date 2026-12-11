@@ -38,7 +38,7 @@
 /*! Number of terms of a recorded contribution to 2-way coupling source
     terms (see cs_lagr_coupling_apply_contribs) */
 
-#define CS_LAGR_COUPLING_N_CONTRIB_TERMS  13
+#define CS_LAGR_COUPLING_N_CONTRIB_TERMS  16
 
 /*============================================================================
  * Type definitions
@@ -132,8 +132,9 @@ cs_lagr_coupling_increment_all(cs_lagr_particle_set_t  &p_set,
  *         updated from recorded contributions
  *         (see \ref cs_lagr_coupling_apply_contribs).
  *
- * This is the case for momentum and turbulence source terms only (no mass
- * or thermal source terms), without disabled cells.
+ * This is the case for momentum, turbulence, mass and thermal source
+ * terms of the thermal model (without radiative transfer or evaporation),
+ * without disabled cells.
  *
  * \return  true if available
  */
@@ -150,8 +151,9 @@ cs_lagr_coupling_contribs_available(void);
  * A contribution holds the terms computed by
  * cs_lagr_coupling_increment_part_contrib for a particle and a sub-step
  * (\ref CS_LAGR_COUPLING_N_CONTRIB_TERMS values): particle volume and mass,
- * explicit momentum (3), implicit momentum, then k or Rij (6). Terms are
- * added to (volume, mass) or subtracted from (others) the source terms.
+ * explicit momentum (3), implicit momentum, k or Rij (6), then mass,
+ * explicit and implicit thermal source terms. Volume, mass and the last 3
+ * terms are added to the source terms, the others subtracted.
  * Contributions seq[0], ..., seq[n-1] are applied in this order for each
  * cell, with the same results as successive calls to
  * cs_lagr_coupling_increment_part_contrib. Arrays may be in shared memory.

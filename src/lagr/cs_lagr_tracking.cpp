@@ -4711,8 +4711,8 @@ _finalize_displacement(cs_lagr_particle_set_t &p_set)
 
 /*----------------------------------------------------------------------------
  * Check whether the physical model is available in device loops: thermal
- * model with the temperature seen and the particle temperature (without
- * radiative transfer), but no diameter or mass equations.
+ * model with the temperature seen, the particle temperature (without
+ * radiative transfer), diameter and mass equations.
  *----------------------------------------------------------------------------*/
 
 static bool
@@ -4723,8 +4723,6 @@ _thermal_model_on_device(void)
   return (   cs_glob_lagr_model->physical_model == CS_LAGR_PHYS_HEAT
           && (   sp->solve_temperature == 0
               || cs_glob_lagr_extra_module->radiative_model == 0)
-          && sp->solve_diameter == 0
-          && sp->solve_mass == 0
           && cs_glob_lagr_extra_module->temperature != nullptr);
 }
 
@@ -4968,10 +4966,10 @@ _integ_sde_dispatch(const cs_lagr_car_context_t  &car_ctx,
     if (c_sde->solve_temperature_seen)
       cs::lagr::sde_temperature_seen(*c_sde, pv, p_id, dtp);
 
-    /* Particle temperature (thermal model) */
+    /* Particle temperature, diameter and mass (thermal model) */
 
-    if (c_sde->solve_temperature) {
-      if (! cs::lagr::sde_particle_temperature(0, pv, p_id, dtp, tempct[0]))
+    if (c_sde->solve_temperature || c_sde->solve_diameter || c_sde->solve_mass) {
+      if (! cs::lagr::sde_thermal_model(*c_sde, pv, p_id, dtp, tempct[0]))
         cs::atomic::fetch_add(n_temp_err, (cs_lnum_t)1);
     }
 
@@ -5732,6 +5730,9 @@ struct _cw_context_t {
   bool                          twoway_dyn;
   bool                          cpl_k;          /* k source term */
   bool                          cpl_rij;        /* Rij source terms */
+  bool                          cpl_mass;       /* mass source term */
+  bool                          cpl_thermal;    /* thermal source terms */
+  bool                          cpl_any;        /* any source term */
   const cs_real_t              *cell_vol;
   cs_real_t                    *c_cpl;
 
@@ -5855,12 +5856,13 @@ _cw_integ_particle(const _cw_context_t            &cw,
     cs::lagr::sde_molecular_diffusion(*cw.sde, pv, p_id, dt_part, xi);
   }
 
-  /* Temperature seen and particle temperature (thermal model; a
-     non-positive characteristic time is reported by the host) */
+  /* Temperature seen, particle temperature, diameter and mass (thermal
+     model; a non-positive characteristic time is reported by the host) */
   if (cw.sde->solve_temperature_seen)
     cs::lagr::sde_temperature_seen(*cw.sde, pv, p_id, dt_part);
-  if (cw.sde->solve_temperature) {
-    if (! cs::lagr::sde_particle_temperature(1, pv, p_id, dt_part, tempct))
+  if (   cw.sde->solve_temperature || cw.sde->solve_diameter
+      || cw.sde->solve_mass) {
+    if (! cs::lagr::sde_thermal_model(*cw.sde, pv, p_id, dt_part, tempct))
       return false;
   }
 
@@ -5879,6 +5881,7 @@ _cw_integ_particle(const _cw_context_t            &cw,
  *   dt_part  <-- time spent in the previous cell
  *   taup     <-- dynamic characteristic time (first carrier phase)
  *   force_p  <-- forces per mass unit on the particle
+ *   tempct   <-- thermal characteristic time
  *   t        --> contribution terms
  *----------------------------------------------------------------------------*/
 
@@ -5889,8 +5892,12 @@ _cw_coupling_terms(const _cw_context_t            &cw,
                    cs_real_t                       dt_part,
                    cs_real_t                       taup,
                    const cs_real_t                 force_p[3],
+                   cs_real_t                       tempct,
                    cs_real_t                       t[])
 {
+  for (int j = 0; j < CS_LAGR_COUPLING_N_CONTRIB_TERMS; j++)
+    t[j] = 0.;
+
   const cs_lnum_t c_id = pv.cell_id_prev(p_id);
   const cs_real_t dvol = 1. / cw.cell_vol[c_id];
 
@@ -5902,6 +5909,28 @@ _cw_coupling_terms(const _cw_context_t            &cw,
   const cs_real_t dtp = cw.dtp;
 
   const cs_real_t rel_dt = dt_part / dtp;
+
+  /* Mass and thermal source terms */
+
+  if (cw.cpl_mass)
+    t[13] = - p_stat_w * (p_mass - prev_p_mass) / dtp * dvol * rel_dt;
+
+  if (cw.cpl_thermal) {
+    const cs_real_t p_cp = pv.attr_n_real(p_id, 0, CS_LAGR_CP);
+    const cs_real_t prev_p_cp = pv.attr_n_real(p_id, 1, CS_LAGR_CP);
+    const cs_real_t p_tmp = pv.attr_n_real(p_id, 0, CS_LAGR_TEMPERATURE);
+    const cs_real_t prev_p_tmp = pv.attr_n_real(p_id, 1, CS_LAGR_TEMPERATURE);
+    t[14] = - (p_mass * p_tmp * p_cp
+               - prev_p_mass * prev_p_tmp * prev_p_cp
+              ) / dtp * p_stat_w * dvol * rel_dt;
+    t[15] = p_stat_w * p_mass * p_cp * dvol / tempct * rel_dt;
+  }
+
+  if (!cw.twoway_dyn)
+    return;
+
+  /* Momentum and turbulence source terms */
+
   const cs_real_t aux1 = dt_part / taup;
   const cs_real_t tsfext = (1.0 - exp(-aux1)) * p_mass * taup;
 
@@ -5923,9 +5952,6 @@ _cw_coupling_terms(const _cw_context_t            &cw,
   const cs_real_t vel_s[3] = {0.5 * (prev_vel_s[0] + new_vel_s[0]),
                               0.5 * (prev_vel_s[1] + new_vel_s[1]),
                               0.5 * (prev_vel_s[2] + new_vel_s[2])};
-
-  for (int j = 6; j < CS_LAGR_COUPLING_N_CONTRIB_TERMS; j++)
-    t[j] = 0.;
 
   if (cw.cpl_k)
     t[6] = dvol * cs_math_3_dot_product(vel_s, auxl);
@@ -6421,8 +6447,9 @@ _cw_propagate_particle(const _cw_context_t            &cw,
         const cs_lnum_t c_id = chunk_id*_CW_CHUNK_SIZE + n_contribs;
         n_contribs += 1;
         cw.c_cell_id[c_id] = pv.cell_id_prev(p_id);
-        if (cw.twoway_dyn)
+        if (cw.cpl_any)
           _cw_coupling_terms(cw, pv, p_id, dt_incr, taup[0], force_p,
+                             tempct[0],
                              cw.c_cpl + (size_t)c_id
                                         * CS_LAGR_COUPLING_N_CONTRIB_TERMS);
         if (cw.stat_active) {
@@ -6617,6 +6644,17 @@ _cw_dispatch(cs_lagr_particle_set_t       &p_set,
   cw.twoway_dyn
     = (cw.twoway && cs_glob_lagr_source_terms->has_twoway_dyn == 1);
   {
+    const cs_lagr_specific_physics_t *sp = cs_glob_lagr_specific_physics;
+    const cs_lagr_source_terms_t *lag_st = cs_glob_lagr_source_terms;
+    cw.cpl_mass = (   cw.twoway && lag_st->has_twoway_mass == 1
+                   && (sp->solve_mass == 1 || sp->solve_diameter == 1));
+    cw.cpl_thermal
+      = (   cw.twoway && lag_st->has_twoway_thermal == 1
+         && cs_glob_lagr_model->physical_model == CS_LAGR_PHYS_HEAT
+         && sp->solve_temperature == 1);
+    cw.cpl_any = (cw.twoway_dyn || cw.cpl_mass || cw.cpl_thermal);
+  }
+  {
     const cs_lagr_extra_module_t *extra = cs_glob_lagr_extra_module;
     cw.cpl_k = (   extra->turb_type == CS_TURB_LES
                 || (   extra->turb_type == CS_TURB_RANS
@@ -6651,7 +6689,7 @@ _cw_dispatch(cs_lagr_particle_set_t       &p_set,
                                        (size_t)n_c * cw.stat_desc.n_vals,
                                        cs_alloc_mode);
     }
-    if (cw.twoway_dyn)
+    if (cw.cpl_any)
       cw.c_cpl = _work_buf<cs_real_t>(_WB_CW_C_CPL,
                                       (size_t)n_c
                                       * CS_LAGR_COUPLING_N_CONTRIB_TERMS,
@@ -6729,7 +6767,7 @@ _cw_dispatch(cs_lagr_particle_set_t       &p_set,
       }
     }
 
-    if (cw.twoway_dyn)
+    if (cw.cpl_any)
       cs_lagr_coupling_apply_contribs(n_seq, seq, cw.c_cell_id, cw.c_cpl);
 
     if (cw.stat_active)

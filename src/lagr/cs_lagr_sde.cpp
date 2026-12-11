@@ -1127,6 +1127,12 @@ cs_lagr_sde_context(void)
     = (   cs_glob_lagr_model->physical_model == CS_LAGR_PHYS_HEAT
        && cs_glob_lagr_specific_physics->solve_temperature == 1
        && extra->radiative_model == 0);
+  c.solve_diameter
+    = (   cs_glob_lagr_model->physical_model == CS_LAGR_PHYS_HEAT
+       && cs_glob_lagr_specific_physics->solve_diameter == 1);
+  c.solve_mass
+    = (   cs_glob_lagr_model->physical_model == CS_LAGR_PHYS_HEAT
+       && cs_glob_lagr_specific_physics->solve_mass == 1);
 
   /* Molecular diffusion of particle positions */
   c.molecular_diffusion = cs_glob_lagr_model->molecular_diffusion_position;
@@ -3301,13 +3307,14 @@ cs_lagr_sde_attr(cs_lagr_attribute_t   attr,
     cs_real_t aux2 = exp(-aux1);
 
     cs_real_t ter1 = p_set.attr_n_real(p_id, 1, attr)*aux2;
-    cs_real_t ter2 = pip * (1.0 - aux2);
 
-    /* Pour le cas NORDRE= 1 ou s'il y a rebond,     */
-    /* le ETTP suivant est le resultat final    */
-    p_set.attr_real(p_id, attr) = ter1 + ter2;
+    /* For the first order scheme or with a rebound, this is the final
+       value (same function as in device loops) */
+    cs::lagr::sde_attr_relax(cs_glob_lagr_time_scheme->cell_wise_integ,
+                             p_set.view(), p_id, attr, dt_part, tcarac, pip);
 
-    /* Pour le cas NORDRE= 2, on calcule en plus TSVAR pour NOR= 2  */
+    /* For the second order scheme, also compute the source term for the
+       correction step */
     if (ltsvar) {
       cs_real_t *part_ptsvar = p_set.source_terms(p_id, attr);
       cs_real_t ter3 = (-aux2 + (1.0 - aux2) / aux1) * pip;

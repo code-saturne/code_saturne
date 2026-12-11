@@ -727,8 +727,9 @@ cs_lagr_coupling_increment_all(cs_lagr_particle_set_t  &p_set,
  *         updated from recorded contributions
  *         (see \ref cs_lagr_coupling_apply_contribs).
  *
- * This is the case for momentum and turbulence source terms only (no mass
- * or thermal source terms), without disabled cells.
+ * This is the case for momentum, turbulence, mass and thermal source
+ * terms of the thermal model (without radiative transfer or evaporation),
+ * without disabled cells.
  *
  * \return  true if available
  */
@@ -741,22 +742,24 @@ cs_lagr_coupling_contribs_available(void)
   const cs_lagr_model_t *lagr_model = cs_glob_lagr_model;
   const cs_lagr_specific_physics_t *sp = cs_glob_lagr_specific_physics;
 
-  /* Same conditions as in cs_lagr_coupling_increment_part_contrib */
+  /* Same conditions as in cs_lagr_coupling_increment_part_contrib: mass
+     and thermal source terms of the coal and cooling tower models, and the
+     radiative thermal source term, are not handled */
 
-  const bool st_mass
-    = (    lag_st->has_twoway_mass == 1
-       && (   sp->solve_mass == 1 || sp->solve_diameter == 1
-           || lagr_model->physical_model == CS_LAGR_PHYS_CTWR));
-  const bool st_thermal
+  const bool st_mass_other
+    = (   lag_st->has_twoway_mass == 1
+       && lagr_model->physical_model == CS_LAGR_PHYS_CTWR);
+  const bool st_thermal_other
     = (    lag_st->has_twoway_thermal == 1
-       && (   (   lagr_model->physical_model == CS_LAGR_PHYS_HEAT
-               && sp->solve_temperature == 1)
-           || lagr_model->physical_model == CS_LAGR_PHYS_COAL
-           || lagr_model->physical_model == CS_LAGR_PHYS_CTWR));
+       && (   lagr_model->physical_model == CS_LAGR_PHYS_COAL
+           || lagr_model->physical_model == CS_LAGR_PHYS_CTWR
+           || (   lagr_model->physical_model == CS_LAGR_PHYS_HEAT
+               && sp->solve_temperature == 1
+               && cs_glob_lagr_extra_module->radiative_model > 0)));
 
   return (   cs_glob_mesh_quantities->has_disable_flag == 0
-          && !st_mass
-          && !st_thermal
+          && !st_mass_other
+          && !st_thermal_other
           && cs_field_try("lagr_st_evaporation") == nullptr);
 }
 
@@ -768,8 +771,9 @@ cs_lagr_coupling_contribs_available(void)
  * A contribution holds the terms computed by
  * cs_lagr_coupling_increment_part_contrib for a particle and a sub-step
  * (\ref CS_LAGR_COUPLING_N_CONTRIB_TERMS values): particle volume and mass,
- * explicit momentum (3), implicit momentum, then k or Rij (6). Terms are
- * added to (volume, mass) or subtracted from (others) the source terms.
+ * explicit momentum (3), implicit momentum, k or Rij (6), then mass,
+ * explicit and implicit thermal source terms. Volume, mass and the last 3
+ * terms are added to the source terms, the others subtracted.
  * Contributions seq[0], ..., seq[n-1] are applied in this order for each
  * cell, with the same results as successive calls to
  * cs_lagr_coupling_increment_part_contrib. Arrays may be in shared memory.
@@ -788,8 +792,22 @@ cs_lagr_coupling_apply_contribs(cs_lnum_t        n,
                                 const cs_real_t  terms[])
 {
   cs_lagr_source_terms_t *lag_st = cs_glob_lagr_source_terms;
+  const cs_lagr_model_t *lagr_model = cs_glob_lagr_model;
+  const cs_lagr_specific_physics_t *sp = cs_glob_lagr_specific_physics;
 
-  if (lag_st->has_twoway_dyn != 1)
+  /* Active source terms (same conditions as
+     cs_lagr_coupling_increment_part_contrib) */
+
+  const bool st_dyn = (lag_st->has_twoway_dyn == 1);
+  const bool st_mass
+    = (    lag_st->has_twoway_mass == 1
+       && (sp->solve_mass == 1 || sp->solve_diameter == 1));
+  const bool st_thermal
+    = (    lag_st->has_twoway_thermal == 1
+       && lagr_model->physical_model == CS_LAGR_PHYS_HEAT
+       && sp->solve_temperature == 1);
+
+  if (!st_dyn && !st_mass && !st_thermal)
     return;
 
   CS_PROFILE_FUNC_RANGE();
@@ -840,16 +858,24 @@ cs_lagr_coupling_apply_contribs(cs_lnum_t        n,
     cs_real_t *a = acc + (size_t)n_t*c_id;
     for (int j = 0; j < n_t; j++)
       a[j] = 0.;
-    a[0] = lag_st->volp[c_id];
-    a[1] = lag_st->volm[c_id];
-    for (int i = 0; i < 3; i++)
-      a[2+i] = lag_st->t_st_vel[c_id][i];
-    a[5] = lag_st->t_st_imp_vel[c_id];
-    if (st_k)
-      a[6] = lag_st->t_st_k[c_id];
-    else if (st_rij) {
-      for (int ij = 0; ij < 6; ij++)
-        a[7+ij] = lag_st->t_st_rij[c_id][ij];
+    if (st_dyn) {
+      a[0] = lag_st->volp[c_id];
+      a[1] = lag_st->volm[c_id];
+      for (int i = 0; i < 3; i++)
+        a[2+i] = lag_st->t_st_vel[c_id][i];
+      a[5] = lag_st->t_st_imp_vel[c_id];
+      if (st_k)
+        a[6] = lag_st->t_st_k[c_id];
+      else if (st_rij) {
+        for (int ij = 0; ij < 6; ij++)
+          a[7+ij] = lag_st->t_st_rij[c_id][ij];
+      }
+    }
+    if (st_mass)
+      a[13] = lag_st->t_st_p[c_id];
+    if (st_thermal) {
+      a[14] = lag_st->t_st_t_e[c_id];
+      a[15] = lag_st->t_st_t_i[c_id];
     }
   }
 
@@ -876,16 +902,24 @@ cs_lagr_coupling_apply_contribs(cs_lnum_t        n,
     cs_real_t *a = acc + (size_t)n_t*c_id;
     for (cs_lnum_t k = cell_s[c_id]; k < cell_e[c_id]; k++) {
       const cs_real_t *t = terms + (size_t)n_t*order[k];
-      a[0] += t[0];
-      a[1] += t[1];
-      for (int i = 0; i < 3; i++)
-        a[2+i] -= t[2+i];
-      a[5] -= t[5];
-      if (st_k)
-        a[6] -= t[6];
-      else if (st_rij) {
-        for (int ij = 0; ij < 6; ij++)
-          a[7+ij] -= t[7+ij];
+      if (st_dyn) {
+        a[0] += t[0];
+        a[1] += t[1];
+        for (int i = 0; i < 3; i++)
+          a[2+i] -= t[2+i];
+        a[5] -= t[5];
+        if (st_k)
+          a[6] -= t[6];
+        else if (st_rij) {
+          for (int ij = 0; ij < 6; ij++)
+            a[7+ij] -= t[7+ij];
+        }
+      }
+      if (st_mass)
+        a[13] += t[13];
+      if (st_thermal) {
+        a[14] += t[14];
+        a[15] += t[15];
       }
     }
   });
@@ -896,16 +930,24 @@ cs_lagr_coupling_apply_contribs(cs_lnum_t        n,
 
   for (cs_lnum_t c_id = 0; c_id < n_cells; c_id++) {
     const cs_real_t *a = acc + (size_t)n_t*c_id;
-    lag_st->volp[c_id] = a[0];
-    lag_st->volm[c_id] = a[1];
-    for (int i = 0; i < 3; i++)
-      lag_st->t_st_vel[c_id][i] = a[2+i];
-    lag_st->t_st_imp_vel[c_id] = a[5];
-    if (st_k)
-      lag_st->t_st_k[c_id] = a[6];
-    else if (st_rij) {
-      for (int ij = 0; ij < 6; ij++)
-        lag_st->t_st_rij[c_id][ij] = a[7+ij];
+    if (st_dyn) {
+      lag_st->volp[c_id] = a[0];
+      lag_st->volm[c_id] = a[1];
+      for (int i = 0; i < 3; i++)
+        lag_st->t_st_vel[c_id][i] = a[2+i];
+      lag_st->t_st_imp_vel[c_id] = a[5];
+      if (st_k)
+        lag_st->t_st_k[c_id] = a[6];
+      else if (st_rij) {
+        for (int ij = 0; ij < 6; ij++)
+          lag_st->t_st_rij[c_id][ij] = a[7+ij];
+      }
+    }
+    if (st_mass)
+      lag_st->t_st_p[c_id] = a[13];
+    if (st_thermal) {
+      lag_st->t_st_t_e[c_id] = a[14];
+      lag_st->t_st_t_i[c_id] = a[15];
     }
   }
 

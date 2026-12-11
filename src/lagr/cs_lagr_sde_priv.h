@@ -581,46 +581,88 @@ sde_temperature_seen(const sde_context    &c,
 
 /*----------------------------------------------------------------------------*/
 /*!
- * \brief Integrate the temperature of a particle (first order, without
- *        radiative transfer, same formulas as _sde_i_temp in
- *        cs_lagr_sde_model.cpp and cs_lagr_sde_attr).
- *
- * The particle relaxes towards the temperature seen at the previous time
- * step, with the thermal characteristic time.
+ * \brief Integrate the SDE of a particle attribute relaxing towards a given
+ *        value with a characteristic time (first order, same formulas as
+ *        cs_lagr_sde_attr).
  *
  * \param[in]  cell_wise_integ  cell-wise integration scheme
  * \param[in]  pv               particle view
  * \param[in]  p_id             particle id
+ * \param[in]  attr             particle attribute
  * \param[in]  dt_part          time step associated to the particle
- * \param[in]  tempct           thermal characteristic time
+ * \param[in]  tcarac           characteristic time
+ * \param[in]  pip              value towards which the attribute relaxes
  *
- * \return  false if the characteristic time is not positive (particle
+ * \return  false if the characteristic time is not positive (attribute
  *          not integrated), true otherwise
  */
 /*----------------------------------------------------------------------------*/
 
 CS_F_HOST_DEVICE inline bool
-sde_particle_temperature(int                   cell_wise_integ,
-                         const particle_view  &pv,
-                         cs_lnum_t             p_id,
-                         cs_real_t             dt_part,
-                         cs_real_t             tempct)
+sde_attr_relax(int                   cell_wise_integ,
+               const particle_view  &pv,
+               cs_lnum_t             p_id,
+               cs_lagr_attribute_t   attr,
+               cs_real_t             dt_part,
+               cs_real_t             tcarac,
+               cs_real_t             pip)
 {
-  if (tempct <= 0.0)
+  if (tcarac <= 0.0)
     return false;
 
-  const cs_real_t pip = pv.attr_n_real(p_id, 1, CS_LAGR_TEMPERATURE_SEEN);
-
-  cs_real_t aux1 = dt_part / tempct;
+  cs_real_t aux1 = dt_part / tcarac;
   if (cell_wise_integ == 1)
     aux1 *= pv.remaining_integ_time(p_id);
   const cs_real_t aux2 = exp(-aux1);
 
-  const cs_real_t ter1 = pv.attr_n_real(p_id, 1, CS_LAGR_TEMPERATURE)*aux2;
+  const cs_real_t ter1 = pv.attr_n_real(p_id, 1, attr)*aux2;
   const cs_real_t ter2 = pip * (1.0 - aux2);
-  pv.attr_real(p_id, CS_LAGR_TEMPERATURE) = ter1 + ter2;
+  pv.attr_real(p_id, attr) = ter1 + ter2;
 
   return true;
+}
+
+/*----------------------------------------------------------------------------*/
+/*!
+ * \brief Integrate the temperature, diameter and mass of a particle with
+ *        the thermal model (first order, without radiative transfer, same
+ *        sequence and formulas as cs_lagr_sde_model).
+ *
+ * \param[in]  c        SDE context
+ * \param[in]  pv       particle view
+ * \param[in]  p_id     particle id
+ * \param[in]  dt_part  time step associated to the particle
+ * \param[in]  tempct   thermal characteristic time
+ *
+ * \return  false if a characteristic time is not positive, true otherwise
+ */
+/*----------------------------------------------------------------------------*/
+
+CS_F_HOST_DEVICE inline bool
+sde_thermal_model(const sde_context    &c,
+                  const particle_view  &pv,
+                  cs_lnum_t             p_id,
+                  cs_real_t             dt_part,
+                  cs_real_t             tempct)
+{
+  bool retval = true;
+
+  /* Particle temperature, towards the temperature seen at the previous
+     time step (_sde_i_temp) */
+  if (c.solve_temperature)
+    retval = sde_attr_relax(c.cell_wise_integ, pv, p_id, CS_LAGR_TEMPERATURE,
+                            dt_part, tempct,
+                            pv.attr_n_real(p_id, 1, CS_LAGR_TEMPERATURE_SEEN));
+
+  /* Diameter and mass (_sde_i_diam, _sde_i_mass) */
+  if (c.solve_diameter)
+    sde_attr_relax(c.cell_wise_integ, pv, p_id, CS_LAGR_DIAMETER,
+                   dt_part, 1.0, pv.diameter(p_id));
+  if (c.solve_mass)
+    sde_attr_relax(c.cell_wise_integ, pv, p_id, CS_LAGR_MASS,
+                   dt_part, 1.0, pv.mass(p_id));
+
+  return retval;
 }
 
 /*----------------------------------------------------------------------------*/
