@@ -208,6 +208,18 @@ typedef struct {
 
 static  cs_lagr_track_builder_t  *_particle_track_builder = nullptr;
 
+/* Boundary zone id of particles exiting the domain during the current
+   displacement step, -1 otherwise (flow rates are updated after the step,
+   see _exit_flow_rate_update), or nullptr */
+
+static cs_lnum_t  *_exit_zone = nullptr;
+static cs_lnum_t   _exit_zone_size = 0;
+
+/* Device-accessible copy of the boundary face zone ids, during the
+   particle displacement */
+
+static int  *_b_face_zone_hd = nullptr;
+
 /* Work buffers of the device loops, kept between time steps (allocations,
    in particular in shared memory, are costly) */
 
@@ -1446,6 +1458,79 @@ _roll_off_event(cs_lagr_particle_set_t    &p_set,
 }
 
 /*----------------------------------------------------------------------------
+ * Update the per-zone flow rate measures with a particle exiting the
+ * domain or depositing.
+ *
+ * parameters:
+ *   p_set   <-- particle set
+ *   p_id    <-- particle id
+ *   b_z_id  <-- boundary zone id of the matching face
+ *----------------------------------------------------------------------------*/
+
+static void
+_exit_flow_rate(const cs_lagr_particle_set_t  &p_set,
+                cs_lnum_t                      p_id,
+                int                            b_z_id)
+{
+  cs_lagr_zone_data_t  *bdy_conditions = cs_lagr_get_boundary_conditions();
+
+  const cs_real_t particle_stat_weight = p_set.stat_weight(p_id);
+  const int n_stats = cs_glob_lagr_model->n_stat_classes + 1;
+
+  cs_real_t fr =   particle_stat_weight
+                 * p_set.mass(p_id);
+
+  bdy_conditions->particle_mass_balance[b_z_id*n_stats] -= fr;
+
+  if (n_stats > 1) {
+    int class_id
+      = p_set.attr_lnum(p_id, CS_LAGR_STAT_CLASS);
+    if (class_id > 0 && class_id < n_stats)
+      bdy_conditions->particle_mass_balance[  b_z_id*n_stats
+                                            + class_id] -= fr;
+  }
+
+  if (bdy_conditions->particle_heat_flow != nullptr) {
+    cs_real_t hf =   particle_stat_weight
+      * p_set.mass(p_id)
+      * p_set.attr_real(p_id, CS_LAGR_TEMPERATURE)
+      * p_set.attr_real(p_id, CS_LAGR_CP);
+    bdy_conditions->particle_heat_flow[b_z_id*n_stats] -= hf;
+
+    if (n_stats > 1) {
+      int class_id
+        = p_set.attr_lnum(p_id, CS_LAGR_STAT_CLASS);
+      if (class_id > 0 && class_id < n_stats)
+        bdy_conditions->particle_heat_flow[b_z_id*n_stats + class_id] -= hf;
+    }
+  }
+}
+
+/*----------------------------------------------------------------------------
+ * Update the per-zone flow rate measures with the particles which exited
+ * the domain during the current displacement step (in particle order, as
+ * when updated at the boundary treatment).
+ *
+ * parameters:
+ *   p_set           <-- particle set
+ *   particle_range  <-- start and past-the-end ids of tracked particles
+ *----------------------------------------------------------------------------*/
+
+static void
+_exit_flow_rate_update(const cs_lagr_particle_set_t  &p_set,
+                       const cs_lnum_t                particle_range[2])
+{
+  if (_exit_zone == nullptr)
+    return;
+
+  const cs_lnum_t p_e = cs::min(particle_range[1], _exit_zone_size);
+  for (cs_lnum_t p_id = particle_range[0]; p_id < p_e; p_id++) {
+    if (_exit_zone[p_id] > -1)
+      _exit_flow_rate(p_set, p_id, _exit_zone[p_id]);
+  }
+}
+
+/*----------------------------------------------------------------------------
  * Handle particles moving to boundary
  *
  * parameters:
@@ -1491,7 +1576,6 @@ _boundary_treatment(cs_lagr_particle_set_t    &p_set,
 
   cs_lagr_tracking_state_t  particle_state = CS_LAGR_PART_TO_SYNC;
 
-  cs_lagr_zone_data_t  *bdy_conditions = cs_lagr_get_boundary_conditions();
   cs_lagr_boundary_interactions_t  *bdy_interactions
     = cs_glob_lagr_boundary_interactions;
 
@@ -1519,8 +1603,6 @@ _boundary_treatment(cs_lagr_particle_set_t    &p_set,
   const cs_mesh_quantities_t  *fvq = cs_glob_mesh_quantities;
 
   const char b_type = cs_glob_lagr_boundary_conditions->elt_type[face_id];
-
-  assert(bdy_conditions != nullptr);
 
   const cs_real_t *target_loc
     = (p_info->tracking_step_id == CS_LAGR_TRACK_STEP_VIRTUAL_PARTNER)
@@ -2401,40 +2483,14 @@ _boundary_treatment(cs_lagr_particle_set_t    &p_set,
     events->n_events += 1;
   }
 
-  /* Update per-zone flow rate measure for exiting or depositing particles */
+  /* Update per-zone flow rate measure for exiting or depositing particles
+     (after the displacement step for exiting particles) */
 
-  if (   particle_state == CS_LAGR_PART_OUT
-      || (event_flag & CS_EVENT_DEPOSITION)) {
-    int n_stats = cs_glob_lagr_model->n_stat_classes + 1;
-
-    cs_real_t fr =   particle_stat_weight
-                   * p_set.mass(p_id);
-
-    bdy_conditions->particle_mass_balance[b_z_id*n_stats] -= fr;
-
-    if (n_stats > 1) {
-      int class_id
-        = p_set.attr_lnum(p_id, CS_LAGR_STAT_CLASS);
-      if (class_id > 0 && class_id < n_stats)
-        bdy_conditions->particle_mass_balance[  b_z_id*n_stats
-                                              + class_id] -= fr;
-    }
-
-    if (bdy_conditions->particle_heat_flow != nullptr) {
-      cs_real_t hf =   particle_stat_weight
-        * p_set.mass(p_id)
-        * p_set.attr_real(p_id, CS_LAGR_TEMPERATURE)
-        * p_set.attr_real(p_id, CS_LAGR_CP);
-      bdy_conditions->particle_heat_flow[b_z_id*n_stats] -= hf;
-
-      if (n_stats > 1) {
-        int class_id
-          = p_set.attr_lnum(p_id, CS_LAGR_STAT_CLASS);
-        if (class_id > 0 && class_id < n_stats)
-          bdy_conditions->particle_heat_flow[b_z_id*n_stats + class_id] -= hf;
-      }
-    }
-  }
+  if (particle_state == CS_LAGR_PART_OUT && p_id < _exit_zone_size)
+    _exit_zone[p_id] = b_z_id;
+  else if (   particle_state == CS_LAGR_PART_OUT
+           || (event_flag & CS_EVENT_DEPOSITION))
+    _exit_flow_rate(p_set, p_id, b_z_id);
 
   if  (   (   b_type == CS_LAGR_DEPO1
            || b_type == CS_LAGR_DEPO2
@@ -4981,6 +5037,11 @@ struct _track_context_t {
   const cs_nreal_3_t *b_face_u_normal;
   const cs_real_t    *visc_length;         /* viscous length per b. face */
 
+  /* Particles exiting through outlet or inlet faces (see _exit_zone) */
+  const int          *b_face_zone_id;
+  cs_lnum_t          *exit_zone;           /* or nullptr */
+  cs_lnum_t           exit_zone_size;
+
   /* Carrier fields at the current time step */
   cs::lagr::carrier_bundle_view  carrier;
 
@@ -5028,6 +5089,9 @@ _track_context_build(const cs_real_t  visc_length[])
   tc.cell_vol = mq->cell_vol;
 
   tc.b_type = cs_glob_lagr_boundary_conditions->elt_type;
+  tc.b_face_zone_id = _b_face_zone_hd;
+  tc.exit_zone = (_b_face_zone_hd != nullptr) ? _exit_zone : nullptr;
+  tc.exit_zone_size = _exit_zone_size;
   tc.i_face_zone_id = (ic != nullptr) ? ic->i_face_zone_id : nullptr;
 
   tc.rebound_on_host
@@ -5390,14 +5454,30 @@ _track_particle(const _track_context_t         &tc,
       const cs_lnum_t face_id = exit_face - tc.n_i_faces;
       const char b_type = tc.b_type[face_id];
 
-      if (   (b_type != CS_LAGR_SYM && b_type != CS_LAGR_REBOUND)
-          || (b_type == CS_LAGR_REBOUND && tc.rebound_on_host))
+      /* Exit through an outlet or inlet face (as in _boundary_treatment) */
+      const bool b_exit
+        = (   (b_type == CS_LAGR_OUTLET || b_type == CS_LAGR_INLET)
+           && tc.exit_zone != nullptr && p_id < tc.exit_zone_size);
+
+      if (   !b_exit
+          && (   (b_type != CS_LAGR_SYM && b_type != CS_LAGR_REBOUND)
+              || (b_type == CS_LAGR_REBOUND && tc.rebound_on_host)))
         return false;  /* other boundary types: host treatment */
 
       cs_real_t intersect_pt[3];
       for (int k = 0; k < 3; k++)
         intersect_pt[k] =   (particle_coord[k] - prev_location[k])
                           * rel_disp_intersect + prev_location[k];
+
+      if (b_exit) {
+        p_info->state = CS_LAGR_PART_OUT;
+        p_info->tracking_step_id = CS_LAGR_TRACK_STEP_COMPLETED;
+        for (int k = 0; k < 3; k++)
+          particle_coord[k] = intersect_pt[k];
+        tc.exit_zone[p_id] = tc.b_face_zone_id[face_id];
+        p_info->last_face_id = face_id;
+        return true;
+      }
 
       _specular_rebound(tc, pv, p_id, p_info, b_type, cell_id,
                         intersect_pt, face_norm);
@@ -6135,13 +6215,19 @@ _cw_propagate_particle(const _cw_context_t            &cw,
       const cs_lnum_t face_id = exit_face - tc.n_i_faces;
       const char b_type = tc.b_type[face_id];
 
-      if (   (b_type != CS_LAGR_SYM && b_type != CS_LAGR_REBOUND)
-          || (b_type == CS_LAGR_REBOUND && tc.rebound_on_host))
+      /* Exit through an outlet or inlet face (as in _boundary_treatment) */
+      const bool b_exit
+        = (   (b_type == CS_LAGR_OUTLET || b_type == CS_LAGR_INLET)
+           && tc.exit_zone != nullptr && p_id < tc.exit_zone_size);
+
+      if (   !b_exit
+          && (   (b_type != CS_LAGR_SYM && b_type != CS_LAGR_REBOUND)
+              || (b_type == CS_LAGR_REBOUND && tc.rebound_on_host)))
         return false;  /* other boundary types: host treatment */
 
       const bool is_vp
         = (p_info->tracking_step_id == CS_LAGR_TRACK_STEP_VIRTUAL_PARTNER);
-      vp_specular_rebound = (is_vp && rel_disp_intersect > 0.);
+      vp_specular_rebound = (!b_exit && is_vp && rel_disp_intersect > 0.);
 
       const cs_real_t *target_loc
         = (is_vp) ? p_info->end_coords : particle_coord;
@@ -6150,7 +6236,15 @@ _cw_propagate_particle(const _cw_context_t            &cw,
         intersect_pt[k] =   (target_loc[k] - prev_location[k])
                           * rel_disp_intersect + prev_location[k];
 
-      if (vp_specular_rebound) {
+      if (b_exit) {
+        p_info->state = CS_LAGR_PART_OUT;
+        p_info->tracking_step_id = CS_LAGR_TRACK_STEP_COMPLETED;
+        pv.remaining_integ_time(p_id) = -1.;
+        for (int k = 0; k < 3; k++)
+          particle_coord[k] = intersect_pt[k];
+        tc.exit_zone[p_id] = tc.b_face_zone_id[face_id];
+      }
+      else if (vp_specular_rebound) {
         /* No interaction of the stochastic particle itself */
         for (int k = 0; k < 3; k++)
           prev_location[k] =   intersect_pt[k]
@@ -6505,6 +6599,8 @@ _cw_dispatch(cs_lagr_particle_set_t       &p_set,
 
     if (! _cw_propagate_particle(*c_cw, pv, p_id, i)) {
       _cw_record_copy(*c_cw, pv, p_id, record, false);
+      if (c_cw->tc->exit_zone != nullptr && p_id < c_cw->tc->exit_zone_size)
+        c_cw->tc->exit_zone[p_id] = -1;
       if (c_cw->record) {
         for (cs_lnum_t c = i; c > -1; c = c_cw->c_next[c]) {
           for (int j = 0; j < _CW_CHUNK_SIZE; j++)
@@ -7030,6 +7126,16 @@ cs_lagr_integ_track_particles(const cs_real_t  visc_length[],
   /* Particle data brought back to host during the displacement loop */
   bool data_on_host = false;
 
+  /* Boundary face zone ids for exits treated in device loops */
+  const bool device_loops = (track_on_device || cw_on_device);
+  if (device_loops) {
+    const cs_lnum_t n_b_faces = mesh->n_b_faces;
+    CS_MALLOC_HD(_b_face_zone_hd, n_b_faces, int, cs_alloc_mode);
+    for (cs_lnum_t f_id = 0; f_id < n_b_faces; f_id++)
+      _b_face_zone_hd[f_id] = b_face_zone_id[f_id];
+    cs_lagr_prefetch_h2d(_b_face_zone_hd, n_b_faces * sizeof(int));
+  }
+
   /* Start of particles to propagate on device (after a device
      synchronization, the transferred particles at the end of the set) */
   cs_lnum_t dev_s_id = particle_range[0];
@@ -7038,6 +7144,20 @@ cs_lagr_integ_track_particles(const cs_real_t  visc_length[],
   while (continue_displacement) {
 
     bool host_propagation = true;
+
+    /* Exit zones of the particles of this displacement step */
+    {
+      _exit_zone_size = particle_range[1];
+      CS_MALLOC_HD(_exit_zone, cs::max(_exit_zone_size, 1), cs_lnum_t,
+                   cs_alloc_mode);
+      cs_lnum_t *exit_zone = _exit_zone;
+      cs_dispatch_context ctx;
+      ctx.set_use_gpu(device_loops);
+      ctx.parallel_for(_exit_zone_size, [=] CS_F_HOST_DEVICE (cs_lnum_t i) {
+        exit_zone[i] = -1;
+      });
+      ctx.wait();
+    }
 
     const bool device_step
       = (   displacement_step_id == 0
@@ -7139,6 +7259,14 @@ cs_lagr_integ_track_particles(const cs_real_t  visc_length[],
 
     _append_new_particles(p_set, particle_range, &n_new_particles);
 
+    /* Flow rates of the particles which exited the domain */
+
+    if (_exit_zone_size > 0)
+      cs_lagr_prefetch_d2h(_exit_zone, _exit_zone_size * sizeof(cs_lnum_t));
+    _exit_flow_rate_update(p_set, particle_range);
+    CS_FREE(_exit_zone);
+    _exit_zone_size = 0;
+
     /* Update of the particle set structure. Delete exited particles,
      update for particles which change domain. */
 
@@ -7167,6 +7295,8 @@ cs_lagr_integ_track_particles(const cs_real_t  visc_length[],
 
     displacement_step_id++;
   } /* End of while (global displacement) */
+
+  CS_FREE(_b_face_zone_hd);
 
 
   /* Log of numer of tracking reposition */
