@@ -5044,6 +5044,10 @@ struct _track_context_t {
   cs_lnum_t           max_propagation_loops;
   bool                wall_resolved;       /* wall functions disabled */
   cs_real_t           c0;                  /* Kolmogorov constant */
+  cs_real_t           ct;                  /* thermal turbulence constant */
+  cs_real_t           epzero;              /* small value */
+  bool                thermal;             /* physical model: temperature
+                                              seen modified at rebounds */
 
   /* Mesh connectivity and geometry */
   const cs_lnum_t    *cell_cells_idx;
@@ -5066,10 +5070,6 @@ struct _track_context_t {
   /* Lagrangian boundary and internal conditions */
   const char         *b_type;
   const int          *i_face_zone_id;      /* or nullptr */
-
-  /* With a physical model, rebound boundary faces also modify the
-     temperature seen: they are treated on host */
-  bool                rebound_on_host;
 
   /* Deposition model (closest deposition face and y+ in wall cells) */
   bool                deposition;
@@ -5109,6 +5109,9 @@ _track_context_build(const cs_real_t  visc_length[])
     = cs_glob_lagr_time_scheme->max_track_propagation_loops;
   tc.wall_resolved = (cs_glob_wall_functions->iwallf == CS_WALL_F_DISABLED);
   tc.c0 = cs_turb_crij_c0;
+  tc.ct = cs_turb_crij_ct;
+  tc.epzero = cs_math_epzero;
+  tc.thermal = (cs_glob_lagr_model->physical_model != CS_LAGR_PHYS_OFF);
 
   tc.cell_cells_idx = ma->cell_cells_idx;
   tc.cell_i_faces = ma->cell_i_faces;
@@ -5133,8 +5136,6 @@ _track_context_build(const cs_real_t  visc_length[])
   tc.exit_zone_size = _exit_zone_size;
   tc.i_face_zone_id = (ic != nullptr) ? ic->i_face_zone_id : nullptr;
 
-  tc.rebound_on_host
-    = (cs_glob_lagr_model->physical_model != CS_LAGR_PHYS_OFF);
   tc.deposition = (cs_glob_lagr_model->deposition > 0);
   tc.b_face_u_normal = mq->b_face_u_normal;
   tc.visc_length = visc_length;
@@ -5237,6 +5238,7 @@ _track_wall_cell(const _track_context_t         &tc,
  *   p_info        <-> particle tracking info
  *   b_type        <-- boundary type (CS_LAGR_SYM or CS_LAGR_REBOUND)
  *   cell_id       <-- current cell id
+ *   face_id       <-- boundary face id
  *   intersect_pt  <-- intersection point with the face
  *   face_norm     <-- face unit normal
  *----------------------------------------------------------------------------*/
@@ -5248,6 +5250,7 @@ _specular_rebound(const _track_context_t         &tc,
                   cs_lagr_tracking_info_t        *p_info,
                   char                            b_type,
                   cs_lnum_t                       cell_id,
+                  cs_lnum_t                       face_id,
                   const cs_real_t                 intersect_pt[3],
                   const cs_real_t                 face_norm[3])
 {
@@ -5273,7 +5276,8 @@ _specular_rebound(const _track_context_t         &tc,
 
   _reflect(face_norm, particle_velocity);
 
-  /* Velocity seen */
+  /* Velocity seen (and temperature seen, from the first carrier phase) */
+  const cs::lagr::carrier_view &f0 = tc.carrier.phase[0];
   for (int phase_id = 0; phase_id < tc.carrier.n_phases; phase_id++) {
 
     const cs::lagr::carrier_view &f = tc.carrier.phase[phase_id];
@@ -5295,6 +5299,16 @@ _specular_rebound(const _track_context_t         &tc,
       cs_math_sym_33_3_product(r_ij, face_norm, r_in);
       for (int k = 0; k < 3; k++)
         v_s[k] -= r_in[k] / r_nn * tmp;
+
+      /* Temperature seen: normal thermal turbulent flux */
+      if (   tc.thermal && f0.temperature.size() > 0
+          && f0.temp_turb_flux.size() > 0) {
+        const cs_real_t t_out = pv.attr_real(p_id, CS_LAGR_TEMPERATURE_SEEN);
+        const cs_real_t *rit = f0.temp_turb_flux.data() + 3*cell_id;
+        const cs_real_t r_tn = cs_math_3_dot_product(rit, face_norm);
+        pv.attr_real(p_id, CS_LAGR_TEMPERATURE_SEEN)
+          = t_out - r_tn / r_nn * tmp;
+      }
     }
     else {
       /* EVM: u*^2 / r_nn = 1/sqrt(C0) as algebraic closure for SLM */
@@ -5309,6 +5323,47 @@ _specular_rebound(const _track_context_t         &tc,
       for (int k = 0; k < 3; k++) {
         cs_real_t r_in_ov_rnn = face_norm[k] - dir_tau[k] / sqrt(tc.c0);
         v_s[k] -= r_in_ov_rnn * tmp;
+      }
+
+      /* Temperature seen: algebraic solution of the SLM-IEM model in the
+         neutral limit, or from the wall temperature scale */
+      if (   tc.thermal && f0.temperature.size() > 0
+          && f0.temp_var.size() > 0
+          && (f0.tstar.size() > 0 || f0.grad_temp_f.size() > 0)
+          && f.k.size() > 0) {
+        const cs_real_t t_out = pv.attr_real(p_id, CS_LAGR_TEMPERATURE_SEEN);
+        cs_real_t rnt_ov_rnn
+          = -sqrt(tc.ct * (1.5 * tc.c0 + 1.) /
+                  (tc.c0 * (tc.ct + 0.75 * tc.c0 + 1.))
+                  * f0.temp_var[cell_id] / f.k[cell_id]);
+        if (f0.grad_temp_f.size() > 0) {
+          cs_real_t grad_n = 0.;
+          for (int k = 0; k < 3; k++)
+            grad_n += f0.grad_temp_f(cell_id, k) * face_norm[k];
+          if (cs::abs(grad_n) < tc.epzero)
+            rnt_ov_rnn = 0;
+          else if (grad_n < 0.)
+            rnt_ov_rnn *= -1.;
+        }
+        else {
+          if (cs::abs(f0.tstar[face_id]) < tc.epzero)
+            rnt_ov_rnn = 0;
+          else if (f0.tstar[face_id] < 0.)
+            rnt_ov_rnn *= -1.;
+        }
+        pv.attr_real(p_id, CS_LAGR_TEMPERATURE_SEEN)
+          = t_out - rnt_ov_rnn * tmp;
+      }
+      else if (   tc.thermal && f0.temperature.size() > 0
+               && f0.tstar.size() > 0 && f0.ustar.size() > 0) {
+        if (f0.ustar[face_id] > tc.epzero) {
+          const cs_real_t t_out
+            = pv.attr_real(p_id, CS_LAGR_TEMPERATURE_SEEN);
+          const cs_real_t rnt_ov_rnn
+            = - f0.tstar[face_id] / (sqrt(tc.c0) * f0.ustar[face_id]);
+          pv.attr_real(p_id, CS_LAGR_TEMPERATURE_SEEN)
+            = t_out - rnt_ov_rnn * tmp;
+        }
       }
     }
   }
@@ -5498,9 +5553,7 @@ _track_particle(const _track_context_t         &tc,
         = (   (b_type == CS_LAGR_OUTLET || b_type == CS_LAGR_INLET)
            && tc.exit_zone != nullptr && p_id < tc.exit_zone_size);
 
-      if (   !b_exit
-          && (   (b_type != CS_LAGR_SYM && b_type != CS_LAGR_REBOUND)
-              || (b_type == CS_LAGR_REBOUND && tc.rebound_on_host)))
+      if (!b_exit && b_type != CS_LAGR_SYM && b_type != CS_LAGR_REBOUND)
         return false;  /* other boundary types: host treatment */
 
       cs_real_t intersect_pt[3];
@@ -5518,7 +5571,7 @@ _track_particle(const _track_context_t         &tc,
         return true;
       }
 
-      _specular_rebound(tc, pv, p_id, p_info, b_type, cell_id,
+      _specular_rebound(tc, pv, p_id, p_info, b_type, cell_id, face_id,
                         intersect_pt, face_norm);
 
       p_info->last_face_id = face_id;
@@ -6259,9 +6312,7 @@ _cw_propagate_particle(const _cw_context_t            &cw,
         = (   (b_type == CS_LAGR_OUTLET || b_type == CS_LAGR_INLET)
            && tc.exit_zone != nullptr && p_id < tc.exit_zone_size);
 
-      if (   !b_exit
-          && (   (b_type != CS_LAGR_SYM && b_type != CS_LAGR_REBOUND)
-              || (b_type == CS_LAGR_REBOUND && tc.rebound_on_host)))
+      if (!b_exit && b_type != CS_LAGR_SYM && b_type != CS_LAGR_REBOUND)
         return false;  /* other boundary types: host treatment */
 
       const bool is_vp
@@ -6292,7 +6343,7 @@ _cw_propagate_particle(const _cw_context_t            &cw,
       }
       else
         _specular_rebound(tc, pv, p_id, p_info, b_type, cell_id,
-                          intersect_pt, face_norm);
+                          face_id, intersect_pt, face_norm);
 
       specific_face_interaction = true;
       p_info->last_face_id = face_id;
