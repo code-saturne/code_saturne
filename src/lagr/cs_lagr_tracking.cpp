@@ -6034,6 +6034,9 @@ _cw_propagate_particle(const _cw_context_t            &cw,
           for (int l = 0; l < cw.stat_desc.n_comp[j]; l++)
             c_v[o + l] = p_v[l];
         }
+        if (cw.stat_desc.class_offset > -1)
+          c_v[cw.stat_desc.class_offset]
+            = pv.attr_lnum(p_id, CS_LAGR_STAT_CLASS);
       }
 
       if (  (   cell_id == save_old_cell_id && exit_face >= 0

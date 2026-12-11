@@ -227,6 +227,8 @@ typedef struct {
   int  n_comp[CS_LAGR_N_ATTRIBUTES];   /* number of values of attributes */
   int  offset[CS_LAGR_N_ATTRIBUTES];   /* offset of attribute values
                                           in a contribution */
+  int  class_offset;                   /* offset of the statistical class
+                                          (as a real), or -1 if unused */
 
 } cs_lagr_stat_contrib_desc_t;
 
@@ -665,8 +667,7 @@ cs_lagr_stat_update_all_incr(cs_lagr_particle_set_t &p_set,
  * \param[out]  desc  description of contribution values
  *
  * \return true if the update from contributions is available for the
- *         active moments (no data or weight functions, all particle
- *         classes)
+ *         active moments (no data or weight functions)
  */
 /*----------------------------------------------------------------------------*/
 

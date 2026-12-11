@@ -3839,6 +3839,7 @@ struct _stat_d_moment_t {
   int         carrier_phase;  /* carrier phase (component in attribute) */
   int         mean_slot;      /* variance: slot of the associated mean */
   int         moment_id;      /* id in _lagr_moments */
+  int         class_id;       /* statistical class, or 0 for all */
   cs_real_t  *val;            /* moment values */
   cs_real_t  *mean_val;       /* variance: values of the associated mean */
 
@@ -3852,6 +3853,7 @@ struct _stat_d_wa_t {
   cs_real_t  *wa_sum;         /* cumulative weights */
   int         m_s;
   int         m_e;
+  int         class_id;       /* statistical class, or 0 for all */
 
 };
 
@@ -3859,6 +3861,7 @@ struct _stat_d_context_t {
 
   int                n_wa;
   int                n_mt;
+  bool               has_classes;  /* some class_id > 0 */
   _stat_d_wa_t       wa[_N_MAX_DISPATCH_WA];
   _stat_d_moment_t   mt[_N_MAX_DISPATCH_MOMENTS];
   const cs_real_t   *dt_val;  /* local time step, or nullptr */
@@ -3876,7 +3879,7 @@ struct _stat_d_context_t {
  *
  * returns:
  *   true if all active particle-based moments are supported (no data or
- *   weight functions, all particle classes, weights stored in a field)
+ *   weight functions, weights stored in a field)
  *----------------------------------------------------------------------------*/
 
 static bool
@@ -3885,6 +3888,7 @@ _stat_dispatch_build(const cs_time_step_t  *ts,
 {
   c.n_wa = 0;
   c.n_mt = 0;
+  c.has_classes = false;
 
   const cs_real_t *dt_val = _dt_val();
   if (ts->is_local) {
@@ -3926,13 +3930,16 @@ _stat_dispatch_build(const cs_time_step_t  *ts,
       continue;
 
     if (   mwa->p_data_func != nullptr || mwa->m_data_func != nullptr
-        || mwa->class_id != 0 || mwa->f_id < 0
+        || mwa->f_id < 0
         || c.n_wa >= _N_MAX_DISPATCH_WA)
       return false;
 
     _stat_d_wa_t &w = c.wa[c.n_wa];
     w.wa_sum = _mwa_val(mwa);
     w.m_s = c.n_mt;
+    w.class_id = mwa->class_id;
+    if (mwa->class_id != 0)
+      c.has_classes = true;
 
     for (int m_type = CS_LAGR_MOMENT_VARIANCE;
          m_type >= (int)CS_LAGR_MOMENT_MEAN;
@@ -3946,7 +3953,6 @@ _stat_dispatch_build(const cs_time_step_t  *ts,
           continue;
 
         if (   mt->m_data_func != nullptr || mt->p_data_func != nullptr
-            || mt->class_id != 0
             || (   mt->m_type == CS_LAGR_MOMENT_MEAN
                 && mt->nt_cur > ts->nt_cur)
             || c.n_mt >= _N_MAX_DISPATCH_MOMENTS)
@@ -3959,6 +3965,9 @@ _stat_dispatch_build(const cs_time_step_t  *ts,
         d.carrier_phase = -mt->component_id - 1;
         d.mean_slot = -1;
         d.moment_id = i;
+        d.class_id = mt->class_id;
+        if (mt->class_id != 0)
+          c.has_classes = true;
         d.val = cs_field_by_id(mt->f_id)->val;
         d.mean_val = nullptr;
         if (mt->m_type == CS_LAGR_MOMENT_VARIANCE) {
@@ -3999,9 +4008,16 @@ _stat_dispatch_build(const cs_time_step_t  *ts,
 struct _stat_src_particles_t {
 
   cs::lagr::particle_view  pv;
+  bool                     has_class;  /* statistical class attribute */
 
   CS_F_HOST_DEVICE inline cs_real_t
   weight(cs_lnum_t k) const { return pv.stat_weight(k); }
+
+  CS_F_HOST_DEVICE inline int
+  p_class(cs_lnum_t k) const
+  {
+    return (has_class) ? pv.attr_lnum(k, CS_LAGR_STAT_CLASS) : 0;
+  }
 
   CS_F_HOST_DEVICE inline cs_real_t
   rel_time(cs_lnum_t k) const { CS_UNUSED(k); return 1.; }
@@ -4026,9 +4042,16 @@ struct _stat_src_contribs_t {
   const cs_real_t  *v;        /* values */
   const int        *offset;   /* offset of values, per attribute */
   int               n_vals;   /* number of values per contribution */
+  int               c_off;    /* offset of the class, or -1 */
 
   CS_F_HOST_DEVICE inline cs_real_t
   weight(cs_lnum_t k) const { return w[order[k]]; }
+
+  CS_F_HOST_DEVICE inline int
+  p_class(cs_lnum_t k) const
+  {
+    return (c_off > -1) ? (int)(v[(size_t)n_vals*order[k] + c_off]) : 0;
+  }
 
   CS_F_HOST_DEVICE inline cs_real_t
   rel_time(cs_lnum_t k) const { return rel[order[k]]; }
@@ -4078,6 +4101,8 @@ _update_cells_incr(cs_dispatch_context      &ctx,
         cs_real_t p_weight = src.weight(e_id);
         p_weight *= dt * src.rel_time(e_id);
 
+        const int p_class = src.p_class(e_id);
+
         /* Means already updated with their variance for this particle */
         unsigned long long mean_done = 0;
 
@@ -4094,6 +4119,13 @@ _update_cells_incr(cs_dispatch_context      &ctx,
 
           incr_weight = true;
           const cs_real_t prev_wa_sum = w.wa_sum[c_id];
+
+          /* Moment of another particle class: no update */
+          if (p_class != m.class_id && m.class_id != 0) {
+            new_wa_sum = prev_wa_sum;
+            continue;
+          }
+
           new_wa_sum = prev_wa_sum + p_weight;
           const cs_real_t wa_sum_n = cs::max(new_wa_sum, 1e-100);
 
@@ -4156,7 +4188,8 @@ _update_cells_incr(cs_dispatch_context      &ctx,
         /* Update accumulator weight */
         if (incr_weight)
           w.wa_sum[c_id] = new_wa_sum;
-        else if (p_weight > 1e-100)
+        else if (   (p_class == w.class_id || w.class_id == 0)
+                 && p_weight > 1e-100)
           w.wa_sum[c_id] += p_weight;
       }
     }
@@ -4282,7 +4315,8 @@ _update_all_incr_dispatch(cs_lagr_particle_set_t  &p_set,
 
   /* Update moments, cell by cell */
 
-  _stat_src_particles_t src = {pv};
+  const cs_lagr_attribute_map_t *p_am = cs_lagr_particle_get_attr_map();
+  _stat_src_particles_t src = {pv, (p_am->displ[0][CS_LAGR_STAT_CLASS] > 0)};
   _update_cells_incr(ctx, sc, n_cells, cell_s, cell_e, src);
 
   _stat_dispatch_means_done(sc, ts);
@@ -4315,8 +4349,7 @@ _update_all_incr_dispatch(cs_lagr_particle_set_t  &p_set,
  * \param[out]  desc  description of contribution values
  *
  * \return true if the update from contributions is available for the
- *         active moments (no data or weight functions, all particle
- *         classes)
+ *         active moments (no data or weight functions)
  */
 /*----------------------------------------------------------------------------*/
 
@@ -4325,6 +4358,7 @@ cs_lagr_stat_contrib_desc(cs_lagr_stat_contrib_desc_t  *desc)
 {
   desc->n_vals = 0;
   desc->n_attrs = 0;
+  desc->class_offset = -1;
   for (int i = 0; i < CS_LAGR_N_ATTRIBUTES; i++)
     desc->offset[i] = -1;
 
@@ -4344,6 +4378,10 @@ cs_lagr_stat_contrib_desc(cs_lagr_stat_contrib_desc_t  *desc)
       desc->offset[attr] = desc->n_vals;
       desc->n_attrs += 1;
       desc->n_vals += n_comp;
+    }
+    if (sc->has_classes && p_am->displ[0][CS_LAGR_STAT_CLASS] > 0) {
+      desc->class_offset = desc->n_vals;
+      desc->n_vals += 1;
     }
   }
 
@@ -4439,7 +4477,7 @@ cs_lagr_stat_apply_contribs(const cs_lagr_stat_contrib_desc_t  *desc,
   }
 
   _stat_src_contribs_t src = {order, weight, rel_time, vals, offset,
-                              desc->n_vals};
+                              desc->n_vals, desc->class_offset};
   _update_cells_incr(ctx, sc, n_cells, cell_s, cell_e, src);
 
   _stat_dispatch_means_done(sc, ts);
