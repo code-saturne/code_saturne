@@ -1240,8 +1240,8 @@ _rad_transfer_solve(int bc_type[])
   /* Radiation coefficient kgi and corresponding weight agi
      of the i-th grey gas
      (the sum over the grey gases is  CS_FI_(rad_cak, 0)->val) */
-  cs_array_2d<cs_real_t> kgi(nwsgg, n_cells_ext);
-  cs_array_2d<cs_real_t> agi(nwsgg, n_cells_ext);
+  cs_array_2d<cs_real_t> kgi(nwsgg, n_cells);
+  cs_array_2d<cs_real_t> agi(nwsgg, n_cells);
 
   cs_array<cs_real_t> int_rad_domega(n_cells_ext);
 
