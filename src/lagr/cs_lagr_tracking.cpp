@@ -3555,10 +3555,11 @@ _exchange_counter(const cs_halo_t  *halo,
  * periodicity).
  *
  * parameters:
- *  halo      <-- pointer to a cs_halo_t structure
- *  lag_halo  <-> pointer to a cs_lagr_halo_t structure
- *  send_rec  <-- records to send
- *  recv_rec  --> received records
+ *  halo        <-- pointer to a cs_halo_t structure
+ *  lag_halo    <-> pointer to a cs_lagr_halo_t structure
+ *  send_rec    <-- records to send
+ *  recv_rec    --> received records
+ *  local_copy  <-- copy local records (periodicity) on host
  *----------------------------------------------------------------------------*/
 
 #if defined(__INTEL_COMPILER)
@@ -3571,7 +3572,8 @@ static void
 _exchange_particle_records(const cs_halo_t       *halo,
                            cs_lagr_halo_t        *lag_halo,
                            const unsigned char   *send_rec,
-                           unsigned char         *recv_rec)
+                           unsigned char         *recv_rec,
+                           bool                   local_copy)
 {
   int local_rank_id = (cs_glob_n_ranks == 1) ? 0 : -1;
 
@@ -3648,7 +3650,7 @@ _exchange_particle_records(const cs_halo_t       *halo,
 
   /* Copy local values in case of periodicity */
 
-  if (halo->n_transforms > 0) {
+  if (halo->n_transforms > 0 && local_copy) {
     if (local_rank_id > -1) {
       assert(   lag_halo->recv_count[local_rank_id]
              == lag_halo->send_count[local_rank_id]);
@@ -3687,7 +3689,8 @@ _exchange_particles(const cs_halo_t         *halo,
   unsigned char *recv_rec = nullptr;
   CS_MALLOC(recv_rec, tot_extents*n_recv_particles, unsigned char);
 
-  _exchange_particle_records(halo, lag_halo, lag_halo->send_buf, recv_rec);
+  _exchange_particle_records(halo, lag_halo, lag_halo->send_buf, recv_rec,
+                             true);
 
   for (cs_lnum_t i = 0; i < n_recv_particles; i++)
     p_set.unpack(recv_rec + tot_extents*i, p_set.n_particles + i);
@@ -4329,33 +4332,69 @@ _sync_particle_set_dispatch(cs_lagr_particle_set_t  &p_set,
   *recv_s_id = p_set.n_particles;
 
   if (halo != nullptr) {
-    if (n_send > 0)
-      cs_lagr_prefetch_d2h(send_rec, extents * n_send);
-    _exchange_particle_records(halo, lag_halo, send_rec, recv_rec);
+
+    /* Records exchanged with other ranks go through the host; records
+       of the local rank (periodicity) are copied on the device */
+
+    int local_rank_id = (cs_glob_n_ranks == 1) ? 0 : -1;
+    for (int r = 0; r < halo->n_c_domains; r++) {
+      if (cs_glob_n_ranks > 1 && halo->c_domain_rank[r] == cs_glob_rank_id)
+        local_rank_id = r;
+    }
+    for (int r = 0; r < halo->n_c_domains; r++) {
+      if (r != local_rank_id && lag_halo->send_count[r] > 0)
+        cs_lagr_prefetch_d2h(send_rec + extents*lag_halo->send_shift[r],
+                             extents*lag_halo->send_count[r]);
+    }
+
+    _exchange_particle_records(halo, lag_halo, send_rec, recv_rec, false);
+
+    for (int r = 0; r < halo->n_c_domains; r++) {
+      if (r != local_rank_id && lag_halo->recv_count[r] > 0)
+        cs_lagr_prefetch_h2d(recv_rec + extents*lag_halo->recv_shift[r],
+                             extents*lag_halo->recv_count[r]);
+    }
+
+    if (   halo->n_transforms > 0 && local_rank_id > -1
+        && lag_halo->send_count[local_rank_id] > 0) {
+      assert(   lag_halo->recv_count[local_rank_id]
+             == lag_halo->send_count[local_rank_id]);
+      const uint32_t *src = reinterpret_cast<const uint32_t *>
+        (send_rec + extents*lag_halo->send_shift[local_rank_id]);
+      uint32_t *dst = reinterpret_cast<uint32_t *>
+        (recv_rec + extents*lag_halo->recv_shift[local_rank_id]);
+      const cs_lnum_t n_w = extents*lag_halo->send_count[local_rank_id] / 4;
+      ctx.parallel_for(n_w, [=] CS_F_HOST_DEVICE (cs_lnum_t k) {
+        dst[k] = src[k];
+      });
+      ctx.wait();
+    }
   }
 
   if (n_recv > 0) {
     const cs_lnum_t r_recv = p_set.n_particles;
-    cs_lagr_prefetch_h2d(recv_rec, extents * n_recv);
     p_set.unpack_list(n_recv, recv_rec, r_recv, true);
+
+    /* State and weight of received particles (weights summed on host,
+       in order) */
+
+    cs_real_t *r_weight = nullptr;
+    CS_MALLOC_HD(r_weight, n_recv, cs_real_t, cs_alloc_mode);
 
     const cs::lagr::particle_view pv = p_set.view();
     ctx.parallel_for(n_recv, [=] CS_F_HOST_DEVICE (cs_lnum_t k) {
       cs_lagr_tracking_info_t *p_info
         = reinterpret_cast<cs_lagr_tracking_info_t *>(pv.data(r_recv + k));
       p_info->state = CS_LAGR_PART_TO_SYNC;
+      r_weight[k] = pv.stat_weight(r_recv + k);
     });
     ctx.wait();
 
-    /* Weights of received particles, from their records (on host) */
-
-    const ptrdiff_t w_displ = p_set.p_am->displ[0][CS_LAGR_STAT_WEIGHT];
+    cs_lagr_prefetch_d2h(r_weight, n_recv * sizeof(cs_real_t));
     cs_real_t recv_weight = 0.;
-    for (cs_lnum_t k = 0; k < n_recv; k++) {
-      cs_real_t w;
-      memcpy(&w, recv_rec + extents*k + w_displ, sizeof(cs_real_t));
-      recv_weight += w;
-    }
+    for (cs_lnum_t k = 0; k < n_recv; k++)
+      recv_weight += r_weight[k];
+    CS_FREE(r_weight);
 
     p_set.n_particles += n_recv;
     p_set.weight += recv_weight;
