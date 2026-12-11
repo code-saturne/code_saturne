@@ -271,8 +271,9 @@ cs_turbulence_rotation_correction(const cs_real_t   dt[],
 
   const cs_equation_param_t *eqp = nullptr;
 
-  if (   cs::any_eq(cs_glob_turb_model->itytur, 2, 5)
-      || cs_glob_turb_model->model == CS_TURB_K_OMEGA) {
+  if (   cs_glob_turb_model->type == CS_TURB_RANS
+      && cs_glob_turb_model->order == CS_TURB_FIRST_ORDER
+      && cs_glob_turb_model->model != CS_TURB_SPALART_ALLMARAS) {
     eqp = cs_field_get_equation_param_const(CS_F_(k));
   }
   else if (cs_glob_turb_model->model == CS_TURB_SPALART_ALLMARAS) {

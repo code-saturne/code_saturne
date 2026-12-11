@@ -135,7 +135,6 @@ cs_boundary_conditions_check(int  bc_type[],
 
   const cs_turb_model_type_t model
     = (cs_turb_model_type_t)cs_glob_turb_model->model;
-  int itytur = cs_glob_turb_model->itytur;
 
   const int keysca = cs_field_key_id("scalar_id");
   const int kscavr = cs_field_key_id("first_moment_id");
@@ -669,7 +668,7 @@ cs_boundary_conditions_check(int  bc_type[],
   int icodcl_consis_sc[2] = {-1, -1};
   int id_sc_consis = -1;
 
-  if (itytur == 2 || itytur == 3) {
+  if (cs_turb_model_is_k_epsilon(model) || cs_turb_model_is_rij(model)) {
 
     for (int ii = 0; ii < n_fields; ii++) {
 

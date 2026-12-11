@@ -120,12 +120,12 @@ cs_user_boundary_conditions([[maybe_unused]] cs_domain_t  *domain,
       const cs_real_t xkent = cs_math_pow2(ustar)/sqrt(cs_turb_cmu);
       const cs_real_t xeent = cs_math_pow3(ustar)/cs_turb_xkappa/(zent+rugd);
 
-      if (cs_glob_turb_model->itytur == 2) {
+      if (cs_turb_model_is_k_epsilon(cs_glob_turb_model->model)) {
         CS_F_(k)->bc_coeffs->rcodcl1[face_id] = xkent;
         CS_F_(eps)->bc_coeffs->rcodcl1[face_id] = xeent;
       }
 
-      else if (cs_glob_turb_model->itytur == 3) {
+      else if (cs_turb_model_is_rij(cs_glob_turb_model->model)) {
         for (int ii = 0; ii< 3; ii++)
           CS_F_(rij)->bc_coeffs->rcodcl1[n_b_faces*ii + face_id] = d2o3*xkent;
         for (int ii = 3; ii< 6; ii++)

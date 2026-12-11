@@ -207,7 +207,6 @@ cs_drift_convective_flux(cs_field_t  *f_sc,
 
   const cs_real_t *dt = CS_F_(dt)->val;
   const int model  = cs_glob_turb_model->model;
-  const int itytur = cs_glob_turb_model->itytur;
   const cs_real_t *gravity = cs_glob_physical_constants->gravity;
   const int idtvar = cs_glob_time_step_options->idtvar;
   const int *bc_type = cs_glob_bc_type;
@@ -399,7 +398,7 @@ cs_drift_convective_flux(cs_field_t  *f_sc,
       /* The diagonal part is easy to implicit (Grad (K) . n = (K_j - K_i)/IJ)
          Compute the K=1/3*trace(R) coefficient (diffusion of Zaichik) */
 
-      if (itytur == 3) {
+      if (cs_turb_model_is_rij(model)) {
 
         ctx.parallel_for(n_cells, [=] CS_F_HOST_DEVICE (cs_lnum_t c_id) {
           cs_real_t rtrace = cs_math_6_trace(rij[c_id]);
@@ -411,7 +410,9 @@ cs_drift_convective_flux(cs_field_t  *f_sc,
         });
 
       }
-      else if (itytur == 2 || itytur == 5 || model == CS_TURB_K_OMEGA) {
+      else if (   cs_turb_model_is_k_epsilon(model)
+               || cs_turb_model_is_v2f(model)
+               || model == CS_TURB_K_OMEGA) {
 
         ctx.parallel_for(n_cells, [=] CS_F_HOST_DEVICE (cs_lnum_t c_id) {
           /* Correction by Omega */

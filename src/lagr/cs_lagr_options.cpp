@@ -706,12 +706,15 @@ cs_lagr_options_definition(int         is_restart,
                                 lagr_model->idistu,
                                 0, 2);
 
-  if (   lagr_model->idistu == 1
-      && extra->itytur != 2
-      && extra->itytur != 3
-      && extra->itytur != 4
-      && extra->itytur != 5
-      && extra->iturb != CS_TURB_K_OMEGA) {
+  /* Supported turbulence models: LES, DRSM and first order RANS models
+     except Spalart-Allmaras */
+  const bool turb_supported
+    = (   extra->turb_type == CS_TURB_LES
+       || (   extra->turb_type == CS_TURB_RANS
+           && extra->turb_order >= CS_TURB_FIRST_ORDER
+           && extra->iturb != CS_TURB_SPALART_ALLMARAS));
+
+  if (lagr_model->idistu == 1 && !turb_supported) {
     cs_parameters_error
       (CS_ABORT_DELAYED,
        _("in Lagrangian module"),
@@ -723,11 +726,7 @@ cs_lagr_options_definition(int         is_restart,
   }
   else if (   lagr_model->idistu == 0
            && extra->iturb != 0
-           && extra->itytur!= 2
-           && extra->itytur!= 3
-           && extra->itytur!= 4
-           && extra->itytur!= 5
-           && extra->iturb != CS_TURB_K_OMEGA) {
+           && !turb_supported) {
     cs_parameters_error
       (CS_ABORT_DELAYED,
        _("in Lagrangian module"),
@@ -847,14 +846,15 @@ cs_lagr_options_definition(int         is_restart,
     _define_st_field("lagr_st_imp_velocity", 1, false);
 
     /* K-eps, LES, v2f and k-omega */
-    if (   extra->itytur == 2
-        || extra->itytur == 4
-        || extra->itytur == 5
-        || extra->iturb == CS_TURB_K_OMEGA)
+    if (   extra->turb_type == CS_TURB_LES
+        || (   extra->turb_type == CS_TURB_RANS
+            && extra->turb_order == CS_TURB_FIRST_ORDER
+            && extra->iturb != CS_TURB_SPALART_ALLMARAS))
       _define_st_field("lagr_st_k", 1, false);
 
     /* Rij */
-    else if (extra->itytur == 3)
+    else if (   extra->turb_type == CS_TURB_RANS
+             && extra->turb_order == CS_TURB_SECOND_ORDER)
       _define_st_field("lagr_st_rij", 6, false);
 
     else

@@ -6567,9 +6567,12 @@ _cw_dispatch(cs_lagr_particle_set_t       &p_set,
     = (cw.twoway && cs_glob_lagr_source_terms->has_twoway_dyn == 1);
   {
     const cs_lagr_extra_module_t *extra = cs_glob_lagr_extra_module;
-    cw.cpl_k = (   extra->itytur == 2 || extra->itytur == 4
-                || extra->itytur == 5 || extra->iturb == CS_TURB_K_OMEGA);
-    cw.cpl_rij = (!cw.cpl_k && extra->itytur == 3);
+    cw.cpl_k = (   extra->turb_type == CS_TURB_LES
+                || (   extra->turb_type == CS_TURB_RANS
+                    && extra->turb_order == CS_TURB_FIRST_ORDER
+                    && extra->iturb != CS_TURB_SPALART_ALLMARAS));
+    cw.cpl_rij = (   !cw.cpl_k && extra->turb_type == CS_TURB_RANS
+                  && extra->turb_order == CS_TURB_SECOND_ORDER);
   }
   cw.cell_vol = cs_glob_mesh_quantities->cell_vol;
   cw.c_cpl = nullptr;

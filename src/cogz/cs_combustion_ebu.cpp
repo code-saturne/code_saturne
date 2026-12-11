@@ -451,13 +451,13 @@ cs_combustion_ebu_source_terms(cs_field_t  *f_sc,
 
   cs_array<cs_real_t> w1;
 
-  if (   cs_glob_turb_model->itytur == 2
-      || cs_glob_turb_model->itytur == 5) {
+  if (   cs_turb_model_is_k_epsilon(cs_glob_turb_model->model)
+      || cs_turb_model_is_v2f(cs_glob_turb_model->model)) {
     cvara_k = CS_F_(k)->val_pre;
     cvara_ep = CS_F_(eps)->val_pre;
   }
 
-  else if (cs_glob_turb_model->itytur == 3) {
+  else if (cs_turb_model_is_rij(cs_glob_turb_model->model)) {
     cvara_rij = (const cs_real_6_t *)(CS_F_(k)->val_pre);
     cvara_ep = CS_F_(eps)->val_pre;
 

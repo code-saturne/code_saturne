@@ -669,7 +669,7 @@ cs_user_postprocess_values
   if (cat_id == CS_POST_MESH_VOLUME) { /* filter: only for volume
                                           postprocessing mesh */
 
-    if (cs_glob_turb_model->itytur == 3) {
+    if (cs_turb_model_is_rij(cs_glob_turb_model->model)) {
 
       cs_array<cs_real_t> s_cell(n_cells);
 

@@ -113,7 +113,7 @@ public:
    * ========================================================= */
 
   /* Return fields to create for a given condition in a given module.
-   * Ex: get_fields("Turbulence", "itytur_eq_2") */
+   * Ex: get_fields("Turbulence", "turb_family_k_epsilon") */
 
   const std::vector<cs_field_creation_rule_t> *
   get_fields(const char  *module_name,

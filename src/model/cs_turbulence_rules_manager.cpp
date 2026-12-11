@@ -275,38 +275,11 @@ cs_turbulence_rules_manager::parse_validation_rules_check_()
     }
   }
 
-  // SECTION 2: Parse <ValidationRules> for compatibility rules
+  // SECTION 2: Parse <ValidationRules>
   cs_tree_node_t *val_rules = cs_tree_find_node(rules_tree_,
                                                 "ValidationRules");
   if (val_rules == nullptr) {
     return;
-  }
-
-  cs_tree_node_t *compat_rules = cs_tree_get_node(val_rules,
-                                                  "CompatibilityRules");
-  if (compat_rules != nullptr) {
-    cs_tree_node_t *rule = cs_tree_node_get_child(compat_rules, "Rule");
-    while (rule != nullptr) {
-      const char *param_name = cs_tree_node_get_tag(rule, "Parameter");
-      if (param_name != nullptr) {
-        cs_tree_node_t *must_be_in = cs_tree_get_node(rule, "MustBeIn");
-        if (must_be_in != nullptr) {
-          std::vector<int> values;
-          cs_tree_node_t *value = cs_tree_node_get_child(must_be_in, "Value");
-          while (value != nullptr) {
-            const char *val_str = cs_tree_node_get_value_str(value);
-            if (val_str != nullptr) {
-              values.push_back(atoi(val_str));
-            }
-            value = cs_tree_node_get_next_of_name(value);
-          }
-          if (!values.empty()) {
-            compatible_itytur_values_[param_name] = values;
-          }
-        }
-      }
-      rule = cs_tree_node_get_next_of_name(rule);
-    }
   }
 
   cs_tree_node_t *constraints = cs_tree_get_node(val_rules, "Constraints");
@@ -583,20 +556,6 @@ cs_turbulence_rules_manager::get_validation_max
     return it->second;
   }
   return 0;
-}
-
-const std::vector<int> *
-cs_turbulence_rules_manager::get_compatible_itytur_values
-(
-  const char  *param_name
-) const
-{
-  if (param_name == nullptr) return nullptr;
-  auto it = compatible_itytur_values_.find(param_name);
-  if (it != compatible_itytur_values_.end()) {
-    return &(it->second);
-  }
-  return nullptr;
 }
 
 bool

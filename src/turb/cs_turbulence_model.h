@@ -202,7 +202,9 @@ struct cs_turb_model_t {
   int& iturb{model};    /*!< Deprecated, use `model` instead */
 
   int  itytur{-999};    /*!< class of turbulence model (integer value
-                        model/10) */
+                           model/10), deprecated: not used by the code,
+                           kept for user sources; use type, order and
+                           model instead */
   int  hybrid_turb{0};  /*!< Type of Hybrid Turbulence Model
                             - CS_HYBRID_NONE:  No model
                             - CS_HYBRID_DES:   Detached Eddy Simulation
@@ -252,8 +254,10 @@ typedef struct cs_turb_rans_model_t {
 
   /*! type of rotation/curvature correction for an eddy viscosity turbulence
    *  models
-   *  - 1: Cazalbou correction (default when irccor=1 and itytur=2 or 5)
-   *  - 2: Spalart-Shur correction (default when irccor=1 and iturb=60 or 70)
+   *  - 1: Cazalbou correction (default when irccor=1 with a k-epsilon or
+   *       v2f model)
+   *  - 2: Spalart-Shur correction (default when irccor=1 with the k-omega
+   *       or Spalart-Allmaras models)
    */
   int    itycor {-999};
 
@@ -542,7 +546,7 @@ typedef struct cs_turb_rans_model_t {
 typedef struct {
 
   int           idries;       /* Van Driest smoothing at the wall (only for
-                                 itytur=4)
+                                 LES models)
                                  - 1: true
                                  - 0: false */
 
@@ -707,6 +711,84 @@ extern double cs_turb_c4trit;
 extern double cs_turb_cthafm;
 extern double cs_turb_cthdfm;
 extern double cs_turb_cthebdfm;
+
+/*=============================================================================
+ * Public inline function definitions
+ *============================================================================*/
+
+/*----------------------------------------------------------------------------*/
+/*!
+ * \brief Check if a turbulence model belongs to the k-epsilon family.
+ *
+ * Families based on the model number are useful for models which are not
+ * the active one (coupled code instance, checkpoint); for the active
+ * model, prefer the type and order members of cs_turb_model_t where
+ * possible.
+ *
+ * \param[in]  model  turbulence model number (see cs_turb_model_type_t)
+ *
+ * \return  true if the model is a k-epsilon model
+ */
+/*----------------------------------------------------------------------------*/
+
+inline bool
+cs_turb_model_is_k_epsilon(int  model)
+{
+  return cs::any_eq(model, CS_TURB_K_EPSILON, CS_TURB_K_EPSILON_LIN_PROD,
+                    CS_TURB_K_EPSILON_LS, CS_TURB_K_EPSILON_QUAD,
+                    CS_TURB_K_EPSILON_CUBIC);
+}
+
+/*----------------------------------------------------------------------------*/
+/*!
+ * \brief Check if a turbulence model is a RANS Reynolds stress model.
+ *
+ * \param[in]  model  turbulence model number (see cs_turb_model_type_t)
+ *
+ * \return  true if the model is a Rij model
+ */
+/*----------------------------------------------------------------------------*/
+
+inline bool
+cs_turb_model_is_rij(int  model)
+{
+  return cs::any_eq(model, CS_TURB_RIJ_EPSILON_LRR, CS_TURB_RIJ_EPSILON_SSG,
+                    CS_TURB_RIJ_EPSILON_EBRSM, CS_TURB_RIJ_EPSILON_BFH,
+                    CS_TURB_RIJ_OMEGA);
+}
+
+/*----------------------------------------------------------------------------*/
+/*!
+ * \brief Check if a turbulence model is a LES model.
+ *
+ * \param[in]  model  turbulence model number (see cs_turb_model_type_t)
+ *
+ * \return  true if the model is a LES model
+ */
+/*----------------------------------------------------------------------------*/
+
+inline bool
+cs_turb_model_is_les(int  model)
+{
+  return cs::any_eq(model, CS_TURB_LES_SMAGO_CONST, CS_TURB_LES_SMAGO_DYN,
+                    CS_TURB_LES_WALE, CS_TURB_LES_KSGS, CS_TURB_LES_TAUSGS);
+}
+
+/*----------------------------------------------------------------------------*/
+/*!
+ * \brief Check if a turbulence model belongs to the v2f family.
+ *
+ * \param[in]  model  turbulence model number (see cs_turb_model_type_t)
+ *
+ * \return  true if the model is a v2f model
+ */
+/*----------------------------------------------------------------------------*/
+
+inline bool
+cs_turb_model_is_v2f(int  model)
+{
+  return cs::any_eq(model, CS_TURB_V2F_PHI, CS_TURB_V2F_BL_V2K);
+}
 
 /*=============================================================================
  * Public function prototypes

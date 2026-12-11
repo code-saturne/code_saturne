@@ -578,7 +578,7 @@ cs_turbulence_ke(int              phase_id,
   cs_real_t *cvar_ep  =  f_eps->val;
   cs_real_t *cvara_ep =  f_eps->val_pre;
   cs_real_t *cvara_phi = nullptr;
-  if (cs::any_eq(model, CS_TURB_V2F_PHI, CS_TURB_V2F_BL_V2K)) {
+  if (cs_turb_model_is_v2f(model)) {
     cvara_phi = f_phi->val_pre;
   }
   cs_real_t *cvara_al = nullptr;
@@ -1303,7 +1303,7 @@ cs_turbulence_ke(int              phase_id,
 
   /* In v2f, we store the production in prdv2f which will be complete further
      for containing the complete production term */
-  if (cs_glob_turb_model->itytur == 5) {
+  if (cs_turb_model_is_v2f(cs_glob_turb_model->model)) {
     ctx.parallel_for(n_cells, [=] CS_F_HOST_DEVICE (cs_lnum_t c_id) {
       prdv2f[c_id] = prodk[c_id] + gk[c_id];
     });
@@ -1446,7 +1446,7 @@ cs_turbulence_ke(int              phase_id,
   /* If we extrapolate the source terms and rho, we need here rho^n
      and visct, we need here visct^n */
 
-  if (cs_glob_turb_model->itytur == 2) {
+  if (cs_turb_model_is_k_epsilon(cs_glob_turb_model->model)) {
 
     /* Stores the production terms for the k-epsilon coupling option */
     if (model == CS_TURB_K_EPSILON) {

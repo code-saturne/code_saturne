@@ -147,11 +147,12 @@ _coal_fp2st(const cs_field_t  *fld_scal,
   const cs_real_t *cvara_omg = nullptr;
   const cs_real_6_t *cvara_rij = nullptr;
 
-  if (cs::any_eq(cs_glob_turb_model->itytur, 2, 5)) {
+  if (   cs_turb_model_is_k_epsilon(cs_glob_turb_model->model)
+      || cs_turb_model_is_v2f(cs_glob_turb_model->model)) {
     cvara_k = CS_F_(k)->val_pre;
     cvara_ep = CS_F_(eps)->val_pre;
   }
-  else if (cs_glob_turb_model->itytur == 3) {
+  else if (cs_turb_model_is_rij(cs_glob_turb_model->model)) {
     cvara_rij = (const cs_real_6_t *)(CS_F_(k)->val_pre);
     cvara_ep = CS_F_(eps)->val_pre;
   }
@@ -163,7 +164,9 @@ _coal_fp2st(const cs_field_t  *fld_scal,
   /* Account for production and dissipation source terms by gradients
      ---------------------------------------------------------------- */
 
-  if (   cs::any_eq(cs_glob_turb_model->itytur, 2, 3, 5)
+  if (   cs_turb_model_is_k_epsilon(cs_glob_turb_model->model)
+      || cs_turb_model_is_rij(cs_glob_turb_model->model)
+      || cs_turb_model_is_v2f(cs_glob_turb_model->model)
       || cs_glob_turb_model->model == CS_TURB_K_OMEGA) {
 
     // For lack of information on F1M+F2M, we take the same options as for F1M[0].

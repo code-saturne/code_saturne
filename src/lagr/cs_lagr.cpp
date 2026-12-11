@@ -376,7 +376,8 @@ static void _lagr_map_field_initialize(cs_lnum_t n_phases)
   for (int phase_id = 0; phase_id < n_phases; phase_id++) {
     _lagr_extra_module[phase_id].n_phases = n_phases;
     _lagr_extra_module[phase_id].iturb = 0;
-    _lagr_extra_module[phase_id].itytur = 0;
+    _lagr_extra_module[phase_id].turb_type = CS_TURB_NONE;
+    _lagr_extra_module[phase_id].turb_order = -1;
     _lagr_extra_module[phase_id].ncharb = 0;
     _lagr_extra_module[phase_id].ncharm = 0;
     _lagr_extra_module[phase_id].radiative_model = 0;
@@ -1137,9 +1138,11 @@ cs_lagr_add_fields(void)
   /* Add TKE for DRSM and LES models */
 
   f = cs_field_by_name_try("k");
-  if (f == nullptr && (extra->itytur == 3 || extra->itytur == 4)) {
+  const bool is_drsm = (   extra->turb_type == CS_TURB_RANS
+                        && extra->turb_order == CS_TURB_SECOND_ORDER);
+  if (f == nullptr && (is_drsm || extra->turb_type == CS_TURB_LES)) {
     char f_name[128];
-    if (extra->itytur == 3)
+    if (is_drsm)
       snprintf(f_name, 127, "%s", "k");
     else
       snprintf(f_name, 127, "%s", "k_sgs");
@@ -1162,7 +1165,7 @@ cs_lagr_add_fields(void)
     f = cs_field_by_name_try("lagr_epsilon");
   if (f == nullptr) {
     char f_name[128];
-    if (extra->itytur == 3)
+    if (is_drsm)
       snprintf(f_name, 127, "%s", "epsilon");
     else
       snprintf(f_name, 127, "%s", "epsilon_sgs");
@@ -1251,7 +1254,8 @@ cs_lagr_map_specific_physics(void)
         "%s: Turbulence modelling is not set.", __func__);
 
   _lagr_extra_module[0].iturb  = turb_model->model;
-  _lagr_extra_module[0].itytur = turb_model->itytur;
+  _lagr_extra_module[0].turb_type = turb_model->type;
+  _lagr_extra_module[0].turb_order = turb_model->order;
   _lagr_extra_module[0].icp    = cs_glob_fluid_properties->icp;
 
   _lagr_extra_module[0].radiative_model = cs_glob_rad_transfer_params->type;

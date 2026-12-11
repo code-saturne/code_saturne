@@ -220,10 +220,10 @@ _production_and_dissipation_terms(const cs_field_t  *f,
 {
   const cs_turb_model_t *turb_model = cs_glob_turb_model;
 
-  if (! (   turb_model->itytur == 2
-         || turb_model->itytur == 3
-         || turb_model->itytur == 5
-         || turb_model->model == CS_TURB_K_OMEGA))
+  /* k-epsilon, v2f, k-omega and DRSM models */
+  if (! (   turb_model->type == CS_TURB_RANS
+         && turb_model->order >= CS_TURB_FIRST_ORDER
+         && turb_model->model != CS_TURB_SPALART_ALLMARAS))
     return;
 
   const cs_field_t *f_fm = nullptr;  /* First moment field of
@@ -523,14 +523,20 @@ _production_and_dissipation_terms(const cs_field_t  *f,
   cs_real_t *cvara_omg= nullptr, *cvar_al = nullptr;
 
   const cs_real_t thetap = (st_prv_id >= 0) ? thetv : 1;
-  const int model_itytur = turb_model->itytur;
   const int model_turb = turb_model->model;
+  const bool is_k_eps_v2f
+    = (   turb_model->type == CS_TURB_RANS
+       && turb_model->order == CS_TURB_FIRST_ORDER
+       && cs::none_eq(turb_model->model, CS_TURB_K_OMEGA,
+                      CS_TURB_SPALART_ALLMARAS));
+  const bool is_drsm = (   turb_model->type == CS_TURB_RANS
+                        && turb_model->order == CS_TURB_SECOND_ORDER);
 
-  if (turb_model->itytur == 2 || turb_model->itytur == 5) {
+  if (is_k_eps_v2f) {
     cvara_k = CS_F_(k)->val_pre;
     cvara_ep = CS_F_(eps)->val_pre;
   }
-  else if (turb_model->itytur == 3) {
+  else if (is_drsm) {
     if (turb_model->model == CS_TURB_RIJ_OMEGA)
       cvara_omg = CS_F_(omg)->val_pre;
     else
@@ -593,11 +599,11 @@ _production_and_dissipation_terms(const cs_field_t  *f,
 
       cs_real_t xe = 0., xk = 0., alpha_theta = 1.;
 
-      if (model_itytur == 2 || model_itytur == 5) {
+      if (is_k_eps_v2f) {
         xk = cvara_k[c_id];
         xe = cvara_ep[c_id];
       }
-      else if (model_itytur == 3) {
+      else if (is_drsm) {
         xk = 0.5 * (cvara_rij[c_id][0] + cvara_rij[c_id][1]
                     + cvara_rij[c_id][2]);
         if (model_turb == CS_TURB_RIJ_OMEGA)
@@ -657,11 +663,11 @@ _production_and_dissipation_terms(const cs_field_t  *f,
 
       cs_real_t xe = 0., xk = 0., alpha_theta = 1.;
 
-      if (model_itytur == 2 || model_itytur == 5) {
+      if (is_k_eps_v2f) {
         xk = cvara_k[c_id];
         xe = cvara_ep[c_id];
       }
-      else if (model_itytur == 3) {
+      else if (is_drsm) {
         xk = 0.5 * (cvara_rij[c_id][0] + cvara_rij[c_id][1]
                     + cvara_rij[c_id][2]);
         if (model_turb == CS_TURB_RIJ_OMEGA)
@@ -1540,7 +1546,8 @@ cs_solve_equation_scalar(cs_field_t        *f,
 
     const cs_real_t *viscl = CS_F_(mu)->val;
 
-    if (turb_model->itytur == 3)
+    if (   turb_model->type == CS_TURB_RANS
+        && turb_model->order == CS_TURB_SECOND_ORDER)
       cs_array_copy<cs_real_t>(n_cells, viscl, vistot);
     else {
       const cs_real_t *visct = CS_F_(mu_t)->val;

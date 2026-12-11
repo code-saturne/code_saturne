@@ -155,10 +155,10 @@ _raise_turb_error(const char  *turbulence_model_name)
   cs_parameters_error
     (CS_ABORT_DELAYED,
      _(turbulence_model_name),
-     _("With coupled turbulence (ikecou = %d) and model (itytur = %d),\n"
+     _("With coupled turbulence (ikecou = %d) and model (model = %d),\n"
        "second order resolution (isto2t = %d) is not currently handled."),
      cs_glob_turb_rans_model->ikecou,
-     cs_glob_turb_model->itytur, cs_glob_time_scheme->isto2t);
+     cs_glob_turb_model->model, cs_glob_time_scheme->isto2t);
 }
 
 /*! (DOXYGEN_SHOULD_SKIP_THIS) \endcond */
@@ -1019,7 +1019,7 @@ cs_parameters_check(void)
    * Turbulence option checks
    *--------------------------------------------------------------------------*/
 
-  if (   cs_glob_turb_model->itytur == 2
+  if (   cs_turb_model_is_k_epsilon(cs_glob_turb_model->model)
       && cs_glob_turb_rans_model->ikecou == 1) {
     cs_equation_param_t *eqp_k = cs_field_get_equation_param(CS_F_(k));
     cs_equation_param_t *eqp_eps = cs_field_get_equation_param(CS_F_(eps));
@@ -2449,25 +2449,20 @@ cs_parameters_check(void)
                                 cs_glob_wall_functions->iwallf,
                                 0, 8);
 
-  if (cs_glob_wall_functions->iwallf > CS_WALL_F_1SCALE_LOG) {
-    const int itytur_vals[5] = {2, 3, 5, 6, 7};
-
-    cs_parameters_is_in_list_int(CS_ABORT_DELAYED,
-                                 _("while reading input data,\n"
-                                   "two scales wall function not compatible "
-                                   "with a laminar, mixing length or LES "
-                                   "computation"),
-                                 "cs_glob_turb_model->itytur",
-                                 turb_model->itytur,
-                                 5,
-                                 itytur_vals,
-                                 nullptr);
-  }
+  if (   cs_glob_wall_functions->iwallf > CS_WALL_F_1SCALE_LOG
+      && !(   turb_model->type == CS_TURB_RANS
+           && turb_model->order >= CS_TURB_FIRST_ORDER))
+    cs_parameters_error(CS_ABORT_DELAYED,
+                        _("while reading input data"),
+                        _("Two scales wall function (iwallf = %d) not\n"
+                          "compatible with a laminar, mixing length or LES\n"
+                          "computation (model = %d)."),
+                        cs_glob_wall_functions->iwallf, turb_model->model);
 
   /* Specific k-epsilon, v2f and k-omega */
-  if (   turb_model->itytur == 2
-      || turb_model->itytur == 5
-      || turb_model->itytur == 6) {
+  if (   turb_model->type == CS_TURB_RANS
+      && turb_model->order == CS_TURB_FIRST_ORDER
+      && turb_model->model != CS_TURB_SPALART_ALLMARAS) {
 
     cs_parameters_is_in_range_int(CS_ABORT_DELAYED,
                                   _("while reading input data"),
@@ -2480,7 +2475,7 @@ cs_parameters_check(void)
         || turb_model->model == CS_TURB_K_EPSILON_LS
         || turb_model->model == CS_TURB_K_EPSILON_QUAD
         || turb_model->model == CS_TURB_K_EPSILON_CUBIC
-        || turb_model->itytur == 5) {
+        || cs_turb_model_is_v2f(turb_model->model)) {
       cs_parameters_is_equal_int
         (CS_ABORT_DELAYED,
          _("while reading input data,\n"
@@ -2524,10 +2519,11 @@ cs_parameters_check(void)
   /* relaxv takes the value 1. in cs_parameters_*_complete if not modified by
    * the user if idtvar >= 0 */
 
-  if (   (   turb_model->itytur == 2
-          || turb_model->model == CS_TURB_K_OMEGA)
+  const bool is_k_eps
+    = cs_turb_model_is_k_epsilon(turb_model->model);
+  if (   (is_k_eps || turb_model->model == CS_TURB_K_OMEGA)
       && cs_glob_time_step_options->idtvar >= 0) {
-    cs_field_t *f_eo = (turb_model->itytur == 2) ? CS_F_(eps) : CS_F_(omg);
+    cs_field_t *f_eo = (is_k_eps) ? CS_F_(eps) : CS_F_(omg);
     int f_ids[2] = {CS_F_(k)->id, f_eo->id};
 
     for (int ii = 0; ii < 2; ii++) {

@@ -1194,9 +1194,12 @@ cs_lagr_aux_mean_fluid_quantities(int            iprev, // FIXME compute at curr
         dissip[c_id] = cmu * energi[c_id] * v_omg[c_id];
       });
     }
-    else if (extra_i[phase_id].itytur != 2
-          && extra_i[phase_id].itytur != 4
-          && extra_i[phase_id].itytur != 5) {
+    else if (! (   extra_i[phase_id].turb_type == CS_TURB_LES
+                || (   extra_i[phase_id].turb_type == CS_TURB_RANS
+                    && extra_i[phase_id].turb_order == CS_TURB_FIRST_ORDER
+                    && cs::none_eq(extra_i[phase_id].iturb,
+                                   CS_TURB_K_OMEGA,
+                                   CS_TURB_SPALART_ALLMARAS)))) {
 
       bft_error
         (__FILE__, __LINE__, 0,

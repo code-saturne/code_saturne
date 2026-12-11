@@ -561,9 +561,8 @@ cs_vof_log_setup(void)
        "    uinf:        %14.5e (reference velocity)\n"),
        cvp->presat, cvp->linf, cvp->uinf);
 
-    int itytur = cs_glob_turb_model->itytur;
-
-    if (itytur == 2 || itytur == 5 || itytur == 6 || itytur == 7)
+    if (   cs_glob_turb_model->type == CS_TURB_RANS
+        && cs_glob_turb_model->order == CS_TURB_FIRST_ORDER)
       cs_log_printf
         (CS_LOG_SETUP,
          _("\n"

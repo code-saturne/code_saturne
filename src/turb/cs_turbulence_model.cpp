@@ -154,7 +154,7 @@
         type of rotation/curvature correction for an eddy viscosity turbulence
         models
         - 1: Cazalbou correction (default when \ref irccor = 1 and
-        \ref cs_turb_model_t::itytur "itytur" = 2 or 5)
+        a k-epsilon or v2f model)
         - 2: Spalart-Shur correction (default when \ref irccor = 1 and
         \ref model = CS_TURB_K_OMEGA or CS_TURB_SPALART_ALLMARAS)
   \var  cs_turb_rans_model_t::idirsm
@@ -1240,7 +1240,7 @@ cs_turb_compute_constants(int phase_id)
 {
   cs_turb_dpow   = 1./(1.+cs_turb_bpow);
 
-  if (cs_glob_turb_model->itytur == 5)
+  if (cs_turb_model_is_v2f(cs_glob_turb_model->model))
     cs_turb_cmu = 0.22;
 
   cs_turb_cstlog_alpha = exp(-cs_turb_xkappa
@@ -2382,7 +2382,8 @@ cs_turbulence_function_k(int                     location_id,
       }
     }
   }
-  else if (tm->itytur == 3) {
+  else if (   tm->type == CS_TURB_RANS
+           && tm->order == CS_TURB_SECOND_ORDER) {
     const cs_real_6_t *rij = (const cs_real_6_t *)CS_F_(rij)->val;
     if (elt_ids != nullptr) {
       for (cs_lnum_t i = 0; i < n_elts; i++) {

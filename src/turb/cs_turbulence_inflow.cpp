@@ -106,10 +106,10 @@ cs_turbulence_inflow_volume_mass_injection_k_eps(const char  *zone_name,
                                                  double       k,
                                                  double       eps)
 {
-  auto model = static_cast<cs_turb_model_type_t>(cs_glob_turb_model->model);
-  int                   itytur = cs_glob_turb_model->itytur;
+  const cs_turb_model_t *tm = cs_glob_turb_model;
+  auto model = static_cast<cs_turb_model_type_t>(tm->model);
 
-  if (itytur == 2) {
+  if (cs_turb_model_is_k_epsilon(model)) {
 
     cs_equation_add_volume_mass_injection_by_value
       (cs_field_get_equation_param(CS_F_(k)), zone_name, &k);
@@ -118,7 +118,8 @@ cs_turbulence_inflow_volume_mass_injection_k_eps(const char  *zone_name,
       (cs_field_get_equation_param(CS_F_(eps)), zone_name, &eps);
 
   }
-  else if (itytur == 3) {
+  else if (   tm->type == CS_TURB_RANS
+           && tm->order == CS_TURB_SECOND_ORDER) {
     cs_real_t val[6] = {2./3.*k, 2./3.*k, 2./3.*k, 0, 0, 0};
 
     cs_equation_add_volume_mass_injection_by_value

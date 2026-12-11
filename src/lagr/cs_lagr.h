@@ -1099,9 +1099,10 @@ typedef struct {
   /* number of carrier phases */
   int n_phases;
 
-  /* Turbulence model */
+  /* Turbulence model (model, type and order, see cs_turb_model_t) */
   int iturb;
-  int itytur;
+  int turb_type;
+  int turb_order;
   int turb_model;
 
   /* cpincl */

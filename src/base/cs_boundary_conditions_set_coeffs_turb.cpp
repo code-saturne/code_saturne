@@ -1492,7 +1492,8 @@ cs_boundary_conditions_set_coeffs_turb(int        isvhb,
   if (f_yplus != nullptr)
     yplbr = f_yplus->val;
 
-  const int itytur = cs_glob_turb_model->itytur;
+  const bool is_k_eps = cs_turb_model_is_k_epsilon(model);
+  const bool is_v2f = cs_turb_model_is_v2f(model);
   const int order = cs_glob_turb_model->order;
   const int type = cs_glob_turb_model->type;
   const int idirsm = cs_glob_turb_rans_model->idirsm;
@@ -1539,7 +1540,7 @@ cs_boundary_conditions_set_coeffs_turb(int        isvhb,
 
   /* Turbulence variables */
 
-  if (itytur == 2 || itytur == 5) {
+  if (is_k_eps || is_v2f) {
     f_eps = CS_F_(eps);
     f_k = CS_F_(k);
     if (f_k->type & CS_FIELD_VARIABLE)
@@ -2021,7 +2022,7 @@ cs_boundary_conditions_set_coeffs_turb(int        isvhb,
      * */
 
     /* TODO merge with MO without this max */
-    if ((model == CS_TURB_NONE || itytur == 2 || itytur == 4
+    if ((model == CS_TURB_NONE || is_k_eps || type == CS_TURB_LES
       || model == CS_TURB_K_OMEGA
       || model == CS_TURB_RIJ_OMEGA
       || model == CS_TURB_MIXING_LENGTH
@@ -2126,7 +2127,7 @@ cs_boundary_conditions_set_coeffs_turb(int        isvhb,
 
     const cs_real_t ydep = 0.5 * distbf + rough_d;
 
-    if (itytur == 2) {
+    if (is_k_eps) {
 
       /* Launder Sharma boundary conditions
          ================================== */
@@ -3518,8 +3519,8 @@ cs_boundary_conditions_set_coeffs_turb(int        isvhb,
     bool warn_refine = false;
 
     if (   (model == CS_TURB_NONE && n_per_layer[0] != 0)
-        ||  (itytur == 5 && n_per_layer[0] != 0)
-        || ((itytur == 2 || order == CS_TURB_SECOND_ORDER) && n_per_layer[1] > 0))
+        ||  (is_v2f && n_per_layer[0] != 0)
+        || ((is_k_eps || order == CS_TURB_SECOND_ORDER) && n_per_layer[1] > 0))
       _ntlast = nt_cur;
 
     if (  (_ntlast == nt_cur && _iaff < 2)
@@ -3604,7 +3605,7 @@ cs_boundary_conditions_set_coeffs_turb(int        isvhb,
         need_close = true;
       }
 
-      if (itytur == 5) {
+      if (is_v2f) {
         cs_log_printf
           (CS_LOG_DEFAULT,
            _("@\n"
@@ -3631,7 +3632,7 @@ cs_boundary_conditions_set_coeffs_turb(int        isvhb,
       }
 
       /* No warnings in EBRSM */
-      if (   (itytur ==  2 && model != CS_TURB_K_EPSILON_LS)
+      if (   (is_k_eps && model != CS_TURB_K_EPSILON_LS)
           || model == CS_TURB_RIJ_EPSILON_LRR
           || model == CS_TURB_RIJ_EPSILON_SSG
           || model == CS_TURB_RIJ_OMEGA) {

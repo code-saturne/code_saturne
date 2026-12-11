@@ -613,9 +613,9 @@ cs_post_b_pressure(cs_lnum_t         n_b_faces,
 
   const cs_turb_model_t  *turb_model = cs_glob_turb_model;
 
-  if (   turb_model->itytur == 2
-      || turb_model->itytur == 5
-      || turb_model->itytur == 6) {
+  if (   turb_model->type == CS_TURB_RANS
+      && turb_model->order == CS_TURB_FIRST_ORDER
+      && turb_model->model != CS_TURB_SPALART_ALLMARAS) {
     cs_real_3_t *gradk;
     CS_MALLOC(gradk, m->n_cells_with_ghosts, cs_real_3_t);
 
@@ -787,10 +787,9 @@ cs_post_anisotropy_invariant(cs_lnum_t               n_cells,
 {
   const cs_turb_model_t  *turb_model = cs_glob_turb_model;
 
-  if (   turb_model->itytur != 2
-      && turb_model->itytur != 3
-      && turb_model->itytur != 6
-      && turb_model->itytur != 5)
+  if (! (   turb_model->type == CS_TURB_RANS
+         && turb_model->order >= CS_TURB_FIRST_ORDER
+         && turb_model->model != CS_TURB_SPALART_ALLMARAS))
     bft_error(__FILE__, __LINE__, 0,
               _("This post-processing utility function is only available for "
                 "RANS Models."));

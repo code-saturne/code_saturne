@@ -129,7 +129,7 @@ cs_user_initialization([[maybe_unused]] cs_domain_t  *domain)
   /*  Initialize variables using an input meteo profile
    *   (only if we are not doing a restart */
 
-  if (cs_glob_turb_model->itytur == 2) {
+  if (cs_turb_model_is_k_epsilon(cs_glob_turb_model->model)) {
     cvar_k = CS_F_(k)->get_val_s();
     cvar_ep = CS_F_(eps)->get_val_s();
   }
@@ -191,7 +191,7 @@ cs_user_initialization([[maybe_unused]] cs_domain_t  *domain)
     cvar_vel(c_id, 1) = xvent;
     cvar_vel(c_id, 2) = 0.;
 
-    if (cs_glob_turb_model->itytur == 2) {
+    if (cs_turb_model_is_k_epsilon(cs_glob_turb_model->model)) {
       cvar_k[c_id] = xkent;
       cvar_ep[c_id] = xeent;
     }

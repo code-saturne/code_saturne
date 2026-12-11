@@ -286,7 +286,7 @@ _inlet_bc(cs_lnum_t   face_id,
   const cs_turb_model_t  *turb_model = cs_glob_turb_model;
   assert(turb_model != nullptr);
 
-  if (turb_model->itytur == 2) {
+  if (cs_turb_model_is_k_epsilon(turb_model->model)) {
 
     _turb_bc_id.bc_k->rcodcl1[face_id] = k;
     _turb_bc_id.bc_eps->rcodcl1[face_id] = eps;
@@ -347,7 +347,7 @@ _inlet_bc(cs_lnum_t   face_id,
     }
 
   }
-  else if (turb_model->itytur == 5) {
+  else if (cs_turb_model_is_v2f(turb_model->model)) {
 
     _turb_bc_id.bc_k->rcodcl1[face_id] = k;
     _turb_bc_id.bc_eps->rcodcl1[face_id] = eps;
@@ -398,7 +398,7 @@ _set_uninit_inlet_bc(cs_lnum_t   face_id,
   const cs_lnum_t n_b_faces = cs_glob_mesh->n_b_faces;
   const cs_turb_model_t  *turb_model = cs_get_glob_turb_model();
 
-  if (turb_model->itytur == 2) {
+  if (cs_turb_model_is_k_epsilon(turb_model->model)) {
 
     if (_turb_bc_id.bc_k->rcodcl1[face_id] > 0.5*cs_math_infinite_r)
       _turb_bc_id.bc_k->rcodcl1[face_id] = k;
@@ -483,7 +483,7 @@ _set_uninit_inlet_bc(cs_lnum_t   face_id,
     }
 
   }
-  else if (turb_model->itytur == 5) {
+  else if (cs_turb_model_is_v2f(turb_model->model)) {
 
     if (_turb_bc_id.bc_k->rcodcl1[face_id] > 0.5*cs_math_infinite_r)
       _turb_bc_id.bc_k->rcodcl1[face_id] = k;
@@ -826,7 +826,7 @@ cs_turbulence_bc_set_hmg_neumann(cs_lnum_t   face_id)
   const cs_turb_model_t  *turb_model = cs_glob_turb_model;
   assert(turb_model != nullptr);
 
-  if (turb_model->itytur == 2) {
+  if (cs_turb_model_is_k_epsilon(turb_model->model)) {
 
     _turb_bc_id.bc_k->icodcl[face_id] = CS_BC_NEUMANN;
     _turb_bc_id.bc_k->rcodcl3[face_id] = 0;
@@ -880,7 +880,7 @@ cs_turbulence_bc_set_hmg_neumann(cs_lnum_t   face_id)
     }
 
   }
-  else if (turb_model->itytur == 5) {
+  else if (cs_turb_model_is_v2f(turb_model->model)) {
 
     _turb_bc_id.bc_k->icodcl[face_id] = CS_BC_NEUMANN;
     _turb_bc_id.bc_k->rcodcl3[face_id] = 0;

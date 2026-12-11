@@ -66,7 +66,7 @@ struct sde_context {
   int                    interpol_field;
   int                    interpol_field_limiter;
   int                    extended_t_scheme;
-  int                    itytur;
+  bool                   drsm;               /* second order RANS model */
   int                    lamvbr;             /* Brownian motion */
   int                    temperature_scale;
   cs_real_t              t0;                 /* reference temperature */

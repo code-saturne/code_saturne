@@ -1055,7 +1055,8 @@ _sat_coupling_send_bnd_data
   /* Global values used throughout this function */
   const int iprev = 0;
   const int inc   = 1;
-  const int itytur_cpl = coupl->model / 10;
+  const bool cpl_k_eps = cs_turb_model_is_k_epsilon(coupl->model);
+  const bool cpl_rij = cs_turb_model_is_rij(coupl->model);
 
   cs_real_3_t *grad = nullptr;
   CS_MALLOC(grad, cs_glob_mesh->n_cells_with_ghosts, cs_real_3_t);
@@ -1198,7 +1199,7 @@ _sat_coupling_send_bnd_data
   /* Turbulence
      ---------- */
 
-  if (cs_glob_turb_model->itytur == 2) {
+  if (cs_turb_model_is_k_epsilon(cs_glob_turb_model->model)) {
 
     /* k-epsilon
        --------- */
@@ -1219,7 +1220,7 @@ _sat_coupling_send_bnd_data
 
     /* Transfer values depending on receiving model */
 
-    if (itytur_cpl == 2) {
+    if (cpl_k_eps) {
       /* Copy k and epsilon as is */
       cs_real_t *_k = rvdis[ipos];
       cs_real_t *_eps = rvdis[ipos+1];
@@ -1231,7 +1232,7 @@ _sat_coupling_send_bnd_data
 
       ipos += 2;
     }
-    else if (itytur_cpl == 3) {
+    else if (cpl_rij) {
       /* k-eps => Rij-eps */
       const cs_real_t two_ov_3 = 2. / 3.;
 
@@ -1308,7 +1309,8 @@ _sat_coupling_send_bnd_data
   /* Rij-epsilon
      ----------- */
 
-  else if (cs_glob_turb_model->itytur == 3) {
+  else if (   cs_glob_turb_model->type == CS_TURB_RANS
+           && cs_glob_turb_model->order == CS_TURB_SECOND_ORDER) {
 
     cs_real_63_t *grad_rij = nullptr;
     CS_MALLOC(grad_rij, cs_glob_mesh->n_cells_with_ghosts, cs_real_63_t);
@@ -1342,7 +1344,7 @@ _sat_coupling_send_bnd_data
     /* Free array */
     CS_FREE(grad_rij);
 
-    if (itytur_cpl == 3) {
+    if (cpl_rij) {
       /* Coupled Reynolds tensor */
       cs_real_t *_r11 = rvdis[ipos];
       cs_real_t *_r22 = rvdis[ipos + 1];
@@ -1364,7 +1366,7 @@ _sat_coupling_send_bnd_data
 
       ipos += 7;
     }
-    else if (itytur_cpl == 2) {
+    else if (cpl_k_eps) {
       cs_real_t *_k = rvdis[ipos];
       cs_real_t *_eps = rvdis[ipos + 1];
 
@@ -1466,7 +1468,7 @@ _sat_coupling_send_bnd_data
 
       ipos += 2;
     }
-    else if (itytur_cpl == 2) {
+    else if (cpl_k_eps) {
       /* k-omega => k-epsilon */
       cs_real_t *_k = rvdis[ipos];
       cs_real_t *_eps = rvdis[ipos + 1];
@@ -1478,7 +1480,7 @@ _sat_coupling_send_bnd_data
 
       ipos += 2;
     }
-    else if (itytur_cpl == 3) {
+    else if (cpl_rij) {
       /* k-omega => Rij-epsilon */
       cs_real_t *_r11 = rvdis[ipos];
       cs_real_t *_r22 = rvdis[ipos + 1];

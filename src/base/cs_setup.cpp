@@ -568,7 +568,6 @@ _create_variable_fields(void)
      and controlled using cs_get_fields_rules_manager(). */
 
   {
-    const int itytur = cs_glob_turb_model->itytur;
     const int order  = cs_glob_turb_model->order;
     const cs_turb_model_type_t model
       = (cs_turb_model_type_t)cs_glob_turb_model->model;
@@ -578,12 +577,12 @@ _create_variable_fields(void)
 
     /* Determine based on active model */
     const char *turb_condition = nullptr;
-    if (itytur == 2)
-      turb_condition = "itytur_eq_2";
+    if (cs_turb_model_is_k_epsilon(model))
+      turb_condition = "turb_family_k_epsilon";
     else if (order == CS_TURB_SECOND_ORDER)
       turb_condition = "second_order";
-    else if (itytur == 5)
-      turb_condition = "itytur_eq_5";
+    else if (cs_turb_model_is_v2f(model))
+      turb_condition = "turb_family_v2f";
     else if (model == CS_TURB_K_OMEGA)
       turb_condition = "model_eq_CS_TURB_K_OMEGA";
     else if (model == CS_TURB_SPALART_ALLMARAS)
@@ -1139,11 +1138,14 @@ _additional_fields_stage_1(void)
   const cs_real_t *gxyz = cs_get_glob_physical_constants()->gravity;
   const cs_rad_transfer_params_t *rt_params = cs_glob_rad_transfer_params;
 
-  /* Determine itycor now that irccor is known (model/itytur known much earlier)
+  /* Determine itycor now that irccor is known (model known much earlier)
      type of rotation/curvature correction for turbulent viscosity models. */
 
   if (turb_rans_model->irccor == 1) {
-    if (turb_model->itytur == 2 || turb_model->itytur == 5)
+    if (   turb_model->type == CS_TURB_RANS
+        && turb_model->order == CS_TURB_FIRST_ORDER
+        && cs::none_eq(turb_model->model, CS_TURB_K_OMEGA,
+                       CS_TURB_SPALART_ALLMARAS))
       turb_rans_model->itycor = 1;
     else if (   turb_model->model == CS_TURB_K_OMEGA
              || turb_model->model == CS_TURB_SPALART_ALLMARAS)
@@ -1286,7 +1288,7 @@ _additional_fields_stage_1(void)
       time_scheme->isto2t = 0;
     }
   }
-  else if (   turb_model->itytur == 2
+  else if (   cs_turb_model_is_k_epsilon(turb_model->model)
            || turb_model->model == CS_TURB_V2F_PHI
            || turb_model->model != CS_TURB_K_OMEGA) {
     cs_parameters_error
@@ -1355,7 +1357,7 @@ _additional_fields_stage_1(void)
   }
   if (time_scheme->time_order == 2) {
     bool compatible = true;
-    if (   turb_model->itytur == 2
+    if (   cs_turb_model_is_k_epsilon(turb_model->model)
         || turb_model->model == CS_TURB_V2F_PHI
         || (   turb_model->model == CS_TURB_V2F_BL_V2K
             && turb_model->hybrid_turb != CS_HYBRID_HTLES))
@@ -1451,7 +1453,7 @@ _additional_fields_stage_1(void)
 
   if (time_scheme->isto2t > 0) {
     /* The dimension of this array depends on turbulence model */
-    if (turb_model->itytur == 2) {
+    if (cs_turb_model_is_k_epsilon(turb_model->model)) {
       _add_source_term_prev_field(CS_F_(k));
       _add_source_term_prev_field(CS_F_(eps));
     }
@@ -1465,7 +1467,7 @@ _additional_fields_stage_1(void)
       if (turb_model->model == CS_TURB_RIJ_EPSILON_EBRSM)
         _add_source_term_prev_field(CS_F_(alp_bl));
     }
-    else if (turb_model->itytur == 5) {
+    else if (cs_turb_model_is_v2f(turb_model->model)) {
       _add_source_term_prev_field(CS_F_(k));
       _add_source_term_prev_field(CS_F_(eps));
       _add_source_term_prev_field(CS_F_(phi));
@@ -2333,7 +2335,8 @@ _additional_fields_stage_2(void)
       || cs_glob_turb_model->order == CS_TURB_SECOND_ORDER
       || (   cs_glob_turb_model->model == CS_TURB_RIJ_EPSILON_LRR
           && cs_glob_turb_rans_model->irijec == 1)
-      || (cs_glob_turb_model->itytur == 4 && cs_glob_turb_les_model->idries == 1)
+      || (   cs_glob_turb_model->type == CS_TURB_LES
+          && cs_glob_turb_les_model->idries == 1)
       || cs_glob_turb_model->model == CS_TURB_K_OMEGA
       || cs_glob_turb_model->model == CS_TURB_SPALART_ALLMARAS
       || cs_glob_turb_model->model == CS_TURB_RIJ_EPSILON_BFH
@@ -2370,7 +2373,7 @@ _additional_fields_stage_2(void)
     /* Dimensionless wall distance "y+"
      * non-dimensional distance \f$y^+\f$ between a given volume and the
      * closest wall, when it is necessary (LES with van Driest wall damping */
-    if (   cs_glob_turb_model->itytur == 4
+    if (   cs_glob_turb_model->type == CS_TURB_LES
         && cs_glob_turb_les_model->idries == 1) {
       cs_field_t *f_yp = _add_variable_field("wall_yplus",
                                              "Wall Y+",
@@ -3223,7 +3226,8 @@ _additional_fields_stage_3(void)
    * with van Driest-wall damping (delayed here rather than placed in
    * addfld, as idries may be set in cs_parameters_*_complete). */
 
-  if (cs_glob_turb_model->itytur == 4 && cs_glob_turb_les_model->idries == 1) {
+  if (   cs_glob_turb_model->type == CS_TURB_LES
+      && cs_glob_turb_les_model->idries == 1) {
     cs_field_find_or_create("boundary_ustar",
                             CS_FIELD_INTENSIVE | CS_FIELD_PROPERTY,
                             CS_MESH_LOCATION_BOUNDARY_FACES,

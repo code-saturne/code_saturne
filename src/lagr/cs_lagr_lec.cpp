@@ -75,6 +75,41 @@
 
 #include "lagr/cs_lagr_lec.h"
 
+/*! \cond DOXYGEN_SHOULD_SKIP_THIS */
+
+/*=============================================================================
+ * Private function definitions
+ *============================================================================*/
+
+/*----------------------------------------------------------------------------
+ * Return the name of the family of a turbulence model.
+ *
+ * parameters:
+ *   model  <-- turbulence model (see cs_turb_model_type_t)
+ *
+ * returns:
+ *   family name
+ *----------------------------------------------------------------------------*/
+
+static const char *
+_turb_family_name(int  model)
+{
+  if (cs_turb_model_is_k_epsilon(model))
+    return "k-eps";
+  else if (cs_turb_model_is_rij(model))
+    return "Rij-eps";
+  else if (cs_turb_model_is_les(model))
+    return "LES";
+  else if (cs_turb_model_is_v2f(model))
+    return "v2f";
+  else if (model == CS_TURB_K_OMEGA)
+    return "k-omega";
+
+  return "other";
+}
+
+/*! (DOXYGEN_SHOULD_SKIP_THIS) \endcond */
+
 /*=============================================================================
  * Public function definitions
  *============================================================================*/
@@ -90,7 +125,7 @@ cs_restart_lagrangian_checkpoint_read(void)
 {
   int  mstits, nberro;
   int  mstist, jdstnt, nclsto, mstbor, jsttio;
-  int  jturb , jtytur;
+  int  jturb;
 
   int  ierror = CS_RESTART_SUCCESS;
 
@@ -473,33 +508,13 @@ cs_restart_lagrangian_checkpoint_read(void)
                                            CS_MESH_LOCATION_NONE,
                                            1, CS_TYPE_int, tabvar);
           jturb   = tabvar[0];
-          jtytur  = jturb / 10;
         }
 
         if (   jsttio != cs_glob_lagr_time_scheme->isttio
             || mstits != cs_glob_lagr_source_terms->nstits) {
 
-          char car8[9], kar8[9];
-          if (jtytur == 2)
-            sprintf(car8, "k-eps");
-          if (jtytur == 3)
-            sprintf(car8, "Rij-eps");
-          if (jtytur == 4)
-            sprintf(car8, "LES");
-          if (jtytur == 5)
-            sprintf(car8, "v2f");
-          if (jturb == CS_TURB_K_OMEGA)
-            sprintf(car8, "k-omega");
-          if (extra->itytur == 2)
-            sprintf(kar8, "k-eps");
-          if (extra->itytur == 3)
-            sprintf(kar8, "Rij-eps");
-          if (extra->itytur == 4)
-            sprintf(kar8, "LES");
-          if (extra->itytur == 5)
-            sprintf(kar8, "v2f");
-          if (extra->iturb == CS_TURB_K_OMEGA)
-            sprintf(kar8, "k-omega");
+          const char *car8 = _turb_family_name(jturb);
+          const char *kar8 = _turb_family_name(extra->iturb);
 
           cs_parameters_error
             (CS_WARNING,

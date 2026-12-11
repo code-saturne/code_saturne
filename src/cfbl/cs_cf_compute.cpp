@@ -209,7 +209,7 @@ _compressible_pressure_centered_mass_flux(cs_dispatch_context &ctx,
                              cs_glob_physical_constants->gravity[1],
                              cs_glob_physical_constants->gravity[2]};
 
-  const int itytur = cs_glob_turb_model->itytur;
+  const bool is_rij = cs_turb_model_is_rij(cs_glob_turb_model->model);
   const cs_velocity_pressure_model_t *vp_model = cs_glob_velocity_pressure_model;
   const int idtvar = cs_glob_time_step_options->idtvar;
 
@@ -332,7 +332,7 @@ _compressible_pressure_centered_mass_flux(cs_dispatch_context &ctx,
       const cs_real_t *viscl = CS_F_(mu)->val;
       const cs_real_t *visct = CS_F_(mu_t)->val;
 
-      if (itytur == 3) {
+      if (is_rij) {
         for (cs_lnum_t c_id = 0; c_id < n_cells; c_id++)
           w1[c_id] = viscl[c_id];
       }

@@ -6458,7 +6458,9 @@ cs_turbulence_rij_anisotropic_mu_t
 )
 {
   if (!(   (cs_glob_turb_rans_model->idirsm == 1)
-        && ((idfm) || (cs_glob_turb_model->itytur == 3))))
+        && (   (idfm)
+            || (   cs_glob_turb_model->type == CS_TURB_RANS
+                && cs_glob_turb_model->order == CS_TURB_SECOND_ORDER))))
     return;
 
   const cs_field_t *f_rij = CS_F_(rij);

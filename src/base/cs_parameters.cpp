@@ -2178,7 +2178,7 @@ cs_parameters_eqp_complete(void)
       wall_fns->iwallf = CS_WALL_F_1SCALE_LOG;
     }
     else if (   cs_glob_turb_model->model == CS_TURB_NONE
-             || cs_glob_turb_model->itytur == 5) {
+             || cs_turb_model_is_v2f(cs_glob_turb_model->model)) {
       wall_fns->iwallf = CS_WALL_F_DISABLED;
     }
     else if (cs_glob_turb_model->model == CS_TURB_RIJ_EPSILON_EBRSM) {

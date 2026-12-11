@@ -149,7 +149,7 @@ cs_face_viscosity_secondary(cs_real_t  secvif[],
   const cs_lnum_t *b_face_cells = mesh->b_face_cells;
   const cs_real_t *weight = fvq->weight;
 
-  const int itytur = cs_glob_turb_model->itytur;
+  const int turb_model = cs_glob_turb_model->model;
 
   cs_dispatch_context ctx;
 
@@ -215,7 +215,8 @@ cs_face_viscosity_secondary(cs_real_t  secvif[],
 
   /* Turbulent viscosity (if not in Rij or LES) */
 
-  if (itytur != 3 && itytur != 4) {
+  if (   !cs_turb_model_is_rij(turb_model)
+      && !cs_turb_model_is_les(turb_model)) {
 
     if (cs_glob_time_scheme->isno2t > 0 && iviext_t > 0) {
       cs_real_t *cpro_visct_pre = CS_F_(mu_t)->val_pre;

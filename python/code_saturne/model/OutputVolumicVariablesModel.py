@@ -328,16 +328,16 @@ class OutputVolumicVariablesModel(Variables, Model):
                 turb_model = node_turb['model'] if node_turb['model'] else ''
 
         condition_map = {
-            "k-epsilon":        "itytur_eq_2",
-            "k-epsilon-PL":     "itytur_eq_2",
+            "k-epsilon":        "turb_family_k_epsilon",
+            "k-epsilon-PL":     "turb_family_k_epsilon",
             "Rij-epsilon":      "second_order",
             "Rij-SSG":          "second_order",
             "Rij-EBRSM":        "second_order",
             "Rij-BFH":          "second_order",
             "Rij-omega":        "second_order",
             "LES_TAUSGS":       "second_order",
-            "v2f-phi":          "itytur_eq_5",
-            "v2f-BL-v2/k":      "itytur_eq_5",
+            "v2f-phi":          "turb_family_v2f",
+            "v2f-BL-v2/k":      "turb_family_v2f",
             "k-omega-SST":      "model_eq_CS_TURB_K_OMEGA",
             "Spalart-Allmaras": "model_eq_CS_TURB_SPALART_ALLMARAS",
         }

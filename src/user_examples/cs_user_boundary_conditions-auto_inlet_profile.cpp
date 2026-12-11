@@ -118,7 +118,7 @@ cs_user_boundary_conditions([[maybe_unused]] cs_domain_t  *domain,
 
     cs_array<int> mrkcel;
     if ((cs_glob_turb_model->model == CS_TURB_RIJ_EPSILON_EBRSM) ||
-        (cs_glob_turb_model->itytur == 5)) {
+        (cs_turb_model_is_v2f(cs_glob_turb_model->model))) {
 
       mrkcel.reshape(n_cells_ext);
       for (cs_lnum_t i = 0; i < n_cells_ext; i++)
@@ -230,13 +230,13 @@ cs_user_boundary_conditions([[maybe_unused]] cs_domain_t  *domain,
     cs_span<cs_real_t> cvar_omg;
     cs_span<cs_real_t> cvar_nusa;
 
-    if (cs_glob_turb_model->itytur == 2) {
+    if (cs_turb_model_is_k_epsilon(cs_glob_turb_model->model)) {
       k_val_ext = CS_F_(k)->bc_coeffs->get_val_ext();
       eps_val_ext = CS_F_(eps)->bc_coeffs->get_val_ext();
       cvar_k = CS_F_(k)->get_val_s();
       cvar_eps = CS_F_(eps)->get_val_s();
     }
-    else if (cs_glob_turb_model->itytur == 3) {
+    else if (cs_turb_model_is_rij(cs_glob_turb_model->model)) {
       rij_val_ext = CS_F_(rij)->bc_coeffs->get_val_ext_t();
       eps_val_ext = CS_F_(eps)->bc_coeffs->get_val_ext();
       cvar_rij = CS_F_(rij)->get_val_t();
@@ -246,7 +246,7 @@ cs_user_boundary_conditions([[maybe_unused]] cs_domain_t  *domain,
         cvar_alp_bl= CS_F_(alp_bl)->get_val_s();
       }
     }
-    if (cs_glob_turb_model->itytur == 5) {
+    if (cs_turb_model_is_v2f(cs_glob_turb_model->model)) {
       k_val_ext = CS_F_(k)->bc_coeffs->get_val_ext();
       eps_val_ext = CS_F_(eps)->bc_coeffs->get_val_ext();
       phi_val_ext = CS_F_(phi)->bc_coeffs->get_val_ext();
@@ -304,12 +304,12 @@ cs_user_boundary_conditions([[maybe_unused]] cs_domain_t  *domain,
       for (cs_lnum_t ii = 0; ii < 3; ii++)
         vel_val_ext(face_id, ii) = -fmul*vnrm*b_face_u_normal[face_id][ii];
 
-      if (cs_glob_turb_model->itytur == 2) {
+      if (cs_turb_model_is_k_epsilon(cs_glob_turb_model->model)) {
         k_val_ext[face_id] = cvar_k[c_id];
         eps_val_ext[face_id] = cvar_eps[c_id];
       }
 
-      else if (cs_glob_turb_model->itytur == 3) {
+      else if (cs_turb_model_is_rij(cs_glob_turb_model->model)) {
         for (cs_lnum_t ii = 0; ii< 6; ii++)
           rij_val_ext(face_id, ii) = cvar_rij(c_id, ii);
         eps_val_ext[face_id] = cvar_eps[c_id];
@@ -317,7 +317,7 @@ cs_user_boundary_conditions([[maybe_unused]] cs_domain_t  *domain,
           alp_bl_val_ext[face_id] = cvar_alp_bl[c_id];
       }
 
-      else if (cs_glob_turb_model->itytur == 5) {
+      else if (cs_turb_model_is_v2f(cs_glob_turb_model->model)) {
         k_val_ext[face_id] = cvar_k[c_id];
         eps_val_ext[face_id] = cvar_eps[c_id];
         phi_val_ext[face_id] = cvar_phi[c_id];

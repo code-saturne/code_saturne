@@ -780,9 +780,9 @@ _solve_turbulence(cs_lnum_t   n_cells,
   cs_dispatch_context ctx;
 
   if (   verbosity > 0
-      && (   cs_glob_turb_model->itytur == 2
-          || cs_glob_turb_model->itytur == 3
-          || cs_glob_turb_model->itytur == 5
+      && (   cs_turb_model_is_k_epsilon(cs_glob_turb_model->model)
+          || cs_turb_model_is_rij(cs_glob_turb_model->model)
+          || cs_turb_model_is_v2f(cs_glob_turb_model->model)
           || cs_glob_turb_model->model == CS_TURB_LES_TAUSGS
           || cs_glob_turb_model->model == CS_TURB_LES_KSGS
           || cs_glob_turb_model->model == CS_TURB_SPALART_ALLMARAS
@@ -793,14 +793,14 @@ _solve_turbulence(cs_lnum_t   n_cells,
          "  =====================================\n\n"));
   }
 
-  if (   cs_glob_turb_model->itytur == 2
-      || cs_glob_turb_model->itytur == 5) {
+  if (   cs_turb_model_is_k_epsilon(cs_glob_turb_model->model)
+      || cs_turb_model_is_v2f(cs_glob_turb_model->model)) {
     cs_real_t *prdv2f = nullptr;
-    if (cs_glob_turb_model->itytur == 5)
+    if (cs_turb_model_is_v2f(cs_glob_turb_model->model))
       CS_MALLOC_HD(prdv2f, n_cells_ext, cs_real_t, cs_alloc_mode);
     cs_turbulence_ke(-1, prdv2f);
 
-    if (cs_glob_turb_model->itytur == 5)
+    if (cs_turb_model_is_v2f(cs_glob_turb_model->model))
       cs_turbulence_v2f(prdv2f);
 
     CS_FREE(prdv2f);

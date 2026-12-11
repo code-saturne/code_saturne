@@ -973,7 +973,7 @@ cs_boundary_conditions_set_coeffs(int         iterns,
 
   cs_turb_model_type_t model
     = static_cast<cs_turb_model_type_t>(cs_glob_turb_model->model);
-  int itytur = cs_glob_turb_model->itytur;
+  const bool is_k_eps = cs_turb_model_is_k_epsilon(model);
   const int order = cs_glob_turb_model->order;
 
   /* Physical quantities */
@@ -1680,7 +1680,7 @@ cs_boundary_conditions_set_coeffs(int         iterns,
 
   { /* k-epsilon and k-omega */
 
-    if (itytur == 2 || model == CS_TURB_K_OMEGA || model == CS_TURB_RIJ_OMEGA) {
+    if (is_k_eps || model == CS_TURB_K_OMEGA || model == CS_TURB_RIJ_OMEGA) {
 
       cs_field_t *turb = nullptr;
       cs_real_t sigma = 0.0;
@@ -1695,14 +1695,14 @@ cs_boundary_conditions_set_coeffs(int         iterns,
 
         if (ii == 0) {
           turb  = CS_F_(k);
-          if (itytur == 2)
+          if (is_k_eps)
             sigma = turb->get_key_double(ksigmas);
           else if (model == CS_TURB_K_OMEGA) {
             sigma = cs_turb_ckwsk2; /* FIXME: not consistent with the model */
           }
         }
         else {
-          if (itytur == 2) {
+          if (is_k_eps) {
             turb  = CS_F_(eps);
             sigma = turb->get_key_double(ksigmas);
           }
@@ -2258,7 +2258,7 @@ cs_boundary_conditions_set_coeffs(int         iterns,
 
     /* v2f type models (phi_bar and Bl-v2/k) */
 
-    else if (itytur == 5) {
+    else if (cs_turb_model_is_v2f(model)) {
 
       /* k, epsilon  and phi */
 

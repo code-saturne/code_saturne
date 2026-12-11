@@ -1085,7 +1085,7 @@ sde_vels_pos_1st_order(const sde_context    &c,
     ter4x = (dt_part - sc.a1) * v_lim;
 
     /* Additional drift terms when gradient of Tl is not negligible */
-    if (c.itytur == 3 && cs::abs(beta_r[id]) > cs_math_epzero) {
+    if (c.drsm && cs::abs(beta_r[id]) > cs_math_epzero) {
       const cs_real_t tl = tlag_r[0][id];
       const cs_real_t tp = taup_r[id];
       const cs_real_t taup_ddt = tp / dt_part;

@@ -56,9 +56,9 @@
       <Value>vof_active</Value>
       <Value>non_compressible</Value>
       <Value>compressible_or_dilatable</Value>
-      <Value>itytur_eq_2</Value>
+      <Value>turb_family_k_epsilon</Value>
       <Value>second_order</Value>
-      <Value>itytur_eq_5</Value>
+      <Value>turb_family_v2f</Value>
       <Value>model_eq_CS_TURB_K_OMEGA</Value>
       <Value>model_eq_CS_TURB_SPALART_ALLMARAS</Value>
       <Value>model_eq_CS_TURB_RIJ_EPSILON_EBRSM</Value>
@@ -185,9 +185,9 @@
         Each model family has its own variables.
       </Description>
 
-      <!-- itytur==2 : k-epsilon, k-epsilon-PL -->
+      <!-- k-epsilon family -->
       <!-- Deux scalaires : energie cinetique + taux de dissipation -->
-      <Rule Condition="itytur_eq_2">
+      <Rule Condition="turb_family_k_epsilon">
         <Description>k-epsilon and linear-production k-epsilon</Description>
         <DetailedDescription>
           The k-epsilon models are the most widely used in industrial CFD.
@@ -256,9 +256,9 @@
                Pointer="CS_ENUMF_(omg)" Type="variable" Location="cells"/>
       </Rule>
 
-      <!-- itytur==5: v2f-phi and v2f-BL-v2/k -->
+      <!-- v2f family: v2f-phi and v2f-BL-v2/k -->
       <!-- Extension of k-epsilon with phi variable (normal fluctuation) -->
-      <Rule Condition="itytur_eq_5">
+      <Rule Condition="turb_family_v2f">
         <Description>v2f models: k, epsilon + phi</Description>
         <DetailedDescription>
           The v2f models are an extension of k-epsilon which improve the near wall behavior without resorting to damping functions.
@@ -674,9 +674,9 @@
     </EnumMapping>
 
     <EnumMapping Name="CreationCondition">
-      <Entry Value="itytur_eq_2"                        Enum="2"/>
+      <Entry Value="turb_family_k_epsilon"              Enum="2"/>
       <Entry Value="second_order"                       Enum="3"/>
-      <Entry Value="itytur_eq_5"                        Enum="5"/>
+      <Entry Value="turb_family_v2f"                    Enum="5"/>
       <Entry Value="model_eq_CS_TURB_K_OMEGA"           Enum="60"/>
       <Entry Value="model_eq_CS_TURB_SPALART_ALLMARAS"  Enum="70"/>
       <Entry Value="model_eq_CS_TURB_RIJ_EPSILON_EBRSM" Enum="32"/>

@@ -90,7 +90,6 @@ private:
    *-------------------------------------------------------------------------*/
   std::map<std::string, int> validation_min_;
   std::map<std::string, int> validation_max_;
-  std::map<std::string, std::vector<int>> compatible_itytur_values_;
   std::map<std::string, std::vector<std::string>> models_requiring_zero_;
   std::map<std::string, std::vector<std::string>> not_available_for_models_;
 
@@ -188,10 +187,6 @@ public:
   get_validation_min(const char *param_name) const;
   int
   get_validation_max(const char  *param_name) const;
-
-  // Get compatible itytur values
-  const std::vector<int> *
-  get_compatible_itytur_values(const char  *param_name) const;
 
   // Check if a parameter must be 0 for a given model
   bool

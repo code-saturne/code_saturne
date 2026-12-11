@@ -246,7 +246,7 @@ _compute_turbulence_mu(cs_dispatch_context &ctx,
     cs_turbulence_ml_mu_t();
 
   // k-epsilon
-  else if (cs_glob_turb_model->itytur == 2)
+  else if (cs_turb_model_is_k_epsilon(cs_glob_turb_model->model))
     cs_turbulence_ke_mu_t(-1);
 
   else if (cs_glob_turb_model->order == CS_TURB_SECOND_ORDER
@@ -268,7 +268,7 @@ _compute_turbulence_mu(cs_dispatch_context &ctx,
   }
 
   // v2f (phi-model and BL-v2/k)
-  else if (cs_glob_turb_model->itytur == 5) {
+  else if (cs_turb_model_is_v2f(cs_glob_turb_model->model)) {
     if (cs_glob_turb_model->model == CS_TURB_V2F_PHI)
       cs_turbulence_v2f_phi_mu_t();
      else if (cs_glob_turb_model->model == CS_TURB_V2F_BL_V2K)
@@ -326,7 +326,9 @@ _compute_anisotropic_turbulent_viscosity
   }
 
   if (!(   (cs_glob_turb_rans_model->idirsm == 1)
-        && ((idfm) || (cs_glob_turb_model->itytur == 3))))
+        && (   (idfm)
+            || (   cs_glob_turb_model->type == CS_TURB_RANS
+                && cs_glob_turb_model->order == CS_TURB_SECOND_ORDER))))
     return;
 
   cs_real_6_t *visten
@@ -1187,8 +1189,8 @@ cs_physical_properties_update(int   iterns)
   const cs_cavitation_parameters_t *cavit_param
     = (const cs_cavitation_parameters_t *)cs_get_glob_cavitation_parameters();
   if (i_vof_mass_transfer != 0 && cavit_param->icvevm == 1) {
-    if (   (cs_glob_turb_model->itytur == 2)
-        || (cs_glob_turb_model->itytur == 5)
+    if (   cs_turb_model_is_k_epsilon(cs_glob_turb_model->model)
+        || cs_turb_model_is_v2f(cs_glob_turb_model->model)
         || (cs_glob_turb_model->model  ==  CS_TURB_K_OMEGA)
         || (cs_glob_turb_model->model  ==  CS_TURB_SPALART_ALLMARAS) ) {
     _cavitation_correct_visc_turb(ctx,

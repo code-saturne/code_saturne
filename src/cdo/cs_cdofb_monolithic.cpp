@@ -1208,7 +1208,8 @@ _implicit_euler_build(const cs_navsto_param_t *nsp,
 
   const cs_real_t *kener = nullptr;
 
-  if (turbp->model->itytur == 2 || turbp->model->itytur == 6)
+  if (   cs_turb_model_is_k_epsilon(turbp->model->model)
+      || turbp->model->model == CS_TURB_K_OMEGA)
     kener = cs_field_by_name("k")->val;
 
   cs_lnum_t *icodcl_vel  = nullptr;
@@ -1298,7 +1299,8 @@ _implicit_euler_build(const cs_navsto_param_t *nsp,
                                        csys,
                                        cb);
 
-      if (turbp->model->itytur == 2 || turbp->model->itytur == 6)
+      if (   cs_turb_model_is_k_epsilon(turbp->model->model)
+          || turbp->model->model == CS_TURB_K_OMEGA)
         cs_cdofb_vecteq_init_turb_bc(cm,
                                      mom_eqp,
                                      mom_eqb,

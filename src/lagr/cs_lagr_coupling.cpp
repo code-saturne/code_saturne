@@ -166,8 +166,10 @@ cs_lagr_coupling_initialize(void)
   /* Turbulence source terms
      ======================= */
 
-    if (extra->itytur == 2 || extra->itytur == 4 ||
-        extra->itytur == 5 || extra->iturb == CS_TURB_K_OMEGA) {
+    if (   extra->turb_type == CS_TURB_LES
+        || (   extra->turb_type == CS_TURB_RANS
+            && extra->turb_order == CS_TURB_FIRST_ORDER
+            && extra->iturb != CS_TURB_SPALART_ALLMARAS)) {
 
       /* In v2f the Lagrangian STs only influence k and epsilon
          (difficult to write something for v2, which loses its meaning as
@@ -178,7 +180,8 @@ cs_lagr_coupling_initialize(void)
         t_st_k = f_st_k->val;
       cs_array_real_fill_zero(n_cells_ext, t_st_k);
     }
-    else if (extra->itytur == 3) {
+    else if (   extra->turb_type == CS_TURB_RANS
+             && extra->turb_order == CS_TURB_SECOND_ORDER) {
       if (is_time_averaged)
         CS_MALLOC_HD(t_st_rij, n_cells_ext, cs_real_6_t, CS_ALLOC_HOST_DEVICE);
       else if (f_st_rij != nullptr)
@@ -376,14 +379,17 @@ cs_lagr_coupling_increment_part_contrib(cs_lagr_particle_set_t       &p_set,
                         0.5 * (prev_vel_s[1] + new_vel_s[1]),
                         0.5 * (prev_vel_s[2] + new_vel_s[2])};
 
-    if (extra->itytur == 2 || extra->itytur == 4 ||
-        extra->itytur == 5 || extra->iturb == CS_TURB_K_OMEGA)
+    if (   extra->turb_type == CS_TURB_LES
+        || (   extra->turb_type == CS_TURB_RANS
+            && extra->turb_order == CS_TURB_FIRST_ORDER
+            && extra->iturb != CS_TURB_SPALART_ALLMARAS))
       /* In v2f the Lagrangian STs only influence k and epsilon
          (difficult to write something for v2, which loses its meaning as
          "Rij component") */
       t_st_k[c_id] -= dvol * cs_math_3_dot_product(vel_s, auxl);
 
-    else if (extra->itytur == 3) {
+    else if (   extra->turb_type == CS_TURB_RANS
+             && extra->turb_order == CS_TURB_SECOND_ORDER) {
       for (cs_lnum_t ij = 0; ij < 6; ij++) {
         cs_lnum_t i = _iv2t[ij];
         cs_lnum_t j = _jv2t[ij];
@@ -516,10 +522,12 @@ cs_lagr_coupling_increment_all(cs_lagr_particle_set_t  &p_set,
      cs_lagr_coupling_increment_part_contrib) */
 
   const bool st_dyn = (lag_st->has_twoway_dyn == 1);
-  const bool st_k = (   extra->itytur == 2 || extra->itytur == 4
-                     || extra->itytur == 5
-                     || extra->iturb == CS_TURB_K_OMEGA);
-  const bool st_rij = (!st_k && extra->itytur == 3);
+  const bool st_k = (   extra->turb_type == CS_TURB_LES
+                     || (   extra->turb_type == CS_TURB_RANS
+                         && extra->turb_order == CS_TURB_FIRST_ORDER
+                         && extra->iturb != CS_TURB_SPALART_ALLMARAS));
+  const bool st_rij = (   !st_k && extra->turb_type == CS_TURB_RANS
+                       && extra->turb_order == CS_TURB_SECOND_ORDER);
   const bool microphys_ctwr
     = (   cs_glob_atmo_option->lagrangian_microphysics == 1
        && lagr_model->physical_model == CS_LAGR_PHYS_CTWR);
@@ -789,10 +797,12 @@ cs_lagr_coupling_apply_contribs(cs_lnum_t        n,
   const cs_lagr_extra_module_t *extra = cs_glob_lagr_extra_module;
   const cs_lnum_t n_cells = cs_glob_mesh->n_cells;
 
-  const bool st_k = (   extra->itytur == 2 || extra->itytur == 4
-                     || extra->itytur == 5
-                     || extra->iturb == CS_TURB_K_OMEGA);
-  const bool st_rij = (!st_k && extra->itytur == 3);
+  const bool st_k = (   extra->turb_type == CS_TURB_LES
+                     || (   extra->turb_type == CS_TURB_RANS
+                         && extra->turb_order == CS_TURB_FIRST_ORDER
+                         && extra->iturb != CS_TURB_SPALART_ALLMARAS));
+  const bool st_rij = (   !st_k && extra->turb_type == CS_TURB_RANS
+                       && extra->turb_order == CS_TURB_SECOND_ORDER);
 
   const int n_t = CS_LAGR_COUPLING_N_CONTRIB_TERMS;
 
@@ -975,8 +985,10 @@ cs_lagr_coupling_finalize(void)
       = (const cs_real_3_t *)cs_get_device_ptr_const(vel);
     const cs_real_3_t *d_t_st_vel
       = (const cs_real_3_t *)cs_get_device_ptr_const(t_st_vel);
-    if (extra->itytur == 2 || extra->itytur == 4 ||
-        extra->itytur == 5 || extra->iturb == CS_TURB_K_OMEGA) {
+    if (   extra->turb_type == CS_TURB_LES
+        || (   extra->turb_type == CS_TURB_RANS
+            && extra->turb_order == CS_TURB_FIRST_ORDER
+            && extra->iturb != CS_TURB_SPALART_ALLMARAS)) {
 
       /* In v2f the Lagrangian STs only influence k and epsilon
          (difficult to write something for v2, which loses its meaning as
@@ -988,7 +1000,8 @@ cs_lagr_coupling_finalize(void)
       });
       ctx.wait();
     }
-    else if (extra->itytur == 3) {
+    else if (   extra->turb_type == CS_TURB_RANS
+             && extra->turb_order == CS_TURB_SECOND_ORDER) {
       /* Local copies for the device lambda: static arrays _iv2t/_jv2t
          are not accessible on device. */
       const cs_lnum_t iv2t[6] = {0, 1, 2, 0, 1, 0};

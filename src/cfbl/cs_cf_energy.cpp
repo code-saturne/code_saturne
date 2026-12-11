@@ -126,7 +126,7 @@ _cf_div(cs_real_t div[])
   const cs_nreal_3_t *i_face_u_normal = fvq->i_face_u_normal;
   const cs_nreal_3_t *b_face_u_normal = fvq->b_face_u_normal;
 
-  const int itytur = cs_glob_turb_model->itytur;
+  const bool is_rij = cs_turb_model_is_rij(cs_glob_turb_model->model);
 
   cs_dispatch_context ctx;
 
@@ -153,7 +153,7 @@ _cf_div(cs_real_t div[])
 
   /* Compute total viscosity */
 
-  if (itytur == 3) {
+  if (is_rij) {
     cs_array_copy<cs_real_t>(n_cells,
                              viscl,
                              (cs_real_t *)vistot.data());

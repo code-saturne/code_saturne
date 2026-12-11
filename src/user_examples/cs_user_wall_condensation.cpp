@@ -298,7 +298,7 @@ cs_user_wall_condensation(int  iappel)
 
     const cs_turb_model_t *turb_mdl = cs_glob_turb_model;
     int                    ik = -1, iep = -1;
-    if (turb_mdl->itytur == 2) {
+    if (cs_turb_model_is_k_epsilon(turb_mdl->model)) {
       f   = cs_field("k");
       ik  = f->get_key_int(var_id_key) - 1;
       f   = cs_field("epsilon");
@@ -332,7 +332,7 @@ cs_user_wall_condensation(int  iappel)
 
       // Source term for turbulence
       // TODO generalize to all turbulence models
-      if (turb_mdl->itytur == 2) {
+      if (cs_turb_model_is_k_epsilon(turb_mdl->model)) {
         assert(ik != -1 && iep != -1);
         wall_cond->itypcd[ik * nfbpcd + ieltcd]  = 0;
         wall_cond->itypcd[iep * nfbpcd + ieltcd] = 0;

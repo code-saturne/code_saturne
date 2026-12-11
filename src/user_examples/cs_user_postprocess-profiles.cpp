@@ -327,9 +327,9 @@ cs_user_postprocess_values
       cs_real_6_t *rij = nullptr;
       CS_MALLOC(rij, n_cells, cs_real_6_t);
 
-      if (   turb_mdl->itytur == 2
-          || turb_mdl->itytur == 5
-          || turb_mdl->itytur == 6) {
+      if (   cs_turb_model_is_k_epsilon(turb_mdl->model)
+          || cs_turb_model_is_v2f(turb_mdl->model)
+          || turb_mdl->model == CS_TURB_K_OMEGA) {
 
         cs_field_interpolate_t interpolation_type = CS_FIELD_INTERPOLATE_MEAN;
         cs_post_evm_reynolds_stresses(interpolation_type,
@@ -339,7 +339,7 @@ cs_user_postprocess_values
                                       rij);
 
       }
-      else if (turb_mdl->itytur == 3) {
+      else if (cs_turb_model_is_rij(turb_mdl->model)) {
 
         cs_real_6_t *cvar_rij = (cs_real_6_t *)CS_F_(rij)->val;
         for (cs_lnum_t i = 0; i < n_cells; i++) {

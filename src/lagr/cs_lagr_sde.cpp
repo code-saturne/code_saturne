@@ -1101,7 +1101,8 @@ cs_lagr_sde_context(void)
   c.interpol_field = time_scheme->interpol_field;
   c.interpol_field_limiter = time_scheme->interpol_field_limiter;
   c.extended_t_scheme = time_scheme->extended_t_scheme;
-  c.itytur = extra->itytur;
+  c.drsm = (   extra->turb_type == CS_TURB_RANS
+            && extra->turb_order == CS_TURB_SECOND_ORDER);
   c.lamvbr = cs_glob_lagr_brownian->lamvbr;
   c.temperature_scale = cs_glob_thermal_model->temperature_scale;
   c.t0 = cs_glob_fluid_properties->t0;
@@ -1838,11 +1839,14 @@ _sde_vels_pos_near_wall_submodel(cs_lagr_particle_set_t         &p_set,
 
   /* Retrieve of the turbulent kinetic energy */
   cs_real_t  enertur;
-  if (extra->itytur == 2 || extra->itytur == 4 ||
-      extra->iturb == 50 || extra->iturb == 60)
+  if (   extra->turb_type == CS_TURB_LES
+      || (   extra->turb_type == CS_TURB_RANS
+          && extra->turb_order == CS_TURB_FIRST_ORDER
+          && extra->iturb != CS_TURB_SPALART_ALLMARAS))
     enertur  = extra->cvar_k->vals[_prev_id][cell_id];
 
-  else if (extra->itytur == 3) {
+  else if (   extra->turb_type == CS_TURB_RANS
+           && extra->turb_order == CS_TURB_SECOND_ORDER) {
     enertur  = 0.5 * (  extra->cvar_rij->vals[_prev_id][6*cell_id    ]
                       + extra->cvar_rij->vals[_prev_id][6*cell_id + 1]
                       + extra->cvar_rij->vals[_prev_id][6*cell_id + 2]);

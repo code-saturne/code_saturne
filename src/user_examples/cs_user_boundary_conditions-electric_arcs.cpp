@@ -117,8 +117,8 @@ cs_user_boundary_conditions([[maybe_unused]] cs_domain_t  *domain,
 
       /* Turbulence */
 
-      if (   (cs_glob_turb_model->itytur == 2)
-          || (cs_glob_turb_model->itytur == 3)
+      if (   (cs_turb_model_is_k_epsilon(cs_glob_turb_model->model))
+          || (cs_turb_model_is_rij(cs_glob_turb_model->model))
           || (cs_glob_turb_model->model == CS_TURB_V2F_PHI)
           || (cs_glob_turb_model->model == CS_TURB_K_OMEGA)
           || (cs_glob_turb_model->model == CS_TURB_SPALART_ALLMARAS)) {

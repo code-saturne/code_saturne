@@ -163,7 +163,8 @@ cs_user_physical_properties
         const int ksigmas = cs_field_key_id("turbulent_schmidt");
 
         /* k-epsilon or v2-f models */
-        if (t_mdl->itytur == 2 || t_mdl->itytur == 5) {
+        if (   cs_turb_model_is_k_epsilon(t_mdl->model)
+            || cs_turb_model_is_v2f(t_mdl->model)) {
           const auto cvar_k = CS_F_(k)->get_val_s();
           const auto cvar_eps = CS_F_(eps)->get_val_s();
           const cs_real_t turb_schmidt = f->get_key_double(ksigmas);
@@ -175,7 +176,7 @@ cs_user_physical_properties
         }
 
         /* Rij-epsilon models */
-        else if (t_mdl->itytur == 3) {
+        else if (cs_turb_model_is_rij(t_mdl->model)) {
           const auto cvar_rij = CS_F_(rij)->get_val_t();
           const auto cvar_eps = CS_F_(eps)->get_val_s();
           cs_real_t beta1 = 0.5 + 3.0/(4.*cs_turb_xkappa);
@@ -189,7 +190,7 @@ cs_user_physical_properties
         }
 
         /* k-omega models */
-        if (t_mdl->itytur == 6) {
+        if (t_mdl->model == CS_TURB_K_OMEGA) {
           const auto cvar_omg = CS_F_(omg)->get_val_s();
           const cs_real_t turb_schmidt = f->get_key_double(ksigmas);
           for (cs_lnum_t c_id = 0; c_id < n_cells; c_id++) {

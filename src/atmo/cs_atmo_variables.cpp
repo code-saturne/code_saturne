@@ -125,7 +125,8 @@ _gaussian(const cs_mesh_t             *m,
   const cs_field_t *th_f = cs_thermal_model_field();
   const cs_turb_model_t *turb_model = cs_glob_turb_model;
 
-  if (turb_model->itytur == 2 || turb_model->model == CS_TURB_V2F_PHI) {
+  if (   cs_turb_model_is_k_epsilon(turb_model->model)
+      || turb_model->model == CS_TURB_V2F_PHI) {
     cvar_k = CS_F_(k)->val;
     cvar_ep = CS_F_(eps)->val;
   }
@@ -198,7 +199,8 @@ _gaussian(const cs_mesh_t             *m,
   for (cs_lnum_t c_id = 0; c_id < n_cells; c_id++) {
 
     // coeff = 2 cmu/c2 * k^3 / eps^2
-    if (turb_model->itytur == 2 || turb_model->model == CS_TURB_V2F_PHI)
+    if (   cs_turb_model_is_k_epsilon(turb_model->model)
+        || turb_model->model == CS_TURB_V2F_PHI)
       a_coeff = a_const*cs_math_pow3(cvar_k[c_id])
               / cs_math_pow2(cvar_ep[c_id]);
     else if (turb_model->order == CS_TURB_SECOND_ORDER) {

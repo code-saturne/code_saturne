@@ -1253,9 +1253,6 @@ _read_and_convert_turb_variables(cs_restart_t  *r,
 {
   int   err_sum = 0, warn_sum = 0;
 
-  const int itytur_cur = model_cur/10;
-  const int itytur_old = model_old/10;
-
   /* If the turbulence model has not changed, nothing to do */
 
   if (model_cur == model_old)
@@ -1283,13 +1280,15 @@ _read_and_convert_turb_variables(cs_restart_t  *r,
 
   int t_mask = (t_id == 0) ? 1 : 2 << (t_id-1);
 
-  if (itytur_cur == 2) { /* k-eps or v2f (phi-fbar or BL-v2/k) to k-eps */
+  /* k-eps or v2f (phi-fbar or BL-v2/k) to k-eps */
+  if (cs_turb_model_is_k_epsilon(model_cur)) {
 
-    /* if (itytur_old == 5),
+    /* if (cs_turb_model_is_v2f(model_old)),
        k and epsilon are common (so already read), and phi or f-bar
        is ignored, so nothing left to do here */
 
-    if (itytur_old == 3) { /* Rij to k-epsilon (epsilon already read) */
+    /* Rij to k-epsilon (epsilon already read) */
+    if (cs_turb_model_is_rij(model_old)) {
 
       cs_real_t *v_k = CS_F_(k)->vals[t_id];
 
@@ -1324,11 +1323,11 @@ _read_and_convert_turb_variables(cs_restart_t  *r,
     }
 
   }
-  else if (itytur_cur == 3) { /* New computation is in Rij-epsilon */
+  else if (cs_turb_model_is_rij(model_cur)) { /* New computation is in Rij */
 
-    if (itytur_old == 2 || model_old == 50) { /* k-epsilon or v2f
-                                                 (phi-fbar or BL-v2/k) to-> Rij
-                                                 (epsilon already read) */
+    /* k-epsilon or v2f (phi-fbar or BL-v2/k) to-> Rij
+       (epsilon already read) */
+    if (cs_turb_model_is_k_epsilon(model_old) || model_old == CS_TURB_V2F_PHI) {
 
       cs_real_6_t *v_rij = (cs_real_6_t *)(CS_F_(rij)->vals[t_id]);
       cs_real_t *v_k;
@@ -1355,7 +1354,7 @@ _read_and_convert_turb_variables(cs_restart_t  *r,
 
     }
 
-    /* if (itytur_old == 3) Rij to Rij variant; nothing to do
+    /* if (cs_turb_model_is_rij(model_old)) Rij to Rij variant; nothing to do
      *                      (when switching to EBRSM to another model,
      *                      keep alpha to default initialization) */
 
@@ -1393,14 +1392,13 @@ _read_and_convert_turb_variables(cs_restart_t  *r,
       CS_FREE(v_k);
     }
 
-  } else if (itytur_cur == 5) { /* New computation is in v2f; */
+  } else if (cs_turb_model_is_v2f(model_cur)) { /* New computation is in v2f; */
 
-    /* if (itytur_old == 2) k-epsilon to v2f (phi-fbar or BL-v2/k)
-     *                      k and epsilon already read, keep default
-     *                      initializations for phi and f_bar or alpha,
-     *                      so nothing special to do here */
+    /* k-epsilon to v2f (phi-fbar or BL-v2/k): k and epsilon already
+     * read, keep default initializations for phi and f_bar or alpha,
+     * so nothing special to do here */
 
-    if (itytur_old == 3) { /* Rij to v2f (phi-fbar or BL-v2/k)
+    if (cs_turb_model_is_rij(model_old)) { /* Rij to v2f (phi-fbar or BL-v2/k)
                               epsilon alread read; keep default initializations
                               for phi and f_bar or alpha (v2 in phi is not a
                               true Rij component) */
@@ -1421,9 +1419,8 @@ _read_and_convert_turb_variables(cs_restart_t  *r,
         read_flag[CS_F_(k)->id] += t_mask;
     }
 
-    /* if (itytur_old == 5) Switch between v2f variants; k, epsilon,
-     *                      and phi already read; keep default initialization
-     *                      for f_bar or alpha */
+    /* Switch between v2f variants: k, epsilon, and phi already read;
+     * keep default initialization for f_bar or alpha */
 
     else if (model_old == 60) { /* Switch from k-omega to v2f;
                                    k already read; keep default initialization
@@ -1445,8 +1442,8 @@ _read_and_convert_turb_variables(cs_restart_t  *r,
 
   } else if (model_cur == 60) { /* New computation is in k-omega */
 
-    if (itytur_old == 2 || model_old == 50) { /* k-epsilon or v2f to k-omega;
-                                                 k already read */
+    /* k-epsilon or v2f to k-omega; k already read */
+    if (cs_turb_model_is_k_epsilon(model_old) || model_old == CS_TURB_V2F_PHI) {
 
       cs_real_t *v_omg = CS_F_(omg)->vals[t_id];
       const cs_real_t *v_k = CS_F_(k)->vals[t_id];
@@ -1461,7 +1458,7 @@ _read_and_convert_turb_variables(cs_restart_t  *r,
       if (err_sum == 0)
         read_flag[CS_F_(omg)->id] += t_mask;
 
-    } else if (itytur_old == 3) { /* Rij to k-omega */
+    } else if (cs_turb_model_is_rij(model_old)) { /* Rij to k-omega */
 
       cs_real_t *v_k = CS_F_(k)->vals[t_id];
       cs_real_t *v_omg = CS_F_(omg)->vals[t_id];
@@ -1496,9 +1493,9 @@ _read_and_convert_turb_variables(cs_restart_t  *r,
     /* TODO perform the conversion from other models to SA. */
 
   }
-  else if (itytur_cur == 4) { /* LES mode */
+  else if (cs_turb_model_is_les(model_cur)) { /* LES mode */
 
-    if (itytur_old != 4) { /* restart from RANS */
+    if (!cs_turb_model_is_les(model_old)) { /* restart from RANS */
 
       const cs_mesh_quantities_t *mq = cs_glob_mesh_quantities;
       const cs_real_3_t *cell_cen = mq->cell_cen;
@@ -1527,7 +1524,7 @@ _read_and_convert_turb_variables(cs_restart_t  *r,
                                                t_id, v_eps);
       }
 
-      if (itytur_old == 3) { /* Rij */
+      if (cs_turb_model_is_rij(model_old)) { /* Rij */
         warn_sum += _read_rij(r, CS_MESH_LOCATION_CELLS, t_id, rst);
       }
       else { /* Eddy viscosity model */

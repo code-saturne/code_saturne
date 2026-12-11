@@ -587,8 +587,10 @@ cs_lagr_orientation_dyn_spheroids(cs_lnum_t                p_id,
       extra->cvar_omg->vals[iprev] : extra->cvar_omg->val;
   }
 
-  if (! (   (extra->itytur >= 2 && extra->itytur <= 5)
-         || extra->iturb == CS_TURB_K_OMEGA))
+  if (! (   extra->turb_type == CS_TURB_LES
+         || (   extra->turb_type == CS_TURB_RANS
+             && extra->turb_order >= CS_TURB_FIRST_ORDER
+             && extra->iturb != CS_TURB_SPALART_ALLMARAS)))
     bft_error
       (__FILE__, __LINE__, 0,
        _("The lagrangian turbulent dispersion model is not compatible\n"

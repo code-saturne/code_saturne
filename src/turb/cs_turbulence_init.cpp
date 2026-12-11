@@ -134,7 +134,10 @@ cs_turbulence_init_by_ref_quantities(void)
 
   cs_dispatch_context ctx;
 
-  if (cs::any_eq(turb_model->itytur, 2, 5)) {
+  if (   turb_model->type == CS_TURB_RANS
+      && turb_model->order == CS_TURB_FIRST_ORDER
+      && cs::none_eq(turb_model->model, CS_TURB_K_OMEGA,
+                     CS_TURB_SPALART_ALLMARAS)) {
 
     cs_span<cs_real_t> cvar_k = CS_F_(k)->get_val_s();
     cs_span<cs_real_t> cvar_ep = CS_F_(eps)->get_val_s();
@@ -240,7 +243,10 @@ cs_turbulence_init_clip_and_verify(void)
 
   const cs_lnum_t n_cells = cs_glob_mesh->n_cells;
 
-  if (cs::any_eq(turb_model->itytur, 2, 5)) {
+  if (   turb_model->type == CS_TURB_RANS
+      && turb_model->order == CS_TURB_FIRST_ORDER
+      && cs::none_eq(turb_model->model, CS_TURB_K_OMEGA,
+                     CS_TURB_SPALART_ALLMARAS)) {
 
     cs_span<cs_real_t> cvar_k = CS_F_(k)->get_val_s();
     cs_span<cs_real_t> cvar_ep = CS_F_(eps)->get_val_s();
@@ -276,7 +282,7 @@ cs_turbulence_init_clip_and_verify(void)
 
     /* For v2-f, phi-fbar or BL-v2/k, check that phi is between 0 and 2. */
 
-    if (turb_model->itytur == 5) {
+    if (cs_turb_model_is_v2f(turb_model->model)) {
 
       struct cs_data_double_n<4> rd;
       struct cs_reduce_minmax_n<2> reducer;
@@ -344,7 +350,7 @@ cs_turbulence_init_clip_and_verify(void)
         }
       }
 
-    } /* End of case of itytur == 5 */
+    } /* End of case of v2f models */
 
   }
 
