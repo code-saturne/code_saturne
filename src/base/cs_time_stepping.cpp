@@ -55,6 +55,7 @@
 #include "atmo/cs_atmo_imbrication.h"
 #include "atmo/cs_at_data_assim.h"
 #include "atmo/cs_atmo_ground_model.h"
+
 #include "base/cs_1d_wall_thermal.h"
 #include "base/cs_ale.h"
 #include "base/cs_array.h"
@@ -69,6 +70,7 @@
 #include "base/cs_ibm.h"
 #include "base/cs_initialize_fields.h"
 #include "base/cs_log_iteration.h"
+#include "base/cs_log_iteration_steady.h"
 #include "base/cs_mobile_structures.h"
 #include "base/cs_parall.h"
 #include "base/cs_parameters.h"
@@ -89,6 +91,7 @@
 #include "base/cs_runge_kutta_integrator.h"
 #include "base/cs_sat_coupling.h"
 #include "base/cs_solve_all.h"
+#include "base/cs_steady_time_step_control.h"
 #include "base/cs_time_moment.h"
 #include "base/cs_time_step.h"
 #include "base/cs_timer_stats.h"
@@ -98,11 +101,14 @@
 #include "base/cs_volume_zone.h"
 #include "base/cs_wall_condensation.h"
 #include "base/cs_wall_condensation_1d_thermal.h"
+
 #include "cdo/cs_cdo_main.h"
 #include "cdo/cs_domain_op.h"
 #include "cdo/cs_domain_setup.h"
+
 #include "cfbl/cs_cf_boundary_conditions.h"
 #include "gui/cs_gui.h"
+
 #include "lagr/cs_lagr.h"
 #include "lagr/cs_lagr_lec.h"
 
@@ -111,8 +117,10 @@
 #include "mesh/cs_mesh_adaptive_refinement.h"
 
 #include "pprt/cs_physical_model.h"
+
 #include "rayt/cs_rad_transfer.h"
 #include "rayt/cs_rad_transfer_restart.h"
+
 #include "turb/cs_les_balance.h"
 #include "turb/cs_les_inflow.h"
 #include "turb/cs_turbulence_bc.h"
@@ -337,6 +345,11 @@ cs_time_stepping(void)
 
   cs_initialize_fields_stage_0();
 
+  cs_steady_time_step_control_allocate(m,
+                                       cs_glob_steady_time_step_control,
+                                       1);
+  cs_steady_time_step_control_initialize(cs_glob_steady_time_step_control, 1);
+
   if (cs_glob_porous_model >= 1)
     cs_porous_map_mesh_quantites_f_and_compute();
 
@@ -502,7 +515,6 @@ cs_time_stepping(void)
     cs_timer_stats_stop(lagr_stats_id);
 
   }
-
 
   /* Runge-Kutta integrator structures initialization */
   cs_runge_kutta_integrators_initialize();
@@ -872,6 +884,8 @@ cs_time_stepping(void)
       cs_log_iteration_l2residual();
 
     }
+
+    cs_log_convergence_steady();
 
     cs_timer_stats_stop(post_stats_id);
 

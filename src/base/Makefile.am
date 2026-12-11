@@ -114,6 +114,7 @@ cs_internal_coupling.h \
 cs_io.h \
 cs_log.h \
 cs_log_iteration.h \
+cs_log_iteration_steady.h \
 cs_log_setup.h \
 cs_map.h \
 cs_mass_source_terms.h \
@@ -175,6 +176,7 @@ cs_solve_navier_stokes.h \
 cs_solve_transported_variables.h \
 cs_sort.h \
 cs_sort_partition.h \
+cs_steady_time_step_control.h \
 cs_syr_coupling.h \
 cs_sys_coupling.h \
 cs_system_info.h \
@@ -346,6 +348,7 @@ cs_initialize_fields.cpp \
 cs_internal_coupling.cpp \
 cs_interpolate.cpp \
 cs_log_iteration.cpp \
+cs_log_iteration_steady.cpp \
 cs_log_setup.cpp \
 cs_mass_source_terms.cpp \
 cs_measures_util.cpp \
@@ -393,6 +396,7 @@ cs_solve_navier_stokes.cpp \
 cs_solve_transported_variables.cpp \
 cs_sort.cpp \
 cs_sort_partition.cpp \
+cs_steady_time_step_control.cpp \
 cs_syr_coupling.cpp \
 cs_sys_coupling.cpp \
 cs_thermal_model.cpp \

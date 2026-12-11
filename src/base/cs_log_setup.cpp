@@ -41,42 +41,50 @@
  * Local headers
  *----------------------------------------------------------------------------*/
 
-#include "base/cs_ale.h"
+#include "alge/cs_sles.h"
+#include "alge/cs_sles_default.h"
+
 #include "atmo/cs_atmo.h"
 #include "atmo/cs_atmo_chemistry.h"
+
+#include "base/cs_ale.h"
 #include "base/cs_base.h"
 #include "base/cs_boundary.h"
 #include "base/cs_boundary_zone.h"
-#include "cfbl/cs_cf_model.h"
-#include "ctwr/cs_ctwr.h"
-#include "comb/cs_coal.h"
-#include "cogz/cs_combustion_gas.h"
-#include "cdo/cs_domain.h"
 #include "base/cs_fan.h"
 #include "base/cs_field.h"
 #include "base/cs_function.h"
 #include "base/cs_log.h"
 #include "base/cs_log_iteration.h"
-#include "mesh/cs_mesh_quantities.h"
+#include "base/cs_log_iteration_steady.h"
 #include "base/cs_mobile_structures.h"
 #include "base/cs_notebook.h"
 #include "base/cs_parameters.h"
 #include "base/cs_physical_constants.h"
 #include "base/cs_restart.h"
-#include "alge/cs_sles.h"
-#include "alge/cs_sles_default.h"
+#include "base/cs_rotation.h"
 #include "base/cs_syr_coupling.h"
 #include "base/cs_thermal_model.h"
 #include "base/cs_time_moment.h"
 #include "base/cs_turbomachinery.h"
-#include "rayt/cs_rad_transfer_options.h"
-#include "base/cs_rotation.h"
-#include "turb/cs_turbulence_model.h"
-#include "lagr/cs_lagr_log.h"
 #include "base/cs_velocity_pressure.h"
 #include "base/cs_vof.h"
 #include "base/cs_volume_zone.h"
 #include "base/cs_wall_distance.h"
+
+#include "cdo/cs_domain.h"
+#include "cfbl/cs_cf_model.h"
+#include "cogz/cs_combustion_gas.h"
+#include "comb/cs_coal.h"
+#include "ctwr/cs_ctwr.h"
+
+#include "lagr/cs_lagr_log.h"
+
+#include "mesh/cs_mesh_quantities.h"
+
+#include "rayt/cs_rad_transfer_options.h"
+
+#include "turb/cs_turbulence_model.h"
 
 /*----------------------------------------------------------------------------
  * Header for the current file
@@ -183,6 +191,7 @@ _log_global_model_options(void)
 
   cs_time_step_log_setup();
   cs_time_scheme_log_setup();
+  cs_glob_steady_log = cs_steady_log_create("steady_convergence_analysis.log");
 
   cs_log_iteration_log_setup();
 

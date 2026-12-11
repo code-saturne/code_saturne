@@ -537,7 +537,7 @@ cs_time_step_log_setup(void)
 
   else {
 
-    if (ts_type ==CS_TIME_STEP_CONSTANT) {
+    if (ts_type == CS_TIME_STEP_CONSTANT) {
       cs_log_printf
         (CS_LOG_SETUP,
          _("  Unsteady algorithm\n\n"

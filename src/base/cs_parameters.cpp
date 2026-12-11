@@ -68,6 +68,7 @@
 #include "base/cs_restart_default.h"
 #include "rayt/cs_rad_transfer_fields.h"
 #include "base/cs_syr_coupling.h"
+#include "base/cs_steady_time_step_control.h"
 #include "turb/cs_turbulence_model.h"
 #include "base/cs_time_moment.h"
 #include "base/cs_thermal_model.h"
@@ -2373,6 +2374,10 @@ cs_parameters_eqp_complete(void)
     if (eqp_vel != nullptr)
       vp_param->arak = vp_param->arak/cs::max(eqp_vel->relaxv, cs_math_epzero);
   }
+
+  /* For automatic pseudo steady case, rcfact is activated */
+  if (cs_glob_steady_time_step_control != nullptr)
+    vp_param->rcfact = 1;
 
   /* With a staggered approach, no Rhie and Chow correction is needed. */
   if (vp_param->staggered == 1) vp_param->arak = 0.;

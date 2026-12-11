@@ -73,6 +73,7 @@
 #include "base/cs_io.h"
 #include "base/cs_log.h"
 #include "base/cs_log_iteration.h"
+#include "base/cs_log_iteration_steady.h"
 #include "base/cs_log_setup.h"
 #include "base/cs_mem.h"
 #include "base/cs_notebook.h"
@@ -94,6 +95,7 @@
 #include "base/cs_runaway_check.h"
 #include "base/cs_sat_coupling.h"
 #include "base/cs_setup.h"
+#include "base/cs_steady_time_step_control.h"
 #include "base/cs_syr_coupling.h"
 #include "base/cs_sys_coupling.h"
 #include "base/cs_system_info.h"
@@ -641,6 +643,7 @@ _run(void)
   cs_probe_finalize();
   cs_post_finalize();
   cs_log_iteration_destroy_all();
+  cs_steady_log_finalize(cs_glob_steady_log);
 
   cs_function_destroy_all();
 
