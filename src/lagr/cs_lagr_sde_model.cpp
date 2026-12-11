@@ -183,15 +183,15 @@ _pow3(cs_real_t  x)
  *----------------------------------------------------------------------------*/
 
 static void
-_lagtmp(cs_lnum_t         p_id,
-        const cs_real_t   dt_part,
-        int               nor,
-        cs_real_t         layer_vol,
-        const cs_real_2_t tempct,
-        const cs_real_t   radius[],
-        const cs_real_t   mlayer[],
-        const cs_real_t   phith[],
-        cs_real_t         temp[])
+_coal_layer_temperature(cs_lnum_t         p_id,
+                        const cs_real_t   dt_part,
+                        int               nor,
+                        cs_real_t         layer_vol,
+                        const cs_real_2_t tempct,
+                        const cs_real_t   radius[],
+                        const cs_real_t   mlayer[],
+                        const cs_real_t   phith[],
+                        cs_real_t         temp[])
 {
   int l_id;
 
@@ -279,7 +279,7 @@ _lagtmp(cs_lnum_t         p_id,
     cs_real_t temprayo = pow(extra->rad_energy->val[cell_id]
                              / (4.0 * _c_stephan), 0.25);
 
-    /* Build system (phith given by _lagich is in W) */
+    /* Build system (phith given by _sde_i_coal is in W) */
 
     /* layer 0 */
 
@@ -449,18 +449,18 @@ _lagtmp(cs_lnum_t         p_id,
  *----------------------------------------------------------------------------*/
 
 static void
-_lagsec(cs_lnum_t         p_id,
-        const cs_real_t   dt_part,
-        int               nor,
-        cs_real_t         diftl0,
-        cs_real_t         layer_vol,
-        cs_real_t         mwat_max,
-        cs_real_t         sherw,
-        cs_real_t         radius[],
-        const cs_real_2_t tempct,
-        cs_real_t         mlayer[],
-        cs_real_t         mwater[],
-        cs_real_t         fwat[])
+_coal_drying(cs_lnum_t         p_id,
+             const cs_real_t   dt_part,
+             int               nor,
+             cs_real_t         diftl0,
+             cs_real_t         layer_vol,
+             cs_real_t         mwat_max,
+             cs_real_t         sherw,
+             cs_real_t         radius[],
+             const cs_real_2_t tempct,
+             cs_real_t         mlayer[],
+             cs_real_t         mwater[],
+             cs_real_t         fwat[])
 {
   /* Particles management */
 
@@ -645,7 +645,8 @@ _lagsec(cs_lnum_t         p_id,
       tssauv[l_id] = ptsvar[l_id];
   }
 
-  _lagtmp(p_id, dt_part, nor, layer_vol, tempct, radius, mlayer, phith, temp);
+  _coal_layer_temperature(p_id, dt_part, nor, layer_vol, tempct, radius,
+                          mlayer, phith, temp);
 
   /* Use array for second order correction */
   if (ptsvar != nullptr) {
@@ -723,10 +724,10 @@ _lagsec(cs_lnum_t         p_id,
  *----------------------------------------------------------------------------*/
 
 static void
-_lagimp(cs_lagr_particle_set_t  &p_set,
-        const cs_lnum_t          p_id,
-        const cs_real_t          dt_part,
-        int                      nor)
+_sde_i_mass(cs_lagr_particle_set_t  &p_set,
+            const cs_lnum_t          p_id,
+            const cs_real_t          dt_part,
+            int                      nor)
 {
   cs_real_t tcarac;
   cs_real_t pip;
@@ -744,10 +745,10 @@ _lagimp(cs_lagr_particle_set_t  &p_set,
  *----------------------------------------------------------------------------*/
 
 static void
-_lagidp(cs_lagr_particle_set_t  &p_set,
-        const cs_lnum_t          p_id,
-        const cs_real_t          dt_part,
-        int                      nor)
+_sde_i_diam(cs_lagr_particle_set_t  &p_set,
+            const cs_lnum_t          p_id,
+            const cs_real_t          dt_part,
+            int                      nor)
 {
   cs_real_t tcarac;
   cs_real_t pip;
@@ -956,14 +957,14 @@ _sde_i_temp_seen(cs_lagr_particle_set_t  &p_set,
  *----------------------------------------------------------------------------*/
 
 static void
-_lagich(cs_lagr_particle_set_t  &p_set,
-        const cs_lnum_t          p_id,
-        const cs_real_t          dt_part,
-        int                      nor,
-        const cs_real_2_t        tempct,
-        cs_real_t               *cpgd1,
-        cs_real_t               *cpgd2,
-        cs_real_t               *cpght)
+_sde_i_coal(cs_lagr_particle_set_t  &p_set,
+            const cs_lnum_t          p_id,
+            const cs_real_t          dt_part,
+            int                      nor,
+            const cs_real_2_t        tempct,
+            cs_real_t               *cpgd1,
+            cs_real_t               *cpgd2,
+            cs_real_t               *cpght)
 {
   /* Particles management */
 
@@ -991,7 +992,7 @@ _lagich(cs_lagr_particle_set_t  &p_set,
    * It was left untouched here because drying coal grains are heated to
    * and beyond 100 degC, so the boiling point value may well be the
    * intended one; deciding this needs a look at the coal drying model
-   * rather than a blind alignment. The same constant appears in _lagsec,
+   * rather than a blind alignment. The same constant appears in _coal_drying,
    * where it feeds the Clausius-Clapeyron relation for the saturation
    * pressure of the moisture. */
   cs_real_t lv = 2263000.0;
@@ -1140,8 +1141,8 @@ _lagich(cs_lagr_particle_set_t  &p_set,
   /* Vapor flux for particle */
 
   cs_real_t fwat[nlayer];
-  _lagsec(p_id, dt_part, nor, diftl0, layer_vol, mwat_max, sherw, radius, tempct,
-          mlayer, mwater, fwat);
+  _coal_drying(p_id, dt_part, nor, diftl0, layer_vol, mwat_max, sherw,
+               radius, tempct, mlayer, mwater, fwat);
 
   /* Compute velocity constants SPK1 of SPK2 of the mass transfer by
      devolatilization with the Arrhenius laws */
@@ -1427,11 +1428,13 @@ _lagich(cs_lagr_particle_set_t  &p_set,
   cs_real_t  phith[nlayer];
   for (cs_lnum_t l_id = 0; l_id < nlayer; l_id++)
     /* Thermal source terms layer by layer:
-       thermal exchanges with the exterior are computed directly by _lagtmp */
+       thermal exchanges with the exterior are computed directly by
+       _coal_layer_temperature */
     phith[l_id] = (-fcoke[l_id] * deltah) - fwat[l_id] * lv;
 
   cs_real_t temp[nlayer];
-  _lagtmp(p_id, dt_part, nor,  layer_vol, tempct, radius, mlayer, phith, temp);
+  _coal_layer_temperature(p_id, dt_part, nor, layer_vol, tempct, radius,
+                          mlayer, phith, temp);
 
   for (cs_lnum_t l_id = 0; l_id < nlayer; l_id++)
     part_temp[l_id]  = temp[l_id];
@@ -2006,18 +2009,18 @@ cs_lagr_sde_model(cs_lagr_particle_set_t  &p_set,
 
   if (   cs_glob_lagr_model->physical_model == CS_LAGR_PHYS_HEAT
       && cs_glob_lagr_specific_physics->solve_diameter == 1)
-    _lagidp(p_set, p_id, dt_part, nor);
+    _sde_i_diam(p_set, p_id, dt_part, nor);
 
   /* Integration of particles mass (CTWR and COAL done after) */
 
   if (   cs_glob_lagr_model->physical_model == CS_LAGR_PHYS_HEAT
       && cs_glob_lagr_specific_physics->solve_mass == 1)
-    _lagimp(p_set, p_id, dt_part, nor);
+    _sde_i_mass(p_set, p_id, dt_part, nor);
 
   /* Integration of coal equations: hp, mch, mck */
 
   if (cs_glob_lagr_model->physical_model == CS_LAGR_PHYS_COAL)
-    _lagich(p_set, p_id , dt_part, nor, tempct, cpgd1, cpgd2, cpght);
+    _sde_i_coal(p_set, p_id , dt_part, nor, tempct, cpgd1, cpgd2, cpght);
 
   /* Integration of cooling tower model equations*/
 
