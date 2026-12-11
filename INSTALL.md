@@ -1116,7 +1116,7 @@ following CMake options are required when configuring the ParaView build:
 ```
 
 More info on offscreen rendering options may also be found in the
-[ParaView documnetation](https://www.paraview.org/paraview-docs/latest/cxx/Offscreen.html
+[ParaView documnetation](https://www.paraview.org/paraview-docs/latest/cxx/Offscreen.html)
 
 Since ParaView can include many dependencies, using
 [ParaView-Superbuild](https://gitlab.kitware.com/paraview/paraview-superbuild)
@@ -1142,14 +1142,23 @@ code_saturne install.
 
 ### Coupling with code_aster
 
-Coupling with code_aster requires defining the path to a code_aster installation
-at the post-install stage (in the `code_saturne.cfg` file).
+Coupling with code_aster requires specifying the path to a code_aster
+installation during the post-installation configuration step
+(in the `code_saturne.cfg` file).
 
-Both code_saturne and code_aster must use the same MPI library, and must use
-the same major version of the PLE library from
-code_saturne (only the python package is used).
+For instructions on installing code_aster, see the
+[official installation guide](https://gitlab.com/codeaster-opensource-documentation/opensource-installation-development).
 
-This is still work in progress, and not yet usable.
+The minimum required versions are:
+- **code_aster:** 18.2.0
+- **MEDCoupling:** V9_16_smeca
+
+Both code_saturne and code_aster must:
+- Use the same MPI library.
+- Use the same major version of the PLE library provided by
+  code_saturne (only the Python package is required).
+- Use the same version of MEDCoupling, although separate installations
+  may be used.
 
 Specific build types
 ====================
