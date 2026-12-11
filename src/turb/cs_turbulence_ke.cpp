@@ -1450,13 +1450,23 @@ cs_turbulence_ke(int              phase_id,
 
     /* Stores the production terms for the k-epsilon coupling option */
     if (model == CS_TURB_K_EPSILON) {
-      ctx.parallel_for(n_cells, [=] CS_F_HOST_DEVICE (cs_lnum_t c_id) {
-        prdtke[c_id] = prodk[c_id] + gk[c_id];
-        // Note: only to be consistent with previous formulation
-        // but not consistant with variant of ce3
-        // Always add buoyant production in epsilon equation 
-        prdeps[c_id] = prodk[c_id] + gk[c_id];
-      });
+      if (cs_glob_turb_rans_model->ke_clip_gk) {
+        ctx.parallel_for(n_cells, [=] CS_F_HOST_DEVICE (cs_lnum_t c_id) {
+          prdtke[c_id] = prodk[c_id] + gk[c_id];
+          // Note: only to be consistent with previous formulation
+          // but not consistant with variant of ce3
+          prdeps[c_id] = prodk[c_id] + cs::max(gk[c_id], 0.);
+        });
+      }
+      else {
+        ctx.parallel_for(n_cells, [=] CS_F_HOST_DEVICE (cs_lnum_t c_id) {
+          prdtke[c_id] = prodk[c_id] + gk[c_id];
+          // Note: only to be consistent with previous formulation
+          // but not consistant with variant of ce3
+          // Always add buoyant production in epsilon equation
+          prdeps[c_id] = prodk[c_id] + gk[c_id];
+        });
+      }
     }
     ctx.wait();
 

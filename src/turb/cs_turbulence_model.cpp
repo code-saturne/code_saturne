@@ -1646,6 +1646,12 @@ cs_turb_model_log_setup(void)
        cs_glob_turb_rans_model->has_buoyant_term,
        cs_glob_turb_rans_model->has_yap_term);
 
+    if (turb_model->model == CS_TURB_K_EPSILON) {
+      cs_log_printf(CS_LOG_SETUP,
+                    _("    ke_clip_gk:         %g for epsilon\n"),
+                    cs_glob_turb_rans_model->ke_clip_gk);
+    }
+
     if (   cs_glob_turb_rans_model->ikecou == 0
         && cs_glob_time_step_options->idtvar >= 0) {
 
