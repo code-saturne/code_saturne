@@ -1573,6 +1573,51 @@ typedef struct cs_lagr_particle_set_t {
 
   /*--------------------------------------------------------------------------*/
   /*!
+   * \brief Copy the data of particles to contiguous particle records (same
+   *        layout as pack): record dest_pos[i] is particle src_id[i]
+   *        (0 <= i < n), in a dispatch loop (on the accelerator if use_gpu
+   *        is true).
+   *
+   * Arrays must be accessible where the loop runs.
+   *
+   * \param[in]   n         number of packed particles
+   * \param[in]   src_id    id of each packed particle
+   * \param[in]   dest_pos  position of each record in records
+   * \param[out]  records   particle records
+   * \param[in]   use_gpu   use the accelerator if available
+   */
+  /*--------------------------------------------------------------------------*/
+
+  CS_F_HOST
+  void
+  pack_list(cs_lnum_t        n,
+            const cs_lnum_t  src_id[],
+            const cs_lnum_t  dest_pos[],
+            unsigned char    records[],
+            bool             use_gpu) const;
+
+  /*--------------------------------------------------------------------------*/
+  /*!
+   * \brief Copy contiguous particle records (see pack) to the data of
+   *        particles: particle r_s + i is record i (0 <= i < n), in a
+   *        dispatch loop (on the accelerator if use_gpu is true).
+   *
+   * \param[in]  n        number of unpacked particles
+   * \param[in]  records  particle records (accessible where the loop runs)
+   * \param[in]  r_s      first destination id
+   * \param[in]  use_gpu  use the accelerator if available
+   */
+  /*--------------------------------------------------------------------------*/
+
+  CS_F_HOST
+  void
+  unpack_list(cs_lnum_t             n,
+              const unsigned char   records[],
+              cs_lnum_t             r_s,
+              bool                  use_gpu);
+
+  /*--------------------------------------------------------------------------*/
+  /*!
    * \brief Copy current values to previous values for the first particles
    *        of the set (same as current_to_previous for each), block by
    *        block in dispatch loops (on the accelerator if use_gpu is true).

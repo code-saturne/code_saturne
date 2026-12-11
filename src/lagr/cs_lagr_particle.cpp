@@ -1116,6 +1116,105 @@ cs_lagr_particle_set_t::gather(cs_lnum_t        r_s,
 
 /*----------------------------------------------------------------------------*/
 /*!
+ * \brief Copy the data of particles to contiguous particle records (same
+ *        layout as pack): record dest_pos[i] is particle src_id[i]
+ *        (0 <= i < n), in a dispatch loop (on the accelerator if use_gpu
+ *        is true).
+ *
+ * Arrays must be accessible where the loop runs.
+ *
+ * \param[in]   n         number of packed particles
+ * \param[in]   src_id    id of each packed particle
+ * \param[in]   dest_pos  position of each record in records
+ * \param[out]  records   particle records
+ * \param[in]   use_gpu   use the accelerator if available
+ */
+/*----------------------------------------------------------------------------*/
+
+void
+cs_lagr_particle_set_t::pack_list(cs_lnum_t        n,
+                                  const cs_lnum_t  src_id[],
+                                  const cs_lnum_t  dest_pos[],
+                                  unsigned char    records[],
+                                  bool             use_gpu) const
+{
+  if (n < 1)
+    return;
+
+  cs_dispatch_context ctx;
+  ctx.set_use_gpu(use_gpu);
+
+  const unsigned char *buf = _p_buffer.data();
+  const size_t n_max = n_particles_max;
+  const size_t extents = _p_am.extents;
+
+  /* Explicit loop on fields (no device lambda inside another lambda) */
+  for (int f_id = 0; f_id < _p_am.n_fields; f_id++) {
+    const size_t f_size = _p_am.field_size[f_id];
+    const ptrdiff_t f_displ = _p_am.field_displ[f_id];
+    assert(f_size % 4 == 0 && f_displ % 4 == 0 && extents % 4 == 0);
+    const uint32_t *b
+      = reinterpret_cast<const uint32_t *>(buf + n_max*f_displ);
+    const cs_lnum_t w = f_size / 4;
+    ctx.parallel_for(n * w, [=] CS_F_HOST_DEVICE (cs_lnum_t k) {
+      const cs_lnum_t i = k / w;
+      uint32_t *r = reinterpret_cast<uint32_t *>
+                      (records + extents*dest_pos[i] + f_displ);
+      r[k - w*i] = b[(size_t)w*src_id[i] + (k - w*i)];
+    });
+  }
+
+  ctx.wait();
+}
+
+/*----------------------------------------------------------------------------*/
+/*!
+ * \brief Copy contiguous particle records (see pack) to the data of
+ *        particles: particle r_s + i is record i (0 <= i < n), in a
+ *        dispatch loop (on the accelerator if use_gpu is true).
+ *
+ * \param[in]  n        number of unpacked particles
+ * \param[in]  records  particle records (accessible where the loop runs)
+ * \param[in]  r_s      first destination id
+ * \param[in]  use_gpu  use the accelerator if available
+ */
+/*----------------------------------------------------------------------------*/
+
+void
+cs_lagr_particle_set_t::unpack_list(cs_lnum_t             n,
+                                    const unsigned char   records[],
+                                    cs_lnum_t             r_s,
+                                    bool                  use_gpu)
+{
+  if (n < 1)
+    return;
+
+  cs_dispatch_context ctx;
+  ctx.set_use_gpu(use_gpu);
+
+  unsigned char *buf = _p_buffer.data();
+  const size_t n_max = n_particles_max;
+  const size_t extents = _p_am.extents;
+
+  for (int f_id = 0; f_id < _p_am.n_fields; f_id++) {
+    const size_t f_size = _p_am.field_size[f_id];
+    const ptrdiff_t f_displ = _p_am.field_displ[f_id];
+    assert(f_size % 4 == 0 && f_displ % 4 == 0 && extents % 4 == 0);
+    uint32_t *b = reinterpret_cast<uint32_t *>(buf + n_max*f_displ);
+    const cs_lnum_t w = f_size / 4;
+    ctx.parallel_for(n * w, [=] CS_F_HOST_DEVICE (cs_lnum_t k) {
+      const cs_lnum_t i = k / w;
+      const uint32_t *r = reinterpret_cast<const uint32_t *>
+                            (records + extents*i + f_displ);
+      b[(size_t)w*(r_s + i) + (k - w*i)] = r[k - w*i];
+    });
+  }
+
+  ctx.wait();
+}
+
+/*----------------------------------------------------------------------------*/
+/*!
  * \brief Copy current values to previous values for the first particles of
  *        the set (same as current_to_previous for each), block by block in
  *        dispatch loops (on the accelerator if use_gpu is true).
