@@ -977,6 +977,9 @@ void
 cs_lagr_prefetch_h2d(const void  *ptr,
                      size_t       size)
 {
+  if (ptr == nullptr || size == 0)
+    return;
+
   cs_prefetch_h2d(ptr, size, _particle_loops_stream());
 }
 
@@ -994,6 +997,9 @@ void
 cs_lagr_prefetch_d2h(void    *ptr,
                      size_t   size)
 {
+  if (ptr == nullptr || size == 0)
+    return;
+
   cs_prefetch_d2h(ptr, size, _particle_loops_stream());
 
   cs_dispatch_context ctx;
@@ -1275,6 +1281,9 @@ cs_lagr_particle_set_t::current_to_previous_all(cs_lnum_t  n,
 void
 cs_lagr_particle_set_t::prefetch_h2d(cs_lnum_t  n) const
 {
+  if (n < 1)
+    return;
+
   const unsigned char *buf = _p_buffer.data();
   const size_t n_max = n_particles_max;
   for_each_field_([&](ptrdiff_t f_displ, size_t f_size) {
@@ -1294,6 +1303,9 @@ cs_lagr_particle_set_t::prefetch_h2d(cs_lnum_t  n) const
 void
 cs_lagr_particle_set_t::prefetch_d2h(cs_lnum_t  n)
 {
+  if (n < 1)
+    return;
+
   unsigned char *buf = _p_buffer.data();
   const size_t n_max = n_particles_max;
   for_each_field_([&](ptrdiff_t f_displ, size_t f_size) {
