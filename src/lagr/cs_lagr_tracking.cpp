@@ -118,6 +118,11 @@
 #define  N_GEOL 13
 #define  CS_LAGR_MIN_COMM_BUF_SIZE  8
 
+/* Second key word of the random stream of SDE sub-models of a particle
+   (see _sde_random_stream) */
+
+#define _SDE_RS_KEY  0x4c616744u
+
 /*=============================================================================
  * Local Enumeration definitions
  *============================================================================*/
@@ -1048,7 +1053,7 @@ _sde_random_stream(cs_random_stream_t  *rs,
 
   cs_random_stream_init(rs,
                         cs::max(cs_glob_rank_id, 0),
-                        0x4c616744u,
+                        _SDE_RS_KEY,
                         cs_glob_time_step->nt_cur,
                         p_id,
                         displacement_step_id);
@@ -1153,42 +1158,15 @@ _integ_particle_quantities(const cs_lagr_sde_context_t     &sde_ctx,
                   br_gaus,
                   n_new_particles);
 
-    /* Molecular diffusion of particle positions (first order scheme only),
-     * S.B. Pope, Turbulent Flows (2000), section 12.7.2, Eq. (12.275):
-     *   dX = ... + sqrt(2 Gamma) dW',  Gamma = nu / sc_molecular,
-     * with dW' independent of the turbulent increments. Following
-     * Eq. (12.277), the same displacement shifts the velocity seen by
-     * grad<U>.dX' when the fluid velocity gradient is available
-     * (see also T.D. Dreeben and S.B. Pope, J. Fluid Mech. 357, 1998).
-     * TODO: Eq. (12.277) also requires a 2 nu Lap<U> drift, whereas
-     * viscous_terms only adds nu Lap<U> to the mean drift. */
-    if (   lagr_model->molecular_diffusion_position
+    /* Molecular diffusion of particle positions (first order scheme only,
+       draws from the random stream of sub-models) */
+    if (   sde_ctx.molecular_diffusion
         && nor == 1
         && !p_set.flag(p_id, CS_LAGR_PART_IMPOSED_MOTION)) {
-
-      const cs_lnum_t cell_id = p_set.cell_id(p_id);
-      const cs_real_t nu = extra->viscl->val[cell_id]
-                         / extra->cromf->val[cell_id];
-      const cs_real_t c_diff
-        = sqrt(2. * nu / lagr_model->sc_molecular * dt_part);
-
       cs_real_t xi[3];
       cs_random_normal(rs, 3, xi);
-
-      cs_real_t *part_coords = p_set.coords(p_id);
-      cs_real_t dx_m[3];
-      for (int i = 0; i < 3; i++) {
-        dx_m[i] = c_diff * xi[i];
-        part_coords[i] += dx_m[i];
-      }
-
-      if (extra->grad_vel != nullptr) {
-        cs_real_t *part_vel_seen
-          = p_set.velocity_seen(p_id);
-        for (int i = 0; i < 3; i++)
-          for (int j = 0; j < 3; j++)
-            part_vel_seen[i] += extra->grad_vel[cell_id][i][j] * dx_m[j];
-      }
+      cs::lagr::sde_molecular_diffusion(sde_ctx, p_set.view(), p_id,
+                                        dt_part, xi);
     }
 
     /* Integration of SDEs for orientation of spheroids without inertia */
@@ -4580,7 +4558,8 @@ _sde_dispatch_is_available(void)
           && lagr_model->shape == CS_LAGR_SHAPE_SPHERE_MODEL
           && (   lagr_model->physical_model == CS_LAGR_PHYS_OFF
               || _temperature_seen_only())
-          && !lagr_model->molecular_diffusion_position);
+          && !(   lagr_model->molecular_diffusion_position
+               && lagr_model->deposition > 0));
 }
 
 /*----------------------------------------------------------------------------
@@ -4659,6 +4638,8 @@ _integ_sde_dispatch(const cs_lagr_car_context_t  &car_ctx,
 
   const cs_lagr_car_context_t *c_car = _car_ctx;
   const cs_lagr_sde_context_t *c_sde = _sde_ctx;
+  const uint32_t rank_id = cs::max(cs_glob_rank_id, 0);
+  const uint32_t nt_cur = cs_glob_time_step->nt_cur;
 
   cs_gnum_t n_imposed = 0;
 
@@ -4771,6 +4752,16 @@ _integ_sde_dispatch(const cs_lagr_car_context_t  &car_ctx,
         part_coords[i] = coords[i];
         part_vel[i] = vel[i];
         part_vel_seen[i] = vel_seen[i];
+      }
+
+      /* Molecular diffusion (same stream as _sde_random_stream) */
+      if (c_sde->molecular_diffusion) {
+        cs_random_stream_t rs;
+        cs_random_stream_init(&rs, rank_id, _SDE_RS_KEY, nt_cur, p_id, 0);
+        cs_real_t xi[3];
+        for (int i = 0; i < 3; i++)
+          xi[i] = cs_random_stream_normal(&rs);
+        cs::lagr::sde_molecular_diffusion(*c_sde, pv, p_id, dtp, xi);
       }
     }
 
@@ -5537,7 +5528,8 @@ _cw_integ_particle(const _cw_context_t            &cw,
                    const cs_real_3_t               vagaus[],
                    const cs_real_t                 br_gaus[6],
                    const cs_real_t                 force_p[3],
-                   const cs_real_t                 beta[3])
+                   const cs_real_t                 beta[3],
+                   cs_random_stream_t             *rs)
 {
   /* Deposition model: standard model outside the near-wall region (see
      _sde_vels_pos_time_integ_depot, interface at y+ = 100) */
@@ -5564,6 +5556,14 @@ _cw_integ_particle(const _cw_context_t            &cw,
     part_coords[i] = coords[i];
     part_vel[i] = vel[i];
     part_vel_seen[i] = vel_seen[i];
+  }
+
+  /* Molecular diffusion (stream of sub-models of the particle) */
+  if (cw.sde->molecular_diffusion) {
+    cs_real_t xi[3];
+    for (int i = 0; i < 3; i++)
+      xi[i] = cs_random_stream_normal(rs);
+    cs::lagr::sde_molecular_diffusion(*cw.sde, pv, p_id, dt_part, xi);
   }
 
   /* Temperature seen (thermal model) */
@@ -5708,6 +5708,11 @@ _cw_propagate_particle(const _cw_context_t            &cw,
   int draw_id = 0;
   int n_contribs = 0;
 
+  /* Random stream of SDE sub-models (as _sde_random_stream) */
+  cs_random_stream_t rs;
+  cs_random_stream_init(&rs, cw.rank_id, _SDE_RS_KEY, cw.nt_cur, p_id,
+                        cw.displacement_step_id);
+
   /* Particle characteristics, kept between sub-iterations */
   cs_real_t taup[CS_LAGR_MAX_CARRIER_PHASES] = {};
   cs_real_t tlag[CS_LAGR_MAX_CARRIER_PHASES][3] = {};
@@ -5822,7 +5827,7 @@ _cw_propagate_particle(const _cw_context_t            &cw,
       if (p_info->tracking_step_id == CS_LAGR_TRACK_STEP_VIRTUAL_PARTNER) {
         dt_part = dtp * pv.remaining_integ_time(p_id);
         if (! _cw_integ_particle(cw, pv, p_id, dt_part, taup, tlag, piil, bx,
-                                 vagaus, br_gaus, force_p, beta))
+                                 vagaus, br_gaus, force_p, beta, &rs))
           return false;
         pv.remaining_integ_time(p_id) = -1;
         p_info->tracking_step_id = CS_LAGR_TRACK_STEP_STOCHASTIC_FINAL;
@@ -6086,7 +6091,7 @@ _cw_propagate_particle(const _cw_context_t            &cw,
           && (   cell_id != save_old_cell_id || exit_face < 0
               || vp_specular_rebound)) {
         if (! _cw_integ_particle(cw, pv, p_id, dt_part, taup, tlag, piil, bx,
-                                 vagaus, br_gaus, force_p, beta))
+                                 vagaus, br_gaus, force_p, beta, &rs))
           return false;
       }
 

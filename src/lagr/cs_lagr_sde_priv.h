@@ -581,6 +581,56 @@ sde_temperature_seen(const sde_context    &c,
 
 /*----------------------------------------------------------------------------*/
 /*!
+ * \brief Apply the molecular diffusion of a particle position (first order
+ *        scheme).
+ *
+ * S.B. Pope, Turbulent Flows (2000), section 12.7.2, Eq. (12.275):
+ *   dX = ... + sqrt(2 Gamma) dW',  Gamma = nu / sc_molecular,
+ * with dW' independent of the turbulent increments. Following
+ * Eq. (12.277), the same displacement shifts the velocity seen by
+ * grad<U>.dX' when the fluid velocity gradient is available
+ * (see also T.D. Dreeben and S.B. Pope, J. Fluid Mech. 357, 1998).
+ * TODO: Eq. (12.277) also requires a 2 nu Lap<U> drift, whereas
+ * viscous_terms only adds nu Lap<U> to the mean drift.
+ *
+ * \param[in]  c        SDE context
+ * \param[in]  pv       particle view
+ * \param[in]  p_id     particle id
+ * \param[in]  dt_part  time step associated to the particle
+ * \param[in]  xi       independent normal random variables
+ */
+/*----------------------------------------------------------------------------*/
+
+CS_F_HOST_DEVICE inline void
+sde_molecular_diffusion(const sde_context    &c,
+                        const particle_view  &pv,
+                        cs_lnum_t             p_id,
+                        cs_real_t             dt_part,
+                        const cs_real_t       xi[3])
+{
+  const carrier_view &f = c.carrier.phase[0];
+
+  const cs_lnum_t cell_id = pv.cell_id(p_id);
+  const cs_real_t nu = f.mu_l[cell_id] / f.rho_f[cell_id];
+  const cs_real_t c_diff = sqrt(2. * nu / c.sc_molecular * dt_part);
+
+  cs_real_t *part_coords = pv.coords(p_id);
+  cs_real_t dx_m[3];
+  for (int i = 0; i < 3; i++) {
+    dx_m[i] = c_diff * xi[i];
+    part_coords[i] += dx_m[i];
+  }
+
+  if (f.grad_vel.size() > 0) {
+    cs_real_t *part_vel_seen = pv.velocity_seen(p_id);
+    for (int i = 0; i < 3; i++)
+      for (int j = 0; j < 3; j++)
+        part_vel_seen[i] += f.grad_vel(cell_id, i, j) * dx_m[j];
+  }
+}
+
+/*----------------------------------------------------------------------------*/
+/*!
  * \brief Integrate the velocity seen, velocity and position SDEs of a
  *        particle over a time step with the 1st order exponential scheme
  *        (Minier & Peirano 2006), for the first carrier phase.

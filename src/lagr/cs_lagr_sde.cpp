@@ -1121,6 +1121,10 @@ cs_lagr_sde_context(void)
     ? cs_physical_constants_celsius_to_kelvin : 0.;
   c.ct = cs_turb_crij_ct;
 
+  /* Molecular diffusion of particle positions */
+  c.molecular_diffusion = cs_glob_lagr_model->molecular_diffusion_position;
+  c.sc_molecular = cs_glob_lagr_model->sc_molecular;
+
   /* Change of reference frame only available for these shape models */
 
   if (   !c.visc_noise

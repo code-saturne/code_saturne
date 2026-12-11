@@ -85,6 +85,10 @@ struct sde_context {
   cs_real_t              temp_seen_shift;    /* Kelvin to Celsius shift */
   cs_real_t              ct;                 /* thermal turbulence constant */
 
+  /* Molecular diffusion of particle positions */
+  bool                   molecular_diffusion;
+  cs_real_t              sc_molecular;       /* molecular Schmidt number */
+
 };
 
 } // namespace cs::lagr
