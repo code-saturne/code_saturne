@@ -185,7 +185,7 @@ endif
 
 if HAVE_HIP_CPP
 .cpp.$(OBJEXT):
-	$(HIPCC) $(DEFS) $(AM_CPPFLAGS) $(HIPCCFLAGS) $(HIPCCFLAGS_DBG) $(HIPCCFLAGS_OPT) $(HIPCCFLAGS_CPP) -c -o $@ $<
+	$(HIPCC) $(DEFS) $(AM_CPPFLAGS) $(HIP_OFFLOAD_FLAGS) $(HIPCCFLAGS) $(HIPCCFLAGS_DBG) $(HIPCCFLAGS_OPT) $(HIPCCFLAGS_CPP) -c -o $@ $<
 endif
 
 # Finish example files installation

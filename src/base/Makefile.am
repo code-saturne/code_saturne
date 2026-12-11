@@ -254,7 +254,7 @@ cs_base.$(OBJEXT): $(cs_base)
 else
 if HAVE_HIP_CPP
 cs_base.$(OBJEXT): $(cs_base)
-	$(HIPCC) -c $(DEFS) $(DEFAULT_INCLUDES) $(cs_base_CPPFLAGS) $(HIPCCFLAGS) $(HIPCFLAGS_DBG) $(HIPCCFLAGS_OPT) $(HIPCCFLAGS_CPP) $(cs_base)
+	$(HIPCC) -c $(DEFS) $(DEFAULT_INCLUDES) $(cs_base_CPPFLAGS) $(HIP_OFFLOAD_FLAGS) $(HIPCCFLAGS) $(HIPCFLAGS_DBG) $(HIPCCFLAGS_OPT) $(HIPCCFLAGS_CPP) $(cs_base)
 else
 cs_base.$(OBJEXT): $(cs_base)
 	$(CXX) -c $(DEFS) $(DEFAULT_INCLUDES) $(cs_base_CPPFLAGS) $(AM_CXXFLAGS) $(CXXFLAGS) $(cs_base)

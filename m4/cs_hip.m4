@@ -125,6 +125,7 @@ if test "x$cs_have_hip" != "xno" ; then
   done
 
   HIPCCFLAGS="${HIP_OFFLOAD_FLAGS} -x hip"
+  HIP_OFFLOAD_FLAGS="${HIP_OFFLOAD_FLAGS} -x hip"
 
   if test "$user_hipccflags" != ""; then
     HIPCCFLAGS="${HIPCCFLAGS} ${user_hipccflags}"
@@ -137,6 +138,7 @@ if test "x$cs_have_hip" != "xno" ; then
   AC_SUBST(HIPCC)
   AC_SUBST(HIPCCFLAGS)
   AC_SUBST(HIP_TARGET)
+  AC_SUBST(HIP_OFFLOAD_FLAGS)
 
 fi
 
@@ -152,8 +154,8 @@ if test "x$cs_have_hip" != "xno" ; then
     [AS_HELP_STRING([--enable-hip-cpp], [Enable hip offload for .cpp files])],
     [
       case "${enableval}" in
-        yes) cs_have_hip_cpp=yes ;;
-        no)  cs_have_hip_cpp=no ;;
+        yes) cs_enable_hip_cpp=yes ;;
+        no)  cs_enable_hip_cpp=no ;;
         *)   AC_MSG_ERROR([bad value ${enableval} for --enable-hip-cpp]) ;;
       esac
     ],

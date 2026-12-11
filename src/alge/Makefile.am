@@ -265,9 +265,9 @@ if HAVE_HIP_CPP
 cs_matrix_petsc = $(top_srcdir)/src/alge/cs_matrix_petsc.cpp
 cs_sles_petsc = $(top_srcdir)/src/alge/cs_sles_petsc.cpp
 libcsalge_petsc_a-cs_matrix_petsc.$(OBJEXT): $(cs_matrix_petsc)
-	$(HIPCC) -c $(DEFS) $(AM_CPPFLAGS) $(PETSC_CPPFLAGS) $(HIPCCFLAGS) $(HIPCCFLAGS_DBG) $(HIPCCFLAGS_OPT) $(HIPCCFLAGS_CPP) -c  $(cs_matrix_petsc) -o libcsalge_petsc_a-cs_matrix_petsc.$(OBJEXT)
+	$(HIPCC) -c $(DEFS) $(AM_CPPFLAGS) $(PETSC_CPPFLAGS) $(HIP_OFFLOAD_FLAGS) $(HIPCCFLAGS) $(HIPCCFLAGS_DBG) $(HIPCCFLAGS_OPT) $(HIPCCFLAGS_CPP) -c  $(cs_matrix_petsc) -o libcsalge_petsc_a-cs_matrix_petsc.$(OBJEXT)
 libcsalge_petsc_a-cs_sles_petsc.$(OBJEXT): $(cs_sles_petsc)
-	$(HIPCC) -c $(DEFS) $(AM_CPPFLAGS) $(PETSC_CPPFLAGS) $(HIPCCFLAGS) $(HIPCCFLAGS_DBG) $(HIPCCFLAGS_OPT) $(HIPCCFLAGS_CPP) -c  $(cs_sles_petsc) -o libcsalge_petsc_a-cs_sles_petsc.$(OBJEXT)
+	$(HIPCC) -c $(DEFS) $(AM_CPPFLAGS) $(PETSC_CPPFLAGS) $(HIP_OFFLOAD_FLAGS) $(HIPCCFLAGS) $(HIPCCFLAGS_DBG) $(HIPCCFLAGS_OPT) $(HIPCCFLAGS_CPP) -c  $(cs_sles_petsc) -o libcsalge_petsc_a-cs_sles_petsc.$(OBJEXT)
 endif
 endif
 
@@ -286,7 +286,7 @@ endif
 if HAVE_HIP_CPP
 cs_sles_mumps = $(top_srcdir)/src/alge/cs_sles_mumps.cpp
 libcsalge_mumps_a-cs_sles_mumps.$(OBJEXT): $(cs_sles_mumps)
-	$(HIPCC) -c $(DEFS) $(AM_CPPFLAGS) $(MUMPS_CPPFLAGS) $(HIPCCFLAGS) $(HIPCCFLAGS_DBG) $(HIPCCFLAGS_OPT) $(HIPCCFLAGS_CPP) -c  $(cs_sles_mumps) -o libcsalge_mumps_a-cs_sles_mumps.$(OBJEXT)
+	$(HIPCC) -c $(DEFS) $(AM_CPPFLAGS) $(MUMPS_CPPFLAGS) $(HIP_OFFLOAD_FLAGS) $(HIPCCFLAGS) $(HIPCCFLAGS_DBG) $(HIPCCFLAGS_OPT) $(HIPCCFLAGS_CPP) -c  $(cs_sles_mumps) -o libcsalge_mumps_a-cs_sles_mumps.$(OBJEXT)
 endif
 
 endif
@@ -313,9 +313,9 @@ if HAVE_HIP_CPP
 cs_matrix_hypre = $(top_srcdir)/src/alge/cs_matrix_hypre.cpp
 cs_sles_hypre = $(top_srcdir)/src/alge/cs_sles_hypre.cpp
 libcsalge_hypre_a-cs_matrix_hypre.$(OBJEXT): $(cs_matrix_hypre)
-	$(HIPCC) -c $(DEFS) $(AM_CPPFLAGS) $(HYPRE_CPPFLAGS) $(HIPCCFLAGS) $(HIPCCFLAGS_DBG) $(HIPCCFLAGS_OPT) $(HIPCCFLAGS_CPP) -c  $(cs_matrix_hypre) -o libcsalge_hypre_a-cs_matrix_hypre.$(OBJEXT)
+	$(HIPCC) -c $(DEFS) $(AM_CPPFLAGS) $(HYPRE_CPPFLAGS) $(HIP_OFFLOAD_FLAGS) $(HIPCCFLAGS) $(HIPCCFLAGS_DBG) $(HIPCCFLAGS_OPT) $(HIPCCFLAGS_CPP) -c  $(cs_matrix_hypre) -o libcsalge_hypre_a-cs_matrix_hypre.$(OBJEXT)
 libcsalge_hypre_a-cs_sles_hypre.$(OBJEXT): $(cs_sles_hypre)
-	$(HIPCC) -c $(DEFS) $(AM_CPPFLAGS) $(HYPRE_CPPFLAGS) $(HIPCCFLAGS) $(HIPCCFLAGS_DBG) $(HIPCCFLAGS_OPT) $(HIPCCFLAGS_CPP) -c  $(cs_sles_hypre) -o libcsalge_hypre_a-cs_sles_hypre.$(OBJEXT)
+	$(HIPCC) -c $(DEFS) $(AM_CPPFLAGS) $(HYPRE_CPPFLAGS) $(HIP_OFFLOAD_FLAGS) $(HIPCCFLAGS) $(HIPCCFLAGS_DBG) $(HIPCCFLAGS_OPT) $(HIPCCFLAGS_CPP) -c  $(cs_sles_hypre) -o libcsalge_hypre_a-cs_sles_hypre.$(OBJEXT)
 endif
 
 endif
@@ -358,7 +358,7 @@ cs_ginkgo_cxxflags = $(NVCCFLAGS) $(NVCCFLAGS_DBG) $(NVCCFLAGS_OPT) $(NVCCFLAGS_
 else
 if HAVE_HIP_CPP
 cs_ginkgo_cxx = $(HIPCC)
-cs_ginkgo_cxxflags = $(HIPCCFLAGS) $(HIPCCFLAGS_DBG) $(HIPCCFLAGS_OPT) $(HIPCCFLAGS_CPP)
+cs_ginkgo_cxxflags = $(HIP_OFFLOAD_FLAGS) $(HIPCCFLAGS) $(HIPCCFLAGS_DBG) $(HIPCCFLAGS_OPT) $(HIPCCFLAGS_CPP)
 else
 cs_ginkgo_cxx = $(CXX)
 cs_ginkgo_cxxflags = $(AM_CXXFLAGS) $(CXXFLAGS)
@@ -381,7 +381,7 @@ if HAVE_CUDA_CPP
 else
 if HAVE_HIP_CPP
 .cpp.$(OBJEXT):
-	$(HIPCC) $(DEFS) $(AM_CPPFLAGS) $(HIPCCFLAGS) $(HIPCCFLAGS_DBG) $(HIPCCFLAGS_OPT) $(HIPCCFLAGS_CPP) -c -o $@ $<
+	$(HIPCC) $(DEFS) $(AM_CPPFLAGS) $(HIP_OFFLOAD_FLAGS) $(HIPCCFLAGS) $(HIPCCFLAGS_DBG) $(HIPCCFLAGS_OPT) $(HIPCCFLAGS_CPP) -c -o $@ $<
 endif
 endif
 
