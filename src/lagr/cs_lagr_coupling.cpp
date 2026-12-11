@@ -845,13 +845,14 @@ cs_lagr_coupling_apply_contribs(cs_lnum_t        n,
 
   /* One thread per cell, contributions of a cell processed sequentially:
      worthwhile on an accelerator only with enough cells, none of them
-     crowded */
+     much more crowded than the mean (same criterion as for particle
+     statistics) */
 
   cs_dispatch_context ctx;
   const bool use_gpu
     = (   cs_glob_lagr_time_scheme->particles_on_device > 0
        && n_cells >= 4096
-       && n_max_cell <= 64);
+       && n_max_cell <= 64 + 16 * (n / n_cells));
   ctx.set_use_gpu(use_gpu);
 
   if (use_gpu) {

@@ -3828,6 +3828,19 @@ _event_stat_initialize(void)
 
 #define _DISPATCH_MIN_CELLS            4096
 #define _DISPATCH_MAX_PARTICLES_CELL     64
+#define _DISPATCH_MAX_CELL_IMBALANCE     16
+
+/* Maximum number of particles (or contributions) of a cell for the update
+   with one thread per cell on an accelerator: beyond, a few crowded cells
+   (point or line release) serialize the kernel */
+
+static inline cs_lnum_t
+_dispatch_max_per_cell(cs_lnum_t  n,
+                       cs_lnum_t  n_cells)
+{
+  return   _DISPATCH_MAX_PARTICLES_CELL
+         + _DISPATCH_MAX_CELL_IMBALANCE * (n / cs::max(n_cells, 1));
+}
 
 /* Moment */
 
@@ -4305,16 +4318,18 @@ _update_all_incr_dispatch(cs_lagr_particle_set_t  &p_set,
   });
   ctx.wait();
 
-  /* With one thread per cell, cells containing many particles (such as a
-     point or line release) serialize the update: use the host loop */
+  /* With one thread per cell, cells containing many more particles than
+     the mean (such as a point or line release) serialize the update: use
+     the host loop */
 
   cs_gnum_t n_crowded = 0;
   if (n_unsorted == 0) {
+    const cs_lnum_t n_max_c = _dispatch_max_per_cell(n_particles, n_cells);
     ctx.parallel_for_reduce_sum
       (n_cells, n_crowded, [=] CS_F_HOST_DEVICE
        (cs_lnum_t c_id, CS_DISPATCH_REDUCER_TYPE(cs_gnum_t) &n_c)
     {
-      if (cell_e[c_id] - cell_s[c_id] > _DISPATCH_MAX_PARTICLES_CELL)
+      if (cell_e[c_id] - cell_s[c_id] > n_max_c)
         n_c += 1;
     });
     ctx.wait();
@@ -4477,7 +4492,7 @@ cs_lagr_stat_apply_contribs(const cs_lagr_stat_contrib_desc_t  *desc,
   const bool use_gpu
     = (   cs_glob_lagr_time_scheme->particles_on_device > 0
        && n_cells >= _DISPATCH_MIN_CELLS
-       && n_max_cell <= _DISPATCH_MAX_PARTICLES_CELL);
+       && n_max_cell <= _dispatch_max_per_cell(n, n_cells));
   ctx.set_use_gpu(use_gpu);
 
   int *offset = nullptr;
