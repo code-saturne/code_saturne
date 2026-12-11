@@ -3842,6 +3842,50 @@ _dispatch_max_per_cell(cs_lnum_t  n,
          + _DISPATCH_MAX_CELL_IMBALANCE * (n / cs::max(n_cells, 1));
 }
 
+/*----------------------------------------------------------------------------
+ * Split the ranges of cells between the accelerator and the host: crowded
+ * cells (more than n_max_c elements), or all cells on a small mesh, are
+ * updated on host. Arrays are on host (or in shared memory).
+ *
+ * parameters:
+ *   n_cells  <-- number of cells
+ *   n_max_c  <-- maximum number of elements of a cell on the accelerator
+ *   cell_s   <-- start of elements of each cell
+ *   cell_e   <-- past-the-end of elements of each cell
+ *   d_e      --> past-the-end for the accelerator (empty for host cells)
+ *   h_e      --> past-the-end for the host (empty for other cells)
+ *
+ * returns:
+ *   number of cells updated on host
+ *----------------------------------------------------------------------------*/
+
+static cs_lnum_t
+_split_crowded_cells(cs_lnum_t        n_cells,
+                     cs_lnum_t        n_max_c,
+                     const cs_lnum_t  cell_s[],
+                     const cs_lnum_t  cell_e[],
+                     cs_lnum_t        d_e[],
+                     cs_lnum_t        h_e[])
+{
+  const bool all_host = (n_cells < _DISPATCH_MIN_CELLS);
+  cs_lnum_t n_host = 0;
+
+  for (cs_lnum_t c_id = 0; c_id < n_cells; c_id++) {
+    const cs_lnum_t n_c = cell_e[c_id] - cell_s[c_id];
+    if (n_c > 0 && (all_host || n_c > n_max_c)) {
+      d_e[c_id] = cell_s[c_id];
+      h_e[c_id] = cell_e[c_id];
+      n_host += 1;
+    }
+    else {
+      d_e[c_id] = cell_e[c_id];
+      h_e[c_id] = cell_s[c_id];
+    }
+  }
+
+  return n_host;
+}
+
 /* Moment */
 
 struct _stat_d_moment_t {
@@ -4264,11 +4308,6 @@ _update_all_incr_dispatch(cs_lagr_particle_set_t  &p_set,
   if (n_particles == 0)
     return false;
 
-  if (   cs_get_device_id() > -1
-      && (   n_cells < _DISPATCH_MIN_CELLS
-          || n_particles > _DISPATCH_MAX_PARTICLES_CELL * n_cells))
-    return false;
-
   /* Moments description, passed through device-accessible memory */
 
   _stat_d_context_t *_sc = nullptr;
@@ -4318,24 +4357,38 @@ _update_all_incr_dispatch(cs_lagr_particle_set_t  &p_set,
   });
   ctx.wait();
 
-  /* With one thread per cell, cells containing many more particles than
-     the mean (such as a point or line release) serialize the update: use
-     the host loop */
-
-  cs_gnum_t n_crowded = 0;
-  if (n_unsorted == 0) {
-    const cs_lnum_t n_max_c = _dispatch_max_per_cell(n_particles, n_cells);
-    ctx.parallel_for_reduce_sum
-      (n_cells, n_crowded, [=] CS_F_HOST_DEVICE
-       (cs_lnum_t c_id, CS_DISPATCH_REDUCER_TYPE(cs_gnum_t) &n_c)
-    {
-      if (cell_e[c_id] - cell_s[c_id] > n_max_c)
-        n_c += 1;
-    });
-    ctx.wait();
+  if (n_unsorted > 0) {
+    CS_FREE(cell_s);
+    CS_FREE(cell_e);
+    CS_FREE(_sc);
+    p_set.prefetch_d2h(n_particles);
+    return false;
   }
 
-  if (n_unsorted > 0 || n_crowded > 0) {
+  /* With one thread per cell, cells containing many more particles than
+     the mean (such as a point or line release) serialize the update: they
+     are updated on host (their particles being contiguous), the others on
+     the accelerator */
+
+  cs_lagr_prefetch_d2h(cell_s, n_cells * sizeof(cs_lnum_t));
+  cs_lagr_prefetch_d2h(cell_e, n_cells * sizeof(cs_lnum_t));
+
+  cs_lnum_t *d_e = nullptr, *h_e = nullptr;
+  CS_MALLOC_HD(d_e, n_cells, cs_lnum_t, cs_alloc_mode);
+  CS_MALLOC_HD(h_e, n_cells, cs_lnum_t, cs_alloc_mode);
+  const cs_lnum_t n_host_cells
+    = _split_crowded_cells(n_cells,
+                           _dispatch_max_per_cell(n_particles, n_cells),
+                           cell_s, cell_e, d_e, h_e);
+
+  /* When most particles are in crowded cells, the host loop over particles
+     is faster */
+  cs_lnum_t n_host_particles = 0;
+  for (cs_lnum_t c_id = 0; c_id < n_cells; c_id++)
+    n_host_particles += h_e[c_id] - cell_s[c_id];
+  if (2*n_host_particles > n_particles) {
+    CS_FREE(h_e);
+    CS_FREE(d_e);
     CS_FREE(cell_s);
     CS_FREE(cell_e);
     CS_FREE(_sc);
@@ -4347,10 +4400,31 @@ _update_all_incr_dispatch(cs_lagr_particle_set_t  &p_set,
 
   const cs_lagr_attribute_map_t *p_am = cs_lagr_particle_get_attr_map();
   _stat_src_particles_t src = {pv, (p_am->displ[0][CS_LAGR_STAT_CLASS] > 0)};
-  _update_cells_incr(ctx, sc, n_cells, cell_s, cell_e, src);
+
+  if (n_host_cells < n_cells) {
+    cs_lagr_prefetch_h2d(cell_s, n_cells * sizeof(cs_lnum_t));
+    cs_lagr_prefetch_h2d(d_e, n_cells * sizeof(cs_lnum_t));
+    _update_cells_incr(ctx, sc, n_cells, cell_s, d_e, src);
+  }
+
+  if (n_host_cells > 0) {
+    for (cs_lnum_t c_id = 0; c_id < n_cells; c_id++) {
+      if (h_e[c_id] > cell_s[c_id])
+        p_set.prefetch_d2h(cell_s[c_id], h_e[c_id] - cell_s[c_id]);
+    }
+    cs_dispatch_context ctx_h;
+    ctx_h.set_use_gpu(false);
+    _update_cells_incr(ctx_h, sc, n_cells, cell_s, h_e, src);
+    for (cs_lnum_t c_id = 0; c_id < n_cells; c_id++) {
+      if (h_e[c_id] > cell_s[c_id])
+        p_set.prefetch_h2d(cell_s[c_id], h_e[c_id] - cell_s[c_id]);
+    }
+  }
 
   _stat_dispatch_means_done(sc, ts);
 
+  CS_FREE(h_e);
+  CS_FREE(d_e);
   CS_FREE(cell_s);
   CS_FREE(cell_e);
   CS_FREE(_sc);
@@ -4472,11 +4546,10 @@ cs_lagr_stat_apply_contribs(const cs_lagr_stat_contrib_desc_t  *desc,
     cell_e[c_id] = 0;
   for (cs_lnum_t k = 0; k < n; k++)
     cell_e[cell_id[seq[k]]] += 1;
-  cs_lnum_t shift = 0, n_max_cell = 0;
+  cs_lnum_t shift = 0;
   for (cs_lnum_t c_id = 0; c_id < n_cells; c_id++) {
     cell_s[c_id] = shift;
     shift += cell_e[c_id];
-    n_max_cell = cs::max(n_max_cell, cell_e[c_id]);
     cell_e[c_id] = cell_s[c_id];
   }
   for (cs_lnum_t k = 0; k < n; k++) {
@@ -4486,33 +4559,54 @@ cs_lagr_stat_apply_contribs(const cs_lagr_stat_contrib_desc_t  *desc,
   }
 
   /* With one thread per cell, the update is worthwhile on an accelerator
-     only with enough cells, each containing few contributions */
+     only with enough cells, each containing few contributions: crowded
+     cells are updated on host, the others on the accelerator */
+
+  cs_lnum_t *d_e = nullptr, *h_e = nullptr;
+  CS_MALLOC_HD(d_e, n_cells, cs_lnum_t, cs_alloc_mode);
+  CS_MALLOC_HD(h_e, n_cells, cs_lnum_t, cs_alloc_mode);
+  cs_lnum_t n_host_cells = n_cells;
+  if (cs_glob_lagr_time_scheme->particles_on_device > 0)
+    n_host_cells = _split_crowded_cells(n_cells,
+                                        _dispatch_max_per_cell(n, n_cells),
+                                        cell_s, cell_e, d_e, h_e);
+  else {
+    for (cs_lnum_t c_id = 0; c_id < n_cells; c_id++) {
+      d_e[c_id] = cell_s[c_id];
+      h_e[c_id] = cell_e[c_id];
+    }
+  }
+  const bool use_gpu = (n_host_cells < n_cells);
 
   cs_dispatch_context ctx;
-  const bool use_gpu
-    = (   cs_glob_lagr_time_scheme->particles_on_device > 0
-       && n_cells >= _DISPATCH_MIN_CELLS
-       && n_max_cell <= _dispatch_max_per_cell(n, n_cells));
-  ctx.set_use_gpu(use_gpu);
+  ctx.set_use_gpu(true);
 
   int *offset = nullptr;
   CS_MALLOC_HD(offset, CS_LAGR_N_ATTRIBUTES, int, cs_alloc_mode);
   for (int i = 0; i < CS_LAGR_N_ATTRIBUTES; i++)
     offset[i] = desc->offset[i];
 
-  if (use_gpu) {
-    cs_lagr_prefetch_h2d(cell_s, n_cells * sizeof(cs_lnum_t));
-    cs_lagr_prefetch_h2d(cell_e, n_cells * sizeof(cs_lnum_t));
-    cs_lagr_prefetch_h2d(order, n * sizeof(cs_lnum_t));
-    cs_lagr_prefetch_h2d(offset, CS_LAGR_N_ATTRIBUTES * sizeof(int));
-  }
-
   _stat_src_contribs_t src = {order, weight, rel_time, vals, offset,
                               desc->n_vals, desc->class_offset};
-  _update_cells_incr(ctx, sc, n_cells, cell_s, cell_e, src);
+
+  if (use_gpu) {
+    cs_lagr_prefetch_h2d(cell_s, n_cells * sizeof(cs_lnum_t));
+    cs_lagr_prefetch_h2d(d_e, n_cells * sizeof(cs_lnum_t));
+    cs_lagr_prefetch_h2d(order, n * sizeof(cs_lnum_t));
+    cs_lagr_prefetch_h2d(offset, CS_LAGR_N_ATTRIBUTES * sizeof(int));
+    _update_cells_incr(ctx, sc, n_cells, cell_s, d_e, src);
+  }
+
+  if (n_host_cells > 0) {
+    cs_dispatch_context ctx_h;
+    ctx_h.set_use_gpu(false);
+    _update_cells_incr(ctx_h, sc, n_cells, cell_s, h_e, src);
+  }
 
   _stat_dispatch_means_done(sc, ts);
 
+  CS_FREE(h_e);
+  CS_FREE(d_e);
   CS_FREE(offset);
   CS_FREE(order);
   CS_FREE(cell_e);
