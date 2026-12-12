@@ -550,9 +550,9 @@ class Setup:
             Package(name="scotch",
                     description="PT-Scotch",
                     package="scotch",
-                    version="7.0.4",
-                    archive="scotch_7.0.4.tar.gz",
-                    url="https://gitlab.inria.fr/scotch/scotch/-/archive/v7.0.4/%s")
+                    version="7.0.18",
+                    archive="scotch_7.0.18.tar.gz",
+                    url="https://gitlab.inria.fr/scotch/scotch/-/archive/v7.0.18/%s")
         p = self.packages['scotch']
         p.config_opts = "-DBUILD_LIBSCOTCHMETIS=OFF"
         if self.shared:
@@ -936,7 +936,7 @@ Check the setup file and some utilities presence.
             if hdf5.install_dir:
                 config_opts = config_opts + " --with-hdf5=" + hdf5.install_dir
                 med.config_opts += " --with-hdf5=" + hdf5.install_dir
-                cgns.config_opts += " -DCGNS_ENABLE_HDF5=ON -DHD5_DIR=" \
+                cgns.config_opts += " -DCGNS_ENABLE_HDF5=ON -DHDF5_DIR=" \
                     + os.path.join(hdf5.install_dir, "cmake")
                 if os.path.isfile(os.path.join(hdf5.install_dir, 'bin', 'h5pcc')):
                     cgns.config_opts += " -DHDF5_NEED_MPI=TRUE"
