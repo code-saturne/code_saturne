@@ -1000,7 +1000,7 @@ _ale_solve_poisson_legacy(const cs_domain_t *domain,
 
   if (need_solve == 0) {
     bft_printf("Mesh velocity is not computed as the displacement "
-               "is imposed for each vertice (%d)\n", need_solve);
+               "is imposed for each vertex (%d)\n", need_solve);
     cs_array_real_fill_zero(3*n_cells_ext, (cs_real_t *)CS_F_(mesh_u)->val);
     return;
   }

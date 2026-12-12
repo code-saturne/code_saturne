@@ -284,7 +284,8 @@
         Turbulent dissipation buoyant production model
 
         Useful if and only if \ref order =
-        CS_TURB_SECOND_ORDER (\f$R_{ij}-\epsilon\f$ model).
+        CS_TURB_SECOND_ORDER (\f$R_{ij}-\epsilon\f$ model)
+        and for \ref model = CS_TURB_K_EPSILON.
 */
 
 /*----------------------------------------------------------------------------*/
