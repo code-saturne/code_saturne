@@ -7059,11 +7059,12 @@ cs_lagr_integ_track_particles(const cs_real_t  visc_length[],
   cs_real_3_t beta = { 0., 0., 0.};
   cs_real_3_t force_p;
   cs_real_6_t br_gaus;
-  cs_array<cs_real_t> taup(n_phases);
-  cs_array_2d<cs_real_t> tlag(n_phases, 3);
-  cs_array_2d<cs_real_t> piil(n_phases, 3);
-  cs_array_2d<cs_real_t> vagaus(n_phases + 2, 3);
-  cs_array_3d<cs_real_t> bx(n_phases, 3, 3);
+  /* Work arrays of host loops */
+  cs_array<cs_real_t> taup(n_phases, CS_ALLOC_HOST);
+  cs_array_2d<cs_real_t> tlag(n_phases, 3, CS_ALLOC_HOST);
+  cs_array_2d<cs_real_t> piil(n_phases, 3, CS_ALLOC_HOST);
+  cs_array_2d<cs_real_t> vagaus(n_phases + 2, 3, CS_ALLOC_HOST);
+  cs_array_3d<cs_real_t> bx(n_phases, 3, 3, CS_ALLOC_HOST);
 
   int nor = 1;
 

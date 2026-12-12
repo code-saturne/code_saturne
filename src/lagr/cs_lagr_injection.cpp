@@ -154,7 +154,7 @@ _distribute_particles(cs_gnum_t         n_g_particles,
 
   /* Compute local element weight */
 
-  cs_array<cs_real_t> elt_cm_weight(n_elts);
+  cs_array<cs_real_t> elt_cm_weight(n_elts, CS_ALLOC_HOST);
 
   if (elt_id != nullptr) {
     if (elt_profile != nullptr) {
@@ -971,7 +971,7 @@ cs_lagr_injection(int        time_id,
      ------------------------ */
 
   cs_lnum_t n_elts_m = cs::max(mesh->n_b_faces, mesh->n_cells);
-  cs_array<cs_lnum_t> elt_particle_idx(n_elts_m+1);
+  cs_array<cs_lnum_t> elt_particle_idx(n_elts_m+1, CS_ALLOC_HOST);
 
   /* Loop in injection type (boundary, volume) */
 

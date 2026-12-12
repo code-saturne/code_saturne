@@ -693,6 +693,7 @@ cs_lagr_new_particle_init(const cs_lnum_t                 particle_range[2],
 
   const cs_real_t *cval_h = nullptr, *cval_t = nullptr, *cval_t_l = nullptr;
   cs_array<cs_real_t> _cval_t;
+  _cval_t.set_alloc_mode(CS_ALLOC_HOST);
 
   cs_real_t tscl_shift = 0;
 
@@ -773,11 +774,15 @@ cs_lagr_new_particle_init(const cs_lnum_t                 particle_range[2],
 
   /* Random draws and computation of particle characteristic times */
 
-  cs_array_3d<cs_real_t> vagaus(n_phases, n, 3);
+  /* Work arrays of host loops */
+  cs_array_3d<cs_real_t> vagaus(n_phases, n, 3, CS_ALLOC_HOST);
   cs_array<cs_real_t> temp_vagaus;
+  temp_vagaus.set_alloc_mode(CS_ALLOC_HOST);
 
   cs_array_2d<cs_real_t> temp_vel_fluc_coef;
+  temp_vel_fluc_coef.set_alloc_mode(CS_ALLOC_HOST);
   cs_array<cs_real_t> var_temp_corel_coef;
+  var_temp_corel_coef.set_alloc_mode(CS_ALLOC_HOST);
 
   for (int phase_id = 0; phase_id < n_phases; phase_id++) {
     if (cs_glob_lagr_model->idistu == 1 && n > 0) {
