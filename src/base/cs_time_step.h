@@ -201,6 +201,20 @@ void
 cs_time_step_define_t_max(double  t_max);
 
 /*----------------------------------------------------------------------------
+ * Define time step number limit.
+ *
+ * Contrary to cs_time_step_define_nt_max, this call does not increase
+ * the original n_max value, and does not reset the physical time limit,
+ * so whichever limit is reached firs will end the computation.
+ *
+ * parameters:
+ *   nt_limit <-- maximum time step number (ignored if negative)
+ *----------------------------------------------------------------------------*/
+
+void
+cs_time_step_define_nt_limit(int  nt_limit);
+
+/*----------------------------------------------------------------------------
  * Set time values from previous (usually restarted) calculations
  *
  * parameters:

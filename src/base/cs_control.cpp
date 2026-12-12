@@ -1706,8 +1706,6 @@ _parse_control_buffer(const char          *name,
 {
   size_t retval = 0;
 
-  int nt_max;
-
   char *s;
   char *cur_line = buffer, *next_line = nullptr;
   const cs_time_step_t  *ts = cs_glob_time_step;
@@ -1775,7 +1773,8 @@ _parse_control_buffer(const char          *name,
     /* Calculation end options
        default with no keyword; max_time_step */
 
-    nt_max = -1;
+    int nt_max = -1, nt_limit = -1;
+
     if (sscanf(s, "%i", &nt_max) > 0)
       nt_max = cs::max(nt_max, 0);
     else if (strncmp(s, "max_time_step ", 14) == 0) {
@@ -1785,13 +1784,8 @@ _parse_control_buffer(const char          *name,
     }
     else if (strncmp(s, "time_step_limit ", 16) == 0) {
       if (_read_next_int(cur_line, const_cast<const char **>(&s),
-                         &nt_max) > 0) {
-        nt_max = cs::max(nt_max, 0);
-        if (ts->nt_max > -1)
-          nt_max = cs::min(nt_max + ts->nt_prev, ts->nt_max);
-        else
-          nt_max = nt_max + ts->nt_prev;
-      }
+                         &nt_limit) <= 0)
+        nt_limit = -1;  // reset in case of parsing error
     }
 
     if (nt_max > -1) {
@@ -1799,6 +1793,11 @@ _parse_control_buffer(const char          *name,
       cs_time_step_define_nt_max(nt_max);
       bft_printf("  %-32s %12d (%s %d)\n",
                  "max_time_step", ts->nt_max, _("current:"), ts->nt_cur);
+    }
+    if (nt_limit > -1) {
+      cs_time_step_define_nt_limit(nt_limit);
+      bft_printf("  %-32s %12d (%s %d)\n",
+                 "time_step_limit", ts->nt_max, _("current:"), ts->nt_cur);
     }
     else if (strncmp(s, "max_time_value ", 15) == 0) {
       double t_max;

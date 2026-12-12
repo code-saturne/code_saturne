@@ -399,6 +399,31 @@ cs_time_step_define_t_max(double  t_max)
 
 /*----------------------------------------------------------------------------*/
 /*!
+ * \brief Define time step number limit.
+ *
+ * Contrary to cs_time_step_define_nt_max, this call does not increase
+ * the original n_max value, and does not reset the physical time limit,
+ * so whichever limit is reached firs will end the computation.
+ *
+ * \param[in]  nt_limit  maximum time step number (ignored if negative)
+ */
+/*----------------------------------------------------------------------------*/
+
+void
+cs_time_step_define_nt_limit(int  nt_limit)
+{
+  if (nt_limit > -1) {
+    if (_time_step.nt_max > -1) {
+      if (nt_limit < _time_step.nt_max)
+        _time_step.nt_max = nt_limit;
+    }
+    else
+      _time_step.nt_max = nt_limit;
+  }
+}
+
+/*----------------------------------------------------------------------------*/
+/*!
  * \brief Set time values from previous (usually restarted) calculations
  *
  * \param[in]  nt_prev  previous time step number
