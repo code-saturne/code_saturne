@@ -281,8 +281,6 @@ static int  _n_lagr_moments_max = 0;
 static int  _n_lagr_mesh_stats = 0;
 static int  _n_lagr_mesh_stats_max = 0;
 
-static double _t_prev_iter = 0.;
-
 /* Indicator per stats group */
 static bool _is_active[CS_LAGR_STAT_GROUP_N_GROUPS] = {false, false};
 
@@ -1936,9 +1934,6 @@ _cs_lagr_moment_restart_read(void)
 
   /* Initialize */
 
-  const cs_time_step_t  *ts = cs_glob_time_step;
-  _t_prev_iter = ts->t_prev;
-
   static cs_restart_t  *cs_lag_stat_restart = nullptr;
 
   char const *ficsui = "lagrangian_stats.csc";
@@ -2081,6 +2076,7 @@ _init_events_attribute(void)
  * \param[in]  location_id  associated mesh location id
  * \param[in]  nt_start     starting time step
  * \param[in]  t_start      starting time
+ * \param[in]  allow_reset  allow reset of unsteady statistics
  * \param[in]  prev_wa_id   previous weight accumulator id, or -1
  *
  * \return id of matching time accumulator
@@ -2097,13 +2093,14 @@ _find_or_add_wa(cs_lagr_moment_p_data_t  *p_data_func,
                 int                       location_id,
                 int                       nt_start,
                 double                    t_start,
+                int                       allow_reset,
                 int                       prev_wa_id)
 {
   int wa_id = -1;
   int _nt_start = nt_start;
   double _t_start = t_start;
 
-  int _allow_reset = (nt_start == 0) ? 1 : 0;
+  int _allow_reset = allow_reset;
 
   cs_lagr_moment_wa_t *mwa = nullptr;
 
@@ -2115,7 +2112,9 @@ _find_or_add_wa(cs_lagr_moment_p_data_t  *p_data_func,
   if (_t_start < 0. && _nt_start < 0)
     _nt_start = 0;
 
-  if (nt_start >= 0)
+  /* Start time restored from checkpoint is kept */
+
+  if (nt_start >= 0 && prev_wa_id < 0)
     _t_start = -1.;
 
   /* Check if this accumulator is already defined */
@@ -2704,7 +2703,7 @@ _cs_lagr_stat_reset_unsteady(cs_lagr_stat_group_t   stat_group,
     if (mwa->group == stat_group && mwa->allow_reset) {
 
       mwa->nt_start = ts->nt_cur;
-      mwa->t_start = ts->t_prev;
+      mwa->t_start = ts->t_cur - ts->dt[0];
 
       mwa->val0 = 0;
 
@@ -3453,6 +3452,7 @@ _stat_moment_define(const char                *name,
                                     wa_location_id,
                                     _nt_start,
                                     _t_start,
+                                    (nt_start == 0) ? 1 : 0,
                                     prev_wa_id);
 
   /* Check for possible previous definition */
@@ -4919,6 +4919,7 @@ cs_lagr_stat_accumulator_define(const char                *name,
                                     wa_location_id,
                                     _nt_start,
                                     _t_start,
+                                    (nt_start == 0) ? 1 : 0,
                                     prev_wa_id);
 
   /* Ensure matching field exists and has appropriate settings */
@@ -5565,7 +5566,11 @@ cs_lagr_stat_prepare(void)
           && ts->nt_cur <= cs_glob_lagr_stat_options->nstist))
     reset_stats = true;
 
-  /* Determine when weight accumulators become active */
+  /* Determine when weight accumulators become active
+     (an accumulation starting at the current time step starts at the
+     beginning of this time step; ts->t_prev is the restart time) */
+
+  const double t_step_start = ts->t_cur - ts->dt[0];
 
   for (int i = 0; i < _n_lagr_moments_wa; i++) {
     cs_lagr_moment_wa_t *mwa = _lagr_moments_wa + i;
@@ -5573,13 +5578,13 @@ cs_lagr_stat_prepare(void)
     if (   mwa->nt_start == 0
         && cs_glob_lagr_stat_options->idstnt <= ts->nt_cur) {
       mwa->nt_start = ts->nt_cur;
-      mwa->t_start = ts->t_prev;
+      mwa->t_start = t_step_start;
     }
     else if (mwa->t_start < 0. && mwa->nt_start <= ts->nt_cur) {
       if (mwa->nt_start <= ts->nt_prev)
         mwa->t_start = ts->t_prev;
       else
-        mwa->t_start = ts->t_cur;
+        mwa->t_start = t_step_start;
     }
     else if (mwa->nt_start < 0 && mwa->t_start <= ts->t_cur)
       mwa->nt_start = ts->nt_cur;
@@ -5741,8 +5746,6 @@ cs_lagr_stat_update_event(cs_lagr_event_set_t   *events,
   cs_lagr_particle_set_t& p_set = cs_lagr_get_particle_set_ref();
   const cs_real_t *dt_val = _dt_val();
   cs_lnum_t dt_mult = (cs_glob_time_step->is_local) ? 1 : 0;
-
-  _t_prev_iter = ts->t_prev;
 
   /* First, update mesh-based statistics */
 

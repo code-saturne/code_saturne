@@ -505,7 +505,8 @@ cs_lagr_options_definition(int         is_restart,
 
   if (cs_glob_lagr_stat_options->isuist > 0) {
     if (cs_glob_time_step->nt_prev > 0) {
-      if (!cs_file_isreg("restart/lagrangian_stats")) {
+      if (   !cs_file_isreg("restart/lagrangian_stats")
+          && !cs_file_isreg("restart/lagrangian_stats.csc")) {
         cs_parameter_error_behavior_t err_type = CS_WARNING;
         if (cs_glob_lagr_stat_options->isuist > 1) {
           err_type = CS_ABORT_DELAYED;
