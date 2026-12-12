@@ -3,6 +3,9 @@ Release 9.0.3 (unreleased)
 
 ### Bug fixes:
 
+- Lagrangian module: fix statistics starting after the first time step or
+  which are restarted.
+
 - Fix memory leak in medcoupling remapper calls.
 
 - Fix formulae in dynamic Smagorinsky modeling (broken since v7.2.0).
