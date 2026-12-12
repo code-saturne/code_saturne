@@ -66,12 +66,15 @@
 /*----------------------------------------------------------------------------*/
 
 void
-cs_rad_transfer_adf08(const cs_real_t  pco2[],
-                      const cs_real_t  ph2o[],
-                      const cs_real_t  teloc[],
-                      cs_real_t        kloc[],
-                      cs_real_t        aloc[],
-                      cs_real_t        alocb[]);
+cs_rad_transfer_adf08
+(
+  const cs_real_t        pco2[],
+  const cs_real_t        ph2o[],
+  const cs_real_t        teloc[],
+  cs_span_2d<cs_real_t>& kloc,
+  cs_span_2d<cs_real_t>& aloc,
+  cs_span_2d<cs_real_t>& alocb
+);
 
 /*----------------------------------------------------------------------------*/
 /*!
@@ -88,12 +91,15 @@ cs_rad_transfer_adf08(const cs_real_t  pco2[],
 /*----------------------------------------------------------------------------*/
 
 void
-cs_rad_transfer_adf50(const cs_real_t  pco2[],
-                      const cs_real_t  ph2o[],
-                      const cs_real_t  teloc[],
-                      cs_real_t        kloc[],
-                      cs_real_t        aloc[],
-                      cs_real_t        alocb[]);
+cs_rad_transfer_adf50
+(
+  const cs_real_t        pco2[],
+  const cs_real_t        ph2o[],
+  const cs_real_t        teloc[],
+  cs_span_2d<cs_real_t>& kloc,
+  cs_span_2d<cs_real_t>& aloc,
+  cs_span_2d<cs_real_t>& alocb
+);
 
 /*----------------------------------------------------------------------------*/
 

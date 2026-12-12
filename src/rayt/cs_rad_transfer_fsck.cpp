@@ -884,12 +884,15 @@ _interpolation4d(cs_real_t trad,
 /*----------------------------------------------------------------------------*/
 
 void
-cs_rad_transfer_fsck(const cs_real_t  *restrict pco2,
-                     const cs_real_t  *restrict ph2o,
-                     const cs_real_t  *restrict teloc,
-                     cs_real_t        *restrict kloc,
-                     cs_real_t        *restrict aloc,
-                     cs_real_t        *restrict alocb)
+cs_rad_transfer_fsck
+(
+  const cs_real_t  *restrict pco2,
+  const cs_real_t  *restrict ph2o,
+  const cs_real_t  *restrict teloc,
+  cs_span_2d<cs_real_t>& kloc,
+  cs_span_2d<cs_real_t>& aloc,
+  cs_span_2d<cs_real_t>& alocb
+)
 {
   /* Initialization */
 
@@ -1187,7 +1190,7 @@ cs_rad_transfer_fsck(const cs_real_t  *restrict pco2,
                     gq,
                     kloctmp);
     for (int i = 0; i < cs_glob_rad_transfer_params->nwsgg; i++)
-      kloc[i * cs_glob_mesh->n_cells + iel] = kloctmp[i];
+      kloc(i, iel) = kloctmp[i];
 
     /* Determination of the local weights */
     for (int i = 0; i < ng; i++) {
@@ -1224,7 +1227,7 @@ cs_rad_transfer_fsck(const cs_real_t  *restrict pco2,
                     gq,
                     ag);
     for (int i = 0; i < cs_glob_rad_transfer_params->nwsgg; i++)
-      aloc[i * cs_glob_mesh->n_cells + iel] = ag[i];
+      aloc(i, iel) = ag[i];
 
   }
 
@@ -1258,7 +1261,7 @@ cs_rad_transfer_fsck(const cs_real_t  *restrict pco2,
                     gq,
                     aw);
     for (int i = 0; i < cs_glob_rad_transfer_params->nwsgg; i++)
-      alocb[i * cs_glob_mesh->n_b_faces + ifac] = aw[i];
+      alocb(i, ifac) = aw[i];
   }
 
   /* free memory */

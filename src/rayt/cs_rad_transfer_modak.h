@@ -66,11 +66,14 @@
 /*----------------------------------------------------------------------------*/
 
 void
-cs_rad_transfer_modak(cs_real_t        ck[],
-                      const cs_real_t  pco2[],
-                      const cs_real_t  ph2o[],
-                      const cs_real_t  fv[],
-                      const cs_real_t  temp[]);
+cs_rad_transfer_modak
+(
+  cs_real_t        ck[],
+  const cs_real_t  pco2[],
+  const cs_real_t  ph2o[],
+  const cs_real_t  fv[],
+  const cs_real_t  temp[]
+);
 
 /*----------------------------------------------------------------------------*/
 

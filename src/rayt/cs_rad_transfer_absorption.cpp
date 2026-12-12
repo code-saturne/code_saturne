@@ -116,11 +116,14 @@
 /*----------------------------------------------------------------------------*/
 
 void
-cs_rad_transfer_absorption(const cs_real_t  tempk[],
-                           cs_real_t        cpro_cak0[],
-                           cs_real_t        kgas[],
-                           cs_real_t        agas[],
-                           cs_real_t        agasb[])
+cs_rad_transfer_absorption
+(
+  const cs_real_t  tempk[],
+  cs_real_t        cpro_cak0[],
+  cs_span_2d<cs_real_t>& kgas,
+  cs_span_2d<cs_real_t>& agas,
+  cs_span_2d<cs_real_t>& agasb
+)
 {
   cs_array<cs_real_t> w1;
   cs_array<cs_real_t> w2;
@@ -402,10 +405,13 @@ cs_rad_transfer_absorption(const cs_real_t  tempk[],
 /*----------------------------------------------------------------------------*/
 
 void
-cs_rad_transfer_rcfsk_absorption(const cs_real_t  tempk[],
-                                 cs_real_t        kgas[],
-                                 cs_real_t        agas[],
-                                 cs_real_t        agasb[])
+cs_rad_transfer_rcfsk_absorption
+(
+  const cs_real_t  tempk[],
+  cs_span_2d<cs_real_t>& kgas,
+  cs_span_2d<cs_real_t>& agas,
+  cs_span_2d<cs_real_t>& agasb
+)
 {
   const cs_mesh_t *m           = cs_glob_mesh;
   const int        n_cells     = m->n_cells;
@@ -485,7 +491,10 @@ cs_rad_transfer_rcfsk_absorption(const cs_real_t  tempk[],
 /*----------------------------------------------------------------------------*/
 
 void
-cs_rad_transfer_absorption_check_p1(const cs_real_t  cpro_cak[])
+cs_rad_transfer_absorption_check_p1
+(
+  const cs_real_t  cpro_cak[]
+)
 {
   const cs_mesh_t *m = cs_glob_mesh;
   const cs_lnum_t n_cells = m->n_cells;

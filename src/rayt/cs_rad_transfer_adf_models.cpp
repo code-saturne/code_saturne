@@ -152,12 +152,15 @@ _line_to_array(FILE      *radfile,
 /*----------------------------------------------------------------------------*/
 
 void
-cs_rad_transfer_adf08(const cs_real_t  pco2[],
-                      const cs_real_t  ph2o[],
-                      const cs_real_t  teloc[],
-                      cs_real_t        kloc[],
-                      cs_real_t        aloc[],
-                      cs_real_t        alocb[])
+cs_rad_transfer_adf08
+(
+  const cs_real_t  pco2[],
+  const cs_real_t  ph2o[],
+  const cs_real_t  teloc[],
+  cs_span_2d<cs_real_t>& kloc,
+  cs_span_2d<cs_real_t>& aloc,
+  cs_span_2d<cs_real_t>& alocb
+)
 {
   cs_lnum_t nfabor = cs_glob_mesh->n_b_faces;
   cs_lnum_t ncells = cs_glob_mesh->n_cells;
@@ -329,11 +332,11 @@ cs_rad_transfer_adf08(const cs_real_t  pco2[],
                        + rt * rx
                          * ksto2[i + (ix + 1) * nwsgg + (it + 1) * nysto * nwsgg];
 
-      kloc[iel + i * ncells] =  pco2[iel] * kmloc * 100.0
-                              * (cs_glob_fluid_properties->p0 / 100000.0);
+      kloc(i, iel) = pco2[iel] * kmloc * 100.0
+                   * (cs_glob_fluid_properties->p0 / 100000.0);
 
       /* Local radiation coefficient of the i-th grey gas    */
-      aloc[iel + i * ncells]
+      aloc(i, iel)
         =   (1.0 - rt) * (1.0 - rx) * asto[i + ix * nwsgg + it * nysto * nwsgg]
           + (1.0 - rt) * (rx) * asto[i + (ix + 1) * nwsgg + it * nysto * nwsgg]
           + rt * (1.0 - rx) * asto[i + ix * nysto + (it + 1) * nysto * nwsgg]
@@ -387,7 +390,7 @@ cs_rad_transfer_adf08(const cs_real_t  pco2[],
     /* Absortion Coefficient     */
 
     for (int i = 0; i < nwsgg; i++)
-      alocb[ifac + i * nfabor]
+      alocb(i, ifac)
         =   (1.0 - rt) * (1.0 - rx) * asto[i + ix * nwsgg + it * nysto * nwsgg]
           + (1.0 - rt) * rx * asto[i + (ix + 1) * nwsgg + it * nysto * nwsgg]
           + rt * (1.0 - rx) * asto[i + ix * nwsgg + (it + 1) * nysto * nwsgg]
@@ -420,12 +423,15 @@ cs_rad_transfer_adf08(const cs_real_t  pco2[],
 /*----------------------------------------------------------------------------*/
 
 void
-cs_rad_transfer_adf50(const cs_real_t  pco2[],
-                      const cs_real_t  ph2o[],
-                      const cs_real_t  teloc[],
-                      cs_real_t        kloc[],
-                      cs_real_t        aloc[],
-                      cs_real_t        alocb[])
+cs_rad_transfer_adf50
+(
+  const cs_real_t  pco2[],
+  const cs_real_t  ph2o[],
+  const cs_real_t  teloc[],
+  cs_span_2d<cs_real_t>& kloc,
+  cs_span_2d<cs_real_t>& aloc,
+  cs_span_2d<cs_real_t>& alocb
+)
 {
   cs_lnum_t nfabor = cs_glob_mesh->n_b_faces;
   cs_lnum_t ncells = cs_glob_mesh->n_cells;
@@ -600,11 +606,11 @@ cs_rad_transfer_adf50(const cs_real_t  pco2[],
                          +  rt * rx
                           * ksto2[i + (ix + 1) * nwsgg + (it + 1) * nxh2osto * nwsgg];
 
-      kloc[iel + i * ncells] =  (pco2[iel] * kco2loc + ph2o[iel] * kh2oloc) * 100.0
-                              * (cs_glob_fluid_properties->p0 / 100000.0);
+      kloc(i, iel) =  (pco2[iel] * kco2loc + ph2o[iel] * kh2oloc) * 100.0
+                    * (cs_glob_fluid_properties->p0 / 100000.0);
 
       /* Local radiation coefficient of the i-th grey gas */
-      aloc[iel + i * ncells] =   (1.0 - rt) * (1.0 - rx)
+      aloc(i, iel) =   (1.0 - rt) * (1.0 - rx)
                                * asto[i + ix * nwsgg + it * nxh2osto * nwsgg]
                               +  (1.0 - rt) * (rx)
                                * asto[i + (ix + 1) * nwsgg + it * nxh2osto * nwsgg]
@@ -657,7 +663,7 @@ cs_rad_transfer_adf50(const cs_real_t  pco2[],
     /* Absortion Coefficient     */
 
     for (int i = 0; i < nwsgg; i++) {
-      alocb[ifac + i * nfabor]
+      alocb(i, ifac)
         =      (1.0 - rt) * (1.0 - rx)
              * asto[i + ix*nwsgg + it*nxh2osto*nwsgg]
           +    (1.0 - rt) * rx

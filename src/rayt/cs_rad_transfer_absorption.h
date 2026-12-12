@@ -63,11 +63,14 @@
 /*----------------------------------------------------------------------------*/
 
 void
-cs_rad_transfer_absorption(const cs_real_t  tempk[],
-                           cs_real_t        cpro_cak0[],
-                           cs_real_t        kgas[],
-                           cs_real_t        agas[],
-                           cs_real_t        agasb[]);
+cs_rad_transfer_absorption
+(
+  const cs_real_t        tempk[],
+  cs_real_t              cpro_cak0[],
+  cs_span_2d<cs_real_t>& kgas,
+  cs_span_2d<cs_real_t>& agas,
+  cs_span_2d<cs_real_t>& agasb
+);
 
 /*----------------------------------------------------------------------------*/
 /*!
@@ -85,10 +88,13 @@ cs_rad_transfer_absorption(const cs_real_t  tempk[],
 /*----------------------------------------------------------------------------*/
 
 void
-cs_rad_transfer_rcfsk_absorption(const cs_real_t  tempk[],
-                                 cs_real_t        kgas[],
-                                 cs_real_t        agas[],
-                                 cs_real_t        agasb[]);
+cs_rad_transfer_rcfsk_absorption
+(
+  const cs_real_t        tempk[],
+  cs_span_2d<cs_real_t>& kgas,
+  cs_span_2d<cs_real_t>& agas,
+  cs_span_2d<cs_real_t>& agasb
+);
 
 /*----------------------------------------------------------------------------*/
 /*!

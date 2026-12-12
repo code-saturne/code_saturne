@@ -428,13 +428,16 @@ _interpolation4d_rcfsk(int       val_cal,
 /*----------------------------------------------------------------------------*/
 
 void
-cs_rad_transfer_rcfsk(const cs_real_t  *restrict pco2,
-                      const cs_real_t  *restrict ph2o,
-                      const cs_real_t  *restrict fvsloc,
-                      const cs_real_t  *restrict teloc,
-                      cs_real_t        *restrict kloc,
-                      cs_real_t        *restrict aloc,
-                      cs_real_t        *restrict alocb)
+cs_rad_transfer_rcfsk
+(
+  const cs_real_t  *restrict pco2,
+  const cs_real_t  *restrict ph2o,
+  const cs_real_t  *restrict fvsloc,
+  const cs_real_t  *restrict teloc,
+  cs_span_2d<cs_real_t>& kloc,
+  cs_span_2d<cs_real_t>& aloc,
+  cs_span_2d<cs_real_t>& alocb
+)
 {
   ipass_rcfsk++;
   if (ipass_rcfsk == 1) { /* Read parameters files */
@@ -512,8 +515,8 @@ cs_rad_transfer_rcfsk(const cs_real_t  *restrict pco2,
     _interpolation4d_rcfsk(1, tloc, xco2loc, xh2oloc, sootloc, agfsk);
 
     for (int i = 0; i < cs_glob_rad_transfer_params->nwsgg; i++) {
-      kloc[i * cs_glob_mesh->n_cells + iel] = kgfsk[i];
-      aloc[i * cs_glob_mesh->n_cells + iel] = agfsk[i];
+      kloc(i, iel) = kgfsk[i];
+      aloc(i, iel) = agfsk[i];
     }
   }
 
@@ -537,7 +540,7 @@ cs_rad_transfer_rcfsk(const cs_real_t  *restrict pco2,
     _interpolation4d_rcfsk(1, tbord, xco2loc, xh2oloc, sootloc, agb);
 
     for (int i = 0; i < cs_glob_rad_transfer_params->nwsgg; i++) {
-      alocb[i * cs_glob_mesh->n_b_faces + ifac] = agb[i];
+      alocb(i, ifac) = agb[i];
     }
   }
 
