@@ -4911,6 +4911,10 @@ _integ_sde_dispatch(const cs_lagr_car_context_t  &car_ctx,
 
   cs_dispatch_context ctx;
   ctx.set_use_gpu(cs_glob_lagr_time_scheme->particles_on_device > 0);
+#if defined(__CUDACC__)
+  /* Register-heavy kernel: smaller blocks raise the occupancy */
+  ctx.set_cuda_grid(-1, 128);
+#endif
 
   /* The contexts exceed the kernel parameter space: pass them through
      device-accessible memory */
@@ -6691,6 +6695,11 @@ _cw_dispatch(cs_lagr_particle_set_t       &p_set,
 
   cs_dispatch_context ctx;
   ctx.set_use_gpu(cs_glob_lagr_time_scheme->particles_on_device > 0);
+#if defined(__CUDACC__)
+  /* Register-heavy kernel with uneven work per particle: smaller blocks
+     balance the load better at the same occupancy */
+  ctx.set_cuda_grid(-1, 128);
+#endif
 
   /* The contexts exceed the kernel parameter space: pass them through
      device-accessible memory */
