@@ -287,12 +287,6 @@ typedef struct cs_turb_rans_model_t {
    */
   int    has_yap_term {0};
 
-  /*! For k-epsilon, clip gk in epsilon equation (only for k-epsilon)
-   *  - 1: clip gk when < 0 (default)
-   *  - 0: always add buoyant production
-   */
-  int    ke_clip_gk {1};
-
   /*! partially coupled version of k-epsilon (only for iturb=20)
    *  - 1: true (default)
    *  - 0: false
@@ -381,7 +375,7 @@ typedef struct cs_turb_rans_model_t {
 
   /*! Turbulent dissipation buoyant production model
    * 0: Default: Production term clipped to 0
-   * 1: For EM-RSM
+   * 1: Always add buoyant production (for EM-RSM and k-epsilon)
    */
   int    dissip_buo_mdl {0};
 

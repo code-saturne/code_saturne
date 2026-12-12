@@ -1450,7 +1450,7 @@ cs_turbulence_ke(int              phase_id,
 
     /* Stores the production terms for the k-epsilon coupling option */
     if (model == CS_TURB_K_EPSILON) {
-      if (cs_glob_turb_rans_model->ke_clip_gk) {
+      if (cs_glob_turb_rans_model->dissip_buo_mdl == 0) {
         ctx.parallel_for(n_cells, [=] CS_F_HOST_DEVICE (cs_lnum_t c_id) {
           prdtke[c_id] = prodk[c_id] + gk[c_id];
           // Note: only to be consistent with previous formulation
