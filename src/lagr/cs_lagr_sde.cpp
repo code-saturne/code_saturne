@@ -1138,6 +1138,9 @@ cs_lagr_sde_context(void)
   c.molecular_diffusion = cs_glob_lagr_model->molecular_diffusion_position;
   c.sc_molecular = cs_glob_lagr_model->sc_molecular;
 
+  /* Cooling tower droplet model */
+  c.ctwr = (cs_glob_lagr_model->physical_model == CS_LAGR_PHYS_CTWR);
+
   /* Change of reference frame only available for these shape models */
 
   if (   !c.visc_noise

@@ -30,6 +30,7 @@
 #include "base/cs_defs.h"
 #include "base/cs_mdspan.h"
 #include "base/cs_random.h"
+#include "atmo/cs_air_props.h"
 #include "lagr/cs_lagr.h"
 #include "lagr/cs_lagr_particle.h"
 
@@ -94,6 +95,34 @@ struct sde_context {
   /* Molecular diffusion of particle positions */
   bool                   molecular_diffusion;
   cs_real_t              sc_molecular;       /* molecular Schmidt number */
+
+  /* Cooling tower droplet model (non cell-wise device loops) */
+  bool                   ctwr;
+
+};
+
+/* Cooling tower droplet model: properties and carrier fields needed by
+   cs::lagr::sde_ctwr (built by cs_lagr_sde_model_ctwr_context) */
+
+struct ctwr_context {
+
+  cs_air_fluid_props_t   air;                /* air properties */
+  cs_real_t              p0;                 /* reference pressure */
+  cs_real_t              epzero;             /* small value */
+  bool                   poppe;              /* Poppe evaporation model
+                                                (Merkel otherwise) */
+  bool                   microphysics;       /* Lagrangian microphysics */
+  cs_real_t              bulk_d_max;         /* bulk droplet diameter */
+
+  const cs_real_t       *x;                  /* humidity, or nullptr */
+  const cs_real_t       *x_s;                /* saturated humidity, or
+                                                nullptr */
+  const cs_real_t       *qw;                 /* total water, if no x */
+  const cs_real_t       *ql;                 /* liquid water, or nullptr */
+  const cs_real_t       *tc;                 /* real temperature, or
+                                                nullptr */
+  const cs_real_t       *rho_f;              /* carrier density */
+  const cs_real_t       *mu_f;               /* carrier viscosity */
 
 };
 

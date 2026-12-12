@@ -4712,18 +4712,29 @@ _finalize_displacement(cs_lagr_particle_set_t &p_set)
 /*----------------------------------------------------------------------------
  * Check whether the physical model is available in device loops: thermal
  * model with the temperature seen, the particle temperature (without
- * radiative transfer), diameter and mass equations.
+ * radiative transfer), diameter and mass equations; cooling tower droplet
+ * model with the non cell-wise scheme, without deposition (the water vapour
+ * budget of a cell is consumed by its droplets in particle order).
  *----------------------------------------------------------------------------*/
 
 static bool
-_thermal_model_on_device(void)
+_physical_model_on_device(void)
 {
   const cs_lagr_specific_physics_t *sp = cs_glob_lagr_specific_physics;
+  const cs_lagr_model_t *lagr_model = cs_glob_lagr_model;
 
-  return (   cs_glob_lagr_model->physical_model == CS_LAGR_PHYS_HEAT
-          && (   sp->solve_temperature == 0
-              || cs_glob_lagr_extra_module->radiative_model == 0)
-          && cs_glob_lagr_extra_module->temperature != nullptr);
+  if (cs_glob_lagr_extra_module->temperature == nullptr)
+    return false;
+
+  if (lagr_model->physical_model == CS_LAGR_PHYS_HEAT)
+    return (   sp->solve_temperature == 0
+            || cs_glob_lagr_extra_module->radiative_model == 0);
+
+  else if (lagr_model->physical_model == CS_LAGR_PHYS_CTWR)
+    return (   cs_glob_lagr_time_scheme->cell_wise_integ == 0
+            && lagr_model->deposition == 0);
+
+  return false;
 }
 
 /*----------------------------------------------------------------------------
@@ -4747,9 +4758,94 @@ _sde_dispatch_is_available(void)
           && lagr_model->cs_used == 1
           && lagr_model->shape == CS_LAGR_SHAPE_SPHERE_MODEL
           && (   lagr_model->physical_model == CS_LAGR_PHYS_OFF
-              || _thermal_model_on_device())
+              || _physical_model_on_device())
           && !(   lagr_model->molecular_diffusion_position
                && lagr_model->deposition > 0));
+}
+
+/*----------------------------------------------------------------------------
+ * Integrate the cooling tower droplet model (non cell-wise scheme) in a
+ * dispatch loop over cells, each cell processing its droplets in particle
+ * order (same result as cs_lagr_sde_model called for each particle, the
+ * water vapour budget of a cell being shared by its droplets).
+ *
+ * parameters:
+ *   ctx  <-> dispatch context
+ *   pv   <-- particle view
+ *   dtp  <-- Lagrangian time step
+ *----------------------------------------------------------------------------*/
+
+static void
+_sde_ctwr_dispatch(cs_dispatch_context            &ctx,
+                   const cs::lagr::particle_view  &pv,
+                   cs_real_t                       dtp)
+{
+  CS_PROFILE_FUNC_RANGE();
+
+  const cs_lnum_t n_cells = cs_glob_mesh->n_cells;
+  const cs_lnum_t n_particles = pv.n_particles;
+
+  /* Starting cell of droplets (-1 for fixed particles, not integrated) */
+
+  cs_lnum_t *p_cell = nullptr, *cell_s = nullptr, *cell_e = nullptr;
+  cs_lnum_t *order = nullptr;
+  CS_MALLOC_HD(p_cell, n_particles, cs_lnum_t, cs_alloc_mode);
+  CS_MALLOC_HD(cell_s, n_cells, cs_lnum_t, cs_alloc_mode);
+  CS_MALLOC_HD(cell_e, n_cells, cs_lnum_t, cs_alloc_mode);
+  CS_MALLOC_HD(order, n_particles, cs_lnum_t, cs_alloc_mode);
+
+  ctx.parallel_for(n_particles, [=] CS_F_HOST_DEVICE (cs_lnum_t p_id) {
+    p_cell[p_id] = (pv.flag(p_id, CS_LAGR_PART_FIXED)) ?
+      -1 : pv.cell_id_prev(p_id);
+  });
+  ctx.wait();
+  cs_lagr_prefetch_d2h(p_cell, n_particles * sizeof(cs_lnum_t));
+
+  /* Stable ordering of droplets by cell (on host) */
+
+  for (cs_lnum_t c_id = 0; c_id < n_cells; c_id++)
+    cell_e[c_id] = 0;
+  for (cs_lnum_t p_id = 0; p_id < n_particles; p_id++) {
+    if (p_cell[p_id] > -1)
+      cell_e[p_cell[p_id]] += 1;
+  }
+  cs_lnum_t shift = 0;
+  for (cs_lnum_t c_id = 0; c_id < n_cells; c_id++) {
+    cell_s[c_id] = shift;
+    shift += cell_e[c_id];
+    cell_e[c_id] = cell_s[c_id];
+  }
+  for (cs_lnum_t p_id = 0; p_id < n_particles; p_id++) {
+    const cs_lnum_t c_id = p_cell[p_id];
+    if (c_id > -1) {
+      order[cell_e[c_id]] = p_id;
+      cell_e[c_id] += 1;
+    }
+  }
+
+  cs_lagr_prefetch_h2d(cell_s, n_cells * sizeof(cs_lnum_t));
+  cs_lagr_prefetch_h2d(cell_e, n_cells * sizeof(cs_lnum_t));
+  cs_lagr_prefetch_h2d(order, n_particles * sizeof(cs_lnum_t));
+
+  /* Model context and water vapour budget */
+
+  cs::lagr::ctwr_context *c_ctwr = nullptr;
+  CS_MALLOC_HD(c_ctwr, 1, cs::lagr::ctwr_context, cs_alloc_mode);
+  *c_ctwr = cs_lagr_sde_model_ctwr_context();
+  const cs::lagr::ctwr_context *cc = c_ctwr;
+  cs_real_t *vapour_budget = cs_lagr_sde_model_vapour_budget();
+
+  ctx.parallel_for(n_cells, [=] CS_F_HOST_DEVICE (cs_lnum_t c_id) {
+    for (cs_lnum_t k = cell_s[c_id]; k < cell_e[c_id]; k++)
+      cs::lagr::sde_ctwr(*cc, pv, order[k], dtp, vapour_budget, false);
+  });
+  ctx.wait();
+
+  CS_FREE(c_ctwr);
+  CS_FREE(order);
+  CS_FREE(cell_e);
+  CS_FREE(cell_s);
+  CS_FREE(p_cell);
 }
 
 /*----------------------------------------------------------------------------
@@ -5021,6 +5117,13 @@ _integ_sde_dispatch(const cs_lagr_car_context_t  &car_ctx,
                 "(%ld particles with a non-positive value)."),
               __func__, (long)n_temp_err[0]);
   CS_FREE(n_temp_err);
+
+  /* Cooling tower droplet model: the water vapour budget of a cell is
+     consumed by its droplets in particle order (as in successive calls to
+     cs_lagr_sde_model), so droplets are integrated cell by cell */
+
+  if (c_sde->ctwr)
+    _sde_ctwr_dispatch(ctx, pv, dtp);
 
   _car_ctx->~cs_lagr_car_context_t();
   _sde_ctx->~cs_lagr_sde_context_t();
@@ -5606,7 +5709,7 @@ _track_dispatch_is_available(const cs_lagr_event_set_t  *events)
           && time_scheme->t_order == 1
           && time_scheme->max_perio_or_rank_crossed > 1
           && (   lagr_model->physical_model == CS_LAGR_PHYS_OFF
-              || _thermal_model_on_device())
+              || _physical_model_on_device())
           && events == nullptr
           && cs_glob_lagr_boundary_interactions->has_part_impact_nbr == 0);
 }

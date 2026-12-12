@@ -67,6 +67,7 @@
 #include "lagr/cs_lagr_prototypes.h"
 
 #include "lagr/cs_lagr_sde.h"
+#include "lagr/cs_lagr_sde_priv.h"
 
 #include "base/cs_prototypes.h"
 
@@ -1536,44 +1537,6 @@ _sde_i_coal(cs_lagr_particle_set_t  &p_set,
  *----------------------------------------------------------------------------*/
 
 /*----------------------------------------------------------------------------
- * Compute the Lewis factor used for the evaluation of the heat transfer
- * phase change source terms
- *
- * parameters:
- *   evap_model  <-- Evaporation model: CS_CTWR_POPPE or CS_CTWR_MERKEL
- *   molmassrat  <-- Dry air to water vapor molecular mass ratio
- *   x           <-- Humidity
- *   x_s_tl      <-- Saturation humidity at the temperature of the liquid
- *
- * returns:
- *   xlew        --> Lewis factor
- *----------------------------------------------------------------------------*/
-
-static cs_real_t
-_lewis_factor(const int        evap_model,
-              const cs_real_t  molmassrat,
-              const cs_real_t  x,
-              const cs_real_t  x_s_tl)
-{
-  /* Merkel Model
-     Hypothesis of unity Lewis factor */
-  cs_real_t xlew = 1.;
-
-  if (evap_model == CS_CTWR_POPPE) {
-    /* Poppe evaporation model
-       Compute Lewis factor using Bosnjakovic hypothesis
-       NB: clippings ensuring xi > 1 and xlew > 0 */
-    cs_real_t xi = (molmassrat + x_s_tl)/(molmassrat + cs::min(x, x_s_tl));
-    if ((xi - 1.) < 1.e-15)
-      xlew = pow(0.866,(2./3.));
-    else
-      xlew = pow(0.866,(2./3.))*(xi-1.)/log(xi);
-  }
-
-  return xlew;
-}
-
-/*----------------------------------------------------------------------------
  * Compute the heat and mass tranfer due to evaporation of a single droplet.
  *
  * The mathematical models used to describe these
@@ -1604,338 +1567,19 @@ _sde_i_ct(cs_lagr_particle_set_t  &p_set,
       != bulk_pass)
     return;
 
-  /* Adressing structures of the Lagrangian module */
-  cs_lagr_extra_module_t *extra = cs_glob_lagr_extra_module;
-
-  /* Adressing structures of the cooling tower module */
-  cs_ctwr_option_t              *ct_opt = cs_get_glob_ctwr_option();
-  int                            evap_model= ct_opt->evap_model;
-
-  /* Absolute humidity of the carrier phase, and its value at saturation.
-
-     The cooling tower module carries them as fields. The humid atmosphere
-     model does not: it transports the total water "ym_water" and diagnoses
-     the liquid part in "liquid_water", from which the vapour follows. The
-     droplet closure is therefore usable in a plume computation that has no
-     cooling tower at all. */
-
-  const cs_real_t *x   = nullptr;
-  const cs_real_t *x_s = nullptr;
-  {
-    const cs_field_t *f_x   = cs_field_by_name_try("humidity");
-    const cs_field_t *f_x_s = cs_field_by_name_try("x_s");
-    if (f_x != nullptr)
-      x = f_x->val;
-    if (f_x_s != nullptr)
-      x_s = f_x_s->val;
-  }
-
-  /* User defined air properties of the cooling tower model*/
-  cs_air_fluid_props_t *air_prop = cs_glob_air_props;
-  cs_real_t lambda_h             = air_prop->lambda_h;
-  cs_real_t rho_l                = air_prop->rho_l;
-
-  /* General fluid properties*/
-  const cs_fluid_properties_t *fluid_props = cs_glob_fluid_properties;
-  cs_real_t p0 = fluid_props->p0;
-
-  /* Constant local numerical parameters*/
-  cs_real_t molmassrat = air_prop->molmass_rat;
-
-  /* use previous step for t_order == 1 or prediction step
-   * and current one for correction step */
-  cs_lnum_t cell_id = p_set.attr_n_lnum(p_id, 2-nor, CS_LAGR_CELL_ID);
-  /* Calculating the current particle surface */
-  cs_real_t dia = p_set.diameter_prev(p_id);
-  assert(isfinite(dia));
-  //assert(dia > 0.0);
-  //cs_real_t surf_p = cs_math_pi*cs_math_pow2(dia) * 0.25;
-
-  /* Drop diameter based Reynolds number */
-  const cs_real_t *vel_p
-    = p_set.velocity(p_id);
-  const cs_real_t *vel_s
-    = p_set.velocity_seen(p_id);
-  cs_real_t rho_h = extra->cromf->val[cell_id];
-  cs_real_t mu_h  = extra->viscl->val[cell_id];
-
-  /* local Reynolds number */
-  cs_real_t re_p = rho_h * cs_math_3_distance(vel_p, vel_s) * dia / mu_h;
-
-  /* Prandtl number */
-  /* Local absolute humidity, from the cooling tower fields when present,
-     from the atmospheric total water otherwise. */
-
-  cs_real_t x_c, x_s_c;
-
-  if (x != nullptr && x_s != nullptr) {
-    x_c   = x[cell_id];
-    x_s_c = x_s[cell_id];
-  }
-  else {
-    const cs_field_t *f_qw = cs_field_by_name("ym_water");
-    const cs_field_t *f_ql = cs_field_by_name_try("liquid_water");
-    const cs_field_t *f_tc = cs_field_by_name_try("real_temperature");
-
-    cs_real_t q_v = f_qw->val[cell_id];
-    if (f_ql != nullptr)
-      q_v -= f_ql->val[cell_id];
-    q_v = cs::max(q_v, 0.);
-
-    x_c   = q_v / cs::max(1. - q_v, cs_math_epzero);
-    x_s_c = (f_tc != nullptr) ? cs_air_x_sat(f_tc->val[cell_id], p0) : x_c;
-  }
-
-  cs_real_t cp_h = cs_air_cp_humidair(x_c, x_s_c);
-  cs_real_t pr   = cp_h * mu_h / lambda_h;
-
-  cs_real_t t_l_p
-    = p_set.attr_n_real(p_id, 1, CS_LAGR_TEMPERATURE);
-  cs_real_t x_s_tl = cs_air_x_sat(t_l_p, p0);
-  cs_real_t xlew   = _lewis_factor(evap_model, molmassrat,
-                                   x_c, x_s_tl);
-
-  /* Nusselt number correlations */
-  /* Ranz-Marshall or Hughmark when re_p <= 776.06 && pr <= 250. */
-  cs_real_t nusselt = 2. + 0.6*sqrt(re_p) * cbrt(pr);
-  /* Hughmark when re_p > 776.06 && pr <= 250. */
-  if (re_p > 776.06 && pr <= 250.) {
-    nusselt = 2. + 0.27*pow(re_p, 0.62) * cbrt(pr);
-  }
-
-  /* Integration of droplet diameter and mass
-     ---------------------------------------- */
-
-  /* Droplet diameter */
-
-  cs_real_t mass_p = p_set.mass_prev(p_id);
-
-  // TODO use rho_p instead
-  cs_real_t droplet_dia = cbrt(6.*mass_p/(cs_math_pi * rho_l));
-  p_set.diameter(p_id) = droplet_dia;
-
-  /* Evaporation
-     -------------------------- */
-
-  /* Particle's mass */
-  cs_real_t mass = p_set.mass_prev(p_id);
-
-  /* Vapour diffusion coefficient in the carrier phase */
-  cs_real_t Dv = lambda_h / (rho_h * cp_h * xlew);
-
-  /* Prandtl number */
-  cs_real_t nu_h = mu_h / rho_h;
-  cs_real_t prt = nu_h / Dv;
-
-  /* Sherwood number */
-  cs_real_t sherw = 2. + 0.55 * sqrt(re_p) * cbrt(prt);
-
-  cs_real_t temp_p = p_set.attr_n_real(p_id, 1, CS_LAGR_TEMPERATURE);
-  assert(isfinite(temp_p));
-  assert(temp_p + _tkelvi > 0.0);
-
-  /* Latent heat of vaporisation at the droplet temperature, J/kg, from
-     air_prop->hv0, the latent heat at 0 degC, corrected by Kirchhoff's
-     relation L_v(T) = hv0 + (cp_v - cp_l) T.
-
-     The constant 2.263e6 J/kg used previously is the latent heat near the
-     boiling point: 6 to 10% too low over the 0-40 degC range of a cloud
-     droplet. hv0 alone would be exact at 0 degC but drift to +4% at
-     40 degC, whereas the expression below stays within 0.1%. */
-
-  const cs_real_t lv
-    = air_prop->hv0 + (air_prop->cp_v - air_prop->cp_l) * temp_p;
-
-  /* Vapor mass fractions around the droplet
-     --------------------------------------- */
-
-  /* Surface value, assuming thermodynamic equilibrium at the liquid/vapor
-     interface. x_s_tl is the absolute humidity at saturation for the droplet
-     temperature, so that
-       y_v^s = x_s / (1 + x_s)
-             = M_v x_v,s / [M_v x_v,s + M_f (1 - x_v,s)],
-     which is the exact conversion of the saturation mole fraction
-     x_v,s = e_s(T_p) / P_a into a mass fraction (M_v / M_f = 0.622 in the
-     dilute limit).
-
-     NB: the former closure used a M_v / (M_f + M_v) = 0.384 prefactor, which
-     would only hold for an equimolar mixture, together with a
-     Clausius-Clapeyron relation at constant L_v anchored at the boiling
-     point. Both errors underestimated y_v^s (by 22 to 34% between 10 and
-     40 degrees C) and, combined with the 1/3 rule removed below, reversed
-     the sign of the mass transfer above about 70% relative humidity. */
-
-  cs_real_t y_v_s = x_s_tl / (1. + x_s_tl);
-
-  /* Far field value, from the absolute humidity of the carrier phase */
-  cs_real_t y_v_far = x_c / (1.0 + x_c);
-
-  /* Spalding mass transfer number (Abramzon and Sirignano 1989)
-       B_M = (y_v^s - y_v^inf) / (1 - y_v^s),
-     hence 1 + B_M = (1 - y_v^inf) / (1 - y_v^s).
-
-     The driving force uses the *surface* value: the 1/3 rule of
-     Hubbard et al. (1975) is meant to evaluate the film *properties*
-     (rho_h, D_v, mu_h, cp_h), not to replace y_v^s here. Substituting the
-     film value y_v = y_v^s + (y_v^inf - y_v^s) / 3 reduced the mass flux by
-     a factor 2/3.
-
-     TODO: evaluate rho_h, D_v, mu_h and cp_h at the 1/3 film reference
-           state; they are currently taken at ambient (cell) conditions. */
-
-  cs_real_t log_1_p_b_m = log((1.0 - y_v_far) / (1.0 - y_v_s));
-
-  /* d^2 law, with a_p = d_p^2:
-       d(a_p)/dt = -k_p ln(1 + B_M),   k_p = 4 rho_h D_v Sh / rho_l > 0.
-     B_M > 0 (dry ambient air) gives evaporation, B_M < 0 (supersaturated
-     ambient air) gives condensation: the sign carries the physics and is
-     not clipped. */
-
-  cs_real_t k_p = 4. * rho_h * Dv * sherw / rho_l;
-
-  /* Freezing k_p and B_M over the time step, the d^2 law integrates
-     exactly into a linear update of a_p, unconditionally well behaved as
-     d_p goes to zero (first order scheme).
-
-     TODO: second order scheme (nor == 2). */
-
-  cs_real_t a_p = cs_math_pow2(dia) - dt_part * k_p * log_1_p_b_m;
-  assert(isfinite(a_p));
-
-  /* Fully evaporated droplet: a_p reaches zero within the time step.
-     No clipping is applied to d_p nor to m_p; the whole remaining mass is
-     released to the carrier phase through m_p^(n+1) - m_p^n by the two-way
-     coupling, and the parcel is then removed. */
-
-  if (a_p <= 0.) {
-    p_set.diameter(p_id) = 0.;
-    p_set.mass(p_id) = 0.;
-    p_set.set_flag(p_id, CS_LAGR_PART_TO_DELETE);
-    return;
-  }
-
-  dia = sqrt(a_p);
-  assert(isfinite(dia));
-
-  cs_real_t new_mass = cs_math_pi * rho_l * cs_math_pow3(dia) / 6.;
-
-  /* Cap the condensation to the water vapour available in the cell
-     --------------------------------------------------------------
-
-     B_M is frozen over the time step, so a droplet sitting in supersaturated
-     air condenses as if the vapour field were inexhaustible. With a time
-     step well above the condensational growth time of a micron-sized
-     droplet, the parcels of a cell then take up more water than the cell
-     holds: in the 0D verification case the parcels gained 5.0e-4 of water
-     mass fraction over one step while the vapour only lost 2.6e-4.
-
-     The droplets of a cell therefore share a budget of vapour, filled once
-     per Lagrangian time step and consumed as they grow. This bounds the
-     transfer by what physically exists without sub-cycling the Lagrangian
-     step. Evaporation gives mass back to the same budget.
-
-     NB: the budget is the whole vapour content of the cell, which is the
-     hard physical bound. The tighter and more physical bound is the excess
-     above saturation, but it is only meaningful once the saturation
-     adjustment no longer removes that excess beforehand. */
-
-  if (_vapour_budget != nullptr) {
-
-    const cs_real_t w_p
-      = cs::max(p_set.stat_weight(p_id), 0.);
-
-    if (new_mass > mass) { /* condensation: draw from the cell */
-
-      const cs_real_t demand = (new_mass - mass) * w_p;
-
-      if (demand > _vapour_budget[cell_id]) {
-        const cs_real_t avail = cs::max(_vapour_budget[cell_id], 0.);
-        new_mass = (w_p > 0.) ? mass + avail / w_p : mass;
-        dia = cbrt(6. * new_mass / (cs_math_pi * rho_l));
-        _vapour_budget[cell_id] = 0.;
-      }
-      else
-        _vapour_budget[cell_id] -= demand;
-
-    }
-    else /* evaporation: give back to the cell */
-      _vapour_budget[cell_id] += (mass - new_mass) * w_p;
-
-  }
-
-  assert(isfinite(dia));
-  p_set.diameter(p_id) = dia;
-
-  /* Mass transfer rate, positive for evaporation, negative for
-     condensation */
-
-  cs_real_t mass_evap = (mass - new_mass) / dt_part;
-
-  assert(isfinite(mass));
-  assert(mass > 0.0);
-  assert(isfinite(new_mass));
-  assert(new_mass > 0.0);
-  assert(isfinite(mass_evap));
-
-  /* Particle's temperature
-     -------------------------- */
-
-  p_set.mass(p_id) = new_mass;
-
-  /* Temperature of the particle seen by the fluid */
-  cs_real_t cp = p_set.attr_n_real(p_id, 1, CS_LAGR_CP);
-  assert(!isnan(dia));
-  //assert(isfinite(dia));
-  //assert(dia > 0.0);
-  /* Characteristic time*/
-  cs_real_t time_temp_p = mass*cp/(cs_math_pi*nusselt*lambda_h*dia);
-
-  //assert(isfinite(time_temp_p));
-  //assert(time_temp_p > 0.0);
-  /* Radiative term */
-  cs_real_t Srad = 0.0; //Here, no radiative term
-
-  if (nor == 1) {
-    cs_real_t temp_s = p_set.attr_n_real(p_id, 1, CS_LAGR_TEMPERATURE_SEEN);
-
-    /* Scheme resolution (nor=1)*/
-    /*
-     * Target particle temperature accounting for the latent heat
-     * consumed by evaporation.
-     */
-    cs_real_t xi = temp_s + time_temp_p * (Srad - mass_evap * lv) / (mass * cp);
-    /* Equilibrium particle temperature corrected for evaporative cooling. */
-    cs_real_t aux = exp(- dt_part / time_temp_p);
-
-    assert(isfinite(xi));
-    assert(!isnan(aux));
-    cs_real_t ter1 = p_set.attr_n_real(p_id, 1, CS_LAGR_TEMPERATURE) * aux;
-    cs_real_t ter2 = xi * (1. - aux);
-    assert(!isnan(ter2));
-
-    temp_p = ter1 + ter2;
-    assert(isfinite(temp_p));
-    assert(temp_p + _tkelvi > 0.0);
-    p_set.attr_real(p_id, CS_LAGR_TEMPERATURE) = temp_p;
-
-  }
-  else if (nor == 2) {
-
-    /* TODO: second order scheme, for the temperature as well as for the
-       diameter above.
-       The previous implementation relied on two placeholders set to zero,
-       daux2 and xi_n1, which made its fourth term a 0/0 indeterminate form
-       and the resulting temperature inconsistent even at first order.
-       Fail explicitly rather than store a meaningless temperature. */
-
+  if (nor == 2)
     bft_error(__FILE__, __LINE__, 0,
               _("%s (Lagrangian module):\n\n"
                 "The second order time scheme is not available for the\n"
                 "cooling tower droplet model (diameter and temperature).\n"
                 "Use a first order scheme (t_order = 1)."), __func__);
 
-  }
+  /* Same function as in device loops */
 
+  const cs::lagr::ctwr_context c = cs_lagr_sde_model_ctwr_context();
+
+  cs::lagr::sde_ctwr(c, p_set.view(), p_id, dt_part, _vapour_budget,
+                     bulk_pass);
 }
 
 /*! (DOXYGEN_SHOULD_SKIP_THIS) \endcond */
@@ -2037,7 +1681,7 @@ cs_lagr_sde_model_vapour_budget_init(void)
   const cs_lnum_t n_cells = m->n_cells;
 
   if (_vapour_budget == nullptr)
-    CS_MALLOC(_vapour_budget, n_cells, cs_real_t);
+    CS_MALLOC_HD(_vapour_budget, n_cells, cs_real_t, cs_alloc_mode);
 
   const cs_real_t *qw = f_qw->val;
   const cs_real_t *crom = cs_glob_lagr_extra_module->cromf->val;
@@ -2193,6 +1837,68 @@ cs_lagr_droplet_liquid_concentration(cs_real_t  m_l[])
     const cs_real_t vol = mq->cell_vol[c_id];
     m_l[c_id] = (vol > 0.) ? m_l[c_id] / vol : 0.;
   }
+}
+
+/*----------------------------------------------------------------------------*/
+/*!
+ * \brief Return the water vapour budget per cell of the cooling tower
+ *        droplet model (allocated in device-accessible memory), or nullptr.
+ *
+ * \return  pointer to the vapour budget, or nullptr
+ */
+/*----------------------------------------------------------------------------*/
+
+cs_real_t *
+cs_lagr_sde_model_vapour_budget(void)
+{
+  return _vapour_budget;
+}
+
+/*----------------------------------------------------------------------------*/
+/*!
+ * \brief Build the context of the cooling tower droplet model for
+ *        cs::lagr::sde_ctwr.
+ *
+ * \return  cooling tower droplet model context
+ */
+/*----------------------------------------------------------------------------*/
+
+cs::lagr::ctwr_context
+cs_lagr_sde_model_ctwr_context(void)
+{
+  cs::lagr::ctwr_context c;
+
+  c.air = *cs_glob_air_props;
+  c.p0 = cs_glob_fluid_properties->p0;
+  c.epzero = cs_math_epzero;
+  c.poppe = (cs_get_glob_ctwr_option()->evap_model == CS_CTWR_POPPE);
+  c.microphysics = (cs_glob_atmo_option->lagrangian_microphysics == 1);
+  c.bulk_d_max = cs_glob_atmo_option->bulk_droplet_d_max;
+
+  /* Absolute humidity of the carrier phase, and its value at saturation:
+     cooling tower fields, or total and liquid water of the humid
+     atmosphere model */
+
+  const cs_field_t *f_x   = cs_field_by_name_try("humidity");
+  const cs_field_t *f_x_s = cs_field_by_name_try("x_s");
+  c.x = (f_x != nullptr) ? f_x->val : nullptr;
+  c.x_s = (f_x_s != nullptr) ? f_x_s->val : nullptr;
+  c.qw = nullptr;
+  c.ql = nullptr;
+  c.tc = nullptr;
+  if (c.x == nullptr || c.x_s == nullptr) {
+    const cs_field_t *f_ql = cs_field_by_name_try("liquid_water");
+    const cs_field_t *f_tc = cs_field_by_name_try("real_temperature");
+    c.qw = cs_field_by_name("ym_water")->val;
+    c.ql = (f_ql != nullptr) ? f_ql->val : nullptr;
+    c.tc = (f_tc != nullptr) ? f_tc->val : nullptr;
+  }
+
+  const cs_lagr_extra_module_t *extra = cs_glob_lagr_extra_module;
+  c.rho_f = extra->cromf->val;
+  c.mu_f = extra->viscl->val;
+
+  return c;
 }
 
 /*----------------------------------------------------------------------------*/

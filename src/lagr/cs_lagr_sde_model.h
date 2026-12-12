@@ -28,6 +28,7 @@
 /*----------------------------------------------------------------------------*/
 
 #include "base/cs_defs.h"
+#include "lagr/cs_lagr_sde.h"
 
 /*----------------------------------------------------------------------------*/
 
@@ -107,6 +108,30 @@ cs_lagr_sde_model_vapour_budget_init(void);
 
 void
 cs_lagr_sde_model_vapour_budget_finalize(void);
+
+/*----------------------------------------------------------------------------*/
+/*!
+ * \brief Return the water vapour budget per cell of the cooling tower
+ *        droplet model (allocated in device-accessible memory), or nullptr.
+ *
+ * \return  pointer to the vapour budget, or nullptr
+ */
+/*----------------------------------------------------------------------------*/
+
+cs_real_t *
+cs_lagr_sde_model_vapour_budget(void);
+
+/*----------------------------------------------------------------------------*/
+/*!
+ * \brief Build the context of the cooling tower droplet model for
+ *        cs::lagr::sde_ctwr.
+ *
+ * \return  cooling tower droplet model context
+ */
+/*----------------------------------------------------------------------------*/
+
+cs::lagr::ctwr_context
+cs_lagr_sde_model_ctwr_context(void);
 
 
 /*----------------------------------------------------------------------------*/

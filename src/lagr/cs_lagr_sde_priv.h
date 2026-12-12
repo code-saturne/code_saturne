@@ -581,6 +581,246 @@ sde_temperature_seen(const sde_context    &c,
 
 /*----------------------------------------------------------------------------*/
 /*!
+ * \brief Lewis factor of the cooling tower droplet model (same as in
+ *        cs_ctwr.cpp): unity with the Merkel model, Bosnjakovic hypothesis
+ *        with the Poppe model.
+ *
+ * \param[in]  poppe       Poppe evaporation model (Merkel otherwise)
+ * \param[in]  molmassrat  dry air to water vapor molecular mass ratio
+ * \param[in]  x           humidity
+ * \param[in]  x_s_tl      saturation humidity at the liquid temperature
+ *
+ * \return  Lewis factor
+ */
+/*----------------------------------------------------------------------------*/
+
+CS_F_HOST_DEVICE inline cs_real_t
+ctwr_lewis_factor(bool       poppe,
+                  cs_real_t  molmassrat,
+                  cs_real_t  x,
+                  cs_real_t  x_s_tl)
+{
+  /* Merkel Model
+     Hypothesis of unity Lewis factor */
+  cs_real_t xlew = 1.;
+
+  if (poppe) {
+    /* Poppe evaporation model
+       Compute Lewis factor using Bosnjakovic hypothesis
+       NB: clippings ensuring xi > 1 and xlew > 0 */
+    cs_real_t xi = (molmassrat + x_s_tl)/(molmassrat + cs::min(x, x_s_tl));
+    if ((xi - 1.) < 1.e-15)
+      xlew = pow(0.866,(2./3.));
+    else
+      xlew = pow(0.866,(2./3.))*(xi-1.)/log(xi);
+  }
+
+  return xlew;
+}
+
+/*----------------------------------------------------------------------------*/
+/*!
+ * \brief Integrate the heat and mass transfer due to the evaporation or
+ *        condensation of a droplet of the cooling tower model (first order,
+ *        same formulas as _sde_i_ct in cs_lagr_sde_model.cpp).
+ *
+ * The condensation is capped by the water vapour budget of the cell (if
+ * present), consumed by the droplets of a cell in particle order.
+ *
+ * \param[in]       c               cooling tower model context
+ * \param[in]       pv              particle view
+ * \param[in]       p_id            particle id
+ * \param[in]       dt_part         time step associated to the particle
+ * \param[in, out]  vapour_budget   water vapour budget per cell, or nullptr
+ * \param[in]       bulk_pass       integrate the bulk droplets (Eulerian
+ *                                  microphysics step) or the rain
+ */
+/*----------------------------------------------------------------------------*/
+
+CS_F_HOST_DEVICE inline void
+sde_ctwr(const ctwr_context   &c,
+         const particle_view  &pv,
+         cs_lnum_t             p_id,
+         cs_real_t             dt_part,
+         cs_real_t            *vapour_budget,
+         bool                  bulk_pass)
+{
+  /* Split between the two droplet populations (see _sde_i_ct) */
+
+  const bool is_bulk =    c.microphysics
+                       && pv.diameter_prev(p_id) <= c.bulk_d_max;
+  if (is_bulk != bulk_pass)
+    return;
+
+  const cs_real_t lambda_h = c.air.lambda_h;
+  const cs_real_t rho_l = c.air.rho_l;
+  const cs_real_t p0 = c.p0;
+  const cs_real_t molmassrat = c.air.molmass_rat;
+
+  const cs_lnum_t cell_id = pv.cell_id_prev(p_id);
+
+  /* Calculating the current particle surface */
+  cs_real_t dia = pv.diameter_prev(p_id);
+  assert(isfinite(dia));
+
+  /* Drop diameter based Reynolds number */
+  const cs_real_t *vel_p = pv.velocity(p_id);
+  const cs_real_t *vel_s = pv.velocity_seen(p_id);
+  cs_real_t rho_h = c.rho_f[cell_id];
+  cs_real_t mu_h  = c.mu_f[cell_id];
+
+  /* local Reynolds number */
+  cs_real_t re_p = rho_h * cs_math_3_distance(vel_p, vel_s) * dia / mu_h;
+
+  /* Local absolute humidity, from the cooling tower fields when present,
+     from the atmospheric total water otherwise. */
+
+  cs_real_t x_c, x_s_c;
+
+  if (c.x != nullptr && c.x_s != nullptr) {
+    x_c   = c.x[cell_id];
+    x_s_c = c.x_s[cell_id];
+  }
+  else {
+    cs_real_t q_v = c.qw[cell_id];
+    if (c.ql != nullptr)
+      q_v -= c.ql[cell_id];
+    q_v = cs::max(q_v, 0.);
+
+    x_c   = q_v / cs::max(1. - q_v, c.epzero);
+    x_s_c = (c.tc != nullptr) ? cs_air_x_sat(c.tc[cell_id], p0) : x_c;
+  }
+
+  cs_real_t cp_h = cs_air_cp_humidair(c.air, x_c, x_s_c);
+  cs_real_t pr   = cp_h * mu_h / lambda_h;
+
+  cs_real_t t_l_p = pv.attr_n_real(p_id, 1, CS_LAGR_TEMPERATURE);
+  cs_real_t x_s_tl = cs_air_x_sat(t_l_p, p0);
+  cs_real_t xlew   = ctwr_lewis_factor(c.poppe, molmassrat, x_c, x_s_tl);
+
+  /* Nusselt number correlations */
+  /* Ranz-Marshall or Hughmark when re_p <= 776.06 && pr <= 250. */
+  cs_real_t nusselt = 2. + 0.6*sqrt(re_p) * cbrt(pr);
+  /* Hughmark when re_p > 776.06 && pr <= 250. */
+  if (re_p > 776.06 && pr <= 250.) {
+    nusselt = 2. + 0.27*pow(re_p, 0.62) * cbrt(pr);
+  }
+
+  /* Integration of droplet diameter and mass */
+
+  cs_real_t mass_p = pv.mass_prev(p_id);
+
+  cs_real_t droplet_dia = cbrt(6.*mass_p/(cs_math_pi * rho_l));
+  pv.diameter(p_id) = droplet_dia;
+
+  /* Evaporation */
+
+  cs_real_t mass = pv.mass_prev(p_id);
+
+  /* Vapour diffusion coefficient in the carrier phase */
+  cs_real_t Dv = lambda_h / (rho_h * cp_h * xlew);
+
+  /* Prandtl number */
+  cs_real_t nu_h = mu_h / rho_h;
+  cs_real_t prt = nu_h / Dv;
+
+  /* Sherwood number */
+  cs_real_t sherw = 2. + 0.55 * sqrt(re_p) * cbrt(prt);
+
+  cs_real_t temp_p = pv.attr_n_real(p_id, 1, CS_LAGR_TEMPERATURE);
+  assert(isfinite(temp_p));
+
+  /* Latent heat of vaporisation at the droplet temperature (Kirchhoff) */
+  const cs_real_t lv = c.air.hv0 + (c.air.cp_v - c.air.cp_l) * temp_p;
+
+  /* Vapor mass fractions at the surface and in the far field */
+  cs_real_t y_v_s = x_s_tl / (1. + x_s_tl);
+  cs_real_t y_v_far = x_c / (1.0 + x_c);
+
+  /* Spalding mass transfer number (Abramzon and Sirignano 1989) */
+  cs_real_t log_1_p_b_m = log((1.0 - y_v_far) / (1.0 - y_v_s));
+
+  /* d^2 law, with a_p = d_p^2 */
+  cs_real_t k_p = 4. * rho_h * Dv * sherw / rho_l;
+
+  cs_real_t a_p = cs_math_pow2(dia) - dt_part * k_p * log_1_p_b_m;
+  assert(isfinite(a_p));
+
+  /* Fully evaporated droplet */
+
+  if (a_p <= 0.) {
+    pv.diameter(p_id) = 0.;
+    pv.mass(p_id) = 0.;
+    pv.set_flag(p_id, CS_LAGR_PART_TO_DELETE);
+    return;
+  }
+
+  dia = sqrt(a_p);
+  assert(isfinite(dia));
+
+  cs_real_t new_mass = cs_math_pi * rho_l * cs_math_pow3(dia) / 6.;
+
+  /* Cap the condensation to the water vapour available in the cell */
+
+  if (vapour_budget != nullptr) {
+
+    const cs_real_t w_p = cs::max(pv.stat_weight(p_id), 0.);
+
+    if (new_mass > mass) { /* condensation: draw from the cell */
+
+      const cs_real_t demand = (new_mass - mass) * w_p;
+
+      if (demand > vapour_budget[cell_id]) {
+        const cs_real_t avail = cs::max(vapour_budget[cell_id], 0.);
+        new_mass = (w_p > 0.) ? mass + avail / w_p : mass;
+        dia = cbrt(6. * new_mass / (cs_math_pi * rho_l));
+        vapour_budget[cell_id] = 0.;
+      }
+      else
+        vapour_budget[cell_id] -= demand;
+
+    }
+    else /* evaporation: give back to the cell */
+      vapour_budget[cell_id] += (mass - new_mass) * w_p;
+
+  }
+
+  assert(isfinite(dia));
+  pv.diameter(p_id) = dia;
+
+  /* Mass transfer rate, positive for evaporation */
+
+  cs_real_t mass_evap = (mass - new_mass) / dt_part;
+
+  /* Particle's temperature */
+
+  pv.mass(p_id) = new_mass;
+
+  cs_real_t cp = pv.attr_n_real(p_id, 1, CS_LAGR_CP);
+
+  /* Characteristic time */
+  cs_real_t time_temp_p = mass*cp/(cs_math_pi*nusselt*lambda_h*dia);
+
+  /* Radiative term */
+  cs_real_t Srad = 0.0;
+
+  cs_real_t temp_s = pv.attr_n_real(p_id, 1, CS_LAGR_TEMPERATURE_SEEN);
+
+  /* Target particle temperature accounting for the latent heat consumed by
+     evaporation, and relaxation towards it */
+  cs_real_t xi = temp_s + time_temp_p * (Srad - mass_evap * lv) / (mass * cp);
+  cs_real_t aux = exp(- dt_part / time_temp_p);
+
+  cs_real_t ter1 = pv.attr_n_real(p_id, 1, CS_LAGR_TEMPERATURE) * aux;
+  cs_real_t ter2 = xi * (1. - aux);
+
+  temp_p = ter1 + ter2;
+  assert(isfinite(temp_p));
+  pv.attr_real(p_id, CS_LAGR_TEMPERATURE) = temp_p;
+}
+
+/*----------------------------------------------------------------------------*/
+/*!
  * \brief Integrate the SDE of a particle attribute relaxing towards a given
  *        value with a characteristic time (first order, same formulas as
  *        cs_lagr_sde_attr).
