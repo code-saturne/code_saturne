@@ -37,6 +37,22 @@
 
 - Switch to C++17 by default for code_saturne
 
+- Lagrangian module: GPU port. With
+  `cs_glob_lagr_time_scheme->particles_on_device = 1`, particle data
+  (now stored as a structure of arrays) stays on the device, and the
+  particle loops run as `cs_dispatch` loops when at least
+  `device_min_particles` particles are present: SDE integration (turbulent
+  dispersion, Brownian motion, molecular diffusion, thermal model,
+  diameter and mass, cooling tower droplets with the non cell-wise
+  scheme), tracking with both schemes (cell-wise included), volume
+  statistics, two-way coupling, symmetry, rebound and outlet boundaries,
+  and multi-rank exchanges. Random draws are counter-based, so results do
+  not depend on where particles are processed. Unsupported features
+  (near-wall model, deposition and resuspension, coal, radiation,
+  second-order scheme, boundary statistics, injection) remain on the host,
+  per loop or per particle. The Lagrangian time step is 2 to 9 times
+  faster on one GPU than on one CPU core, depending on the case.
+
 ### Mesh generation:
 
 - Add a new conformal mesh-cutting algorithm by STL triangulated surfaces
