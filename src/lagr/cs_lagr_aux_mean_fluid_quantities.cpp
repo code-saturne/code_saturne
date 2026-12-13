@@ -62,6 +62,9 @@
 #include "base/cs_profiling.h"
 #include "base/cs_mem.h"
 #include "base/cs_parall.h"
+#include "base/cs_prototypes.h"
+#include "cdo/cs_domain.h"
+#include "gui/cs_gui.h"
 #include "lagr/cs_lagr.h"
 #include "lagr/cs_lagr_tracking.h"
 #include "lagr/cs_lagr_stat.h"
@@ -944,7 +947,51 @@ cs_lagr_aux_mean_fluid_quantities(int            iprev, // FIXME compute at curr
 
     ctx.wait();
 
-    // TODO add user momentum source terms to grad_pr
+    /* Momentum source terms (GUI, user functions, ...), stored by the
+     * velocity prediction in velocity_source_term_exp and _imp, or
+     * evaluated here when the velocity is not solved (frozen velocity
+     * field or frozen carrier phase)
+     * ================================================================= */
+
+    cs_field_t *f_st_exp = cs_field_by_name_try("velocity_source_term_exp");
+    cs_field_t *f_st_imp = cs_field_by_name_try("velocity_source_term_imp");
+
+    if (f_st_exp != nullptr && f_st_imp != nullptr && phase_id == 0) {
+
+      cs_real_3_t *st_exp = (cs_real_3_t *)f_st_exp->val;
+      cs_real_33_t *st_imp = (cs_real_33_t *)f_st_imp->val;
+      const cs_real_3_t *cvar_vel = (const cs_real_3_t *)CS_F_(vel)->val;
+
+      if (   cs_glob_time_scheme->iccvfg
+          || (   cs_glob_lagr_time_scheme->iilagr
+              == CS_LAGR_FROZEN_CONTINUOUS_PHASE)) {
+        cs_array_real_fill_zero(3*n_cells, (cs_real_t *)st_exp);
+        cs_array_real_fill_zero(9*n_cells, (cs_real_t *)st_imp);
+        cs_gui_momentum_source_terms(cvar_vel, st_exp, st_imp);
+        cs_user_source_terms(cs_glob_domain,
+                             CS_F_(vel)->id,
+                             (cs_real_t *)st_exp,
+                             (cs_real_t *)st_imp);
+      }
+
+      const cs_real_t *cell_vol = cs_glob_mesh_quantities->cell_vol;
+      const int *c_disable_flag = (cs_glob_mesh_quantities->has_disable_flag)
+        ? cs_glob_mesh_quantities->c_disable_flag : nullptr;
+
+      /* The force per unit volume st_exp + st_imp.u is added to -grad(p) */
+      ctx.parallel_for(n_cells, [=] CS_F_HOST_DEVICE (cs_lnum_t c_id) {
+        const cs_real_t dvol
+          = cs_mq_cell_vol_inv(c_id, c_disable_flag, cell_vol);
+        for (cs_lnum_t i = 0; i < 3; i++) {
+          cs_real_t f_i = st_exp[c_id][i];
+          for (cs_lnum_t j = 0; j < 3; j++)
+            f_i += st_imp[c_id][i][j] * cvar_vel[c_id][j];
+          grad_pr[c_id][i] -= f_i * dvol;
+        }
+      });
+
+      ctx.wait();
+    }
 
     /* Compute viscous terms
      * ===================== */

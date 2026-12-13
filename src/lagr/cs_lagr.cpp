@@ -1135,6 +1135,22 @@ cs_lagr_add_fields(void)
     }
   }
 
+  /* Momentum source terms of the carrier phase, stored by the velocity
+     prediction (or evaluated with a frozen carrier phase) and added to the
+     mean drift of the velocity seen */
+
+  if (cs_glob_lagr_model->cs_used == 1) {
+    const char *f_names[] = {"velocity_source_term_exp",
+                             "velocity_source_term_imp"};
+    const int f_dims[] = {3, 9};
+    for (int i = 0; i < 2; i++)
+      cs_field_find_or_create(f_names[i],
+                              CS_FIELD_INTENSIVE | CS_FIELD_PROPERTY,
+                              CS_MESH_LOCATION_CELLS,
+                              f_dims[i],
+                              false);
+  }
+
   /* Add TKE for DRSM and LES models */
 
   f = cs_field_by_name_try("k");
