@@ -85,6 +85,13 @@
   This probably matches an issue first reported in 2017, which was
   partitioning-dependent and difficult to reproduce.
 
+- Lagrangian statistics starting after the first time step of a computation
+  (`idstnt` or `nstist` beyond the restart time step): the first sample of
+  mesh-based moments (such as the mean volume fraction) was weighted by the
+  time elapsed since the restart instead of the time step. Statistics were
+  also always reset at restart, and restarted statistics lost their start
+  time and their reset in the unsteady phase.
+
 Release 9.2.0 (2026-07-06)
 --------------------------
 
