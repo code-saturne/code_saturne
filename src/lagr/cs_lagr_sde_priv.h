@@ -957,6 +957,151 @@ sde_molecular_diffusion(const sde_context    &c,
 
 /*----------------------------------------------------------------------------*/
 /*!
+ * \brief Integral of exp(-r s) over [0, dt], r >= 0.
+ */
+/*----------------------------------------------------------------------------*/
+
+CS_F_HOST_DEVICE static inline cs_real_t
+_glm_exp_integral(cs_real_t  r,
+                  cs_real_t  dt)
+{
+  const cs_real_t x = r * dt;
+  if (x < 1.e-8)
+    return dt * (1.0 - 0.5 * x);
+  return -expm1(-x) / r;
+}
+
+/*----------------------------------------------------------------------------*/
+/*!
+ * \brief Response kernels of the velocity seen, particle velocity and
+ *        position of one mode to its Wiener increment, as sums of
+ *        exponentials: k_alpha(s) = sum_i cf[alpha][i] exp(-rate[i] s),
+ *        s being the time between the increment and the end of the step.
+ *
+ * \param[in]   tl    Lagrangian time scale of the mode
+ * \param[in]   tp    particle relaxation time
+ * \param[out]  rate  rates (0, 1/tl, 1/tp)
+ * \param[out]  cf    coefficients for (U_s, U_p, X)
+ */
+/*----------------------------------------------------------------------------*/
+
+CS_F_HOST_DEVICE static inline void
+_glm_response_kernels(cs_real_t  tl,
+                      cs_real_t  tp,
+                      cs_real_t  rate[3],
+                      cs_real_t  cf[3][3])
+{
+  /* Equal time scales: the kernels have a finite limit, approached by a
+     relative shift whose cancellation error remains negligible */
+  if (cs::abs(tl - tp) < 1.e-6 * tl)
+    tp = tl * (1.0 - 1.e-6);
+
+  const cs_real_t c = tl / (tl - tp);
+
+  rate[0] = 0.;
+  rate[1] = 1. / tl;
+  rate[2] = 1. / tp;
+
+  cf[0][0] = 0.;      cf[0][1] = 1.;          cf[0][2] = 0.;
+  cf[1][0] = 0.;      cf[1][1] = c;           cf[1][2] = -c;
+  cf[2][0] = tl;      cf[2][1] = -c * tl;     cf[2][2] = c * tp;
+}
+
+/*----------------------------------------------------------------------------*/
+/*!
+ * \brief Correlated stochastic increments of the velocity seen, particle
+ *        velocity and position of the three modes of a generalized Langevin
+ *        model integrated in the eigenbasis of its symmetric drift.
+ *
+ * The noise of mode a is sum_j L_aj dW_j with L L^T = Qt, the diffusion
+ * tensor in the eigenbasis, so that the covariance of the functionals
+ * (alpha, a) and (beta, b) is Qt_ab int_0^dt k_alpha,a(s) k_beta,b(s) ds.
+ * The 9x9 covariance is factorized by a Cholesky decomposition tolerant of
+ * semi-definite matrices.
+ *
+ * \param[in]   dt      time step
+ * \param[in]   tl      Lagrangian time scales of the modes
+ * \param[in]   tp      particle relaxation times of the modes
+ * \param[in]   qt      diffusion tensor in the eigenbasis of the drift
+ * \param[in]   vagaus  Gaussian draws vagaus[alpha][a]
+ * \param[out]  incr    increments incr[a][alpha], alpha = U_s, U_p, X
+ */
+/*----------------------------------------------------------------------------*/
+
+CS_F_HOST_DEVICE static inline void
+_glm_noise_increments(cs_real_t        dt,
+                      const cs_real_t  tl[3],
+                      const cs_real_t  tp[3],
+                      const cs_real_t  qt[3][3],
+                      const cs_real_t  vagaus[][3],
+                      cs_real_t        incr[3][3])
+{
+  cs_real_t rate[3][3], cf[3][3][3];
+  for (int a = 0; a < 3; a++)
+    _glm_response_kernels(tl[a], tp[a], rate[a], cf[a]);
+
+  cs_real_t cov[9][9];
+  for (int a = 0; a < 3; a++) {
+    for (int b = 0; b < 3; b++) {
+      for (int al = 0; al < 3; al++) {
+        for (int be = 0; be < 3; be++) {
+          cs_real_t s = 0.;
+          for (int i = 0; i < 3; i++) {
+            for (int j = 0; j < 3; j++)
+              s +=   cf[a][al][i] * cf[b][be][j]
+                   * _glm_exp_integral(rate[a][i] + rate[b][j], dt);
+          }
+          cov[3*a + al][3*b + be] = qt[a][b] * s;
+        }
+      }
+    }
+  }
+
+  /* Cholesky factorization, null columns for vanishing pivots */
+
+  cs_real_t tol = 0.;
+  for (int m = 0; m < 9; m++)
+    tol += cs::abs(cov[m][m]);
+  tol *= 1.e-14;
+
+  cs_real_t l[9][9];
+  for (int i = 0; i < 9; i++)
+    for (int j = 0; j < 9; j++)
+      l[i][j] = 0.;
+
+  for (int j = 0; j < 9; j++) {
+    cs_real_t d = cov[j][j];
+    for (int k = 0; k < j; k++)
+      d -= l[j][k] * l[j][k];
+    if (d <= tol)
+      continue;
+    l[j][j] = sqrt(d);
+    for (int i = j+1; i < 9; i++) {
+      cs_real_t v = cov[i][j];
+      for (int k = 0; k < j; k++)
+        v -= l[i][k] * l[j][k];
+      l[i][j] = v / l[j][j];
+    }
+  }
+
+  cs_real_t xi[9];
+  for (int a = 0; a < 3; a++)
+    for (int al = 0; al < 3; al++)
+      xi[3*a + al] = vagaus[al][a];
+
+  for (int a = 0; a < 3; a++) {
+    for (int al = 0; al < 3; al++) {
+      const int m = 3*a + al;
+      cs_real_t v = 0.;
+      for (int k = 0; k <= m; k++)
+        v += l[m][k] * xi[k];
+      incr[a][al] = v;
+    }
+  }
+}
+
+/*----------------------------------------------------------------------------*/
+/*!
  * \brief Integrate the velocity seen, velocity and position SDEs of a
  *        particle over a time step with the 1st order exponential scheme
  *        (Minier & Peirano 2006), for the first carrier phase.
@@ -1056,8 +1201,12 @@ sde_vels_pos_1st_order(const sde_context    &c,
      scales as C_R, follows. The drift being isotropic, the SDEs are
      integrated exactly in the eigenbasis of B.B^T */
 
-  if (c.visc_noise)
+  if (c.visc_noise || c.glm)
     local_reference_frame = true;
+
+  /* Generalized Langevin model: diffusion tensor in the eigenbasis of the
+     symmetric drift, filled with the change of reference frame */
+  cs_real_t glm_qt[3][3] = {{0., 0., 0.}, {0., 0., 0.}, {0., 0., 0.}};
 
   cs_real_3_t loc_fluid_vel;
   cs_real_3_t part_vel_seen_r;
@@ -1145,7 +1294,52 @@ sde_vels_pos_1st_order(const sde_context    &c,
     /* Global reference frame --> local reference frame depending on model
        =================================================================== */
 
-    if (c.visc_noise) {
+    if (c.glm) {
+
+      /* Symmetric drift G = V diag(g) V^T, g < 0: each mode relaxes with
+         the Lagrangian time scale -1/g_a; the noise Q is correlated between
+         the modes and is integrated in _glm_noise_increments */
+      const cs_real_t g_mat[3][3]
+        = {{c.glm_drift(cell_id, 0), c.glm_drift(cell_id, 3),
+            c.glm_drift(cell_id, 5)},
+           {c.glm_drift(cell_id, 3), c.glm_drift(cell_id, 1),
+            c.glm_drift(cell_id, 4)},
+           {c.glm_drift(cell_id, 5), c.glm_drift(cell_id, 4),
+            c.glm_drift(cell_id, 2)}};
+      const cs_real_t q_mat[3][3]
+        = {{c.glm_noise(cell_id, 0), c.glm_noise(cell_id, 3),
+            c.glm_noise(cell_id, 5)},
+           {c.glm_noise(cell_id, 3), c.glm_noise(cell_id, 1),
+            c.glm_noise(cell_id, 4)},
+           {c.glm_noise(cell_id, 5), c.glm_noise(cell_id, 4),
+            c.glm_noise(cell_id, 2)}};
+      cs_real_t g_norm = 0.;
+      for (int i = 0; i < 3; i++)
+        for (int j = 0; j < 3; j++)
+          g_norm += cs_math_pow2(g_mat[i][j]);
+
+      cs_real_t g_val[3], g_vec[3][3];
+      cs_math_33_eig_val_vec(g_mat, 1.e-14 * sqrt(g_norm), g_val, g_vec);
+
+      for (int a = 0; a < 3; a++) {
+        tlag_r[phase_id][a] = 1. / cs::max(-g_val[a], cs_math_epzero);
+        bx_r[a] = 0.;
+        beta_r[a] = 0.;
+        for (int i = 0; i < 3; i++)
+          trans_m[a][i] = g_vec[i][a];
+      }
+
+      for (int a = 0; a < 3; a++) {
+        for (int b = 0; b < 3; b++) {
+          glm_qt[a][b] = 0.;
+          for (int i = 0; i < 3; i++)
+            for (int j = 0; j < 3; j++)
+              glm_qt[a][b] += trans_m[a][i] * q_mat[i][j] * trans_m[b][j];
+        }
+      }
+    }
+
+    else if (c.visc_noise) {
       const cs_real_t d_mat[3][3]
         = {{c.rij_visc_diff(cell_id, 0), c.rij_visc_diff(cell_id, 3),
             c.rij_visc_diff(cell_id, 5)},
@@ -1328,6 +1522,17 @@ sde_vels_pos_1st_order(const sde_context    &c,
     }
   }
 
+  /* Correlated stochastic increments of the generalized Langevin model */
+
+  cs_real_t glm_incr[3][3] = {{0., 0., 0.}, {0., 0., 0.}, {0., 0., 0.}};
+  if (c.glm)
+    _glm_noise_increments(dt_part,
+                          tlag_r[phase_id],
+                          taup_r,
+                          glm_qt,
+                          vagaus,
+                          glm_incr);
+
   /* Integration of the SDE on the particles
    * ======================================= */
 
@@ -1352,7 +1557,7 @@ sde_vels_pos_1st_order(const sde_context    &c,
     ter1f = old_part_vel_seen_r[id] * sc.exp_tlag;
     ter2f = tci * (1.0 - sc.exp_tlag);
     p11   = sqrt(cs::max(0.0, sc.var_gam));
-    ter3f = p11 * vagaus[0][id];
+    ter3f = (c.glm) ? glm_incr[id][0] : p11 * vagaus[0][id];
 
     /* Particle velocity terms (Table 4) */
     ter1p = old_part_vel_r[id] * sc.exp_taup;
@@ -1414,17 +1619,22 @@ sde_vels_pos_1st_order(const sde_context    &c,
     }
 
     /* Stochastic increments via Cholesky decomposition */
-    _lagr_sde_cholesky_increments(p11,
-                                  sc.cov_gam_ggam,
-                                  sc.cov_gam_omega,
-                                  sc.var_ggam,
-                                  sc.cov_ggam_omega,
-                                  sc.var_omega,
-                                  vagaus[0][id],
-                                  vagaus[1][id],
-                                  vagaus[2][id],
-                                  &ter5p,
-                                  &ter5x);
+    if (c.glm) {
+      ter5p = glm_incr[id][1];
+      ter5x = glm_incr[id][2];
+    }
+    else
+      _lagr_sde_cholesky_increments(p11,
+                                    sc.cov_gam_ggam,
+                                    sc.cov_gam_omega,
+                                    sc.var_ggam,
+                                    sc.cov_ggam_omega,
+                                    sc.var_omega,
+                                    vagaus[0][id],
+                                    vagaus[1][id],
+                                    vagaus[2][id],
+                                    &ter5p,
+                                    &ter5x);
 
     /* Brownian motion (based on the first carrier phase) */
     if (c.lamvbr == 1) {

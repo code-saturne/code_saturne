@@ -532,6 +532,15 @@ cs_lagr_log_setup(void)
      _("  Viscous diffusion of Rij in the velocity seen: %s\n"),
      _(viscous_rij_value_str[cs_glob_lagr_model->viscous_rij]));
 
+  const char *langevin_value_str[]
+    = {N_("simplified Langevin model (Rotta)"),
+       N_("generalized Langevin model consistent with BFH")};
+
+  cs_log_printf
+    (CS_LOG_SETUP,
+     _("  Langevin model of the velocity seen: %s\n"),
+     _(langevin_value_str[cs_glob_lagr_model->langevin_model]));
+
   if (cs_glob_lagr_model->molecular_diffusion_position)
     cs_log_printf
       (CS_LOG_SETUP,

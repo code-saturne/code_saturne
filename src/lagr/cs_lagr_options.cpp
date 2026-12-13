@@ -54,6 +54,7 @@
 #include "base/cs_parameters_check.h"
 #include "pprt/cs_physical_model.h"
 #include "turb/cs_turbulence_model.h"
+#include "turb/cs_turbulence_rij.h"
 #include "base/cs_volume_zone.h"
 
 #include "lagr/cs_lagr.h"
@@ -932,6 +933,30 @@ cs_lagr_options_definition(int         is_restart,
          lagr_model->modcpl,
          lagr_model->shape,
          lagr_model->deposition);
+  }
+
+  /* Generalized Langevin model consistent with BFH */
+  if (lagr_model->langevin_model == CS_LAGR_LANGEVIN_GLM_BFH) {
+    if (   cs_glob_turb_model->model != CS_TURB_RIJ_EPSILON_BFH
+        || cs_glob_turb_rans_model->bfh_slow_model != CS_TURB_BFH_SLOW_ROTTA
+        || lagr_time_scheme->t_order == 2
+        || lagr_time_scheme->extended_t_scheme != 0
+        || lagr_time_scheme->interpol_field == CS_LAGR_INTERPOL_NONE
+        || lagr_model->cs_used != 1
+        || lagr_model->idistu != 1
+        || lagr_model->modcpl != 0
+        || lagr_model->shape != CS_LAGR_SHAPE_SPHERE_MODEL
+        || lagr_model->deposition != 0)
+      cs_parameters_error
+        (CS_ABORT_IMMEDIATE,
+         _("in Lagrangian module"),
+         _("langevin_model = CS_LAGR_LANGEVIN_GLM_BFH requires:\n"
+           "  - the BFH Reynolds stress model with the Rotta slow term;\n"
+           "  - the first order time scheme without extended scheme;\n"
+           "  - an interpolation of the carrier velocity (P1 or RT0);\n"
+           "  - code_saturne as carrier phase solver;\n"
+           "  - fluid particles (idistu = 1, modcpl = 0), spherical,\n"
+           "    without deposition model."));
   }
 
   /* Mass: associated to pressure equation  */

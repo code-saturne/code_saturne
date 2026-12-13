@@ -64,6 +64,7 @@ struct sde_context {
   int                    shape;              /* particle shape model */
   int                    modcpl;             /* anisotropic dispersion */
   bool                   visc_noise;         /* viscous Rij in the noise */
+  bool                   glm;                /* generalized Langevin model */
   int                    interpol_field;
   int                    interpol_field_limiter;
   int                    extended_t_scheme;
@@ -79,6 +80,10 @@ struct sde_context {
 
   /* Viscous diffusion of the Reynolds stresses (visc_noise) */
   cs_span_2d<cs_real_t>  rij_visc_diff;
+
+  /* Drift and diffusion tensors of the generalized Langevin model (glm) */
+  cs_span_2d<cs_real_t>  glm_drift;
+  cs_span_2d<cs_real_t>  glm_noise;
 
   /* Temperature seen (thermal model) */
   int                    solve_temperature_seen;

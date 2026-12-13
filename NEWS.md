@@ -20,6 +20,14 @@
   being raised locally to 1 - 3/(2 eps) lambda_min(D) when needed; the
   SDEs are integrated exactly in the eigenbasis of B.B^T.
 
+- Lagrangian module: add a generalized Langevin model of the velocity seen
+  of fluid particles consistent with the BFH wall closure
+  (`cs_glob_lagr_model->langevin_model = CS_LAGR_LANGEVIN_GLM_BFH`): the
+  symmetric, negative definite drift G and the diffusion B.B^T reproduce
+  the BFH redistribution, dissipation and wall terms, losses of the wall
+  block being carried by the drift through a Lyapunov equation; the SDEs
+  are integrated exactly in the eigenbasis of G with correlated noise.
+
 - Introduce dedicated math functions in `cs` namespace to ease use and improve
   performances: qdrt (quadratic root), pow3ov2 (x^{3/2}), pow3ov4 (x^{3/4})
   and pow2ov3 (x^{2/3}).

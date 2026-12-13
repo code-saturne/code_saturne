@@ -1097,7 +1097,9 @@ cs_lagr_sde_context(void)
   c.t_order = time_scheme->t_order;
   c.shape = lagr_model->shape;
   c.modcpl = lagr_model->modcpl;
-  c.visc_noise = (lagr_model->viscous_rij == CS_LAGR_VISCOUS_RIJ_NOISE);
+  c.glm = (lagr_model->langevin_model == CS_LAGR_LANGEVIN_GLM_BFH);
+  c.visc_noise = (   lagr_model->viscous_rij == CS_LAGR_VISCOUS_RIJ_NOISE
+                  && !c.glm);
   c.interpol_field = time_scheme->interpol_field;
   c.interpol_field_limiter = time_scheme->interpol_field_limiter;
   c.extended_t_scheme = time_scheme->extended_t_scheme;
@@ -1143,7 +1145,7 @@ cs_lagr_sde_context(void)
 
   /* Change of reference frame only available for these shape models */
 
-  if (   !c.visc_noise
+  if (   !c.visc_noise && !c.glm
       && c.shape != CS_LAGR_SHAPE_SPHERE_MODEL
       && c.shape != CS_LAGR_SHAPE_SPHEROID_JEFFERY_MODEL
       && c.shape != CS_LAGR_SHAPE_SPHEROID_STOC_MODEL)
@@ -1174,6 +1176,15 @@ cs_lagr_sde_context(void)
   if (c.visc_noise) {
     const cs_field_t *f_d = cs_field_by_name("lagr_rij_viscous_diffusion");
     c.rij_visc_diff = cs_span_2d<cs_real_t>(f_d->val, n_cells, 6);
+  }
+
+  /* Generalized Langevin model */
+
+  if (c.glm) {
+    const cs_field_t *f_g = cs_field_by_name("lagr_glm_drift");
+    const cs_field_t *f_q = cs_field_by_name("lagr_glm_noise");
+    c.glm_drift = cs_span_2d<cs_real_t>(f_g->val, n_cells, 6);
+    c.glm_noise = cs_span_2d<cs_real_t>(f_q->val, n_cells, 6);
   }
 
   return c;

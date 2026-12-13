@@ -239,6 +239,11 @@ _compute_viscous_rij(int  phase_id)
   const cs_real_t c0 = cs_turb_crij_c0;
   const cs_real_t *cvar_ep = extra->cvar_ep->val;
 
+  /* The diffusion tensor of the simplified Langevin model is only needed
+     with it; the generalized model builds its own (_compute_glm_bfh) */
+  const bool slm
+    = (cs_glob_lagr_model->langevin_model == CS_LAGR_LANGEVIN_SLM);
+
   cs_gnum_t n_cr_raised = 0;
 
   /* Host loop: the Jacobi eigen solver is not available on device */
@@ -250,6 +255,9 @@ _compute_viscous_rij(int  phase_id)
       = cs_mq_cell_vol_inv(c_id, c_disable_flag, cell_vol) / crom[c_id];
     for (int i = 0; i < 6; i++)
       d_nu[c_id][i] = rhs(c_id, i) * dvol;
+
+    if (!slm)
+      continue;
 
     /* B.B^T = 2/3 (C_R - 1) eps I + D^nu = b^2 I + D^nu, with
        b^2 = max(C0 eps, -lambda_min(D^nu)) */
@@ -271,6 +279,314 @@ _compute_viscous_rij(int  phase_id)
                   _("  Lagrangian viscous Rij: Rotta constant raised to\n"
                     "    1 - 3/(2 eps) lambda_min(D^nu) in %llu cells\n"),
                   (unsigned long long)n_cr_raised);
+}
+
+/*----------------------------------------------------------------------------*/
+/*!
+ * \brief Eigenvalues of a symmetric 3x3 matrix given as a full array.
+ *
+ * \param[in]   m        symmetric matrix
+ * \param[out]  eig_val  eigenvalues (ascending order)
+ * \param[out]  eig_vec  eigenvectors in columns
+ */
+/*----------------------------------------------------------------------------*/
+
+static void
+_sym_33_eig_full(const cs_real_t  m[3][3],
+                 cs_real_t        eig_val[3],
+                 cs_real_t        eig_vec[3][3])
+{
+  const cs_real_t s[6] = {m[0][0], m[1][1], m[2][2],
+                          0.5 * (m[0][1] + m[1][0]),
+                          0.5 * (m[1][2] + m[2][1]),
+                          0.5 * (m[0][2] + m[2][0])};
+  _sym_33_eig(s, eig_val, eig_vec);
+}
+
+/*----------------------------------------------------------------------------*/
+/*!
+ * \brief Compute the drift and diffusion tensors of the generalized
+ *        Langevin model consistent with the BFH wall closure.
+ *
+ * The BFH source (Rotta slow term on two time scales, rapid term, trace-free
+ * wall tensor with unequal tangential split) is split according to the
+ * conditional acceleration: relaxations of the fluctuation carried by the
+ * particle go to the symmetric drift G, gains independent of it go to the
+ * diffusion Q = B.B^T. Losses of the wall block not of the form M R + R M are
+ * carried by -A, with A R + R A = E_loss. The viscous diffusion of the
+ * Reynolds stresses is added to Q when viscous_rij is active. The deviatoric
+ * return rate omega_s is raised to max(omega_s, omega_B, omega_G), so that Q is
+ * positive semi-definite and lambda_max(G) <= -1 / (2 tau).
+ *
+ * \param[in]  phase_id  carrier phase id
+ * \param[in]  grad_vel  velocity gradient
+ */
+/*----------------------------------------------------------------------------*/
+
+static void
+_compute_glm_bfh(int                  phase_id,
+                 const cs_real_33_t  *grad_vel)
+{
+  const cs_mesh_t *m = cs_glob_mesh;
+  const cs_lnum_t n_cells = m->n_cells;
+  const cs_lnum_t n_cells_ext = m->n_cells_with_ghosts;
+
+  cs_lagr_extra_module_t *extra = cs_glob_lagr_extra_module + phase_id;
+
+  const cs_real_6_t *cvar_rij = (const cs_real_6_t *)extra->cvar_rij->val;
+  const cs_real_t *cvar_ep = extra->cvar_ep->val;
+  const cs_real_t *viscl = extra->viscl->val;
+  const cs_real_t *crom = extra->cromf->val;
+
+  const cs_field_t *f_d = cs_field_by_name_try("lagr_rij_viscous_diffusion");
+  const cs_real_6_t *d_nu
+    = (cs_glob_lagr_model->viscous_rij != CS_LAGR_VISCOUS_RIJ_OFF
+       && f_d != nullptr) ? (const cs_real_6_t *)f_d->val : nullptr;
+
+  cs_real_6_t *g_glm = (cs_real_6_t *)cs_field_by_name("lagr_glm_drift")->val;
+  cs_real_6_t *q_glm = (cs_real_6_t *)cs_field_by_name("lagr_glm_noise")->val;
+  cs_real_t *ret_ratio = cs_field_by_name("lagr_glm_return_ratio")->val;
+
+  /* Wall distance and wall-normal direction */
+
+  const cs_field_t *f_wd = cs_field("wall_distance");
+  const cs_real_t *w_dist = f_wd->val;
+  cs_array_2d<cs_real_t> grad_wd(n_cells_ext, 3);
+  cs_field_gradient_scalar(f_wd,
+                           false, /* use_previous_t */
+                           1,     /* inc */
+                           grad_wd.data<cs_real_3_t>());
+
+  /* BFH constants and options */
+
+  const cs_turb_rans_model_t *rans_mdl = cs_glob_turb_rans_model;
+  const cs_real_t crij1 = cs_turb_crij1;
+  const cs_real_t crij2 = cs_turb_crij2;
+  const cs_real_t crijeps = cs_turb_crij_eps;
+  const int beta2_form = rans_mdl->bfh_beta2_form;
+  const int use_drb_time = rans_mdl->bfh_use_durbin_time;
+  const cs_real_t tred_ct = (rans_mdl->bfh_tred_ct > 0.) ? rans_mdl->bfh_tred_ct
+                                                     : cs_turb_xct;
+  const cs_real_t tred_pow = rans_mdl->bfh_tred_pow;
+  const cs_real_t tred_n = cs::max(rans_mdl->bfh_tred_n, cs_math_epzero);
+  const cs_real_t tred_ystar = cs::max(rans_mdl->bfh_tred_ystar,
+                                       cs_math_epzero);
+  const int tred_var = rans_mdl->bfh_tred_var;
+  const cs_real_t w_split = rans_mdl->bfh_wall_split;
+  const cs_real_t w_eta = cs::max(rans_mdl->bfh_wall_split_eta, 1.e-12);
+
+  const int iv[6] = {0, 1, 2, 0, 1, 0};
+  const int jv[6] = {0, 1, 2, 1, 2, 2};
+
+  cs_gnum_t n_raised = 0;
+
+  /* Host loop: the Jacobi eigen solver is used */
+
+# pragma omp parallel for reduction(+:n_raised) if (n_cells > CS_THR_MIN)
+  for (cs_lnum_t c_id = 0; c_id < n_cells; c_id++) {
+
+    const cs_real_t *r6 = cvar_rij[c_id];
+    const cs_real_t tke = 0.5 * (r6[0] + r6[1] + r6[2]);
+    const cs_real_t eps = cvar_ep[c_id];
+
+    if (tke <= cs_math_epzero || eps <= cs_math_epzero) {
+      for (int i = 0; i < 6; i++) {
+        g_glm[c_id][i] = (i < 3) ? -0.5 / cs_math_epzero : 0.;
+        q_glm[c_id][i] = 0.;
+      }
+      ret_ratio[c_id] = 1.;
+      continue;
+    }
+
+    const cs_real_t r[3][3] = {{r6[0], r6[3], r6[5]},
+                               {r6[3], r6[1], r6[4]},
+                               {r6[5], r6[4], r6[2]}};
+    const cs_real_t tau = tke / eps;
+    const cs_real_t nu = viscl[c_id] / crom[c_id];
+
+    /* Eigen decomposition of R (rapid coefficient, Lyapunov equation) */
+
+    cs_real_t r_val[3], r_vec[3][3];
+    _sym_33_eig(r6, r_val, r_vec);
+
+    /* Rapid coefficient, as in the BFH closure */
+    cs_real_t beta2;
+    if (beta2_form == 1)
+      beta2 = 0.6 * r_val[0] / cs::max(r_val[2] + r_val[0], cs_math_epzero);
+    else
+      beta2 = 0.75 * crij2 * r_val[0] / tke;
+
+    /* Strain rate and production of k */
+
+    const cs_real_33_t &gu = grad_vel[c_id];
+    cs_real_t s_ij[3][3];
+    cs_real_t p_k = 0.;
+    for (int i = 0; i < 3; i++) {
+      for (int j = 0; j < 3; j++) {
+        s_ij[i][j] = 0.5 * (gu[i][j] + gu[j][i]);
+        p_k -= r[i][j] * gu[i][j];
+      }
+    }
+
+    /* Wall: distance, viscous rate, normal and shear-aligned frame */
+
+    const cs_real_t y = cs::max(w_dist[c_id], cs_math_epzero);
+    const cs_real_t omega_w = 2. * nu / (y * y);
+
+    cs_real_t xn[3];
+    cs_math_3_normalize(grad_wd.sub_array(c_id), xn);
+
+    cs_real_t r_n[3], rnn = 0.;
+    for (int i = 0; i < 3; i++) {
+      r_n[i] = 0.;
+      for (int k = 0; k < 3; k++)
+        r_n[i] += r[i][k] * xn[k];
+      rnn += r_n[i] * xn[i];
+    }
+    rnn = cs::max(rnn, 0.);
+
+    cs_real_t r_t[3];
+    for (int i = 0; i < 3; i++)
+      r_t[i] = r_n[i] - rnn * xn[i];
+    const cs_real_t rt_sq = cs_math_3_square_norm(r_t);
+    const cs_real_t phi_t
+      = (cs::abs(w_split) > 0.)
+      ? rt_sq / (rt_sq + cs_math_pow2(w_eta * tke)) : 0.;
+
+    cs_real_t e_t[3] = {0., 0., 0.}, e_s[3] = {0., 0., 0.};
+    if (rt_sq > 0.) {
+      const cs_real_t inv_rt = 1. / sqrt(rt_sq);
+      for (int i = 0; i < 3; i++)
+        e_t[i] = r_t[i] * inv_rt;
+      cs_math_3_cross_product(xn, e_t, e_s);
+    }
+    const cs_real_t *e_m = (w_split < 0.) ? e_t : e_s; /* losing direction */
+    const cs_real_t *e_p = (w_split < 0.) ? e_s : e_t; /* gaining direction */
+
+    /* Wall losses and gains */
+
+    const cs_real_t c_split = cs::abs(w_split) * phi_t;
+    cs_real_t e_loss[3][3], e_gain[3][3];
+    for (int i = 0; i < 3; i++) {
+      for (int j = 0; j < 3; j++) {
+        const cs_real_t nn = xn[i] * xn[j];
+        const cs_real_t pp = ((i == j) ? 1. : 0.) - nn;
+        e_loss[i][j] = omega_w * rnn * (nn + c_split * e_m[i] * e_m[j]);
+        e_gain[i][j] = omega_w * rnn * (2.5 * pp + c_split * e_p[i] * e_p[j]);
+      }
+    }
+
+    /* Lyapunov equation A R + R A = E_loss in the eigenbasis of R */
+
+    const cs_real_t r_floor
+      = cs::max(1.e-12 * (r_val[0] + r_val[1] + r_val[2]), 1.e-30);
+    cs_real_t lam[3];
+    for (int k = 0; k < 3; k++)
+      lam[k] = cs::max(r_val[k], r_floor);
+
+    cs_real_t e_t_[3][3], a_mat[3][3];
+    for (int i = 0; i < 3; i++) {
+      for (int j = 0; j < 3; j++) {
+        e_t_[i][j] = 0.;
+        for (int k = 0; k < 3; k++)
+          for (int l = 0; l < 3; l++)
+            e_t_[i][j] += r_vec[k][i] * e_loss[k][l] * r_vec[l][j];
+        e_t_[i][j] /= (lam[i] + lam[j]);
+      }
+    }
+    for (int i = 0; i < 3; i++) {
+      for (int j = 0; j < 3; j++) {
+        a_mat[i][j] = 0.;
+        for (int k = 0; k < 3; k++)
+          for (int l = 0; l < 3; l++)
+            a_mat[i][j] += r_vec[i][k] * e_t_[k][l] * r_vec[j][l];
+      }
+    }
+
+    /* Drift without the isotropic relaxations, and noise without the
+       isotropic Kolmogorov part */
+
+    cs_real_t g_rest[3][3], q_0[3][3];
+    for (int i = 0; i < 3; i++) {
+      for (int j = 0; j < 3; j++) {
+        const cs_real_t delta = (i == j) ? 1. : 0.;
+        g_rest[i][j] =   2. * beta2 * s_ij[i][j] + beta2 * p_k / tke * delta
+                       - 2. * omega_w * xn[i] * xn[j]
+                       - 0.5 * (a_mat[i][j] + a_mat[j][i]);
+        q_0[i][j] = e_gain[i][j];
+      }
+    }
+    if (d_nu != nullptr) {
+      for (int ij = 0; ij < 6; ij++) {
+        q_0[iv[ij]][jv[ij]] += d_nu[c_id][ij];
+        if (iv[ij] != jv[ij])
+          q_0[jv[ij]][iv[ij]] += d_nu[c_id][ij];
+      }
+    }
+
+    /* Time scales of the dissipation and of the deviatoric return
+       (two time scales, tau_red switched by y* or Re_t) */
+
+    cs_real_t inv_t_eps, omega_s;
+    if (use_drb_time != 0) {
+      cs_real_t tred_s, tred_q;
+      if (tred_var == 1) {
+        const cs_real_t eta_k = pow(cs_math_pow3(nu) / eps, 0.25);
+        tred_s = y / (cs::max(eta_k, cs_math_epzero) * tred_ystar);
+        tred_q = (4. / 3.) * tred_pow * tred_n;
+      }
+      else {
+        const cs_real_t ret_c = tke * tke / (eps * nu);
+        tred_s = cs::max(ret_c, 0.) / (tred_ct * tred_ct);
+        tred_q = tred_pow * tred_n;
+      }
+      cs_real_t f_tred;
+      if (tred_s >= 1.) {
+        const cs_real_t xn_ = pow(1. / tred_s, tred_q);
+        f_tred = pow(1. / (1. + xn_), 1. / tred_n);
+      }
+      else {
+        const cs_real_t xn_ = pow(tred_s, tred_q);
+        f_tred = pow(xn_ / (1. + xn_), 1. / tred_n);
+      }
+      inv_t_eps = crijeps / tau;
+      omega_s = (crij1 - 1.) * f_tred / tau;
+    }
+    else {
+      const cs_real_t inv_twall = cs::max(1. / tau, omega_w);
+      inv_t_eps = crijeps * inv_twall;
+      omega_s = crij1 * inv_twall;
+    }
+
+    /* Variable deviatoric return rate */
+
+    cs_real_t q_val[3], g_val[3], vec[3][3];
+    _sym_33_eig_full(q_0, q_val, vec);
+    _sym_33_eig_full(g_rest, g_val, vec);
+
+    const cs_real_t omega_b = -1.5 / tke * q_val[0];
+    const cs_real_t omega_g = 2. * g_val[2];
+    const cs_real_t omega_st = cs::max(omega_s, cs::max(omega_b, omega_g));
+    if (omega_st > omega_s)
+      n_raised += 1;
+    ret_ratio[c_id] = (omega_s > 0.) ? omega_st / omega_s : 1.;
+
+    for (int ij = 0; ij < 6; ij++) {
+      const int i = iv[ij], j = jv[ij];
+      const cs_real_t delta = (i == j) ? 1. : 0.;
+      g_glm[c_id][ij] =   0.5 * (g_rest[i][j] + g_rest[j][i])
+                        - 0.5 * (inv_t_eps + omega_st) * delta;
+      q_glm[c_id][ij] =   0.5 * (q_0[i][j] + q_0[j][i])
+                        + 2. / 3. * omega_st * tke * delta;
+    }
+  }
+
+  cs_parall_counter(&n_raised, 1);
+  if (n_raised > 0)
+    cs_log_printf(CS_LOG_DEFAULT,
+                  _("  Lagrangian GLM: deviatoric return rate raised in"
+                    " %llu cells\n"),
+                  (unsigned long long)n_raised);
 }
 
 /*============================================================================
@@ -1198,6 +1514,14 @@ cs_lagr_aux_mean_fluid_quantities(int            iprev, // FIXME compute at curr
                                0,
                                1, /* inc */
                                grad_vel);
+    }
+
+    /* Drift and diffusion of the generalized Langevin model
+       ===================================================== */
+
+    if (cs_glob_lagr_model->langevin_model == CS_LAGR_LANGEVIN_GLM_BFH) {
+      ctx.wait();
+      _compute_glm_bfh(phase_id, (const cs_real_33_t *)grad_vel);
     }
   }
 

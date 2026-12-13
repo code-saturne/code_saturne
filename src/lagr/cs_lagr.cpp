@@ -227,6 +227,7 @@ static cs_lagr_model_t  _lagr_model
      .transport_GLM_rotated = false,
      .viscous_terms = false,
      .viscous_rij = CS_LAGR_VISCOUS_RIJ_OFF,
+     .langevin_model = CS_LAGR_LANGEVIN_SLM,
      .molecular_diffusion_position = false,
      .sc_molecular = 1.0,
      .failsafe_mode = 0,
@@ -1129,6 +1130,25 @@ cs_lagr_add_fields(void)
                           CS_FIELD_INTENSIVE | CS_FIELD_PROPERTY,
                           CS_MESH_LOCATION_CELLS,
                           6,
+                          false);
+      f->set_key_int(k_log, 1);
+      f->set_key_int(k_vis, 1);
+    }
+  }
+
+  /* Drift and diffusion tensors of the generalized Langevin model, and
+     ratio of the deviatoric return rate to its BFH value */
+
+  if (cs_glob_lagr_model->langevin_model == CS_LAGR_LANGEVIN_GLM_BFH) {
+    const char *f_names[] = {"lagr_glm_drift",
+                             "lagr_glm_noise",
+                             "lagr_glm_return_ratio"};
+    const int f_dims[] = {6, 6, 1};
+    for (int i = 0; i < 3; i++) {
+      f = cs_field_create(f_names[i],
+                          CS_FIELD_INTENSIVE | CS_FIELD_PROPERTY,
+                          CS_MESH_LOCATION_CELLS,
+                          f_dims[i],
                           false);
       f->set_key_int(k_log, 1);
       f->set_key_int(k_vis, 1);

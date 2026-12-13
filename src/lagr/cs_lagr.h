@@ -182,6 +182,15 @@ typedef enum {
                                       \tens{I} + \tens{D}^\nu \f$ */
 } cs_lagr_viscous_rij_t;
 
+/*! Langevin model for the velocity seen by fluid particles */
+/*----------------------------------------------------------*/
+
+typedef enum {
+  CS_LAGR_LANGEVIN_SLM     = 0, /*!< Simplified Langevin model (Rotta) */
+  CS_LAGR_LANGEVIN_GLM_BFH = 1  /*!< Generalized Langevin model consistent
+                                     with the BFH wall closure */
+} cs_lagr_langevin_model_t;
+
 /*! Fixed maximum sizes */
 /*----------------------*/
 
@@ -425,6 +434,16 @@ typedef struct {
       when needed for \f$ \tens{B}\tens{B}^T \f$ to be positive
       semi-definite. */
   cs_lagr_viscous_rij_t viscous_rij;
+
+  /*! Langevin model for the velocity seen of fluid particles. With
+      \ref CS_LAGR_LANGEVIN_GLM_BFH (BFH Reynolds stress model, Rotta slow
+      term), the drift \f$ \tens{G} \f$ (symmetric, negative definite) and
+      the diffusion \f$ \tens{B}\tens{B}^T \f$ (positive semi-definite)
+      satisfy \f$ \tens{G}\tens{R} + \tens{R}\tens{G}^T + \tens{B}\tens{B}^T
+      = (\tens{\Phi} - \tens{\varepsilon})^{\mathrm{BFH}} \f$, plus
+      \f$ \tens{D}^\nu \f$ in the noise with \ref CS_LAGR_VISCOUS_RIJ_NOISE;
+      the deviatoric return rate is raised locally where needed. */
+  cs_lagr_langevin_model_t langevin_model;
 
   /*! Molecular diffusion of particle positions (tracer limit):
       dX = U_p dt + sqrt(2 Gamma) dW', with Gamma = nu / sc_molecular
