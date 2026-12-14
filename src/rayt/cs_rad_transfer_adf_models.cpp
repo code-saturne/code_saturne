@@ -82,18 +82,18 @@
 /* Common statics */
 static int  ntsto = 0;
 static int  ipass = 0;
-static cs_real_t *tsto = nullptr;
-static cs_real_t *asto = nullptr;
-static cs_real_t *ksto2 = nullptr;
+static cs_array<cs_real_t> tsto;
+static cs_array_3d<cs_real_t> asto;
+static cs_array_3d<cs_real_t> ksto2;
 
 /* ADF08 model specifics */
 static int        nysto = 0;
-static cs_real_t *ysto = nullptr;
+static cs_array<cs_real_t> ysto;
 
 /* ADF50 model specifics */
 static int        nxh2osto = 0;
-static cs_real_t *xh2osto = nullptr;
-static cs_real_t *ksto1 = nullptr;
+static cs_array<cs_real_t> xh2osto;
+static cs_array_2d<cs_real_t> ksto1;
 
 /*----------------------------------------------------------------------------*/
 /*!
@@ -208,7 +208,7 @@ cs_rad_transfer_adf08
     fscanf(radfile, "%d", &ntsto);
 
     /* Number of tabulated gas phase temperatures    */
-    CS_MALLOC(tsto, ntsto, cs_real_t);
+    tsto = cs_array<cs_real_t>(ntsto);
 
     fgets(line, 256, radfile);
     fgets(line, 256, radfile);
@@ -229,7 +229,7 @@ cs_rad_transfer_adf08
     /* Number of tabulated ratios ph2o/pco2     */
     fscanf(radfile, "%d", &nysto);
 
-    CS_MALLOC(ysto, nysto, cs_real_t);
+    ysto = cs_array<cs_real_t>(nysto);
 
     fgets(line, 256, radfile);
     fgets(line, 256, radfile);
@@ -251,8 +251,8 @@ cs_rad_transfer_adf08
     fscanf(radfile, "%lf %lf", &tref, &xh2oref);
     fgets(line, 256, radfile);
 
-    CS_MALLOC(asto,  nwsgg * nysto * ntsto, cs_real_t);
-    CS_MALLOC(ksto2, nwsgg * nysto * ntsto, cs_real_t);
+    asto  = cs_array_3d<cs_real_t>(ntsto, nysto, nwsgg);
+    ksto2 = cs_array_3d<cs_real_t>(ntsto, nysto, nwsgg);
 
     /*    READING THE PARAMETERS */
     fgets(line, 256, radfile);
@@ -266,11 +266,11 @@ cs_rad_transfer_adf08
         _line_to_array(radfile, temp, &nvalues);
         assert(nvalues == nysto * 2);
         for (int k = 0; k < nysto; k++) {
-          ksto2[i + k * nwsgg + j * nysto * nwsgg] = temp(0, k);
+          ksto2(j, k, i) = temp(0, k);
           /* ksto2(i,k,j): Radiation coefficient of the i-th grey gas, */
           /*               the k-th ratio of ph2o/pco2, and */
           /*               the j-th tabulated temperature   */
-          asto[i + k * nwsgg + j * nysto * nwsgg] = temp(1, k);
+          asto(j, k, i) = temp(1, k);
           /* asto2(i,k,j): Weight of the i-th grey gas,     */
           /*               the k-th ratio of ph2o/pco2, and */
           /*               the j-th tabulated temperature   */
@@ -323,24 +323,20 @@ cs_rad_transfer_adf08
     /* Absortion Coefficient */
 
     for (int i = 0; i < nwsgg; i++) {
-      cs_real_t kmloc =    (1.0 - rt) * (1.0 - rx)
-                         * ksto2[i + ix * nwsgg + it * nysto * nwsgg]
-                       +   (1.0 - rt) * (rx)
-                         * ksto2[i + (ix + 1) * nwsgg + it * nysto * nwsgg]
-                       +   rt * (1.0 - rx)
-                         * ksto2[i + ix * nysto + (it + 1) * nysto * nwsgg]
-                       + rt * rx
-                         * ksto2[i + (ix + 1) * nwsgg + (it + 1) * nysto * nwsgg];
+      cs_real_t kmloc =   (1.0 - rt) * (1.0 - rx) * ksto2(it, ix, i)
+                      +   (1.0 - rt) * (rx) * ksto2(it, ix + 1, i)
+                      +   rt * (1.0 - rx) * ksto2(it + 1, ix, i)
+                      + rt * rx * ksto2(it + 1, ix + 1, i);
 
       kloc(i, iel) = pco2[iel] * kmloc * 100.0
                    * (cs_glob_fluid_properties->p0 / 100000.0);
 
       /* Local radiation coefficient of the i-th grey gas    */
       aloc(i, iel)
-        =   (1.0 - rt) * (1.0 - rx) * asto[i + ix * nwsgg + it * nysto * nwsgg]
-          + (1.0 - rt) * (rx) * asto[i + (ix + 1) * nwsgg + it * nysto * nwsgg]
-          + rt * (1.0 - rx) * asto[i + ix * nysto + (it + 1) * nysto * nwsgg]
-          + rt * rx * asto[i + (ix + 1) * nwsgg + (it + 1) * nysto * nwsgg];
+        =   (1.0 - rt) * (1.0 - rx) * asto(it, ix, i)
+          + (1.0 - rt) * (rx) * asto(it, ix + 1, i)
+          + rt * (1.0 - rx) * asto(it + 1, ix, i)
+          + rt * rx * asto(it + 1, ix + 1, i);
       /* Local weight of the i-th grey gas   */
     }
 
@@ -391,10 +387,10 @@ cs_rad_transfer_adf08
 
     for (int i = 0; i < nwsgg; i++)
       alocb(i, ifac)
-        =   (1.0 - rt) * (1.0 - rx) * asto[i + ix * nwsgg + it * nysto * nwsgg]
-          + (1.0 - rt) * rx * asto[i + (ix + 1) * nwsgg + it * nysto * nwsgg]
-          + rt * (1.0 - rx) * asto[i + ix * nwsgg + (it + 1) * nysto * nwsgg]
-          + rt * rx * asto[i + (ix + 1) * nwsgg + (it + 1) * nysto * nwsgg];
+        =   (1.0 - rt) * (1.0 - rx) * asto(it, ix, i)
+          + (1.0 - rt) * rx * asto(it, ix + 1, i)
+          + rt * (1.0 - rx) * asto(it + 1, ix, i)
+          + rt * rx * asto(it + 1, ix + 1, i);
 
     /* Local weight of the i-th grey gas   */
 
@@ -477,7 +473,7 @@ cs_rad_transfer_adf50
     fscanf(radfile, "%d", &ntsto);
 
     /* Number of tabulated gas phase temperatures */
-    CS_MALLOC(tsto, ntsto, cs_real_t);
+    tsto = cs_array<cs_real_t>(ntsto);
 
     fgets(line, 256, radfile);
     fgets(line, 256, radfile);
@@ -498,7 +494,7 @@ cs_rad_transfer_adf50
     /* Number of tabulated h2o volume fractions  */
     fscanf(radfile, "%d", &nxh2osto);
 
-    CS_MALLOC(xh2osto, nxh2osto, cs_real_t);
+    xh2osto = cs_array<cs_real_t>(nxh2osto);
 
     fgets(line, 256, radfile);
     fgets(line, 256, radfile);
@@ -520,9 +516,9 @@ cs_rad_transfer_adf50
     fscanf(radfile, "%lf %lf", &tref, &xh2oref);
     fgets(line, 256, radfile);
 
-    CS_MALLOC(asto,  nwsgg * nxh2osto * ntsto, cs_real_t);
-    CS_MALLOC(ksto1, nwsgg * nxh2osto, cs_real_t);
-    CS_MALLOC(ksto2, nwsgg * nxh2osto * ntsto, cs_real_t);
+    asto  = cs_array_3d<cs_real_t>(ntsto, nxh2osto, nwsgg);
+    ksto1 = cs_array_2d<cs_real_t>(ntsto, nwsgg);
+    ksto2 = cs_array_3d<cs_real_t>(ntsto, nxh2osto, nwsgg);
 
     /*    READING THE PARAMETERS */
     fgets(line, 256, radfile);
@@ -537,15 +533,15 @@ cs_rad_transfer_adf50
         _line_to_array(radfile, temp, &nvalues);
         assert(nvalues == nxh2osto * 2);
 
-        ksto1[i + j * nwsgg] = temp[0];
+        ksto1(j, i) = temp[0];
         /*ksto1(i,j): Radiation coefficient CO2 of the i-th grey gas,
          *            and the j-th tabulated temperature.*/
         for (int k = 0; k < nxh2osto; k++) {
-          ksto2[i + k * nwsgg + j * nxh2osto * nwsgg] = temp[k + 1];
+          ksto2(j, k, i) = temp[k + 1];
           /* ksto2(i,k,j): Radiation coefficient of h2o of the i-th grey gas,
            *               the k-th h2o volume fraction, and
            *               the j-th tabulated temperature.*/
-          asto[i + k * nwsgg + j * nxh2osto * nwsgg] = temp[k + nxh2osto + 1];
+          asto(j, k, i) = temp[k + nxh2osto + 1];
           /* asto2(i,k,j): Weight of the i-th grey gas,
            *               the k-th h2o volume fraction, and
            *               the j-th tabulated temperature   */
@@ -594,30 +590,21 @@ cs_rad_transfer_adf50
 
     /* Absortion Coefficient */
     for (int i = 0; i < nwsgg; i++) {
-      cs_real_t kco2loc =  ksto1[i + it * nwsgg]
-                         + rt * (  ksto1[i + (it+1) * nwsgg]
-                                 - ksto1[i + it * nwsgg]);
-      cs_real_t kh2oloc =   (1.0 - rt) * (1.0 - rx)
-                          * ksto2[i + ix * nwsgg + it * nxh2osto * nwsgg]
-                         +  (1.0 - rt) * (rx)
-                          * ksto2[i + (ix + 1) * nwsgg + it * nxh2osto * nwsgg]
-                         +  rt * (1.0 - rx)
-                          * ksto2[i + ix * nxh2osto + (it + 1) * nxh2osto * nwsgg]
-                         +  rt * rx
-                          * ksto2[i + (ix + 1) * nwsgg + (it + 1) * nxh2osto * nwsgg];
+      cs_real_t kco2loc =  ksto1(it, i)
+                         + rt * (  ksto1(it + 1, i) - ksto1(it, i));
+      cs_real_t kh2oloc =   (1.0 - rt) * (1.0 - rx) * ksto2(it, ix, i)
+                         +  (1.0 - rt) * (rx) * ksto2(it, ix + 1, i)
+                         +  rt * (1.0 - rx) * ksto2(it + 1, ix, i)
+                         +  rt * rx * ksto2(it + 1, ix + 1, i);
 
       kloc(i, iel) =  (pco2[iel] * kco2loc + ph2o[iel] * kh2oloc) * 100.0
                     * (cs_glob_fluid_properties->p0 / 100000.0);
 
       /* Local radiation coefficient of the i-th grey gas */
-      aloc(i, iel) =   (1.0 - rt) * (1.0 - rx)
-                               * asto[i + ix * nwsgg + it * nxh2osto * nwsgg]
-                              +  (1.0 - rt) * (rx)
-                               * asto[i + (ix + 1) * nwsgg + it * nxh2osto * nwsgg]
-                              +  rt * (1.0 - rx)
-                               * asto[i + ix * nxh2osto + (it + 1) * nxh2osto * nwsgg]
-                              +  rt * rx
-                               * asto[i + (ix + 1) * nwsgg + (it + 1) * nxh2osto * nwsgg];
+      aloc(i, iel) =   (1.0 - rt) * (1.0 - rx) * asto(it, ix, i)
+                              +  (1.0 - rt) * (rx) * asto(it, ix + 1, i)
+                              +  rt * (1.0 - rx) * asto(it + 1, ix, i)
+                              +  rt * rx * asto(it + 1, ix + 1, i);
                               /* Local weight of the i-th grey gas */
     }
 
@@ -664,14 +651,10 @@ cs_rad_transfer_adf50
 
     for (int i = 0; i < nwsgg; i++) {
       alocb(i, ifac)
-        =      (1.0 - rt) * (1.0 - rx)
-             * asto[i + ix*nwsgg + it*nxh2osto*nwsgg]
-          +    (1.0 - rt) * rx
-             * asto[i + (ix+1)*nwsgg + it*nxh2osto*nwsgg]
-          +    rt * (1.0 - rx)
-             * asto[i + ix*nwsgg + (it+1) * nxh2osto*nwsgg]
-          +    rt * rx
-             * asto[i + (ix + 1) * nwsgg + (it + 1) * nxh2osto * nwsgg];
+        =      (1.0 - rt) * (1.0 - rx) * asto(it, ix, i)
+          +    (1.0 - rt) * rx * asto(it, ix + 1, i)
+          +    rt * (1.0 - rx) * asto(it + 1, ix, i)
+          +    rt * rx * asto(it + 1, ix + 1, i);
               /* Local weight of the i-th grey gas   */
     }
   }
