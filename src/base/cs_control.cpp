@@ -1786,6 +1786,8 @@ _parse_control_buffer(const char          *name,
       if (_read_next_int(cur_line, const_cast<const char **>(&s),
                          &nt_limit) <= 0)
         nt_limit = -1;  // reset in case of parsing error
+      else
+        nt_limit = cs::max(nt_limit, 0) + ts->nt_prev;
     }
 
     if (nt_max > -1) {
