@@ -203,16 +203,20 @@ struct _cs_aster_coupling_t {
   void
   allocate_arrays()
   {
+    // allocate minimum 1 to avoid assert in debug with medcoupling
+    const cs_lnum_t nv = cs::max(1, n_vertices);
+    const cs_lnum_t nf = cs::max(1, n_faces);
+
     for (int i = 0; i < 2; i++) {
-      CS_MALLOC(xast_curr[i], 3 * n_vertices, cs_real_t);
-      CS_MALLOC(xsat_pred[i], 3 * n_vertices, cs_real_t);
+      CS_MALLOC(xast_curr[i], 3 * nv, cs_real_t);
+      CS_MALLOC(xsat_pred[i], 3 * nv, cs_real_t);
     }
 
-    CS_MALLOC(vast_curr, 3 * n_vertices, cs_real_t);
-    CS_MALLOC(vast_prev, 3 * n_vertices, cs_real_t);
-    CS_MALLOC(vast_pprev, 3 * n_vertices, cs_real_t);
+    CS_MALLOC(vast_curr, 3 * nv, cs_real_t);
+    CS_MALLOC(vast_prev, 3 * nv, cs_real_t);
+    CS_MALLOC(vast_pprev, 3 * nv, cs_real_t);
 
-    cs_arrays_set_value<cs_real_t, 1>(3 * n_vertices,
+    cs_arrays_set_value<cs_real_t, 1>(3 * nv,
                                       0.,
                                       xast_curr[0],
                                       xast_curr[1],
@@ -222,22 +226,22 @@ struct _cs_aster_coupling_t {
                                       vast_prev,
                                       vast_pprev);
 
-    CS_MALLOC(bstress_curr, 3 * n_faces, cs_real_t);
-    CS_MALLOC(bstress_prev, 3 * n_faces, cs_real_t);
-    CS_MALLOC(bstress_pred, 3 * n_faces, cs_real_t);
+    CS_MALLOC(bstress_curr, 3 * nf, cs_real_t);
+    CS_MALLOC(bstress_prev, 3 * nf, cs_real_t);
+    CS_MALLOC(bstress_pred, 3 * nf, cs_real_t);
 
-    cs_arrays_set_value<cs_real_t, 1>(3 * n_faces,
+    cs_arrays_set_value<cs_real_t, 1>(3 * nf,
                                       0.,
                                       bstress_curr,
                                       bstress_prev,
                                       bstress_pred);
 
     for (int i = 0; i < 3; i++) {
-      CS_MALLOC(tmp[i], 3 * cs::max(n_vertices, n_faces), cs_real_t);
+      CS_MALLOC(tmp[i], 3 * cs::max(nv, nf), cs_real_t);
     }
 
     if (USE_CFEMDEC_BSTRESS) {
-      CS_MALLOC(bstress_vtx, 3 * n_vertices, cs_real_t);
+      CS_MALLOC(bstress_vtx, 3 * nv, cs_real_t);
     }
   }
 
