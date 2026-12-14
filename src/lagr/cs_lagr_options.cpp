@@ -99,6 +99,59 @@
  */
 /*----------------------------------------------------------------------------*/
 
+/*----------------------------------------------------------------------------
+ * Set the turbulence model type and order of a carrier phase when they were
+ * not set (as for codes setting only iturb, or the deprecated itytur).
+ *
+ * parameters:
+ *   extra <-> carrier phase description
+ *----------------------------------------------------------------------------*/
+
+static void
+_extra_turb_type_order(cs_lagr_extra_module_t  *extra)
+{
+  if (extra->turb_type != CS_TURB_NONE || extra->turb_order != -1)
+    return;
+
+  const int model = extra->iturb;
+  const int class_id = (model > 0) ? model / 10 : extra->itytur;
+
+  if (model > 0 && cs_turb_model_is_les(model)) {
+    extra->turb_type = CS_TURB_LES;
+    if (model == CS_TURB_LES_KSGS)
+      extra->turb_order = CS_TURB_FIRST_ORDER;
+    else if (model == CS_TURB_LES_TAUSGS)
+      extra->turb_order = CS_TURB_SECOND_ORDER;
+    else
+      extra->turb_order = CS_TURB_ALGEBRAIC;
+  }
+  else if (model > 0 && cs_turb_model_is_rij(model)) {
+    extra->turb_type = CS_TURB_RANS;
+    extra->turb_order = CS_TURB_SECOND_ORDER;
+  }
+  else if (class_id == 1) {        /* mixing length */
+    extra->turb_type = CS_TURB_RANS;
+    extra->turb_order = CS_TURB_ALGEBRAIC;
+  }
+  else if (cs::any_eq(class_id, 2, 5, 6, 7)) {
+    extra->turb_type = CS_TURB_RANS;
+    extra->turb_order = CS_TURB_FIRST_ORDER;
+  }
+  else if (class_id == 3) {
+    extra->turb_type = CS_TURB_RANS;
+    extra->turb_order = CS_TURB_SECOND_ORDER;
+  }
+  else if (class_id == 4) {
+    extra->turb_type = CS_TURB_LES;
+    extra->turb_order = CS_TURB_ALGEBRAIC;
+  }
+
+  if (extra->itytur == 0 && model > 0)
+    extra->itytur = class_id;
+}
+
+/*----------------------------------------------------------------------------*/
+
 static void
 _define_st_field(const char  *name,
                  int          dim,
@@ -260,6 +313,12 @@ cs_lagr_options_definition(int         is_restart,
   cs_gui_particles_model();
 
   cs_user_lagr_model();
+
+  /* Turbulence model type and order of carrier phases set by iturb or
+     itytur only (compatibility) */
+
+  for (int phase_id = 0; phase_id < extra_i->n_phases; phase_id++)
+    _extra_turb_type_order(extra_i + phase_id);
 
   /* Evaporation return coupling: by default, the cooling tower droplets
      release their evaporated water into the carrier humidity, unless the

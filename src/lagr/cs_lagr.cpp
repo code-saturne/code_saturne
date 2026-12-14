@@ -379,6 +379,7 @@ static void _lagr_map_field_initialize(cs_lnum_t n_phases)
     _lagr_extra_module[phase_id].iturb = 0;
     _lagr_extra_module[phase_id].turb_type = CS_TURB_NONE;
     _lagr_extra_module[phase_id].turb_order = -1;
+    _lagr_extra_module[phase_id].itytur = 0;
     _lagr_extra_module[phase_id].ncharb = 0;
     _lagr_extra_module[phase_id].ncharm = 0;
     _lagr_extra_module[phase_id].radiative_model = 0;
@@ -1292,6 +1293,7 @@ cs_lagr_map_specific_physics(void)
   _lagr_extra_module[0].iturb  = turb_model->model;
   _lagr_extra_module[0].turb_type = turb_model->type;
   _lagr_extra_module[0].turb_order = turb_model->order;
+  _lagr_extra_module[0].itytur = turb_model->model / 10;
   _lagr_extra_module[0].icp    = cs_glob_fluid_properties->icp;
 
   _lagr_extra_module[0].radiative_model = cs_glob_rad_transfer_params->type;

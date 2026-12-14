@@ -1118,10 +1118,13 @@ typedef struct {
   /* number of carrier phases */
   int n_phases;
 
-  /* Turbulence model (model, type and order, see cs_turb_model_t) */
+  /* Turbulence model (model, type and order, see cs_turb_model_t);
+     if turb_type and turb_order are not set, they are deduced from iturb,
+     or else from itytur */
   int iturb;
   int turb_type;
   int turb_order;
+  int itytur;      /* deprecated: model class (iturb/10) */
   int turb_model;
 
   /* cpincl */
