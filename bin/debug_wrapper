@@ -311,38 +311,43 @@ run_gdb_debug() {
 
   f_name=$(gen_cmd_file "$target_remote" "$@")
 
+  dbg_exec="exec"
+  if [ -n "$target_remote" ]; then
+    dbg_exec=""
+  fi
+
   case "$debugger_ui" in
     gdbgui)
       port=$(find_free_port)
       if [ "$backend_gdb" != "gdb" ]; then
-        exec "$debugger_bin" -p "$port" --gdb "$backend_gdb" --gdb-cmd "$backend_gdb -x $f_name $prog" $other_dbg_opts
+        $dbg_exec "$debugger_bin" -p "$port" --gdb "$backend_gdb" --gdb-cmd "$backend_gdb -x $f_name $prog" $other_dbg_opts
       else
-        exec "$debugger_bin" -p "$port" --gdb-cmd "gdb -x $f_name $prog" $other_dbg_opts
+        $dbg_exec "$debugger_bin" -p "$port" --gdb-cmd "gdb -x $f_name $prog" $other_dbg_opts
       fi
       ;;
     ddd)
       if [ "$backend_gdb" != "gdb" ]; then
-        exec "$debugger_bin" --debugger "$backend_gdb" $other_dbg_opts -x "$f_name" "$prog"
+        $dbg_exec "$debugger_bin" --debugger "$backend_gdb" $other_dbg_opts -x "$f_name" "$prog"
       else
-        exec "$debugger_bin" $other_dbg_opts -x "$f_name" "$prog"
+        $dbg_exec "$debugger_bin" $other_dbg_opts -x "$f_name" "$prog"
       fi
       ;;
     seergdb)
       if [ "$backend_gdb" != "gdb" ]; then
-        exec "$debugger_bin" --gdb-program "$backend_gdb" --run --interpreter=mi --command="$f_name" --gdb-arguments "$other_dbg_opts" "$prog"
+        $dbg_exec "$debugger_bin" --gdb-program "$backend_gdb" --run --interpreter=mi --command="$f_name" --gdb-arguments "$other_dbg_opts" "$prog"
       else
-        exec "$debugger_bin" --run --interpreter=mi --command="$f_name" --gdb-arguments "$other_dbg_opts" "$prog"
+        $dbg_exec "$debugger_bin" --run --interpreter=mi --command="$f_name" --gdb-arguments "$other_dbg_opts" "$prog"
       fi
       ;;
     emacs)
       cmd_str="${backend_gdb:-gdb} -i=mi -x $f_name $prog"
-      exec "$debugger_bin" --eval "(gdb \"$cmd_str\")"
+      $dbg_exec "$debugger_bin" --eval "(gdb \"$cmd_str\")"
       ;;
     *)
       # Terminal or cgdb
       case "$term" in
         *gnome-terminal*)
-          exec "$term" -- "$debugger_bin" $other_dbg_opts -x "$f_name" "$prog"
+          $dbg_exec "$term" -- "$debugger_bin" $other_dbg_opts -x "$f_name" "$prog"
           ;;
         *)
           cmd_string="$debugger_bin"
@@ -354,7 +359,7 @@ run_gdb_debug() {
           done
           cmd_string="$cmd_string -x \"$f_name\" \"$prog\""
           set -x
-          exec "$term" -e "$cmd_string"
+          $dbg_exec "$term" -e "$cmd_string"
           set +x
           ;;
       esac
@@ -403,8 +408,21 @@ run_valgrind() {
 
 run_vgdb_debug() {
   tmp_err=$(mktemp "${TMPDIR:-/tmp}/cs_vgdb_err.XXXXXX")
-  "$valgrind_bin" $valgrind_opts "$@" 2>"$tmp_err" &
-  p0=$!
+  tmp_fifo="${tmp_err}.fifo"
+  p_tee=""
+
+  if mkfifo "$tmp_fifo" 2>/dev/null; then
+    tee "$tmp_err" < "$tmp_fifo" >&2 &
+    p_tee=$!
+    "$valgrind_bin" $valgrind_opts "$@" 2>"$tmp_fifo" &
+    p0=$!
+  else
+    tmp_fifo=""
+    "$valgrind_bin" $valgrind_opts "$@" 2>"$tmp_err" &
+    p0=$!
+  fi
+
+  trap 'rm -f "$tmp_err" ${tmp_fifo:+"$tmp_fifo"}; [ -n "$p_tee" ] && kill "$p_tee" 2>/dev/null; [ -n "$p0" ] && kill "$p0" 2>/dev/null; exit 1' INT TERM
 
   target_cmd=""
   vgdb_pid=""
@@ -446,7 +464,15 @@ run_vgdb_debug() {
 
   wait "$p0" 2>/dev/null
   p0_exit=$?
-  rm -f "$tmp_err"
+
+  if [ -n "$p_tee" ]; then
+    wait "$p_tee" 2>/dev/null
+  elif [ -f "$tmp_err" ]; then
+    cat "$tmp_err" >&2
+  fi
+
+  trap - INT TERM
+  rm -f "$tmp_err" ${tmp_fifo:+"$tmp_fifo"}
   return "$p0_exit"
 }
 
