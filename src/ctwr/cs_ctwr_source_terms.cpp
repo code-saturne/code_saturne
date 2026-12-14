@@ -1145,9 +1145,19 @@ cs_ctwr_source_term(int              f_id,
           exp_st[cell_id] += l_exp_st;
           imp_st[cell_id] += cs::max(l_imp_st, 0.);
 
-          /* Saving thermal power for post-processing */
-          thermal_power_pack[cell_id] = -(l_exp_st + l_imp_st * f_var[cell_id])
-            / cell_f_vol[cell_id];
+          /* Saving thermal power for post-processing: enthalpy given by the
+           * liquid to the humid air (reference: liquid water at 0 degC),
+           * i.e. Gamma h_v(T_l) + convection, with h_v(T_l) = hv0 + cp_v T_l.
+           * It includes the enthalpy carried away by the evaporated water,
+           * Gamma cp_l T_l, in addition to the heat Gamma L(T_l) + convection
+           * taken from the remaining liquid. Same definition as for the
+           * Lagrangian rain (thermal_power_rain) and as the water-side power
+           * of cooling tower tests. */
+          thermal_power_pack[cell_id]
+            = (  vol_mass_source * (hv0 + cp_v * t_l_p[cell_id])
+               + vol_beta_x_ai * le_f * cp_h
+                 * (t_l_p[cell_id] - t_h[cell_id]))
+              / cell_f_vol[cell_id];
         }
       } /* end loop over the cells of a packing zone */
 
@@ -1299,10 +1309,14 @@ cs_ctwr_source_term(int              f_id,
             exp_st[cell_id] += l_exp_st;
             imp_st[cell_id] += cs::max(l_imp_st, 0.);
 
-            /* Saving thermal power for post-processing */
+            /* Saving thermal power for post-processing: enthalpy given by the
+             * rain to the humid air, Gamma (hv0 + cp_v T_l) + convection
+             * (same definition as for the fill pack and the Lagrangian rain) */
             if (t_l_r[cell_id] > 0.) {
               thermal_power_rain[cell_id]
-                = -(l_exp_st + l_imp_st * f_var[cell_id])
+                = (  vol_mass_source * (hv0 + cp_v * t_l_r[cell_id])
+                   + vol_beta_x_ai * le_f * cp_h
+                     * (t_l_r[cell_id] - t_h[cell_id]))
                   / cell_f_vol[cell_id];
             }
           }
