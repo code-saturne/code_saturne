@@ -740,7 +740,7 @@ class Case(object):
 
         n_procs = self.__data['n_procs']
         if n_procs:
-            run_cmd += " -n " + n_procs
+            run_cmd += " --n-procs " + n_procs
 
         if resource_name:
             run_cmd += " --with-resource " + resource_name
