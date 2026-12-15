@@ -3,6 +3,10 @@
 
 ### User changes:
 
+- For `code_saturne run` and |submit` commands, replace `-n` option with
+  `--mpi` to avoid name collision with `code_saturne smgr` option, and also
+  replace `--nt` with `--threads` to avoid confusion with time step limit.
+
 - Mesh preprocessing: operations are now organized in a user-defined
   pipeline, rather than a fixed order based on operation type.
   This also allows accessing additional operation types through the GUI.
@@ -47,7 +51,7 @@
 
 - Move documentation directory back from `docs` to more standard `doc`.
 
-- Switch to C++17 by default for code_saturne
+- Switch to C++17 by default for code_saturne.
 
 - Lagrangian module: GPU port. With
   `cs_glob_lagr_time_scheme->particles_on_device = 1`, particle data

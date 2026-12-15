@@ -152,11 +152,12 @@ def arg_parser(argv):
                         metavar="<build>",
                         help="base name or full path to the compute build")
 
-    parser.add_argument("-n", "--nprocs" , "--n-procs", dest="nprocs", type=int,
+    parser.add_argument("--mpi", "--nprocs" , "--n-procs", dest="nprocs", type=int,
                         metavar="<nprocs>",
                         help="number of MPI processes for the computation")
 
-    parser.add_argument("--nt", "--threads-per-task", dest="nthreads", type=int,
+    parser.add_argument("--threads", "--threads-per-task", dest="nthreads",
+                        type=int,
                         help="number of OpenMP threads per task")
 
     parser.add_argument("--notebook-args", nargs='*', action = multi_append_kv,
