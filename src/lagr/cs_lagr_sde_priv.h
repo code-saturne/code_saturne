@@ -798,20 +798,39 @@ sde_ctwr(const ctwr_context   &c,
 
   cs_real_t cp = pv.attr_n_real(p_id, 1, CS_LAGR_CP);
 
-  /* Characteristic time */
-  cs_real_t time_temp_p = mass*cp/(cs_math_pi*nusselt*lambda_h*dia);
+  /* Convective heat conductance of the droplet [W/K] */
+  const cs_real_t h_conv = cs_math_pi*nusselt*lambda_h*dia;
 
   /* Radiative term */
   cs_real_t Srad = 0.0;
 
   cs_real_t temp_s = pv.attr_n_real(p_id, 1, CS_LAGR_TEMPERATURE_SEEN);
 
-  /* Target particle temperature accounting for the latent heat consumed by
-     evaporation, and relaxation towards it */
-  cs_real_t xi = temp_s + time_temp_p * (Srad - mass_evap * lv) / (mass * cp);
+  /* Sensitivity of the evaporation rate to the droplet temperature,
+     d(mdot)/dT_p = (pi/4) rho_l d k_p (dy_s/dT_p) / (1 - y_s) >= 0,
+     with dy_s/dT_p from the saturation law (finite difference). */
+
+  const cs_real_t d_t = 0.01;
+  const cs_real_t x_s_dt = cs_air_x_sat(temp_p + d_t, p0);
+  const cs_real_t dys_dt = (x_s_dt/(1. + x_s_dt) - y_v_s) / d_t;
+  const cs_real_t dmdot_dt
+    = cs::max(0.25*cs_math_pi*rho_l*dia*k_p*dys_dt
+              / cs::max(1. - y_v_s, c.epzero), 0.);
+
+  /* Energy balance with the latent heat flux linearised around T_p^n,
+       m c_p dT/dt = h (T_s - T) + S_rad - L [mdot^n + mdot' (T - T^n)],
+     integrated exactly over the step: relaxation towards the wet-bulb
+     temperature xi with time scale tau = m c_p / (h + L mdot'). An explicit
+     latent heat flux iterates T = xi(T^n) with a gain L mdot'/h of order
+     1.5 once tau << dt, which diverges. */
+
+  const cs_real_t h_eff = h_conv + lv*dmdot_dt;
+  cs_real_t time_temp_p = mass*cp/h_eff;
+  cs_real_t xi = (  h_conv*temp_s + Srad
+                  - lv*(mass_evap - dmdot_dt*temp_p)) / h_eff;
   cs_real_t aux = exp(- dt_part / time_temp_p);
 
-  cs_real_t ter1 = pv.attr_n_real(p_id, 1, CS_LAGR_TEMPERATURE) * aux;
+  cs_real_t ter1 = temp_p * aux;
   cs_real_t ter2 = xi * (1. - aux);
 
   temp_p = ter1 + ter2;
