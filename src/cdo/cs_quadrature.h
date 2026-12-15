@@ -1464,7 +1464,7 @@ cs_quadrature_hex_8pts_vect(double              tcur,
  * Compute the integral over an orthogonal hexahedron with a quadrature rule
  * using 27 Gauss points add it to the input results. Case of a vector-valued
  * functions.
- *
+ */
 /*----------------------------------------------------------------------------*/
 
 static inline void
