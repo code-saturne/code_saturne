@@ -305,6 +305,44 @@ _sym_33_eig_full(const cs_real_t  m[3][3],
 
 /*----------------------------------------------------------------------------*/
 /*!
+ * \brief Symmetric solution of the Lyapunov equation L R + R L = C, given the
+ *        eigen decomposition of R (eigenvalues bounded below).
+ *
+ * \param[in]   r_vec  eigenvectors of R in columns
+ * \param[in]   lam    eigenvalues of R (positive)
+ * \param[in]   c      symmetric right-hand side
+ * \param[out]  l      symmetric solution
+ */
+/*----------------------------------------------------------------------------*/
+
+static void
+_lyapunov_sym_33(const cs_real_t  r_vec[3][3],
+                 const cs_real_t  lam[3],
+                 const cs_real_t  c[3][3],
+                 cs_real_t        l[3][3])
+{
+  cs_real_t c_t[3][3];
+  for (int i = 0; i < 3; i++) {
+    for (int j = 0; j < 3; j++) {
+      c_t[i][j] = 0.;
+      for (int k = 0; k < 3; k++)
+        for (int m = 0; m < 3; m++)
+          c_t[i][j] += r_vec[k][i] * c[k][m] * r_vec[m][j];
+      c_t[i][j] /= (lam[i] + lam[j]);
+    }
+  }
+  for (int i = 0; i < 3; i++) {
+    for (int j = 0; j < 3; j++) {
+      l[i][j] = 0.;
+      for (int k = 0; k < 3; k++)
+        for (int m = 0; m < 3; m++)
+          l[i][j] += r_vec[i][k] * c_t[k][m] * r_vec[j][m];
+    }
+  }
+}
+
+/*----------------------------------------------------------------------------*/
+/*!
  * \brief Compute the drift and diffusion tensors of the generalized
  *        Langevin model consistent with the BFH wall closure.
  *
@@ -313,10 +351,12 @@ _sym_33_eig_full(const cs_real_t  m[3][3],
  * conditional acceleration: relaxations of the fluctuation carried by the
  * particle go to the symmetric drift G, gains independent of it go to the
  * diffusion Q = B.B^T. Losses of the wall block not of the form M R + R M are
- * carried by -A, with A R + R A = E_loss. The viscous diffusion of the
- * Reynolds stresses is added to Q when viscous_rij is active. The deviatoric
- * return rate omega_s is raised to max(omega_s, omega_B, omega_G), so that Q is
- * positive semi-definite and lambda_max(G) <= -1 / (2 tau).
+ * carried by -A, with A R + R A = E_loss. When viscous_rij is active, the
+ * viscous term Theta^nu = D^nu - R / tau (before integration by parts), an
+ * acceleration of the fluid particle, is carried by the drift L - I / (2 tau)
+ * with L R + R L = D^nu; Q is then positive semi-definite by construction.
+ * The deviatoric return rate omega_s is raised to max(omega_s, omega_G)
+ * where needed for lambda_max(G) <= 0.
  *
  * \param[in]  phase_id  carrier phase id
  * \param[in]  grad_vel  velocity gradient
@@ -374,6 +414,8 @@ _compute_glm_bfh(int                  phase_id,
   const int tred_var = rans_mdl->bfh_tred_var;
   const cs_real_t w_split = rans_mdl->bfh_wall_split;
   const cs_real_t w_eta = cs::max(rans_mdl->bfh_wall_split_eta, 1.e-12);
+  const cs_real_t c_v = cs::max(cs_glob_lagr_model->glm_visc_decorrelation,
+                                0.);
 
   const int iv[6] = {0, 1, 2, 0, 1, 0};
   const int jv[6] = {0, 1, 2, 1, 2, 2};
@@ -476,54 +518,6 @@ _compute_glm_bfh(int                  phase_id,
       }
     }
 
-    /* Lyapunov equation A R + R A = E_loss in the eigenbasis of R */
-
-    const cs_real_t r_floor
-      = cs::max(1.e-12 * (r_val[0] + r_val[1] + r_val[2]), 1.e-30);
-    cs_real_t lam[3];
-    for (int k = 0; k < 3; k++)
-      lam[k] = cs::max(r_val[k], r_floor);
-
-    cs_real_t e_t_[3][3], a_mat[3][3];
-    for (int i = 0; i < 3; i++) {
-      for (int j = 0; j < 3; j++) {
-        e_t_[i][j] = 0.;
-        for (int k = 0; k < 3; k++)
-          for (int l = 0; l < 3; l++)
-            e_t_[i][j] += r_vec[k][i] * e_loss[k][l] * r_vec[l][j];
-        e_t_[i][j] /= (lam[i] + lam[j]);
-      }
-    }
-    for (int i = 0; i < 3; i++) {
-      for (int j = 0; j < 3; j++) {
-        a_mat[i][j] = 0.;
-        for (int k = 0; k < 3; k++)
-          for (int l = 0; l < 3; l++)
-            a_mat[i][j] += r_vec[i][k] * e_t_[k][l] * r_vec[j][l];
-      }
-    }
-
-    /* Drift without the isotropic relaxations, and noise without the
-       isotropic Kolmogorov part */
-
-    cs_real_t g_rest[3][3], q_0[3][3];
-    for (int i = 0; i < 3; i++) {
-      for (int j = 0; j < 3; j++) {
-        const cs_real_t delta = (i == j) ? 1. : 0.;
-        g_rest[i][j] =   2. * beta2 * s_ij[i][j] + beta2 * p_k / tke * delta
-                       - 2. * omega_w * xn[i] * xn[j]
-                       - 0.5 * (a_mat[i][j] + a_mat[j][i]);
-        q_0[i][j] = e_gain[i][j];
-      }
-    }
-    if (d_nu != nullptr) {
-      for (int ij = 0; ij < 6; ij++) {
-        q_0[iv[ij]][jv[ij]] += d_nu[c_id][ij];
-        if (iv[ij] != jv[ij])
-          q_0[jv[ij]][iv[ij]] += d_nu[c_id][ij];
-      }
-    }
-
     /* Time scales of the dissipation and of the deviatoric return
        (two time scales, tau_red switched by y* or Re_t) */
 
@@ -558,15 +552,61 @@ _compute_glm_bfh(int                  phase_id,
       omega_s = crij1 * inv_twall;
     }
 
-    /* Variable deviatoric return rate */
+    /* Lyapunov equations in the eigenbasis of R, whose eigenvalues are
+       bounded below to handle a singular R at walls:
+       - A R + R A = E_loss for the losses of the wall block;
+       - L R + R L = D^nu: the viscous term Theta^nu = D^nu - R / tau_eps
+         (before integration by parts) is an acceleration of the fluid
+         particle and is carried by the drift L - 1 / (2 tau_eps) I */
 
-    cs_real_t q_val[3], g_val[3], vec[3][3];
-    _sym_33_eig_full(q_0, q_val, vec);
+    const cs_real_t r_floor
+      = cs::max(1.e-12 * (r_val[0] + r_val[1] + r_val[2]), 1.e-30);
+    cs_real_t lam[3];
+    for (int k = 0; k < 3; k++)
+      lam[k] = cs::max(r_val[k], r_floor);
+
+    cs_real_t a_mat[3][3];
+    _lyapunov_sym_33(r_vec, lam, e_loss, a_mat);
+
+    cs_real_t l_visc[3][3] = {{0., 0., 0.}, {0., 0., 0.}, {0., 0., 0.}};
+    if (d_nu != nullptr) {
+      const cs_real_t d_mat[3][3]
+        = {{d_nu[c_id][0], d_nu[c_id][3], d_nu[c_id][5]},
+           {d_nu[c_id][3], d_nu[c_id][1], d_nu[c_id][4]},
+           {d_nu[c_id][5], d_nu[c_id][4], d_nu[c_id][2]}};
+      _lyapunov_sym_33(r_vec, lam, d_mat, l_visc);
+    }
+
+    /* Viscous decorrelation: -c I in the drift and 2 c R in the noise leave
+       the budget unchanged and bound the Lagrangian time scale by
+       T_wall = min(k / eps, z^2 / (2 nu)), as the wall block of BFH */
+
+    const cs_real_t c_dec = c_v * cs::max(1. / tau, omega_w);
+
+    /* Drift without the deviatoric return; the noise E_gain + 2 c R,
+       independent of the velocity of the particle, is positive
+       semi-definite */
+
+    cs_real_t g_rest[3][3];
+    for (int i = 0; i < 3; i++) {
+      for (int j = 0; j < 3; j++) {
+        const cs_real_t delta = (i == j) ? 1. : 0.;
+        g_rest[i][j] =   2. * beta2 * s_ij[i][j] + beta2 * p_k / tke * delta
+                       - 2. * omega_w * xn[i] * xn[j]
+                       - 0.5 * (a_mat[i][j] + a_mat[j][i])
+                       + 0.5 * (l_visc[i][j] + l_visc[j][i])
+                       - (0.5 * inv_t_eps + c_dec) * delta;
+      }
+    }
+
+    /* Variable deviatoric return rate, raised only where needed for the
+       drift not to amplify the fluctuations: lambda_max(G) <= 0 */
+
+    cs_real_t g_val[3], vec[3][3];
     _sym_33_eig_full(g_rest, g_val, vec);
 
-    const cs_real_t omega_b = -1.5 / tke * q_val[0];
     const cs_real_t omega_g = 2. * g_val[2];
-    const cs_real_t omega_st = cs::max(omega_s, cs::max(omega_b, omega_g));
+    const cs_real_t omega_st = cs::max(omega_s, omega_g);
     if (omega_st > omega_s)
       n_raised += 1;
     ret_ratio[c_id] = (omega_s > 0.) ? omega_st / omega_s : 1.;
@@ -575,8 +615,9 @@ _compute_glm_bfh(int                  phase_id,
       const int i = iv[ij], j = jv[ij];
       const cs_real_t delta = (i == j) ? 1. : 0.;
       g_glm[c_id][ij] =   0.5 * (g_rest[i][j] + g_rest[j][i])
-                        - 0.5 * (inv_t_eps + omega_st) * delta;
-      q_glm[c_id][ij] =   0.5 * (q_0[i][j] + q_0[j][i])
+                        - 0.5 * omega_st * delta;
+      q_glm[c_id][ij] =   0.5 * (e_gain[i][j] + e_gain[j][i])
+                        + 2. * c_dec * r[i][j]
                         + 2. / 3. * omega_st * tke * delta;
     }
   }

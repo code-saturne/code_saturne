@@ -228,6 +228,7 @@ static cs_lagr_model_t  _lagr_model
      .viscous_terms = false,
      .viscous_rij = CS_LAGR_VISCOUS_RIJ_OFF,
      .langevin_model = CS_LAGR_LANGEVIN_SLM,
+     .glm_visc_decorrelation = 1.0,
      .molecular_diffusion_position = false,
      .sc_molecular = 1.0,
      .failsafe_mode = 0,

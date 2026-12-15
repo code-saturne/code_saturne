@@ -437,13 +437,25 @@ typedef struct {
 
   /*! Langevin model for the velocity seen of fluid particles. With
       \ref CS_LAGR_LANGEVIN_GLM_BFH (BFH Reynolds stress model, Rotta slow
-      term), the drift \f$ \tens{G} \f$ (symmetric, negative definite) and
-      the diffusion \f$ \tens{B}\tens{B}^T \f$ (positive semi-definite)
-      satisfy \f$ \tens{G}\tens{R} + \tens{R}\tens{G}^T + \tens{B}\tens{B}^T
-      = (\tens{\Phi} - \tens{\varepsilon})^{\mathrm{BFH}} \f$, plus
-      \f$ \tens{D}^\nu \f$ in the noise with \ref CS_LAGR_VISCOUS_RIJ_NOISE;
-      the deviatoric return rate is raised locally where needed. */
+      term), the drift \f$ \tens{G} \f$ (symmetric, negative
+      semi-definite) and the diffusion \f$ \tens{B}\tens{B}^T \f$
+      (positive semi-definite) satisfy
+      \f$ \tens{G}\tens{R} + \tens{R}\tens{G}^T + \tens{B}\tens{B}^T
+      = (\tens{\Phi} - \tens{\varepsilon})^{\mathrm{BFH}} \f$. When
+      \ref viscous_rij is active, the whole viscous term
+      \f$ \tens{\Theta}^\nu = \tens{D}^\nu - \tens{\varepsilon} \f$ (before
+      integration by parts) is carried by the drift. The deviatoric return
+      rate is raised locally where needed for the drift not to amplify the
+      fluctuations. */
   cs_lagr_langevin_model_t langevin_model;
+
+  /*! Constant \f$ C_v \f$ of the viscous decorrelation of the generalized
+      Langevin model: the pair \f$ -c\tens{I} \f$ in the drift and
+      \f$ 2c\tens{R} \f$ in the diffusion, with
+      \f$ c = C_v / \min(k/\varepsilon, z^2/(2\nu)) \f$, leaves the Reynolds
+      stress budget unchanged and bounds the Lagrangian time scale by the
+      viscous time near walls (0 to disable, default 1) */
+  cs_real_t glm_visc_decorrelation;
 
   /*! Molecular diffusion of particle positions (tracer limit):
       dX = U_p dt + sqrt(2 Gamma) dW', with Gamma = nu / sc_molecular

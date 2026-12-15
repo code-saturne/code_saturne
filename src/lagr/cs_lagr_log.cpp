@@ -541,6 +541,12 @@ cs_lagr_log_setup(void)
      _("  Langevin model of the velocity seen: %s\n"),
      _(langevin_value_str[cs_glob_lagr_model->langevin_model]));
 
+  if (cs_glob_lagr_model->langevin_model == CS_LAGR_LANGEVIN_GLM_BFH)
+    cs_log_printf
+      (CS_LOG_SETUP,
+       _("    viscous decorrelation constant C_v:           %14.5e\n"),
+       cs_glob_lagr_model->glm_visc_decorrelation);
+
   if (cs_glob_lagr_model->molecular_diffusion_position)
     cs_log_printf
       (CS_LOG_SETUP,
