@@ -1499,13 +1499,12 @@ cs_join_add(const char  *sel_criteria,
             int          verbosity,
             int          visualization)
 {
-  const char *after_defs[] = {"cs_join_add"};
+  const char *after_types[] = {"face_joining"};
 
   cs_tree_node_t *op = cs_join_pipeline_insert_op("face_joining",
-                                                  "cs_join_add",
                                                   "user_join",
                                                   1,
-                                                  after_defs);
+                                                  after_types);
 
   cs_tree_add_child_str(op, "selector", sel_criteria);
   cs_tree_add_child_real(op, "fraction", fraction);

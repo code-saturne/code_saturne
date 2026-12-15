@@ -3042,15 +3042,15 @@ cs_join_build_edges_lst(cs_lnum_t        n_faces,
  * \brief Create and insert an operation node into the preprocessing pipeline.
  *
  * This function creates a new "operation" node under
- * "solution_domain/preprocessing", sets its "name", "op_type", and
- * "definition" tags, and inserts it into the pipeline after previous
- * operations matching specified definition tags.
+ * "solution_domain/preprocessing", sets its "name" and "op_type" tags,
+ * and inserts it into the pipeline after previous operations matching
+ * specified operation types (or after operations of the same type if
+ * n_after_types is 0).
  *
- * \param[in]  op_type       operation type (e.g. "face_joining", "periodicity")
- * \param[in]  def_type      definition tag (e.g. "cs_join_add")
- * \param[in]  name_prefix   prefix for name (e.g. "user_join", "user_perio")
- * \param[in]  n_after_defs  number of definition tags after which to insert
- * \param[in]  after_defs    array of definition tag strings
+ * \param[in]  op_type        operation type ("face_joining", "periodicity")
+ * \param[in]  name_prefix    prefix for name (e.g. "user_join", "user_perio")
+ * \param[in]  n_after_types  number of operation types after which to insert
+ * \param[in]  after_types    array of operation type strings, or nullptr
  *
  * \return pointer to the newly created and inserted operation node
  */
@@ -3058,10 +3058,9 @@ cs_join_build_edges_lst(cs_lnum_t        n_faces,
 
 cs_tree_node_t *
 cs_join_pipeline_insert_op(const char   *op_type,
-                           const char   *def_type,
                            const char   *name_prefix,
-                           int           n_after_defs,
-                           const char   *after_defs[])
+                           int           n_after_types,
+                           const char   *after_types[])
 {
   extern cs_tree_node_t *cs_glob_tree;
 
@@ -3079,20 +3078,31 @@ cs_join_pipeline_insert_op(const char   *op_type,
   int op_num = 1;
   cs_tree_node_t *op_prev = nullptr;
 
+  size_t pfx_len = (name_prefix != nullptr) ? strlen(name_prefix) : 0;
+
   for (cs_tree_node_t *tn = cs_tree_get_node(p_node, "operation");
        tn != nullptr;
        tn = cs_tree_node_get_next_of_name(tn)) {
-    const char *tag_def = cs_tree_node_get_tag(tn, "definition");
-    if (tag_def == nullptr)
-      continue;
-    if (def_type != nullptr && strcmp(tag_def, def_type) == 0)
-      op_num += 1;
-
-    for (int d = 0; d < n_after_defs; d++) {
-      if (strcmp(tag_def, after_defs[d]) == 0) {
-        op_prev = tn;
-        break;
+    const char *tag_op = cs_tree_node_get_tag(tn, "op_type");
+    if (tag_op != nullptr) {
+      if (n_after_types > 0 && after_types != nullptr) {
+        for (int d = 0; d < n_after_types; d++) {
+          if (strcmp(tag_op, after_types[d]) == 0) {
+            op_prev = tn;
+            break;
+          }
+        }
       }
+      else if (strcmp(tag_op, op_type) == 0) {
+        op_prev = tn;
+      }
+    }
+
+    if (pfx_len > 0) {
+      const char *tag_name = cs_tree_node_get_tag(tn, "name");
+      if (   tag_name != nullptr
+          && strncmp(tag_name, name_prefix, pfx_len) == 0)
+        op_num += 1;
     }
   }
 
@@ -3102,8 +3112,6 @@ cs_join_pipeline_insert_op(const char   *op_type,
   cs_tree_node_t *op = cs_tree_add_child(p_node, "operation");
   cs_tree_node_set_tag(op, "name", name);
   cs_tree_node_set_tag(op, "op_type", op_type);
-  if (def_type != nullptr)
-    cs_tree_node_set_tag(op, "definition", def_type);
 
   /* Insert in pipeline */
 
@@ -3120,30 +3128,23 @@ cs_join_pipeline_insert_op(const char   *op_type,
        tn != nullptr;
        tn = cs_tree_node_get_next_of_name(tn)) {
 
-    /* Do not insert before nodes of the preceding types */
-    const char *tag_def = cs_tree_node_get_tag(tn, "definition");
-    if (tag_def != nullptr) {
-      bool skip = false;
-      for (int d = 0; d < n_after_defs; d++) {
-        if (strcmp(tag_def, after_defs[d]) == 0) {
-          skip = true;
-          break;
-        }
-      }
-      if (skip)
-        continue;
-    }
+    if (tn == op)
+      continue;
 
     const char *op_source = cs_tree_node_get_tag(tn, "source");
     if (name_prev == nullptr) {
       if (   op_source == nullptr
           || op_source[0] == '\0'
-          || strcmp(op_source, "input") == 0)
+          || strcmp(op_source, "input") == 0) {
         op_next = tn;
+        break;
+      }
     }
     else if (op_source != nullptr) {
-      if (strcmp(op_source, name_prev) == 0)
+      if (strcmp(op_source, name_prev) == 0) {
         op_next = tn;
+        break;
+      }
     }
   }
 

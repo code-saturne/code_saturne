@@ -111,13 +111,12 @@ _add_perio_join(fvm_periodicity_type_t  perio_type,
                 const double            axis[3] = nullptr,
                 const double            invariant[3] = nullptr)
 {
-  const char *after_defs[] = {"cs_join_add", "cs_join_perio_add"};
+  const char *after_types[] = {"face_joining", "periodicity"};
 
   cs_tree_node_t *op = cs_join_pipeline_insert_op("periodicity",
-                                                  "cs_join_perio_add",
                                                   "user_perio",
                                                   2,
-                                                  after_defs);
+                                                  after_types);
 
   cs_tree_add_child_str(op, "selector", criteria);
   cs_tree_add_child_real(op, "fraction", fraction);

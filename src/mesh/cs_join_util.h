@@ -520,19 +520,19 @@ cs_join_build_edges_lst(cs_lnum_t        n_faces,
                         cs_lnum_t        v2v_lst[]);
 
 /*----------------------------------------------------------------------------*/
-/*
+/*!
  * \brief Create and insert an operation node into the preprocessing pipeline.
  *
  * This function creates a new "operation" node under
- * "solution_domain/preprocessing", sets its "name", "op_type", and
- * "definition" tags, and inserts it into the pipeline after previous
- * operations matching specified definition tags.
+ * "solution_domain/preprocessing", sets its "name" and "op_type" tags,
+ * and inserts it into the pipeline after previous operations matching
+ * specified operation types (or after operations of the same type if
+ * n_after_types is 0).
  *
- * \param[in]  op_type       operation type (e.g. "face_joining", "periodicity")
- * \param[in]  def_type      definition tag (e.g. "cs_join_add")
- * \param[in]  name_prefix   prefix for name (e.g. "user_join", "user_perio")
- * \param[in]  n_after_defs  number of definition tags after which to insert
- * \param[in]  after_defs    array of definition tag strings
+ * \param[in]  op_type        operation type ("face_joining", "periodicity")
+ * \param[in]  name_prefix    prefix for name (e.g. "user_join", "user_perio")
+ * \param[in]  n_after_types  number of operation types after which to insert
+ * \param[in]  after_types    array of operation type strings, or nullptr
  *
  * \return pointer to the newly created and inserted operation node
  */
@@ -540,10 +540,9 @@ cs_join_build_edges_lst(cs_lnum_t        n_faces,
 
 cs_tree_node_t *
 cs_join_pipeline_insert_op(const char   *op_type,
-                           const char   *def_type,
                            const char   *name_prefix,
-                           int           n_after_defs,
-                           const char   *after_defs[]);
+                           int           n_after_types,
+                           const char   *after_types[]);
 
 /*---------------------------------------------------------------------------*/
 
