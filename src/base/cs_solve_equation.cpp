@@ -2260,14 +2260,13 @@ cs_solve_equation_scalar(cs_field_t        *f,
   /* Atmospheric module:
    * finalize number of droplets due to nucleation for humid atmosphere.
    *
-   * Anchored on the total water scalar: this is called for every
-   * transported scalar, whereas activation is evaluated once per scalar
-   * sweep, following the velocity-pressure sub-iterations. Running it on
-   * every scalar also let the last ones see p0_prev already realigned on
-   * p0, hence no expansion forcing, resetting the injection profiles. */
+   * Anchored on the droplet number itself: activation is evaluated once
+   * per scalar sweep, and the increment it adds to the droplet number
+   * must be applied after that number is solved, since the solve restarts
+   * from the previous time step value and would otherwise discard it. */
 
   if (   cs_glob_physical_model_flag[CS_ATMOSPHERIC] == CS_ATMO_HUMID
-      && f == CS_F_(ym_w))
+      && f == cs_field_by_name_try("number_of_droplets"))
     cs_atmo_aerosol_nuclea(cs_field("number_of_droplets"),
                            crom);
 

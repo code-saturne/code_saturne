@@ -1193,7 +1193,7 @@ cs_atmo_aerosol_nuclea(cs_field_t        *f_ntdrp,
   cs_real_t *lagr_injection_profile_2 = nullptr;
   cs_real_t *lagr_injection_profile_3 = nullptr;
   /* Lagrangian injection profiles of the plume condensate, filled from the
-     activated aerosol number of each mode. */
+     newly activated aerosol number of each mode. */
   if (   cs_glob_lagr_model != nullptr
       && cs_glob_lagr_model->physical_model == CS_LAGR_PHYS_CTWR) {
 
@@ -1435,6 +1435,9 @@ cs_atmo_aerosol_nuclea(cs_field_t        *f_ntdrp,
       /* Total rate of supersaturation production (dynamic + radiative) */
       cs_real_t s_prod = a1*w_eff + a4*cpro_rad_cool[c_id];
 
+      /* Activated number of each aerosol mode [cm^-3] (modal models) */
+      cs_real_t nuc_mode[3] = {0., 0., 0.};
+
       /* New droplets are created by nucleation if s_prod > 0.
        * If number of new droplets is superior to nc, difference is added */
       if (s_prod > cs_math_epzero) {
@@ -1619,45 +1622,35 @@ cs_atmo_aerosol_nuclea(cs_field_t        *f_ntdrp,
 
           nuc = nuc1 + nuc2 + nuc3;
 
-          /* Mean particle mass for each log-normal aerosol mode [kg]
-           * For a log-normal size distribution with geometric mean radius r_m
-           * and geometric standard deviation sigma:
-           * <r^3> = r_m^3 * exp(4.5 * ln^2(sigma))
-           * m_p = (4/3) * pi * rho_aero * <r^3> */
-          const cs_real_t rho_aero = 1.0 / dencb;
-          const cs_real_t vol_factor = (4.0 / 3.0) * cs_math_pi * rho_aero;
-          const cs_real_t mp1
-            = vol_factor * cs::pow3(rayonm1)
-              * exp(4.5 * cs::pow2(log(sigaero1)));
-          const cs_real_t mp2
-            = vol_factor * cs::pow3(rayonm2)
-              * exp(4.5 * cs::pow2(log(sigaero2)));
-          const cs_real_t mp3
-            = vol_factor * cs::pow3(rayonm3)
-              * exp(4.5 * cs::pow2(log(sigaero3)));
-
-          /* Mass of activated aerosol of each mode, per unit volume.
-             The number concentrations are in cm^-3, hence the 1e6. */
-
-          if (lagr_injection_profile_1 != nullptr)
-            lagr_injection_profile_1[c_id] = nuc1 * mp1 * 1e6;
-
-          if (lagr_injection_profile_2 != nullptr)
-            lagr_injection_profile_2[c_id] = nuc2 * mp2 * 1e6;
-
-          if (lagr_injection_profile_3 != nullptr)
-            lagr_injection_profile_3[c_id] = nuc3 * mp3 * 1e6;
+          nuc_mode[0] = nuc1;
+          nuc_mode[1] = nuc2;
+          nuc_mode[2] = nuc3;
 
         } /* end nucleation model */
 
         /* 2. Compute difference */
+        const cs_real_t nuc_act = nuc;
         nuc = cs::max(nuc - nc[c_id], 0.0);
         nc[c_id] += nuc;
 
         if (lagr_injection_profile != nullptr)
-          /* Number of newly activated droplets. Unlike the per-mode
-             profiles above this one carries a number, not a mass. */
+          /* Number of newly activated droplets [cm^-3] */
           lagr_injection_profile[c_id] = nuc;
+
+        /* Per-mode profiles carry the number of newly activated droplets
+           [m^-3], i.e. the increment Delta N_c shared between modes in
+           proportion to their activated numbers, so that they sum to the
+           increment added to nc and never re-inject an existing droplet. */
+
+        if (nuc_act > 0.) {
+          cs_real_t *profile[3] = {lagr_injection_profile_1,
+                                   lagr_injection_profile_2,
+                                   lagr_injection_profile_3};
+          for (int i = 0; i < 3; i++) {
+            if (profile[i] != nullptr)
+              profile[i][c_id] = nuc * nuc_mode[i] / nuc_act * 1e6;
+          }
+        }
 
       } /* end s_prod > cs_math_epzero */
 

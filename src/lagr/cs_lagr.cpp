@@ -1239,9 +1239,10 @@ cs_lagr_add_fields(void)
       f->set_key_int(k_vis, 0);
     }
 
-    /* Mass of activated aerosol of each log-normal mode, one field per
-       mode. Filled by the activation of the humid atmosphere model, and
-       only the Abdul-Razzak parameterization resolves the modes. */
+    /* Number of newly activated aerosols of each log-normal mode [m^-3],
+       one field per mode. Filled by the activation of the humid atmosphere
+       model, and only the Abdul-Razzak parameterization resolves the
+       modes. */
 
     if (   cs_glob_physical_model_flag[CS_ATMOSPHERIC] == CS_ATMO_HUMID
         && cs_glob_atmo_option->nucleation_model
