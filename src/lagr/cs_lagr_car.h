@@ -95,6 +95,10 @@ struct car_context {
   bool                   buoyancy_interp; /* interpolate hydrostatic grad. */
   cs_real_t              temp_ref;
   cs_span<cs_real_t>     thermal_expansion;
+  cs_span<cs_real_t>     theta_f;         /* potential temperature when the
+                                             temperature seen is the real
+                                             one (humid atmosphere) */
+  cs_real_t              theta_shift;     /* scale shift of theta_f to C */
   cs_span_2d<cs_real_t>  cell_cen;
 
   /* Coriolis effect */
@@ -430,7 +434,13 @@ car_fluid_seen(const car_context    &c,
 
     /* Buoyancy effects (Boussinesq approximation) */
     if (c.buoyancy) {
-      const cs_real_t temp_s = pv.attr_real(p_id, CS_LAGR_TEMPERATURE_SEEN);
+      cs_real_t temp_s = pv.attr_real(p_id, CS_LAGR_TEMPERATURE_SEEN);
+
+      /* Real temperature seen: buoyancy acts on the potential temperature,
+         theta_s = T_s + (theta_f - T_f) in the cell */
+      if (c.theta_f.size() > 0)
+        temp_s += c.theta_f(cell_id) - c.theta_shift - f0.temperature(cell_id);
+
       const cs_real_t expansion_coef = c.thermal_expansion(cell_id);
       const cs_real_t buoyancy_fac = - expansion_coef * (temp_s - c.temp_ref);
 

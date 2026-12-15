@@ -253,6 +253,16 @@ cs_lagr_car_context(int  iprev)
 
     c.buoyancy_interp = (   time_scheme->interpol_field != CS_LAGR_INTERPOL_NONE
                          && extra->grad_tempf != nullptr);
+
+    /* Temperature seen remapped to the real temperature (cooling tower
+       droplets in the humid atmosphere): buoyancy uses the potential
+       temperature of the thermal variable */
+    if (   extra->temperature != nullptr && extra->scal_t != nullptr
+        && extra->temperature != extra->scal_t
+        && cs_glob_physical_model_flag[CS_ATMOSPHERIC] > -1) {
+      c.theta_f = cs_span<cs_real_t>(extra->scal_t->val, n_cells);
+      c.theta_shift = _tkelvi;
+    }
     c.cell_cen
       = cs_span_2d<cs_real_t>((cs_real_t *)cs_glob_mesh_quantities->cell_cen,
                               n_cells, 3);

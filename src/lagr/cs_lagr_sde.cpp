@@ -238,7 +238,7 @@ _sde_vels_pos_1_st_order_time_integ_mp(cs_lagr_particle_set_t         &p_set,
 
   const int _prev_id = (extra->vel->n_time_vals > 1) ? 1 : 0;
 
-  const cs_temperature_scale_t t_scl = cs_glob_thermal_model->temperature_scale;
+  const cs_temperature_scale_t t_scl = extra->temperature_scale;
 
   /* cvar_vel cannot be arrayed for now because we would need to get n_cells ? */
   const cs_real_3_t **cvar_vel = nullptr;
@@ -1106,7 +1106,7 @@ cs_lagr_sde_context(void)
   c.drsm = (   extra->turb_type == CS_TURB_RANS
             && extra->turb_order == CS_TURB_SECOND_ORDER);
   c.lamvbr = cs_glob_lagr_brownian->lamvbr;
-  c.temperature_scale = cs_glob_thermal_model->temperature_scale;
+  c.temperature_scale = extra->temperature_scale;
   c.t0 = cs_glob_fluid_properties->t0;
   c.c0 = cs_turb_crij_c0;
 
@@ -1119,7 +1119,7 @@ cs_lagr_sde_context(void)
        && extra->grad_tempf != nullptr);
   c.temp_seen_shift
     = (   extra->temperature != nullptr
-       && cs_glob_thermal_model->temperature_scale
+       && extra->temperature_scale
           == CS_TEMPERATURE_SCALE_KELVIN)
     ? cs_physical_constants_celsius_to_kelvin : 0.;
   c.ct = cs_turb_crij_ct;
@@ -2983,7 +2983,7 @@ _sde_vels_pos_time_integ_depot(const cs_lagr_sde_context_t   &sde_ctx,
   cs_lagr_extra_module_t *extra = cs_get_lagr_extra_module();
   int phase_id = 0;
 
-  const cs_temperature_scale_t t_scl = cs_glob_thermal_model->temperature_scale;
+  const cs_temperature_scale_t t_scl = extra->temperature_scale;
   cs_real_t tkelvi = cs_physical_constants_celsius_to_kelvin;
 
   /* Interface location between near-wall region */

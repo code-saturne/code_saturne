@@ -393,6 +393,8 @@ static void _lagr_map_field_initialize(cs_lnum_t n_phases)
     _lagr_extra_module[phase_id].pressure = nullptr;
     _lagr_extra_module[phase_id].scal_t = nullptr;
     _lagr_extra_module[phase_id].temperature = nullptr;
+    _lagr_extra_module[phase_id].temperature_scale
+      = cs_glob_thermal_model->temperature_scale;
     _lagr_extra_module[phase_id].temperature_variance = nullptr;
     _lagr_extra_module[phase_id].temperature_turbulent_flux = nullptr;
     _lagr_extra_module[phase_id].vel = nullptr;
@@ -645,6 +647,24 @@ _lagr_map_fields_default(void)
         = cs_field_by_name_try("specific_heat");
       _lagr_extra_module[phase_id].temperature
         = cs_field_by_name_try("temperature");
+      _lagr_extra_module[phase_id].temperature_scale
+        = cs_glob_thermal_model->temperature_scale;
+
+      /* The thermal variable of the humid atmosphere is the liquid
+         potential temperature. Fluid particles keep it as their thermal
+         field, but the temperature seen by cooling tower droplets, which
+         drives their heat and mass transfer, is the real temperature
+         (Celsius). */
+      if (   cs_glob_physical_model_flag[CS_ATMOSPHERIC] == CS_ATMO_HUMID
+          && cs_glob_lagr_model->physical_model == CS_LAGR_PHYS_CTWR) {
+        cs_field_t *f_t_real = cs_field_by_name_try("real_temperature");
+        if (f_t_real != nullptr) {
+          _lagr_extra_module[phase_id].temperature = f_t_real;
+          _lagr_extra_module[phase_id].temperature_scale
+            = CS_TEMPERATURE_SCALE_CELSIUS;
+        }
+      }
+
       _lagr_extra_module[phase_id].temperature_variance
         = cs_field_by_name_try("temperature_variance");
       _lagr_extra_module[phase_id].temperature_variance
@@ -2250,7 +2270,7 @@ cs_lagr_solve_time_step(const int         itypfb[],
 
       const cs_real_t *temp_val = extra->temperature->val;
 
-      if (   cs_glob_thermal_model->temperature_scale
+      if (   extra->temperature_scale
           == CS_TEMPERATURE_SCALE_CELSIUS) {
         ctx.parallel_for(n_cells, [=] CS_F_HOST_DEVICE (cs_lnum_t iel) {
           tempp[iel] = temp_val[iel] + c_to_k;

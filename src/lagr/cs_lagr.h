@@ -42,6 +42,7 @@
 #include "base/cs_base.h"
 #include "base/cs_field.h"
 #include "base/cs_mdspan.h"
+#include "base/cs_thermal_model.h"
 
 #include "lagr/cs_lagr_injection.h"
 
@@ -1178,6 +1179,11 @@ typedef struct {
   /* Fluid temperature */
   cs_field_t *scal_t;
   cs_field_t *temperature;
+
+  /* Scale of the temperature field (the real temperature, in Celsius, for
+     the humid atmosphere, whose thermal variable is a potential
+     temperature) */
+  cs_temperature_scale_t temperature_scale;
 
   /* Fluid temperature variance */
   cs_field_t *temperature_variance;

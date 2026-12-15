@@ -266,7 +266,7 @@ cs_lagr_resuspension_init_deposited(void)
   const cs_real_t diam_mean = cs_glob_lagr_clogging_model->diam_mean;
 
   cs_real_t xmtk = 0;
-  if (cs_glob_thermal_model->temperature_scale == CS_TEMPERATURE_SCALE_CELSIUS)
+  if (extra->temperature_scale == CS_TEMPERATURE_SCALE_CELSIUS)
     xmtk = cs_physical_constants_celsius_to_kelvin;
 
   for (cs_lnum_t p_id = 0; p_id < p_set.n_particles; p_id++) {
@@ -347,7 +347,7 @@ cs_lagr_resuspension(void)
   cs_real_t adhesion_energ;
 
   cs_real_t xmtk = 0;
-  if (cs_glob_thermal_model->temperature_scale == CS_TEMPERATURE_SCALE_CELSIUS)
+  if (extra->temperature_scale == CS_TEMPERATURE_SCALE_CELSIUS)
     xmtk = cs_physical_constants_celsius_to_kelvin;
 
   for (cs_lnum_t p_id = 0; p_id < p_set.n_particles; p_id++) {

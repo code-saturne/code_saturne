@@ -861,7 +861,7 @@ _sde_i_temp_seen(cs_lagr_particle_set_t  &p_set,
   cs_real_t t_shift = 0.;
 
   if (    extra->temperature != nullptr
-       && cs_glob_thermal_model->temperature_scale
+       && extra->temperature_scale
               == CS_TEMPERATURE_SCALE_KELVIN)
     t_shift = cs_physical_constants_celsius_to_kelvin;
 
