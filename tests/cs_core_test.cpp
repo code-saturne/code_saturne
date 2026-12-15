@@ -79,8 +79,6 @@ main (int argc, char *argv[])
   walltime = cs_timer_wtime();
   cputime  = cs_timer_cpu_time();
 
-  printf("Wallclock time: %f (method: %s)\n",
-         walltime, cs_timer_wtime_method());
   printf("CPU time: %f (method: %s)\n",
          cputime, cs_timer_cpu_time_method());
 
