@@ -244,6 +244,7 @@ class FluidStructureInteractionView(QWidget, Ui_FluidStructureInteractionForm):
 
         self.spinBox_ast_log.valueChanged.connect(self.__slotVerbosityCA)
         self.spinBox_ast_viz.valueChanged.connect(self.__slotVisualizationCA)
+        self.spinBox_ast_sync.valueChanged.connect(self.__slotSynchronizationCA)
 
         self.comboBoxDisplacementAcceleration.currentIndexChanged[int].connect(
             self.__slotDisplacementAccelerationMethodCA
@@ -259,35 +260,44 @@ class FluidStructureInteractionView(QWidget, Ui_FluidStructureInteractionForm):
         """
         notebook = NotebookModel(self.case)
 
-        self.lineEditNALIMX.configure('integer', min=1)
+        self.lineEditNALIMX.configure("integer", min=1)
         self.lineEditNALIMX.setNotebookModel(notebook)
-        self.lineEditNALIMX.bind(lambda: self.__model.getMaxIterations(),
-                                 lambda v: self.__model.setMaxIterations(v))
+        self.lineEditNALIMX.bind(
+            lambda: self.__model.getMaxIterations(),
+            lambda v: self.__model.setMaxIterations(v),
+        )
 
-        self.lineEditEPALIM.configure('real', min=0.0, exclusive_min=True)
+        self.lineEditEPALIM.configure("real", min=0.0, exclusive_min=True)
         self.lineEditEPALIM.setNotebookModel(notebook)
-        self.lineEditEPALIM.bind(lambda: self.__model.getPrecision(),
-                                 lambda v: self.__model.setPrecision(v))
+        self.lineEditEPALIM.bind(
+            lambda: self.__model.getPrecision(), lambda v: self.__model.setPrecision(v)
+        )
 
         # Fixed displacement relaxation coefficient.
         field = self.lineEditDisplacementRelaxation
-        field.configure('real', min=0.0, max=1.0)
+        field.configure("real", min=0.0, max=1.0)
         field.setNotebookModel(notebook)
-        field.bind(self.__model.getDisplacementRelaxationCoefficientCA,
-                   self.__model.setDisplacementRelaxationCoefficientCA)
+        field.bind(
+            self.__model.getDisplacementRelaxationCoefficientCA,
+            self.__model.setDisplacementRelaxationCoefficientCA,
+        )
 
         # User-defined displacement prediction coefficients.
         field = self.lineEditDisplacementPredictionAlpha
-        field.configure('real')
+        field.configure("real")
         field.setNotebookModel(notebook)
-        field.bind(self.__model.getDisplacementPredictionAlphaCA,
-                   self.__model.setDisplacementPredictionAlphaCA)
+        field.bind(
+            self.__model.getDisplacementPredictionAlphaCA,
+            self.__model.setDisplacementPredictionAlphaCA,
+        )
 
         field = self.lineEditDisplacementPredictionBeta
-        field.configure('real')
+        field.configure("real")
         field.setNotebookModel(notebook)
-        field.bind(self.__model.getDisplacementPredictionBetaCA,
-                   self.__model.setDisplacementPredictionBetaCA)
+        field.bind(
+            self.__model.getDisplacementPredictionBetaCA,
+            self.__model.setDisplacementPredictionBetaCA,
+        )
 
     def __setInitialValues(self):
         """
@@ -319,6 +329,12 @@ class FluidStructureInteractionView(QWidget, Ui_FluidStructureInteractionForm):
         self.spinBox_ast_viz.blockSignals(True)
         self.spinBox_ast_viz.setValue(ast_vis)
         self.spinBox_ast_viz.blockSignals(False)
+
+        ast_sync = self.__model.getSynchronizationCA()
+
+        self.spinBox_ast_sync.blockSignals(True)
+        self.spinBox_ast_sync.setValue(ast_sync)
+        self.spinBox_ast_sync.blockSignals(False)
 
         # ----------------------------------------------------------
         # Displacement acceleration
@@ -378,7 +394,6 @@ class FluidStructureInteractionView(QWidget, Ui_FluidStructureInteractionForm):
             prediction_method, update_values=update_values
         )
 
-
     @Slot(int)
     def slotStructureTimePlot(self, val):
 
@@ -402,6 +417,15 @@ class FluidStructureInteractionView(QWidget, Ui_FluidStructureInteractionForm):
         """
         self.__model.setVisualizationCA(int(text))
         log.debug("__slotVisualizationCA-> %s" % text)
+
+    @Slot(int)
+    def __slotSynchronizationCA(self, value):
+        """
+        Set the number of fluid time steps between
+        two code_aster synchronizations.
+        """
+        self.__model.setSynchronizationCA(value)
+        log.debug("__slotSynchronizationCA-> %s" % value)
 
     def __updateDisplacementAccelerationWidgetsCA(self, method):
         """
@@ -498,7 +522,6 @@ class FluidStructureInteractionView(QWidget, Ui_FluidStructureInteractionForm):
 
         else:
             self.__updateDisplacementPredictionWidgetsCA(method, update_values=True)
-
 
     @Slot()
     def __slotAdvanced(self):

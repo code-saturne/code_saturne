@@ -104,7 +104,7 @@ const.displacement_acceleration_method_ca = "displacement_acceleration_method_ca
 const.displacement_relaxation_coefficient_ca = "displacement_relaxation_coefficient_ca"
 const.verbosity_ca = "verbosity"
 const.visualization_ca = "visualization"
-
+const.coupling_frequency_ca = "coupling_frequency"
 
 # -------------------------------------------------------------------------------
 # Mobile Mesh model class
@@ -139,6 +139,7 @@ class FluidStructureInteractionModel(Model):
         self.__defaults[const.displacement_relaxation_coefficient_ca] = 1.0
         self.__defaults[const.verbosity_ca] = 1
         self.__defaults[const.visualization_ca] = 1
+        self.__defaults[const.coupling_frequency_ca] = 1
 
     # ------------------------------------------------------------------
     # MaxIterations
@@ -467,6 +468,35 @@ class FluidStructureInteractionModel(Model):
         )
 
     # ------------------------------------------------------------------
+    # code_aster coupling frequency
+    # ------------------------------------------------------------------
+
+    @Variables.undoLocal
+    def setSynchronizationCA(self, value):
+        """
+        Set the number of fluid time steps between two
+        code_aster synchronizations.
+        """
+        self.isInt(value)
+        self.isGreaterOrEqual(value, 1)
+
+        node_ast = self.__getCodeAsterCouplingNode()
+
+        node_ast.xmlSetData(const.coupling_frequency_ca, value)
+
+    @Variables.noUndo
+    def getSynchronizationCA(self):
+        """
+        Get the number of fluid time steps between two
+        code_aster synchronizations.
+
+        If absent, initialise it with its default value (1).
+        """
+        return self.__getCodeAsterIntData(
+            const.coupling_frequency_ca, self.setSynchronizationCA
+        )
+
+    # ------------------------------------------------------------------
     # Helper functions
     # ------------------------------------------------------------------
 
@@ -678,6 +708,31 @@ class FluidStructureInteractionTestCase(ModelTest):
         assert (
             mdl.getInternalStructuresTimePlot() == "on"
         ), "Could not get fluid structure interaction monitor point synchronisation"
+
+    def checkGetAndSetSynchronizationCA(self):
+        """
+        Check the code_aster coupling synchronization frequency.
+        """
+        mdl = FluidStructureInteractionModel(self.case)
+
+        # Check default value
+        assert (
+            mdl.getSynchronizationCA() == 1
+        ), "Incorrect default code_aster synchronization frequency"
+
+        # Set a new synchronization frequency
+        mdl.setSynchronizationCA(5)
+
+        assert (
+            mdl.getSynchronizationCA() == 5
+        ), "Could not get code_aster synchronization frequency"
+
+        # Check XML representation
+        node_ast = mdl.getNodeALE().xmlGetChildNode("code_aster_coupling")
+
+        assert (
+            node_ast.xmlGetChildString("coupling_frequency") == "5"
+        ), "Could not save code_aster synchronization frequency"
 
 
 def suite():

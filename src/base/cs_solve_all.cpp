@@ -1177,8 +1177,11 @@ cs_solve_all()
   cs_local_time_step_compute(cs_glob_ale_data->ale_iteration);
   const int n_init_f_ale  = cs_glob_ale_n_ini_f;
   const int nb_ast_structs = cs_mobile_structures_get_n_ast_structures();
-  if (nb_ast_structs > 0 && cs_glob_ale_data->ale_iteration > n_init_f_ale)
-    cs_aster_coupling_exchange_time_step(CS_F_(dt)->val);
+  if (nb_ast_structs > 0 && cs_glob_ale_data->ale_iteration > n_init_f_ale) {
+    const bool is_last_step =
+      (cs_glob_time_step->nt_cur >= cs_glob_time_step->nt_max);
+    cs_aster_coupling_exchange_time_step(is_last_step, CS_F_(dt)->val);
+  }
 
   if (eqp_p->idften & CS_ANISOTROPIC_DIFFUSION)
     _compute_tensorial_time_step(m,

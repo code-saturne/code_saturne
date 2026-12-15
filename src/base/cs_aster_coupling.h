@@ -142,12 +142,13 @@ cs_aster_coupling_geometry(cs_lnum_t        n_faces,
 /*!
  * \brief Exchange time-step information with code_aster.
  *
+ * \param[in]  is_last_step  is the last step
  * \param[in, out]  c_dt  time step at each cell
  */
 /*----------------------------------------------------------------------------*/
 
 void
-cs_aster_coupling_exchange_time_step(cs_real_t c_dt[]);
+cs_aster_coupling_exchange_time_step(const bool is_last_step, cs_real_t c_dt[]);
 
 /*----------------------------------------------------------------------------*/
 /*!
@@ -286,6 +287,28 @@ cs_aster_coupling_get_visualization(void);
 
 void
 cs_aster_coupling_set_visualization(int visualization);
+
+/*----------------------------------------------------------------------------*/
+/*!
+ * \brief Set coupling frequency for code_aster coupling.
+ *
+ * \param[in]  coupling_frequency   coupling frequency for code_aster coupling
+ */
+/*----------------------------------------------------------------------------*/
+
+void
+cs_aster_coupling_set_coupling_frequency(int coupling_frequency);
+
+/*----------------------------------------------------------------------------*/
+/*!
+ * \brief Get coupling frequency for code_aster coupling.
+ *
+ * \return  coupling frequency for code_aster coupling
+ */
+/*----------------------------------------------------------------------------*/
+
+int
+cs_aster_coupling_get_coupling_frequency(void);
 
 /*----------------------------------------------------------------------------*/
 

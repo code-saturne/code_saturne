@@ -1618,6 +1618,16 @@ class case:
             s.write(self.compute_prologue)
             s.write('\n\n')
 
+        # Export code_aster version to the solver environment.
+        for domain in self.domains:
+            if isinstance(domain, aster_domain):
+                aster_version = domain.aster_version
+                cs_exec_environment.write_export_env(
+                    s, "CS_ASTER_VERSION", str(aster_version)
+                )
+                s.write("\n\n")
+                break
+
         # Generate script body
 
         self.solver_script_body(n_procs, mpi_env, s)

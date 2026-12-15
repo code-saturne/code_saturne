@@ -26,6 +26,7 @@
 import configparser
 import os
 import sys
+import re
 
 from code_saturne.base.cs_case_domain import *
 from code_saturne.base.cs_case import *
@@ -187,13 +188,42 @@ def coupling(package,
 
         elif solver_s == "code_aster":
 
+            def get_aster_version(aster_prefix):
+                """
+                Return the version of the configured code_aster installation.
+                """
+
+                config_file = os.path.join(
+                    aster_prefix, "share", "aster", "config.yaml"
+                )
+
+                if not os.path.isfile(config_file):
+                    raise RunCaseError(
+                        f"Cannot find code_aster configuration: {config_file}"
+                    )
+
+                with open(config_file, encoding="utf-8") as f:
+                    for line in f:
+                        match = re.match(
+                            r"""^\s*version_tag\s*:\s*['"]?([^'"\s#]+)""",
+                            line,
+                        )
+                        if match:
+                            return match.group(1)
+
+                raise RunCaseError(
+                    f"Cannot determine code_aster version from {config_file}"
+                )
+
             if not config.has_option("install", "aster"):
                 raise RunCaseError(
                     "Error: a code_aster installation is not defined in the configuration file."
                 )
 
+            aster_prefix = config.get("install", "aster")
+
             try:
-                solver_path = f"{config.get('install', 'aster')}/bin/run_aster"
+                solver_path = os.path.join(aster_prefix, "bin", "run_aster")
                 dom = aster_domain(
                     package,
                     name=domain_s,
@@ -203,6 +233,9 @@ def coupling(package,
                     n_procs_min=d.get("n_procs_min"),
                     n_procs_max=d.get("n_procs_max"),
                 )
+                # Store code_aster version in the domain object.
+                dom.aster_version = get_aster_version(aster_prefix)
+
             except Exception:
                 err_str = f"Cannot create code_aster case with domain {domain_s} and n_procs_weight = {d.get('n_procs_weight')}."
                 raise RunCaseError(err_str)

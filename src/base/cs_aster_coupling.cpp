@@ -97,6 +97,23 @@ constexpr int DEBUG_LEVEL_CPL = 0;
 // For the moment use nodal projection (but loose conservativity)
 constexpr bool USE_CFEMDEC_BSTRESS = true;
 
+static bool
+_cs_aster_version_at_least(int major,
+                           int minor,
+                           int patch,
+                           int required_major,
+                           int required_minor,
+                           int required_patch)
+{
+  if (major != required_major)
+    return major > required_major;
+
+  if (minor != required_minor)
+    return minor > required_minor;
+
+  return patch >= required_patch;
+}
+
 /*=============================================================================
  * Local Structure Definitions
  *============================================================================*/
@@ -140,7 +157,6 @@ struct _cs_aster_coupling_t {
 
   int nbssit; /* number of sub-iterations */
 
-  cs_real_t dt;
   cs_real_t dtref;  /* reference time step */
   cs_real_t epsilo; /* scheme convergence threshold */
 
@@ -153,6 +169,15 @@ struct _cs_aster_coupling_t {
   cs_real_t lref; /* Characteristic macroscopic domain length */
 
   int s_it_id; /* Sub-iteration id */
+
+  /* Multi-step coupling parameters */
+  int coupling_frequency; /* Number of fluid time steps per mechanical step
+                             (1 for standard coupling) */
+  int fluid_step_count;   /* Number of fluid time steps since the last
+                             mechanical synchronization */
+  bool sync_step;         /* True if the current fluid time step requires
+                             a mechanical resolution */
+  bool enable_multi_step;
 
   cs_real_t *xast_curr[2]; /* Mesh displacement at iteration k+1, k, k-1*/
   cs_real_t *xsat_pred[2]; /* Predicted mesh at iteration k+1, k, k-1*/
@@ -180,6 +205,12 @@ struct _cs_aster_coupling_t {
   cs_real_t *bstress_vtx; /* Boundary stress at coupling verticies */
 
   /* Public method */
+
+  bool
+  is_synchronization_step() const
+  {
+    return sync_step;
+  }
 
   /*----------------------------------------------------------------------------*/
   /*!
@@ -312,6 +343,65 @@ struct _cs_aster_coupling_t {
     disp_acce_algo  = method;
     disp_rela_coeff = coeff;
   }
+
+  /*----------------------------------------------------------------------------
+   * Check code_aster version compatibility with coupling features.
+   *----------------------------------------------------------------------------*/
+
+  void
+  check_compatibility()
+  {
+    const char *version = getenv("CS_ASTER_VERSION");
+
+    int major = 0;
+    int minor = 0;
+    int patch = 0;
+
+    /* Read code_aster version */
+    if (version != nullptr) {
+      int n = sscanf(version, "%d.%d.%d", &major, &minor, &patch);
+
+      if (n != 3)
+        major = 0;
+    }
+
+    /* Check that the version could be retrieved */
+    if (major < 1) {
+      bft_error(__FILE__,
+                __LINE__,
+                0,
+                "Unable to retrieve code_aster version. "
+                "Check CS_ASTER_VERSION in run_solver or version_tag in "
+                "share/aster/config.yaml.");
+    }
+
+    /* Coupling requires code_aster >= 18.1.15 */
+    if (!_cs_aster_version_at_least(major, minor, patch, 18, 1, 15)) {
+      bft_error(__FILE__,
+                __LINE__,
+                0,
+                "Coupling with code_aster is not implemented "
+                "in version %s.\n"
+                "Minimum required version: 18.1.15.",
+                version);
+    }
+
+    /* Multi-step coupling requires code_aster >= 18.2.2 */
+    if (_cs_aster_version_at_least(major, minor, patch, 18, 2, 2)) {
+      enable_multi_step = true;
+    }
+    else {
+      if (coupling_frequency > 1) {
+        bft_error(__FILE__,
+                  __LINE__,
+                  0,
+                  "Multi-step coupling is not available "
+                  "in code_aster version %s.\n"
+                  "Minimum required version: 18.2.2.",
+                  version);
+      }
+    }
+  }
 };
 
 /*============================================================================
@@ -324,6 +414,7 @@ static const char _name_m_v[] = "mesh_velocity";
 
 static int _verbosity     = 1;
 static int _visualization = 1;
+static int _coupling_frequency = 1;
 
 /*============================================================================
  * Global variables
@@ -737,6 +828,11 @@ cs_aster_coupling_n_couplings(void)
 void
 cs_aster_coupling_initialize(int nalimx, cs_real_t epalim)
 {
+  if (DEBUG_LEVEL_CPL > 0) {
+    bft_printf(_("cs_aster_coupling_initialize function\n"));
+    bft_printf_flush();
+  }
+
   const cs_time_step_t *ts = cs_glob_time_step;
 
   cs_real_t ttmax  = ts->t_max;
@@ -778,7 +874,6 @@ cs_aster_coupling_initialize(int nalimx, cs_real_t epalim)
 
   cpl->nbssit = nalimx; /* maximum number of sub-iterations */
 
-  cpl->dt     = 0.;
   cpl->dtref  = ts->dt_ref; /* reference time step */
   cpl->epsilo = epalim;     /* scheme convergence threshold */
 
@@ -798,6 +893,11 @@ cs_aster_coupling_initialize(int nalimx, cs_real_t epalim)
   cpl->lref = 0.;
 
   cpl->s_it_id = 0; /* Sub-iteration id */
+
+  cpl->coupling_frequency = _coupling_frequency;
+  cpl->fluid_step_count   = -1;
+  cpl->sync_step          = (cpl->coupling_frequency == 1);
+  cpl->enable_multi_step  = false;
 
   for (int i = 0; i < 2; i++) {
     cpl->xast_curr[i] = nullptr;
@@ -877,6 +977,9 @@ cs_aster_coupling_initialize(int nalimx, cs_real_t epalim)
             "code_aster coupling requires PLE with MPI support.");
 
 #endif
+
+  // Check compatibility
+  cpl->check_compatibility();
 
   /* Coupling (communication) initialization */
 
@@ -1124,12 +1227,13 @@ cs_aster_coupling_geometry(cs_lnum_t        n_faces,
 /*!
  * \brief Exchange time-step information with code_aster.
  *
+ * \param[in]  is_last_step  is the last step
  * \param[in, out]  c_dt  time step at each cell
  */
 /*----------------------------------------------------------------------------*/
 
 void
-cs_aster_coupling_exchange_time_step(cs_real_t c_dt[])
+cs_aster_coupling_exchange_time_step(const bool is_last_step, cs_real_t c_dt[])
 {
   if (DEBUG_LEVEL_CPL > 0) {
     bft_printf(_("cs_aster_coupling_exchange_time_step function\n"));
@@ -1140,6 +1244,21 @@ cs_aster_coupling_exchange_time_step(cs_real_t c_dt[])
 
   if (cpl->iteration < 0)
     return;
+
+  /* This function is called once per fluid time step, before the ALE
+     sub-iteration loop. The accumulated interval includes the current step. */
+  if (cpl->coupling_frequency > 1 && cpl->fluid_step_count >= 0 &&
+      !is_last_step) {
+    /* Keep the original reference-step upper bound on fluid steps.
+       The structural time step is the sum of the accepted fluid steps. */
+    cpl->fluid_step_count += 1;
+    cpl->sync_step = (cpl->fluid_step_count == cpl->coupling_frequency);
+  }
+  else {
+    cpl->fluid_step_count = 0;
+    cpl->sync_step        = true;
+  }
+  assert(cpl->fluid_step_count <= cpl->coupling_frequency);
 
   cs_real_t dttmp  = cpl->dtref;
   cs_real_t dt_ast = dttmp;
@@ -1164,15 +1283,33 @@ cs_aster_coupling_exchange_time_step(cs_real_t c_dt[])
     if (err_code == 0) {
       /* Choose smallest time step */
 
-      if (dt_ast < dttmp)
-        dttmp = dt_ast;
-      if (dt_sat < dttmp)
+      if (dt_sat < dttmp) {
         dttmp = dt_sat;
+      }
+      if (dt_ast < dttmp) {
+        dttmp = dt_ast;
+
+        bft_error(__FILE__,
+                  __LINE__,
+                  0,
+                  _("Error %s: code_aster time step %f is smaller than "
+                    "code_saturne time step %f. Not allowed for the moment."),
+                  __func__,
+                  dt_ast,
+                  dt_sat);
+      }
 
       _cs_ast_sync_send_value(cpl->aci.root_rank,
                               cpl->iteration,
                               "DTCALC",
                               dttmp);
+
+      if (cpl->enable_multi_step) {
+        _cs_ast_sync_send_value(cpl->aci.root_rank,
+                                cpl->iteration,
+                                "SOLVESTEP",
+                                int(cpl->is_synchronization_step()));
+      }
     }
     else {
       /* In case of error (probably disconnect) stop at next iteration */
@@ -1201,10 +1338,8 @@ cs_aster_coupling_exchange_time_step(cs_real_t c_dt[])
   const cs_lnum_t n_cells_ext = cs_glob_mesh->n_cells_with_ghosts;
   cs_arrays_set_value<cs_real_t, 1>(n_cells_ext, dttmp, c_dt);
 
-  cpl->dt = dttmp;
-
   int verbosity = cpl->get_current_verbosity();
-  if (verbosity > 0)
+  if (verbosity > 0 && cpl->is_synchronization_step())
     bft_printf("----------------------------------\n"
                "reference time step:     %4.2le\n"
                "code_saturne time step:  %4.2le\n"
@@ -1214,7 +1349,7 @@ cs_aster_coupling_exchange_time_step(cs_real_t c_dt[])
                cpl->dtref,
                c_dt[0],
                dt_ast,
-               cpl->dt);
+               dttmp);
 
   /* Reset sub-iteration count */
   cpl->s_it_id = 0;
@@ -1263,6 +1398,9 @@ cs_aster_coupling_send_bstress(void)
   cs_aster_coupling_t *cpl = cs_glob_ast_coupling;
 
   if (cpl->iteration < 0)
+    return;
+
+  if (!cpl->is_synchronization_step())
     return;
 
   int verbosity = cpl->get_current_verbosity();
@@ -1353,6 +1491,12 @@ cs_aster_coupling_evaluate_cvg(void)
 
   int verbosity = cpl->get_current_verbosity();
 
+  if (!cpl->is_synchronization_step()) {
+    cpl->icv1 = 1;
+    cpl->rcv1 = cpl->rcv2 = 0.;
+    return;
+  }
+
   int icv = 1;
 
   if (cpl->nbssit > 1) {
@@ -1403,7 +1547,15 @@ cs_aster_coupling_evaluate_cvg(void)
 void
 cs_aster_coupling_recv_displacement(void)
 {
+  if (DEBUG_LEVEL_CPL > 0) {
+    bft_printf(_("cs_aster_coupling_recv_displacement function\n"));
+    bft_printf_flush();
+  }
+
   cs_aster_coupling_t *cpl = cs_glob_ast_coupling;
+
+  if (!cpl->is_synchronization_step())
+    return;
 
   int verbosity = cpl->get_current_verbosity();
 
@@ -1447,7 +1599,15 @@ cs_aster_coupling_recv_displacement(void)
 void
 cs_aster_coupling_save_values(void)
 {
+  if (DEBUG_LEVEL_CPL > 0) {
+    bft_printf(_("cs_aster_coupling_save_values function\n"));
+    bft_printf_flush();
+  }
+
   cs_aster_coupling_t *cpl = cs_glob_ast_coupling;
+
+  if (!cpl->is_synchronization_step())
+    return;
 
   const cs_lnum_t n_vertices = cpl->n_vertices;
   const cs_lnum_t nb_faces   = cpl->n_faces;
@@ -1464,6 +1624,12 @@ cs_aster_coupling_save_values(void)
                                     cpl->xast_curr[1],
                                     cpl->xsat_pred[0],
                                     cpl->xsat_pred[1]);
+
+  /* End of the accepted mechanical interval, after all ALE sub-iterations. */
+  if (cpl->coupling_frequency > 1) {
+    cpl->fluid_step_count = 0;
+    cpl->sync_step        = false;
+  }
 }
 
 /*----------------------------------------------------------------------------*/
@@ -1491,6 +1657,16 @@ cs_aster_coupling_compute_displacement(cs_real_t disp[][3])
     return;
 
   const cs_lnum_t n_vertices = cpl->n_vertices;
+
+  if (!cpl->is_synchronization_step()) {
+    /* Zero-order hold of the last accepted structural displacement. */
+    const cs_lnum_t *vtx_ids = cpl->mc_vertices->get_vertex_list();
+    _scatter_values_r3(n_vertices,
+                       vtx_ids,
+                       (const cs_real_3_t *)cpl->xast_curr[0],
+                       disp);
+    return;
+  }
 
   /* Predict displacements */
 
@@ -1614,9 +1790,14 @@ cs_aster_coupling_compute_displacement(cs_real_t disp[][3])
 int
 cs_aster_coupling_get_current_cvg(void)
 {
+  if (DEBUG_LEVEL_CPL > 0) {
+    bft_printf(_("cs_aster_coupling_get_current_cvg function\n"));
+    bft_printf_flush();
+  }
+
   cs_aster_coupling_t *cpl = cs_glob_ast_coupling;
 
-  return cpl->icv1;
+  return cpl->is_synchronization_step() ? cpl->icv1 : 1;
 }
 
 /*----------------------------------------------------------------------------*/
@@ -1630,6 +1811,11 @@ cs_aster_coupling_get_current_cvg(void)
 cs_real_t
 cs_aster_coupling_get_current_residual(void)
 {
+  if (DEBUG_LEVEL_CPL > 0) {
+    bft_printf(_("cs_aster_coupling_get_current_residual function\n"));
+    bft_printf_flush();
+  }
+
   cs_aster_coupling_t *cpl = cs_glob_ast_coupling;
 
   return cs::max(cpl->rcv1, cpl->rcv2);
@@ -1646,7 +1832,15 @@ cs_aster_coupling_get_current_residual(void)
 void
 cs_aster_coupling_set_final_cvg(int icved)
 {
+  if (DEBUG_LEVEL_CPL > 0) {
+    bft_printf(_("cs_aster_coupling_set_final_cvg function\n"));
+    bft_printf_flush();
+  }
+
   cs_aster_coupling_t *cpl = cs_glob_ast_coupling;
+
+  if (!cpl->is_synchronization_step())
+    return;
 
   cpl->icv2 = icved;
 
@@ -1705,6 +1899,7 @@ cs_aster_coupling_get_visualization(void)
 {
   return _visualization;
 }
+
 /*----------------------------------------------------------------------------*/
 /*!
  * \brief Set visualization level for code_aster coupling.
@@ -1722,6 +1917,39 @@ cs_aster_coupling_set_visualization(int visualization)
   if (cpl != nullptr) {
     cpl->visualization = visualization;
   }
+}
+
+/*----------------------------------------------------------------------------*/
+/*!
+ * \brief Set coupling frequency for code_aster coupling.
+ *
+ * \param[in]  coupling_frequency   coupling frequency for code_aster coupling
+ */
+/*----------------------------------------------------------------------------*/
+
+void
+cs_aster_coupling_set_coupling_frequency(int coupling_frequency)
+{
+  _coupling_frequency = coupling_frequency;
+
+  cs_aster_coupling_t *cpl = cs_glob_ast_coupling;
+  if (cpl != nullptr) {
+    cpl->coupling_frequency = coupling_frequency;
+  }
+}
+
+/*----------------------------------------------------------------------------*/
+/*!
+ * \brief Get coupling frequency for code_aster coupling.
+ *
+ * \return  coupling frequency for code_aster coupling
+ */
+/*----------------------------------------------------------------------------*/
+
+int
+cs_aster_coupling_get_coupling_frequency(void)
+{
+  return _coupling_frequency;
 }
 
 /*----------------------------------------------------------------------------*/

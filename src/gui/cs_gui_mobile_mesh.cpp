@@ -599,10 +599,13 @@ cs_gui_ale_params(void)
     if (tn != nullptr) {
       int verbosity     = cs_aster_coupling_get_verbosity();
       int visualization = cs_aster_coupling_get_visualization();
+      int coupling_frequency = cs_aster_coupling_get_visualization();
       cs_gui_node_get_child_int(tn, "verbosity", &verbosity);
       cs_gui_node_get_child_int(tn, "visualization", &visualization);
+      cs_gui_node_get_child_int(tn, "coupling_frequency", &coupling_frequency);
       cs_aster_coupling_set_verbosity(verbosity);
       cs_aster_coupling_set_visualization(visualization);
+      cs_aster_coupling_set_coupling_frequency(coupling_frequency);
     }
   }
 
