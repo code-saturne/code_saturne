@@ -611,6 +611,10 @@ cs_lagr_coupling_increment_all(cs_lagr_particle_set_t  &p_set,
 
         const cs_lnum_t p_id = order[k];
 
+        /* Particle removed before integration (negative taup) */
+        if (list_taup[p_id] < 0.)
+          continue;
+
         const cs_real_t p_stat_w = pv.stat_weight(p_id);
         const cs_real_t *p_vel = pv.velocity(p_id);
         const cs_real_t *prev_p_vel = pv.velocity_prev(p_id);

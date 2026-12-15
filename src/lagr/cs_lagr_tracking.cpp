@@ -4948,6 +4948,15 @@ _integ_sde_dispatch(const cs_lagr_car_context_t  &car_ctx,
     if (host_flag != nullptr)
       host_flag[p_id] = 0;
 
+    /* Already marked out by _initialize_displacement (e.g. droplet fully
+       evaporated by the bulk microphysics, with zero diameter); a negative
+       relaxation time excludes it from the two-way coupling */
+    if (pv.flag(p_id, CS_LAGR_PART_TO_DELETE)) {
+      if (list_taup != nullptr)
+        list_taup[p_id] = -1.;
+      return;
+    }
+
     if (pv.flag(p_id, CS_LAGR_PART_FIXED)) {
       p_info->state = CS_LAGR_PART_STUCK;
       return;
@@ -7203,6 +7212,14 @@ cs_lagr_integ_track_particles(const cs_real_t  visc_length[],
         const cs_lnum_t p_id = (host_ids != nullptr) ? host_ids[h_id] : h_id;
         cs_lagr_tracking_info_t *p_info = _tracking_info(p_set, p_id);
 
+        /* Already marked out by _initialize_displacement; a negative
+           relaxation time excludes it from the two-way coupling */
+        if (p_set.flag(p_id, CS_LAGR_PART_TO_DELETE)) {
+          if (list_taup != nullptr)
+            list_taup[p_id] = -1.;
+          continue;
+        }
+
         if (p_set.flag(p_id, CS_LAGR_PART_FIXED)) {
           _tracking_info(p_set, p_id)->state = CS_LAGR_PART_STUCK;
           continue;
@@ -7317,6 +7334,8 @@ cs_lagr_integ_track_particles(const cs_real_t  visc_length[],
       if (! cs_lagr_coupling_increment_all(p_set, dtp, list_taup,
                                            list_force_p, list_tempct)) {
         for (cs_lnum_t p_id = 0; p_id < p_set.n_particles; p_id++) {
+          if (list_taup[p_id] < 0.) /* not integrated, see above */
+            continue;
           cs_lagr_coupling_increment_part_contrib(p_set,
                                                   p_id,
                                                   dtp,
