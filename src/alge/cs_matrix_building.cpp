@@ -2340,7 +2340,7 @@ _matrix_assembler_values_add_from_msr
   /* If local id-based assembly is available
      --------------------------------------- */
 
-  if (cs_matrix_assembler_implements_values_add(mav)) {
+  if (cs_matrix_assembler_values_implements_add(mav)) {
     cs_lnum_t *row_id = nullptr;
     cs_lnum_t *diag_id = nullptr;
     CS_MALLOC_HD(diag_id, n_extra, cs_lnum_t, amode);

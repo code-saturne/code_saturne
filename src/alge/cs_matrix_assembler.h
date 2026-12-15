@@ -59,7 +59,7 @@
 #define CS_MATRIX_EXTERNAL_HALO               (1 << 2)
 
 /*! Flag indicating that all values passed to a given values assembly call
-  are local (i.e. the matching row is managed owned the local MPI rank). */
+  are local (i.e. the matching row is owned by the local MPI rank). */
 #define CS_MATRIX_VALUES_ARE_LOCAL            (1 << 3)
 
 /*! Flag indicating that this assembly call does not need to handle write
@@ -625,13 +625,17 @@ cs_matrix_assembler_values_finalize(cs_matrix_assembler_values_t  **mav);
  * If this function is not implemented, only
  * \ref cs_matrix_assembler_values_add_g may be used.
  *
+ * Note that whenever the assembler has its own halo, rather than a
+ * shared halo, this function will return false, as column ids in the
+ * halo section may otherwise not match.
+ *
  * \return  true if \ref cs_matrix_assembler_values_add is implemented,
  *          false otherwise.
  */
 /*----------------------------------------------------------------------------*/
 
 bool
-cs_matrix_assembler_implements_values_add
+cs_matrix_assembler_values_implements_add
 (
   const cs_matrix_assembler_values_t  *mav /*!< [in] matrix assembler
                                              values structure */

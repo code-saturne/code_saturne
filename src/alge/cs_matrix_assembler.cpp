@@ -1946,6 +1946,7 @@ cs_matrix_assembler_create(const cs_gnum_t  l_range[2],
   CS_MALLOC(ma, 1, cs_matrix_assembler_t);
 
   ma->separate_diag = separate_diag;
+  ma->shared_halo = false;
 
   ma->flags = CS_MATRIX_DISTANT_USE_GLOBAL_IDS;
 
@@ -2051,6 +2052,8 @@ cs_matrix_assembler_create_from_shared(cs_lnum_t         n_rows,
 
   cs_matrix_assembler_t *ma = cs_matrix_assembler_create(l_range,
                                                          separate_diag);
+
+  ma->shared_halo = true;
 
   ma->n_g_rows = n_g_rows;
   ma->n_rows = n_rows;
@@ -2736,12 +2739,16 @@ cs_matrix_assembler_values_finalize(cs_matrix_assembler_values_t  **mav)
 }
 
 /*----------------------------------------------------------------------------*/
-/*
+/*!
  * \brief Indicate if a matrix assembler values structure has a local
  *        implementation function for \ref cs_matrix_assembler_values_add.
  *
  * If this function is not implemented, only
  * \ref cs_matrix_assembler_values_add_g may be used.
+ *
+ * Note that whenever the assembler has its own halo, rather than a
+ * shared halo, this function will return false, as column ids in the
+ * halo section may otherwise not match.
  *
  * \return  true if \ref cs_matrix_assembler_values_add is implemented,
  *          false otherwise.
@@ -2749,12 +2756,15 @@ cs_matrix_assembler_values_finalize(cs_matrix_assembler_values_t  **mav)
 /*----------------------------------------------------------------------------*/
 
 bool
-cs_matrix_assembler_implements_values_add
+cs_matrix_assembler_values_implements_add
 (
   const cs_matrix_assembler_values_t  *mav /*!< [in] matrix assembler
                                              values structure */
 )
 {
+  if (mav->ma->shared_halo == false)
+    return false;
+
   return (mav->add_values != nullptr);
 }
 

@@ -65,6 +65,7 @@
 struct _cs_matrix_assembler_t {
 
   bool        separate_diag;     /* is diagonal handled separately ? */
+  bool        shared_halo;       /* if true, halo information is shared */
 
   int         flags;             /* sum (bitwise or) of option constants */
 

@@ -1078,7 +1078,7 @@ _matrix_check_asmb(cs_lnum_t              n_rows,
         else if (f_type[f_id] == CS_MATRIX_BLOCK_D)
           mav = cs_matrix_assembler_values_init(m, d_block_size, 1);
 
-        if (cs_matrix_assembler_implements_values_add(mav) == false
+        if (cs_matrix_assembler_values_implements_add(mav) == false
             && c_id == 3)
           continue;
 

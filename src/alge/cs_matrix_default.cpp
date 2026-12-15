@@ -355,11 +355,7 @@ _create_assembler(int  coupling_id)
   cs_matrix_assembler_t  *ma
     = cs_matrix_assembler_create(l_range, true);
 
-#if 0 /* TODO: test and check performance with this flag */
-  int ma_flags = CS_MATRIX_DISTANT_ROW_USE_COL_IDX;
-#else
   int ma_flags = 0;
-#endif
 
   cs_matrix_assembler_set_options(ma, ma_flags);
 
