@@ -963,7 +963,9 @@ cs_cdofb_scaleq_init_context(cs_equation_param_t    *eqp,
   if (cs_equation_param_has_reaction(eqp)) {
 
     if (eqp->reaction_hodgep.algo == CS_HODGE_ALGO_COST) {
-      eqb->msh_flag |= CS_FLAG_COMP_FE | CS_FLAG_COMP_FEQ | CS_FLAG_COMP_HFQ;
+      /* PV and EV: needed by cs_hodge_fb_cost_get_mass */
+      eqb->msh_flag |= CS_FLAG_COMP_PV | CS_FLAG_COMP_EV | CS_FLAG_COMP_FE |
+                       CS_FLAG_COMP_FEQ | CS_FLAG_COMP_HFQ;
       eqb->sys_flag |= CS_FLAG_SYS_MASS_MATRIX;
     }
 
@@ -991,7 +993,10 @@ cs_cdofb_scaleq_init_context(cs_equation_param_t    *eqp,
       if (eqp->do_lumping)
         eqb->sys_flag |= CS_FLAG_SYS_TIME_DIAG;
       else {
-        eqb->msh_flag |= CS_FLAG_COMP_FE | CS_FLAG_COMP_FEQ | CS_FLAG_COMP_HFQ;
+        /* PV and EV: vertex coordinates and edge-vertex connectivity are used
+           by cs_compute_inertia_tensor and _compute_fb_mass_stab */
+        eqb->msh_flag |= CS_FLAG_COMP_PV | CS_FLAG_COMP_EV | CS_FLAG_COMP_FE |
+                         CS_FLAG_COMP_FEQ | CS_FLAG_COMP_HFQ;
         eqb->sys_flag |= CS_FLAG_SYS_MASS_MATRIX;
       }
     }
