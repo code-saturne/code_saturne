@@ -322,9 +322,12 @@ struct cs_atmo_option_t {
    *  separate phase, outside "ym_water", and keeps exchanging mass with the
    *  humid air through the usual two-way coupling source terms.
    *
-   *  Only used when lagrangian_microphysics = 1.
+   *  Only used when lagrangian_microphysics = 1. By default all the
+   *  Lagrangian droplets form the condensed phase: the liquid water of the
+   *  humid air is their mean over all classes, and a droplet does not leave
+   *  the bulk by growing. A finite value separates a Lagrangian rain.
    */
-  cs_real_t bulk_droplet_d_max{1.e-4};
+  cs_real_t bulk_droplet_d_max{cs_math_infinite_r};
   /*! Number of log-normal modes describing the dry aerosol population fed
    *  to the activation parameterization.
    *
