@@ -486,7 +486,7 @@ cs_join_post_after_merge(const char              *join_name,
   CS_REALLOC(mesh_name,
              strlen("JoinFacesAfterMerge_") + strlen(join_name) + 1,
              char);
-  sprintf(mesh_name, "JoinFacesAfterMerge_", join_name);
+  sprintf(mesh_name, "JoinFacesAfterMerge_%s", join_name);
 
   cs_lnum_t *faces;
   CS_MALLOC(faces, join_select->n_faces, cs_lnum_t);
