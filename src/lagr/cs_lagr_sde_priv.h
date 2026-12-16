@@ -749,6 +749,9 @@ sde_ctwr(const ctwr_context   &c,
   /* Fully evaporated droplet */
 
   if (a_p <= 0.) {
+    /* Its water becomes condensable again for the other droplets */
+    if (vapour_budget != nullptr)
+      vapour_budget[cell_id] += mass_p * cs::max(pv.stat_weight(p_id), 0.);
     pv.diameter(p_id) = 0.;
     pv.mass(p_id) = 0.;
     pv.set_flag(p_id, CS_LAGR_PART_TO_DELETE);
