@@ -1505,7 +1505,7 @@ PreproOperationsMixin = PreproOperationsPipeline
 # Class SolutionDomainModel
 #-------------------------------------------------------------------------------
 
-class SolutionDomainModel(MeshModel, Model, PreproOperationsPipeline):
+class SolutionDomainModel(MeshModel, Model):
     """
     This class allow to call function for fill saturne running file (lance)
     """
@@ -1516,15 +1516,10 @@ class SolutionDomainModel(MeshModel, Model, PreproOperationsPipeline):
         """
         self.case = case
 
-        self.node_ecs        = self.case.xmlGetNode('solution_domain')
-        self.node_meshes     = self.node_ecs.xmlInitNode('meshes_list')
-        self.node_cut        = self.node_ecs.xmlInitNode('faces_cutting')
-        self.node_smooth     = self.node_ecs.xmlInitNode('mesh_smoothing')
-        self.node_join       = self.node_ecs.xmlInitNode('joining')
-        self.node_perio      = self.node_ecs.xmlInitNode('periodicity')
-        self.node_thinwall   = self.node_ecs.xmlInitNode('thin_walls')
+        node_sd = self._getNodeSolutionDomain(create=True)
+        self.node_meshes = node_sd.xmlInitNode('meshes_list')
 
-        node_ext = self.node_ecs.xmlGetNode('extrusion')
+        node_ext = node_sd.xmlGetNode('extrusion')
         if node_ext is not None:
             from code_saturne.model.XMLinitialize import XMLinit
             XMLinit(self.case)._backwardCompatibilitySolutionDomain()
@@ -1532,6 +1527,17 @@ class SolutionDomainModel(MeshModel, Model, PreproOperationsPipeline):
         self.node_mgt = self.case.xmlInitNode('calculation_management')
 
         self.pipeline = PreproPipelineModel(self.case)
+
+
+    def _getNodeSolutionDomain(self, create=False):
+        """
+        Return the solution_domain XML node.
+        """
+        if self.case is None:
+            return None
+        if create:
+            return self.case.xmlInitNode('solution_domain')
+        return self.case.xmlGetNode('solution_domain')
 
 
     def getPreproPipeline(self):
@@ -1542,36 +1548,6 @@ class SolutionDomainModel(MeshModel, Model, PreproOperationsPipeline):
 
 
 #************************* Private methods *****************************
-
-    def defaultValues(self):
-        """
-        Return a dictionary with default values
-        """
-        defvalue = {}
-        defvalue['cutting_status'] = "off"
-        defvalue['smooth_status']  = "off"
-        defvalue['select_status']  = "off"
-        defvalue['selector']       = "all[]"
-        defvalue['fraction']       = 0.1
-        defvalue['plane']          = 25.0
-        defvalue['verbosity']      = 1
-        defvalue['visualization']  = 1
-        defvalue['angle']          = 0.01
-        defvalue['smooth_angle']   = 25.
-        defvalue['syrth_status']   = "off"
-        defvalue['syrth_mesh_2d']  = "off"
-        defvalue['sim_status']     = "on"
-        defvalue['verif_mail']     = "on"
-        defvalue['dir_cas']        = "default_case"
-        defvalue['poly_status']    = "off"
-        defvalue['perio_mode']     = "translation"
-        defvalue['transfo_val']    = 0.0
-        defvalue['layer']          = 2
-        defvalue['thickness']      = 1.0
-        defvalue['reason']         = 1.5
-        defvalue['mesh_origin']    = "mesh_import"
-
-        return defvalue
 
     def defaultValuesCartesian(self):
         """
@@ -1603,126 +1579,6 @@ class SolutionDomainModel(MeshModel, Model, PreproOperationsPipeline):
         raise ValueError(msg)
 
 
-#To follow : private methods to get or put faces
-#================================================
-
-    def _getJoinNode(self, join_id):
-        """
-        Get node for a given joining
-        """
-        if hasattr(join_id, 'xmlGetString') or hasattr(join_id, 'xmlGetChildNode'):
-            return join_id
-
-        node = None
-        listNode = self.node_join.xmlGetNodeList('face_joining')
-        if isinstance(join_id, int):
-            if 0 <= join_id < len(listNode):
-                node = listNode[join_id]
-        elif isinstance(join_id, str):
-            node = self.node_join.xmlGetNode('face_joining', name=join_id)
-            if node:
-                return node
-            try:
-                idx = int(join_id) - 1
-                if 0 <= idx < len(listNode):
-                    node = listNode[idx]
-            except ValueError:
-                pass
-
-        return node
-
-    def _updateJoinSelectionNumbers(self):
-        """
-        Update names of join selection
-        """
-        listNode = self.node_join.xmlGetNodeList('face_joining')
-        i = 0
-        for node in listNode:
-            i = i + 1
-            if int(node['name']) > i:
-                node['name'] = str(i)
-
-
-#To follow : private methods to get or put thin wall
-#===================================================
-
-    def _getThinWallNode(self, thin_id):
-        """
-        Get node for a given thin wall
-        """
-        if hasattr(thin_id, 'xmlGetString') or hasattr(thin_id, 'xmlGetChildNode'):
-            return thin_id
-
-        node = None
-        listNode = self.node_thinwall.xmlGetNodeList('thin_wall')
-        if isinstance(thin_id, int):
-            if 0 <= thin_id < len(listNode):
-                node = listNode[thin_id]
-        elif isinstance(thin_id, str):
-            node = self.node_thinwall.xmlGetNode('thin_wall', name=thin_id)
-            if node:
-                return node
-            try:
-                idx = int(thin_id) - 1
-                if 0 <= idx < len(listNode):
-                    node = listNode[idx]
-            except ValueError:
-                pass
-
-        return node
-
-    def _updateThinWallSelectionNumbers(self):
-        """
-        Update names of join selection
-        """
-        listNode = self.node_thinwall.xmlGetNodeList('thin_wall')
-        i = 0
-        for node in listNode:
-            i = i + 1
-            if int(node['name']) > i:
-                node['name'] = str(i)
-
-
-#To follow : private methods for periodicity:
-#===========================================
-
-    def _getPerioNode(self, perio_id):
-        """
-        Get node for a given periodicity
-        """
-        if hasattr(perio_id, 'xmlGetString') or hasattr(perio_id, 'xmlGetChildNode'):
-            return perio_id
-
-        node = None
-        listNode = self.node_perio.xmlGetNodeList('face_periodicity')
-        if isinstance(perio_id, int):
-            if 0 <= perio_id < len(listNode):
-                node = listNode[perio_id]
-        elif isinstance(perio_id, str):
-            node = self.node_perio.xmlGetNode('face_periodicity', name=perio_id)
-            if node:
-                return node
-            try:
-                idx = int(perio_id) - 1
-                if 0 <= idx < len(listNode):
-                    return listNode[idx]
-            except ValueError:
-                pass
-
-        return node
-
-    def _updatePerioSelectionNumbers(self):
-        """
-        Update names of periodicity selections
-        """
-        listNode = self.node_perio.xmlGetNodeList('face_periodicity')
-        i = 0
-        for node in listNode:
-            i = i + 1
-            if int(node['name']) > i:
-                node['name'] = str(i)
-
-
 #************************* Methods callable by users*****************************
 
 # Methods to manage mesh choice (mesh_input, mesh import or cartesian
@@ -1734,7 +1590,8 @@ class SolutionDomainModel(MeshModel, Model, PreproOperationsPipeline):
         Public method. Return the kind of mesh to use (preprocessed, to import
         or cartesian generated by the code.
         """
-        mesh_origin = self.node_ecs.xmlGetNode('mesh_origin')
+        node_sd = self._getNodeSolutionDomain()
+        mesh_origin = node_sd.xmlGetNode('mesh_origin') if node_sd else None
         if mesh_origin:
             return mesh_origin['choice']
         else:
@@ -1750,8 +1607,10 @@ class SolutionDomainModel(MeshModel, Model, PreproOperationsPipeline):
         if choice != 'mesh_input':
             self.delMeshInput()
 
+        node_sd = self._getNodeSolutionDomain(create=True)
+
         if choice != 'mesh_cartesian':
-            n = self.node_ecs.xmlGetNode('mesh_cartesian')
+            n = node_sd.xmlGetNode('mesh_cartesian')
             if n:
                 n.xmlRemoveNode()
 
@@ -1760,12 +1619,12 @@ class SolutionDomainModel(MeshModel, Model, PreproOperationsPipeline):
                 self.delMesh(m)
 
         if choice in ('mesh_input', 'mesh_cartesian'):
-            node = self.node_ecs.xmlInitNode('mesh_origin', 'choice')
+            node = node_sd.xmlInitNode('mesh_origin', 'choice')
             node['choice'] = choice
 
         else:
             # choice = 'mesh_import'
-            node = self.node_ecs.xmlGetNode('mesh_origin', 'choice')
+            node = node_sd.xmlGetNode('mesh_origin', 'choice')
             if node:
                 node.xmlRemoveNode()
 
@@ -1779,7 +1638,8 @@ class SolutionDomainModel(MeshModel, Model, PreproOperationsPipeline):
         if self.getMeshOrigin() != 'mesh_cartesian':
             return None
 
-        node = self.node_ecs.xmlGetNode('mesh_cartesian')
+        node_sd = self._getNodeSolutionDomain()
+        node = node_sd.xmlGetNode('mesh_cartesian') if node_sd else None
         val = None
         if node:
             n = node.xmlGetChildNode(d)
@@ -1796,9 +1656,10 @@ class SolutionDomainModel(MeshModel, Model, PreproOperationsPipeline):
     @Variables.undoLocal
     def setCartesianParam(self, d, p, val):
 
-        node = self.node_ecs.xmlGetNode('mesh_cartesian')
+        node_sd = self._getNodeSolutionDomain(create=True)
+        node = node_sd.xmlGetNode('mesh_cartesian')
         if node is None:
-            node = self.node_ecs.xmlInitNode('mesh_cartesian')
+            node = node_sd.xmlInitNode('mesh_cartesian')
 
         n = node.xmlGetChildNode(d)
         if n is None:
@@ -1815,7 +1676,8 @@ class SolutionDomainModel(MeshModel, Model, PreproOperationsPipeline):
         """
         Public method. Return the mesh_input file or directory path.
         """
-        mesh_input = self.node_ecs.xmlGetNode('mesh_input', 'path')
+        node_sd = self._getNodeSolutionDomain()
+        mesh_input = node_sd.xmlGetNode('mesh_input', 'path') if node_sd else None
         if mesh_input:
             return mesh_input['path']
         else:
@@ -1827,7 +1689,8 @@ class SolutionDomainModel(MeshModel, Model, PreproOperationsPipeline):
         """
         Public method. Delete node for mesh_input named "mesh_input" in xml file
         """
-        node = self.node_ecs.xmlGetNode('mesh_input', 'path')
+        node_sd = self._getNodeSolutionDomain()
+        node = node_sd.xmlGetNode('mesh_input', 'path') if node_sd else None
         if node != None:
             node.xmlRemoveNode()
 
@@ -1841,7 +1704,8 @@ class SolutionDomainModel(MeshModel, Model, PreproOperationsPipeline):
         if mesh_input == '':
             mesh_input = None
 
-        node = self.node_ecs.xmlInitNode('mesh_input', 'path')
+        node_sd = self._getNodeSolutionDomain(create=True)
+        node = node_sd.xmlInitNode('mesh_input', 'path')
         if mesh_input:
             node['path'] = mesh_input
             if self.getRunType() == 'none':
@@ -2101,390 +1965,8 @@ class SolutionDomainModel(MeshModel, Model, PreproOperationsPipeline):
                     del node['path']
 
 
-
-# Methods to manage status of all main tags :
-#==========================================
-
-    @Variables.noUndo
-    def getCutStatus(self):
-        """
-        Get status on tag "faces_cutting" from xml file
-        """
-        status = self.node_cut['status']
-        if not status:
-            status = self.defaultValues()['cutting_status']
-            self.setCutStatus(status)
-        return status
-
-
-    @Variables.undoLocal
-    def setCutStatus(self, status):
-        """
-        Put status on tag "faces_cutting" in xml file
-        """
-        self.isOnOff(status)
-        self.node_cut['status'] = status
-
-
-    @Variables.undoLocal
-    def setCutAngle(self, var):
-        """
-        input '--cut_warped_faces' parameter.
-        """
-        self.isGreaterOrEqual(var, 0.0)
-        if var != self.defaultValues()['angle']:
-            self.node_cut.xmlSetData('warp_angle_max', var)
-        else:
-            self.node_cut.xmlRemoveChild('warp_angle_max')
-
-
-    @Variables.noUndo
-    def getCutAngle(self):
-        """
-        get '--cut_warped_faces' parameters.
-        """
-        angle = self.node_cut.xmlGetDouble('warp_angle_max')
-        if angle is None:
-            angle = self.defaultValues()['angle']
-        return angle
-
-
-    @Variables.noUndo
-    def getSmoothingStatus(self):
-        """
-        Get status on tag "mesh_smoothing" from xml file
-        """
-        status = self.node_smooth['status']
-        if not status:
-            status = self.defaultValues()['smooth_status']
-            self.setSmoothingStatus(status)
-        return status
-
-
-    @Variables.undoLocal
-    def setSmoothingStatus(self, status):
-        """
-        Put status on tag "mesh_smoothing" in xml file
-        """
-        self.isOnOff(status)
-        self.node_smooth['status'] = status
-
-
-    @Variables.undoLocal
-    def setSmoothAngle(self, var):
-        """
-        input '--mesh_smoothing' parameter.
-        """
-        self.isGreaterOrEqual(var, 0.0)
-        self.isLowerOrEqual(var, 90.0)
-        if var != self.defaultValues()['smooth_angle']:
-            self.node_smooth.xmlSetData('smooth_angle', var)
-        else:
-            self.node_smooth.xmlRemoveChild('smooth_angle')
-
-
-    @Variables.noUndo
-    def getSmoothAngle(self):
-        """
-        get '--mesh_smoothing' parameters.
-        """
-        angle = self.node_smooth.xmlGetDouble('smooth_angle')
-        if angle is None:
-            angle = self.defaultValues()['smooth_angle']
-        return angle
-
-
-# Methods to manage periodicity :
-#==============================
-
-    @Variables.noUndo
-    def getPeriodicSelectionsCount(self):
-        """
-        Public method.
-
-        @return: number of periodic faces selections
-        @rtype: C{int}
-        """
-        return len(self.node_perio.xmlGetNodeList('face_periodicity'))
-
-
-    @Variables.noUndo
-    def getPeriodicityMode(self, perio_id):
-        """
-        Public method.
-
-        @type perio_id: C{int}, C{str}, or C{XMLElement}
-        @param perio_id: id, name, or node of the periodic boundary
-        @return: mode of transformation of periodic boundary
-        @rtype: C{str}
-        """
-        return super().getPeriodicityMode(perio_id)
-
-
-    @Variables.undoGlobal
-    def updatePeriodicityMode(self, perio_id, mode):
-        """
-        Public method.
-
-        Update transformation mode from a periodic boundary
-        """
-        return super().updatePeriodicityMode(perio_id, mode)
-
-
-    @Variables.undoGlobal
-    def deletePeriodicity(self, perio_id):
-        """
-        Public method.
-
-        Delete a transformation in periodic boundary.
-        """
-        return super().deletePeriodicity(perio_id)
-
-
-    @Variables.noUndo
-    def getTranslationDirection(self, perio_id):
-        """
-        Public method.
-
-        Get values of translation for periodic translation
-        """
-        return super().getTranslationDirection(perio_id)
-
-
-    @Variables.noUndo
-    def getPeriodicityValue(self, perio_id, transformation, tag):
-        """
-        Get one value ('translation_x', 'axis_x', 'angle', 'invariant_x',
-        'matrix_11', ...) of the 'translation', 'rotation' or 'mixed'
-        transformation of a periodicity
-        """
-        self.isInList(transformation, ('translation', 'rotation', 'mixed'))
-
-        node = self._getPerioNode(perio_id)
-
-        n = node.xmlGetChildNode(transformation)
-        return n.xmlGetString(tag)
-
-
-    @Variables.undoLocal
-    def setTranslationDirection(self, perio_id, dir, valcoor):
-        """
-        Put values of translation for periodic translation
-        """
-        return super().setTranslationDirection(perio_id, dir, valcoor)
-
-
-    @Variables.noUndo
-    def getRotationDirection(self, perio_id):
-        """
-        Get values for director vector rotation for periodic translation
-        """
-        return super().getRotationDirection(perio_id)
-
-
-    @Variables.undoLocal
-    def setRotationVector(self, perio_id, dir, valcoor):
-        """
-        Put values for director vector rotation for periodic translation
-        """
-        return super().setRotationVector(perio_id, dir, valcoor)
-
-
-    @Variables.noUndo
-    def getRotationAngle(self, perio_id):
-        """
-        Get angle for rotation for periodic rotation
-        """
-        return super().getRotationAngle(perio_id)
-
-
-    @Variables.undoLocal
-    def setRotationAngle(self, perio_id, angle):
-        """
-        Put angle for rotation for periodic rotation
-        """
-        return super().setRotationAngle(perio_id, angle)
-
-
-    @Variables.noUndo
-    def getRotationCenter(self, perio_id):
-        """
-        Get coordinates of center of rotation for periodic transformation
-        """
-        return super().getRotationCenter(perio_id)
-
-
-    @Variables.undoGlobal
-    def setRotationCenter(self, perio_id, pos, val):
-        """
-        Put coordinates of center of rotation for periodic transformation
-        """
-        return super().setRotationCenter(perio_id, pos, val)
-
-
-    @Variables.noUndo
-    def getTransformationMatrix(self, perio_id):
-        """
-        Get values of matrix of rotation for periodic transformation
-        """
-        return super().getTransformationMatrix(perio_id)
-
-
-    @Variables.undoGlobal
-    def setTransformationMatrix(self, perio_id, pos, val):
-        """
-        Put values of matrix of rotation for periodic transformation
-        """
-        return super().setTransformationMatrix(perio_id, pos, val)
-
-
-    @Variables.undoGlobal
-    def addPeriodicFaces(self, select):
-        """
-        Add faces selection for periodic transformation.
-        Select is a dictionary with 'selector', 'fraction', 'plane', 'verbosity', 'visualization'
-        """
-        nb = self.getPeriodicSelectionsCount()
-        name = str(nb + 1)
-        node = self.node_perio.xmlAddChild('face_periodicity', mode="", name=name)
-        self._addJoinSelect(node, select)
-        self.updatePeriodicityMode(node, 'translation')
-
-
-    @Variables.noUndo
-    def getPeriodicFaces(self, perio_id):
-        """
-        Public method.
-
-        @return: faces selection for given periodic transformation
-        @rtype: C{dictionary}
-        """
-        return super().getPeriodicFaces(perio_id)
-
-
-    @Variables.undoGlobal
-    def replacePeriodicFaces(self, perio_id, select):
-        """
-        Replace values of faces selection for periodic transformation, by select
-        """
-        return super().replacePeriodicFaces(perio_id, select)
-
-
-# Methods to manage faces :
-#========================
-
-    @Variables.noUndo
-    def getJoinSelectionsCount(self):
-        """
-        Public method.
-
-        @return: number of join faces selections
-        @rtype: C{int}
-        """
-        return len(self.node_join.xmlGetNodeList('face_joining'))
-
-
-    @Variables.undoGlobal
-    def addJoinFaces(self, select):
-        """
-        Add faces selection for face joining.
-        Select is a dictionary with 'selector', 'fraction', 'plane', 'verbosity', 'visualization'
-        """
-        nb = self.getJoinSelectionsCount()
-        name = str(nb +1)
-        node = self.node_join.xmlAddChild('face_joining', name=name)
-        self._addJoinSelect(node, select)
-
-
-    @Variables.noUndo
-    def getJoinFaces(self, join_id):
-        """
-        Return faces selection named 'number' for face joining .
-        """
-        node = self._getJoinNode(join_id)
-        return self._getFaces(node)
-
-
-    @Variables.undoGlobal
-    def replaceJoinFaces(self, join_id, select):
-        """
-        Replace values of faces selection named 'number' for face joining, by select
-        """
-        node = self._getJoinNode(join_id)
-        self._removeJoinChildren(node)
-        self._addJoinSelect(node, select)
-
-
-    @Variables.undoGlobal
-    def deleteJoinFaces(self, join_id):
-        """
-        Delete faces selection named 'number' for face joining
-        """
-        node = self._getJoinNode(join_id)
-        node.xmlRemoveNode()
-        if join_id < self.getJoinSelectionsCount():
-            self._updateJoinSelectionNumbers()
-
-
-# Methods to manage thin wall :
-#==============================
-
-    @Variables.noUndo
-    def getThinWallSelectionsCount(self):
-        """
-        Public method.
-
-        @return: number of thin wall selections
-        @rtype: C{int}
-        """
-        return len(self.node_thinwall.xmlGetNodeList('thin_wall'))
-
-
-    @Variables.undoGlobal
-    def addThinWall(self):
-        """
-        Add faces selection for thin wall.
-        Select is a dictionary with 'id', 'visualization'
-        """
-        nb = self.getThinWallSelectionsCount()
-        name = str(nb +1)
-        node = self.node_thinwall.xmlAddChild('thin_wall', name=name)
-        select = self.defaultValues()['selector']
-        self._addThinWallSelect(node, select)
-
-
-    @Variables.noUndo
-    def getThinWall(self, thin_id):
-        """
-        Return faces selection named 'number' for thin wall.
-        """
-        node = self._getThinWallNode(thin_id)
-        return node.xmlGetString('selector')
-
-
-    @Variables.undoGlobal
-    def replaceThinWall(self, thin_id, select):
-        """
-        Replace values of faces selection named 'number' for thin wall, by select
-        """
-        node = self._getThinWallNode(thin_id)
-        self._removeThinWallChildren(node)
-        self._addThinWallSelect(node, select)
-
-
-    @Variables.undoGlobal
-    def deleteThinWall(self, thin_id):
-        """
-        Delete faces selection named 'number' for thin wall
-        """
-        node = self._getThinWallNode(thin_id)
-        node.xmlRemoveNode()
-        if thin_id < self.getThinWallSelectionsCount():
-            self._updateThinWallSelectionNumbers()
-
-
-# Methods to manage extrude :
-#==============================
+    # Methods to manage extrude :
+    #==============================
     def _getExtrudeOp(self, create=False):
         for op in self.pipeline.operations:
             if op.get('op_type') == 'extrude':
@@ -2649,8 +2131,9 @@ class SolutionDomainModel(MeshModel, Model, PreproOperationsPipeline):
         """
 
         val = True
-        if self.node_ecs:
-            s = self.node_ecs.xmlGetString('save_mesh_if_modified')
+        node_sd = self._getNodeSolutionDomain()
+        if node_sd:
+            s = node_sd.xmlGetString('save_mesh_if_modified')
             if str(s) == 'no':
                 val = False
 
@@ -2662,10 +2145,11 @@ class SolutionDomainModel(MeshModel, Model, PreproOperationsPipeline):
         """
         Set run type.
         """
+        node_sd = self._getNodeSolutionDomain(create=True)
         if val == False:
-            self.node_ecs.xmlSetData('save_mesh_if_modified', 'no')
+            node_sd.xmlSetData('save_mesh_if_modified', 'no')
         else:
-            node = self.node_ecs.xmlGetNode('save_mesh_if_modified')
+            node = node_sd.xmlGetNode('save_mesh_if_modified')
             if node:
                 node.xmlRemoveNode()
 
@@ -2703,521 +2187,29 @@ class SolutionDomainTestCase(ModelTest):
             'Could not get mesh list'
 
 
-    def checkSetandGetCutStatusAndAngleValue(self):
-        """ Check whether the status of node cut and value of angle could be set and got"""
+    def checkMeshOriginAndInput(self):
+        """ Check whether mesh origin and input path could be set and got """
         mdl = SolutionDomainModel(self.case)
-        mdl.setCutStatus('on')
-        doc1 = '''<faces_cutting status="on"/>'''
+        assert mdl.getMeshOrigin() == 'mesh_import'
+        mdl.setMeshInput('mesh.med')
+        assert mdl.getMeshInput() == 'mesh.med'
+        mdl.setMeshOrigin('mesh_input')
+        assert mdl.getMeshOrigin() == 'mesh_input'
+        mdl.delMeshInput()
+        assert mdl.getMeshInput() is None
 
-        assert mdl.node_cut == self.xmlNodeFromString(doc1), \
-            'Could not set status of faces_cutting'
-        assert mdl.getCutStatus() == 'on',\
-            'Could not get status of faces_cutting'
-
-        mdl.setCutAngle(90.)
-        doc2 = '''<faces_cutting status="on">
-                    <warp_angle_max>90</warp_angle_max>
-                  </faces_cutting>'''
-
-        assert mdl.node_cut == self.xmlNodeFromString(doc2), \
-            'Could not set angle for faces_cutting'
-        assert mdl.getCutAngle() == 90, \
-            'Could not get angle for faces_cutting'
-
-
-    def checkgetPeriodicSelectionsCount(self):
-        """ Check whether the number of periodicities could be got"""
-        select = {}
-        select['selector'] = '1 or 2 or 3 or toto'
-        select['fraction'] = '0.1'
-        select['plane'] = '20'
-        select['verbosity'] = 1
-        select['visualization'] = 1
+    def checkMeshSaveOnModify(self):
+        """ Check whether mesh save on modify option could be set and got """
         mdl = SolutionDomainModel(self.case)
-        mdl.addPeriodicFaces(select)
-        mdl.addPeriodicFaces(select)
-        doc ='''<face_periodicity mode="translation" name="1">
-                      <translation>
-                            <translation_x>0</translation_x>
-                            <translation_y>0</translation_y>
-                            <translation_z>0</translation_z>
-                      </translation>
-                </face_periodicity>
-                <face_periodicity mode="translation" name="2">
-                      <translation>
-                            <translation_x>0</translation_x>
-                            <translation_y>0</translation_y>
-                            <translation_z>0</translation_z>
-                        </translation>
-                </face_periodicity>'''
-
-        assert mdl.node_perio == self.xmlNodeFromString(doc),\
-            'Could not set number of periodicities'
-        assert mdl.getPeriodicSelectionsCount() == 2,\
-            'Could not get number for periodicities'
-
-    def checkSetandgetPeriodicityMode(self):
-        """ Check whether the mode of transformation could be set and got """
-        select = {}
-        select['selector'] = '1 or 2 or 3 or toto'
-        select['fraction'] = '0.1'
-        select['plane'] = '20'
-        select['verbosity'] = 1
-        select['visualization'] = 1
-        mdl = SolutionDomainModel(self.case)
-        mdl.addPeriodicFaces(select)
-        mdl.addPeriodicFaces(select)
-        mdl.updatePeriodicityMode('2', "rotation")
-        doc ='''<face_periodicity mode="translation" name="1">
-                      <translation>
-                            <translation_x>0</translation_x>
-                            <translation_y>0</translation_y>
-                            <translation_z>0</translation_z>
-                      </translation>
-                </face_periodicity mode="rotation" name="2">
-                      <translation>
-                            <translation_x>0</translation_x>
-                            <translation_y>0</translation_y>
-                            <translation_z>0</translation_z>
-                      </translation>
-                      <rotation>
-                            <angle>0</angle>
-                            <axis_x>0</axis_x>
-                            <axis_y>0</axis_y>
-                            <axis_z>0</axis_z>
-                            <invariant_x>0</invariant_x>
-                            <invariant_y>0</invariant_y>
-                            <invariant_z>0</invariant_z>
-                      </rotation>
-                </face_periodicity>'''
-
-
-        assert mdl.node_perio == self.xmlNodeFromString(doc),\
-            'Could not set mode of transformation for periodicities'
-        assert mdl.getPeriodicityMode('2') == "rotation",\
-            'Could not get mode of transformation for periodicities'
-
-    def checkSetandgetTranslationDirection(self):
-        """ Check whether the dir values translation mode of periodicity could be set and got"""
-        select = {}
-        select['selector'] = '1 or 2 or 3 or toto'
-        select['fraction'] = '0.1'
-        select['plane'] = '20'
-        select['verbosity'] = 1
-        select['visualization'] = 1
-        mdl = SolutionDomainModel(self.case)
-        mdl.addPeriodicFaces(select)
-        mdl.setTranslationDirection('1','translation_y',3.0)
-        doc ='''<face_periodicity mode="translation" name="1">
-                      <translation>
-                            <translation_x>0</translation_x>
-                            <translation_y>3</translation_y>
-                            <translation_z>0</translation_z>
-                      </translation>
-                </face_periodicity>'''
-
-        assert mdl.node_perio == self.xmlNodeFromString(doc),\
-            'Could not set one direction values for translation'
-        assert mdl.getTranslationDirection('1') == ('0', '3', '0'),\
-            'Could not get one direction values for translation'
-
-    def checkSetandgetRotationDirectionandAngleandCenter(self):
-        """ Check whether the values for rotation's mode of periodicity could be set and got"""
-        select = {}
-        select['selector'] = '1 or 2 or 3 or toto'
-        select['fraction'] = '0.1'
-        select['plane'] = '20'
-        select['verbosity'] = 1
-        select['visualization'] = 1
-        mdl = SolutionDomainModel(self.case)
-        mdl.addPeriodicFaces(select)
-        mdl.setTranslationDirection('1','translation_y', 3.0)
-        mdl.addPeriodicFaces(select)
-        mdl.updatePeriodicityMode('2', "rotation")
-        mdl.setRotationAngle('2', 180.)
-        mdl.setRotationVector('2', 'axis_x', 0.5)
-        mdl.setRotationVector('2', 'axis_z', 2.5)
-        mdl.setRotationCenter('2', 'invariant_y', 9.8)
-        doc ='''<face_periodicity mode="translation" name="1">
-                      <translation>
-                            <translation_x>0</translation_x>
-                            <translation_y>3</translation_y>
-                            <translation_z>0</translation_z>
-                      </translation>
-                </face_periodicity>
-                <face_periodicity mode="rotation" name="2">
-                      <translation>
-                            <translation_x>0</translation_x>
-                            <translation_y>0</translation_y>
-                            <translation_z>0</translation_z>
-                      </translation>
-                      <rotation>
-                            <angle>180</angle>
-                            <axis_x>0.5</axis_x>
-                            <axis_y>0.0</axis_y>
-                            <axis_z>2.5</axis_z>
-                            <invariant_x>0</invariant_x>
-                            <invariant_y>9.8</invariant_y>
-                            <invariant_z>0</invariant_z>
-                      </rotation>
-                </face_periodicity>'''
-
-        assert mdl.node_perio == self.xmlNodeFromString(doc),\
-            'Could not set values for rotation transformation mode'
-        assert mdl.getRotationAngle('2') == '180',\
-            'Could not get value of angle for rotation transformation mode'
-        assert mdl.getRotationDirection('2') == ('0.5', '0', '2.5'),\
-            'Could not get values of direction for rotation transformation mode'
-        assert mdl.getRotationCenter('2') == ('0', '9.8', '0'),\
-            'Could not get value of center of rotation for rotation transformation mode'
-
-    def checkSetandgetTransformationMatrix(self):
-        """ Check whether the matrix of rotation for mixed mode could be set """
-        select = {}
-        select['selector'] = '1 or 2 or 3 or toto'
-        select['fraction'] = '0.1'
-        select['plane'] = '20'
-        select['verbosity'] = 1
-        select['visualization'] = 1
-        mdl = SolutionDomainModel(self.case)
-        mdl.addPeriodicFaces(select)
-        mdl.updatePeriodicityMode('1','mixed')
-        mdl.setTransformationMatrix('1', 'matrix_31', 31.31)
-        doc = '''<face_periodicity mode="mixed" name="1">
-                      <mixed>
-                            <matrix_11>0.0</matrix_11>
-                            <matrix_12>0.0</matrix_12>
-                            <matrix_13>0.0</matrix_13>
-                            <matrix_14>0.0</matrix_14>
-                            <matrix_21>0.0</matrix_21>
-                            <matrix_22>0.0</matrix_22>
-                            <matrix_23>0.0</matrix_23>
-                            <matrix_24>0.0</matrix_24>
-                            <matrix_31>31.31</matrix_31>
-                            <matrix_32>0.0</matrix_32>
-                            <matrix_33>0.0</matrix_33>
-                            <matrix_34>0.0</matrix_34>
-                      </mixed>
-                 </face_periodicity>'''
-
-        assert mdl.node_perio == self.xmlNodeFromString(doc),\
-            'Could not set values for matrix of rotation for mixed transformation mode'
-        assert mdl.getTransformationMatrix('1') == ('0', '0', '0', '0',
-                                                    '0', '0', '0', '0',
-                                                    '31.31','0', '0', '0'),\
-            'Could not get values for matrix of rotation for mixed transformation mode'
-
-    def checkAddandGetJoinFaces(self):
-        """ Check whether faces of face joining could be added and get """
-        select = {}
-        select['selector'] = '1 or 2 or 3 or toto'
-        select['fraction'] = '0.1'
-        select['plane'] = '20'
-        select['verbosity'] = 1
-        select['visualization'] = 1
-        mdl = SolutionDomainModel(self.case)
-        mdl.addJoinFaces(select)
-        doc = '''<face_joining name="1">
-                    <selector>1 or 2 or 3 or toto</selector>
-                    <fraction>0.1</fraction>
-                    <plane>20</plane>
-                    <verbosity>1</verbosity>
-                    <visualization>1</visualization>
-                 </face_joining>'''
-
-        assert mdl.node_join == self.xmlNodeFromString(doc),\
-            'Could not set values of faces join for face joining'
-        assert mdl.getJoinFaces('1') == {'selector': '1 or 2 or 3 or toto', 'plane': '20',
-                                         'fraction': '0.1', 'verbosity': '1',
-                                         'visualization': '1'},\
-            'Could not get values of faces join for face joining'
-
-    def checkReplaceandDeleteandSetandGetForJoinFaces(self):
-        """
-        Check whether faces of face joining could be replaced and deleted
-        and status could be set and got
-        """
-        select = {}
-        select['selector'] = '1 or 2 or 3 or toto'
-        select['fraction'] = '0.1'
-        select['plane'] = '20'
-        select['verbosity'] = '1'
-        select['visualization'] = '1'
-        deux = {}
-        deux['selector'] = '9 or 8 or 7 or coucou'
-        deux['fraction'] = '0.2'
-        deux['plane'] = '20'
-        deux['verbosity'] = '2'
-        deux['visualization'] = '2'
-        mdl = SolutionDomainModel(self.case)
-        mdl.addJoinFaces(select)
-        mdl.addJoinFaces(deux)
-        doc = '''<joining>
-                    <face_joining name="1">
-                            <selector>1 or 2 or 3 or toto</selector>
-                            <fraction>0.1</fraction>
-                            <plane>20</plane>
-                            <verbosity>1</verbosity>
-                            <visualization>1</visualization>
-                    </face_joining>
-                    <face_joining name="2">
-                            <selector>9 or 8 or 7 or coucou</selector>
-                            <fraction>0.2</fraction>
-                            <plane>30</plane>
-                            <verbosity>2</verbosity>
-                            <visualization>2</visualization>
-                    </face_joining>
-                 </joining>'''
-
-        assert mdl.node_join == self.xmlNodeFromString(doc),\
-            'Could not set values of faces join for face joining'
-        assert mdl.getJoinFaces('1') == {'selector': '1 or 2 or 3 or toto',
-                                        'plane': '20', 'fraction': '0.1',
-                                        'verbosity': '1', 'visualization': '1'},\
-            'Could not get values of faces join for face joining'
-
-        select['selector'] = 'je vais partir'
-        mdl.replaceJoinFaces('1', select)
-        doc = '''<joining>
-                    <face_joining name="1">
-                            <selector>1 or 2 or 3 or toto</selector>
-                            <fraction>0.1</fraction>
-                            <plane>20</plane>
-                            <verbosity>1</verbosity>
-                            <visualization>1</visualization>
-                    </face_joining>
-                    <face_joining name="2">
-                            <selector>9 or 8 or 7 or coucou</selector>
-                            <fraction>0.2</fraction>
-                            <plane>30</plane>
-                            <verbosity>2</verbosity>
-                            <visualization>2</visualization>
-                    </face_joining>
-                 </joining>'''
-
-        assert mdl.node_join == self.xmlNodeFromString(doc),\
-            'Could not replace values of faces join for face joining'
-
-        mdl.deleteJoinFaces('1')
-        doc = '''<joining>
-                    <face_joining name="1">
-                            <selector>9 or 8 or 7 or coucou</selector>
-                            <fraction>0.2</fraction>
-                            <plane>30</plane>
-                            <verbosity>2</verbosity>
-                            <visualization>2</visualization>
-                    </face_joining>
-                 </joining>'''
-
-        assert mdl.node_join == self.xmlNodeFromString(doc),\
-            'Could not delete faces join for face joining'
-
-        mdl.addJoinFaces(select)
-        doc = '''<joining>
-                    <face_joining name="1">
-                            <selector>9 or 8 or 7 or coucou</selector>
-                            <fraction>0.2</fraction>
-                            <plane>30</plane>
-                            <verbosity>2</verbosity>
-                            <visualization>2</visualization>
-                    </face_joining>
-                    <face_joining name="2">
-                            <selector>1 or 2 or 3 or toto</selector>
-                            <fraction>0.1</fraction>
-                            <plane>20</plane>
-                            <verbosity>1</verbosity>
-                            <visualization>1</visualization>
-                    </face_joining>
-                 </joining>'''
-
-        assert mdl.node_join == self.xmlNodeFromString(doc),\
-            'Could not set faces join for joinings'
-
-    def checkAddandGetPeriodicFaces(self):
-        """ Check whether faces of periodicity could be added and get """
-        select = {}
-        select['selector'] = '5 or 6 or toto'
-        select['fraction'] = '0.1'
-        select['plane'] = '20'
-        select['verbosity'] = '2'
-        select['visualization'] = '2'
-        mdl = SolutionDomainModel(self.case)
-        mdl.addPeriodicFaces(select)
-        mdl.addPeriodicFaces(select)
-        mdl.updatePeriodicityMode('2', 'rotation')
-        doc = '''<face_periodicity>
-                 <face_periodicity mode="translation" name="1">
-                        <selector>5 or 6 or toto</selector>
-                        <fraction>0.1</fraction>
-                        <plane>0.8</plane>
-                        <translation>
-                            <translation_x>0</translation_x>
-                            <translation_y>0</translation_y>
-                            <translation_z>0</translation_z>
-                        </translation>
-                 </face_periodicity>
-                 <face_periodicity mode="rotation" name="2">
-                        <translation>
-                            <translation_x>0</translation_x>
-                            <translation_y>0</translation_y>
-                            <translation_z>0</translation_z>
-                        </translation>
-                        <rotation>
-                            <angle>0</angle>
-                            <axis_x>0</axis_x>
-                            <axis_y>0</axis_y>
-                            <axis_z>0</axis_z>
-                            <invariant_x>0</invariant_x>
-                            <invariant_y>0</invariant_y>
-                            <invariant_z>0</invariant_z>
-                        </rotation>
-                        <face_periodicity status="on">
-                            <selector>5 or 6 or toto</selector>
-                            <fraction>0.1</fraction>
-                            <plane>0.8</plane>
-                        </face_periodicity>
-                 </face_periodicity>'''
-        assert mdl.node_perio == self.xmlNodeFromString(doc),\
-            'Could not add values of faces for periodicities'
-        assert mdl.getPeriodicFaces('1') == {'selector': '5 or 6 or toto',
-                                             'plane': '30', 'fraction': '0.1',
-                                             'verbosity': '2', 'visualization': '2'},\
-            'Could not get values of faces for periodicities'
-
-    def checkReplaceandDeleteandSetandGetStatusForPeriodicFaces(self):
-        """
-        Check whether faces of of periodicity could be replaced and deleted
-        and status could be set and got
-        """
-        select = {}
-        select['selector'] = '5 or 6 or toto'
-        select['fraction'] = '0.1'
-        select['plane'] = '25'
-        select['verbosity'] = '1'
-        select['visualization'] = '1'
-        mdl = SolutionDomainModel(self.case)
-        mdl.addPeriodicFaces(select)
-        mdl.addPeriodicFaces(select)
-        mdl.updatePeriodicityMode('2', 'rotation')
-        doc = '''<face_periodicity mode="translation" name="1">
-                       <translation>
-                            <translation_x>0.0</translation_x>
-                            <translation_y>0.0</translation_y>
-                            <translation_z>0.0</translation_z>
-                       </translation>
-                       <selector>5 or 6 or toto</selector>
-                       <fraction>0.1</fraction>
-                       <plane>25</plane>
-                       <verbosity>1</verbosity>
-                       <visualization>1</visualization>
-                 </face_periodicity>
-                 <face_periodic mode="rotation" name="2">
-                       <translation>
-                            <translation_x>0.0</translation_x>
-                            <translation_y>0.0</translation_y>
-                            <translation_z>0.0</translation_z>
-                       </translation>
-                       <rotation>
-                            <angle>0.0</angle>
-                            <axis_x>0.0</axis_x>
-                            <axis_y>0.0</axis_y>
-                            <axis_z>0.0</axis_z>
-                            <invariant_x>0.0</invariant_x>
-                            <invariant_y>0.0</invariant_y>
-                            <invariant_z>0.0</invariant_z>
-                       </rotation>
-                 </face_periodicity>'''
-
-        assert mdl.node_perio == self.xmlNodeFromString(doc),\
-            'Could not delete one selection of faces for periodicities'
-
-        select['selector'] = '147 or 963 or PERIODIC'
-        select['fraction'] = '0.1'
-        select['plane']  = '20'
-        select['verbosity'] = '2'
-        select['visualization'] = '2'
-        mdl.replacePeriodicFaces('1', select)
-        doc = '''<face_periodicity mode="translation" name="1">
-                     <translation>
-                            <translation_x>0.0</translation_x>
-                            <translation_y>0.0</translation_y>
-                            <translation_z>0.0</translation_z>
-                     </translation>
-                     <selector>147 or 963 or PERIODIC</selector>
-                     <fraction>0.1</fraction>
-                     <plane>30</plane>
-                     <verbosity>1</verbosity>
-                     <visualization>1</visualization>
-                 </face_periodicity>
-                 </face_periodicity mode="rotation" name="2">
-                     <translation>
-                            <translation_x>0.0</translation_x>
-                            <translation_y>0.0</translation_y>
-                            <translation_z>0.0</translation_z>
-                     </translation>
-                     <rotation>
-                            <angle>0.0</angle>
-                            <axis_x>0.0</axis_x>
-                            <axis_y>0.0</axis_y>
-                            <axis_z>0.0</axis_z>
-                            <invariant_x>0.0</invariant_x>
-                            <invariant_y>0.0</invariant_y>
-                            <invariant_z>0.0</invariant_z>
-                     </rotation>
-                 </face_periodicity>'''
-        assert mdl.node_perio == self.xmlNodeFromString(doc),\
-            'Could not replace values of faces for periodicities'
-
-        doc = '''<face_periodicity mode="translation" name="1">
-                      <selector>147 or 963 or PERIODIC</selector>
-                      <fraction>0.1</fraction>
-                      <plane>30</plane>
-                      <verbosity>1</verbosity>
-                      <visualization>1</visualization>
-                      <translation>
-                            <translation_x>0.0</translation_x>
-                            <translation_y>0.0</translation_y>
-                            <translation_z>0.0</translation_z>
-                      </translation>
-                 </face_periodicity>
-                 <face_periodicity mode="rotation" name="2">
-                      <translation>
-                            <translation_x>0.0</translation_x>
-                            <translation_y>0.0</translation_y>
-                            <translation_z>0.0</translation_z>
-                      </translation>
-                      <rotation>
-                            <angle>0.0</angle>
-                            <axis_x>0.0</axis_x>
-                            <axis_y>0.0</axis_y>
-                            <axis_z>0.0</axis_z>
-                            <invariant_x>0.0</invariant_x>
-                            <invariant_y>0.0</invariant_y>
-                            <invariant_z>0.0</invariant_z>
-                     </rotation>
-                 </face_periodicity>'''
-        assert mdl.node_perio == self.xmlNodeFromString(doc),\
-            'Could not set selection of faces for periodicities'
-
-
-    def checkReorientSetAndGetStatusAndCommand(self):
-        """ Check whether reorient status could be set and got and command line could be got """
-        mdl = SolutionDomainModel(self.case)
-        mdl.setOrientation('on')
-        doc = '''<reorientation status="on"/>'''
-
-        assert mdl.node_orient == self.xmlNodeFromString(doc),\
-            'Could not set reorient status in SolutionDomain Model'
-        assert mdl.getOrientation() == "on",\
-            'Could not get reorient status in SolutionDomain Model'
-
-        cmd_orient = ' --reorient '
-        assert mdl.getReorientCommand() == cmd_orient,\
-            'Reorient command is not verified in SolutionDomain Model'
+        assert mdl.getMeshSaveOnModify() is True
+        mdl.setMeshSaveOnModify(False)
+        assert mdl.getMeshSaveOnModify() is False
+        mdl.setMeshSaveOnModify(True)
+        assert mdl.getMeshSaveOnModify() is True
 
 
 #-------------------------------------------------------------------------------
-# SolutionDomain Model test case
+# Mesh Model test case
 #-------------------------------------------------------------------------------
 
 
@@ -3493,14 +2485,13 @@ class PreproPipelineTestCase(ModelTest):
         join_node = op_nodes[2]
         perio_node = op_nodes[3]
 
-        mdl = SolutionDomainModel(self.case)
-        faces = mdl.getJoinFaces(join_node)
+        faces = pipe.getOp(2)
         assert faces['selector'] == 'boundary_faces'
         assert float(faces['fraction']) == 0.2
         assert float(faces['plane']) == 30.0
 
-        assert mdl.getPeriodicityMode(perio_node) == 'translation'
-        assert mdl.getTranslationDirection(perio_node) == ('1', '2', '3')
+        assert pipe.getPeriodicityMode(perio_node) == 'translation'
+        assert pipe.getTranslationDirection(perio_node) == ('1', '2', '3')
 
         # Modify parameter
         pipe.modifyOp(0, 'smooth_angle', 45.0)
