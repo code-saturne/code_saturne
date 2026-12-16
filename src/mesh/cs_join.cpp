@@ -1267,12 +1267,8 @@ _print_mesh_info(const cs_mesh_t  *mesh,
 static void
 _print_join_info(cs_mesh_t        *mesh,
                  cs_join_t        *this_join,
-                 cs_join_param_t   join_param,
-                 const char       *join_name)
+                 cs_join_param_t   join_param)
 {
-  bft_printf(_("\n -------------------------------------------------------\n"
-               "  Joining %s:\n\n"), join_name);
-
   if (join_param.perio_type != FVM_PERIODICITY_NULL) {
     double m[3][4];
     memcpy(m, join_param.perio_matrix, sizeof(double)*12);
@@ -1660,7 +1656,7 @@ _join_execute(cs_join_t          *this_join,
   /* Print informations into log file */
 
   if (mesh->verbosity > 0)
-    _print_join_info(mesh, this_join, join_param, join_name);
+    _print_join_info(mesh, this_join, join_param);
 
 #if 0 && defined(DEBUG) && !defined(NDEBUG)
   _dump_mesh(this_join->name, "InitMesh", mesh);

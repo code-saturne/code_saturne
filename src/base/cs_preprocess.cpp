@@ -189,9 +189,8 @@ _preprocess_mesh_ensure_halo(cs_mesh_t        *m,
     }
     cs_mesh_init_halo(m, cs_glob_mesh_builder, halo_type,
                       verbosity, true);
+    cs_mesh_update_auxiliary(m);
   }
-
-  cs_mesh_update_auxiliary(m);
 }
 
 /*----------------------------------------------------------------------------*/
@@ -675,79 +674,165 @@ _preprocess_op_refine(cs_mesh_t        *m,
 
 /*----------------------------------------------------------------------------*/
 /*!
- * \brief Return true if an operation node is the head of a pipeline.
+ * \brief Follow a pipeline chain starting from a given operation node
  *
- * The head operation either has no "source" tag, an empty "source" tag,
- * or source="input".
- *
- * \param[in]  tn  pointer to operation tree node
- *
- * \return true if tn is the pipeline head, false otherwise
- */
-/*----------------------------------------------------------------------------*/
-
-static bool
-_is_pipeline_head(cs_tree_node_t  *tn)
-{
-  if (tn == nullptr)
-    return false;
-
-  const char *source = cs_tree_node_get_tag(tn, "source");
-  if (source == nullptr || source[0] == '\0' || strcmp(source, "input") == 0)
-    return true;
-
-  return false;
-}
-
-/*----------------------------------------------------------------------------*/
-/*!
- * \brief Follow a pipeline chain starting from a given operation index.
- *
- * \param[in]       n_ops        total number of operations
- * \param[in]       ops          array of operation nodes
- * \param[in, out]  visited      array tracking visited status of operations
- * \param[in, out]  p_count      pointer to number of ordered operations
- * \param[in, out]  ordered_ops  array storing ordered operation pointers
- * \param[in]       start_idx    index of the starting operation in ops
+ * \param[in]   n_ops        total number of operations
+ * \param[out]  ordered_ops  array storing ordered operation pointers
+ * \param[in]   op_start     node of the starting operation in ops
  */
 /*----------------------------------------------------------------------------*/
 
 static void
-_follow_pipeline_chain(int              n_ops,
-                       cs_tree_node_t  *ops[],
-                       bool             visited[],
-                       int             *p_count,
-                       cs_tree_node_t  *ordered_ops[],
-                       int              start_idx)
+_order_pipeline_ops(int              n_ops,
+                    cs_tree_node_t  *ordered_ops[],
+                    cs_tree_node_t  *op_start)
 {
-  ordered_ops[(*p_count)++] = ops[start_idx];
-  visited[start_idx] = true;
+  cs_tree_node_t **ops = nullptr;
+  const char **ops_source = nullptr;
+  bool *pipelined = nullptr;
 
-  cs_tree_node_t *cur = ops[start_idx];
-  while (*p_count < n_ops) {
-    const char *cur_name = cs_tree_node_get_tag(cur, "name");
-    if (cur_name == nullptr)
-      break;
+  CS_MALLOC(ops, n_ops, cs_tree_node_t *);
+  CS_MALLOC(ops_source, n_ops, const char *);
+  CS_MALLOC(pipelined, n_ops, bool);
 
-    int next_idx = -1;
-    for (int j = 0; j < n_ops; j++) {
-      if (!visited[j]) {
-        const char *src = cs_tree_node_get_tag(ops[j], "source");
-        if (src != nullptr && strcmp(src, cur_name) == 0) {
-          next_idx = j;
-          break;
-        }
+  /* The pipeline operations should usually appear in order, but
+     make sure we handle all cases and validate inputs. */
+
+  int i = 0, j = -1;
+  for (cs_tree_node_t *tn = op_start;
+       tn != nullptr;
+       tn = cs_tree_node_get_next_of_name(tn)) {
+
+    /* Validate that operation has a non-empty name */
+    const char *name = cs_tree_node_get_tag(tn, "name");
+    if (name == nullptr || name[0] == '\0') {
+      const char *op_type = cs_tree_node_get_tag(tn, "op_type");
+      bft_error
+        (__FILE__, __LINE__, 0,
+         _("Preprocessing pipeline operation %d (type: \"%s\") has no name.\n"
+           "Every pipeline operation must have a non-empty name attribute."),
+         i + 1, (op_type != nullptr) ? op_type : "unknown");
+    }
+
+    /* Check for duplicate names */
+    for (int k = 0; k < i; k++) {
+      const char *prev_name = cs_tree_node_get_tag(ops[k], "name");
+      if (prev_name != nullptr && strcmp(prev_name, name) == 0) {
+        bft_error
+          (__FILE__, __LINE__, 0,
+           _("Duplicate preprocessing operation name: \"%s\".\n"
+             "Every pipeline operation must have a unique name."),
+           name);
       }
     }
 
-    if (next_idx != -1) {
-      ordered_ops[(*p_count)++] = ops[next_idx];
-      visited[next_idx] = true;
-      cur = ops[next_idx];
+    pipelined[i] = false;
+    const char *source = cs_tree_node_get_tag(tn, "source");
+    if (   source == nullptr
+        || source[0] == '\0'
+        || strcmp(source, "input") == 0) {
+      if (j >= 0) {
+        bft_error
+          (__FILE__, __LINE__, 0,
+           _("Multiple root operations found in preprocessing pipeline:\n"
+             "Both \"%s\" and \"%s\" have source=\"input\" (or empty).\n"
+             "A preprocessing pipeline must have exactly one root operation."),
+           cs_tree_node_get_tag(ops[j], "name"), name);
+      }
+      j = i;
     }
-    else
-      break;
+
+    ops_source[i] = source;
+    ops[i++] = tn;
   }
+
+  int s_id = 0, e_id = i, n_remain = i;
+  assert(e_id == n_ops);
+
+  const char *tail = nullptr;
+  i = 0;
+  if (j >= 0) {
+
+    // Insert root node
+    pipelined[j] = true;
+    tail = cs_tree_node_get_tag(ops[j], "name");
+    ordered_ops[i++] = ops[j];
+    n_remain--;
+    if (j == s_id)
+      s_id++;
+    else if (j + 1 == e_id)
+      e_id--;
+
+    // Insert other nodes
+    while (n_remain > 0) {
+      bool match_one = false;
+      for (j = s_id; j < e_id && !match_one; j++) {
+        if (pipelined[j] || ops_source[j] == nullptr)
+          continue;
+        if (strcmp(ops_source[j], tail) == 0) {  // Match
+          match_one = true;
+          pipelined[j] = true;
+          tail = cs_tree_node_get_tag(ops[j], "name");
+          ordered_ops[i++] = ops[j];
+          n_remain--;
+          if (j == s_id)
+            s_id++;
+          else if (j + 1 == e_id)
+            e_id--;
+        }
+      }
+      if (match_one == false)
+        break;
+    }
+  }
+
+  if (n_remain > 0) {
+
+    bft_printf(_("\n"
+                 " Ordered preprocessing pipeline operations:\n"
+                 " -----------------------------------------\n\n"));
+
+    const char s_null[] = "[null]";
+
+    for (j = 0; j < i; j++) {
+      const char *name = cs_tree_node_get_tag(ordered_ops[j], "name");
+      if (name == nullptr)
+        name = s_null;
+      const char *source = cs_tree_node_get_tag(ordered_ops[j], "source");
+      if (source == nullptr)
+        source = s_null;
+      bft_printf("  \"%s\" (source = \"%s\")\n", name, source);
+    }
+
+    bft_printf(_("\n"
+                 " Orphaned preprocessing pipeline operations:\n"
+                 " ------------------------------------------\n\n"));
+
+    for (j = 0; j < n_ops; j++) {
+      if (pipelined[j])
+        continue;
+      const char *name = cs_tree_node_get_tag(ops[j], "name");
+      if (name == nullptr)
+        name = s_null;
+      const char *source = ops_source[j];
+      if (source == nullptr)
+        source = s_null;
+
+      bft_printf("  \"%s\" (source = \"%s\")\n", name, source);
+    }
+
+    bft_printf("\n");
+
+    bft_error
+      (__FILE__, __LINE__, 0,
+       _("Inconsistent preprocessing pipeline: %d orphaned operations."),
+       n_remain);
+
+  }
+
+  CS_FREE(pipelined);
+  CS_FREE(ops_source);
+  CS_FREE(ops);
 }
 
 /*----------------------------------------------------------------------------*/
@@ -763,8 +848,10 @@ _preprocess_pipeline_apply(cs_mesh_t  *m)
 {
   const char path[] = "solution_domain/preprocessing/operation";
 
+  cs_tree_node_t *op_start = cs_tree_get_node(cs_glob_tree, path);
+
   int n_ops = 0;
-  for (cs_tree_node_t *tn = cs_tree_get_node(cs_glob_tree, path);
+  for (cs_tree_node_t *tn = op_start;
        tn != nullptr;
        tn = cs_tree_node_get_next_of_name(tn))
     n_ops++;
@@ -772,37 +859,11 @@ _preprocess_pipeline_apply(cs_mesh_t  *m)
   if (n_ops == 0)
     return;
 
-  cs_tree_node_t **ops = nullptr;
   cs_tree_node_t **ordered_ops = nullptr;
-  bool *visited = nullptr;
 
-  CS_MALLOC(ops, n_ops, cs_tree_node_t *);
   CS_MALLOC(ordered_ops, n_ops, cs_tree_node_t *);
-  CS_MALLOC(visited, n_ops, bool);
 
-  int i = 0;
-  for (cs_tree_node_t *tn = cs_tree_get_node(cs_glob_tree, path);
-       tn != nullptr;
-       tn = cs_tree_node_get_next_of_name(tn))
-    ops[i++] = tn;
-
-  int count = 0;
-
-  /* First pass: follow chains starting from pipeline heads */
-
-  for (int h = 0; h < n_ops; h++) {
-    if (!visited[h] && _is_pipeline_head(ops[h]))
-      _follow_pipeline_chain(n_ops, ops, visited, &count, ordered_ops, h);
-  }
-
-  /* Second pass: handle any remaining unvisited operations */
-
-  for (int r = 0; r < n_ops; r++) {
-    if (!visited[r])
-      _follow_pipeline_chain(n_ops, ops, visited, &count, ordered_ops, r);
-  }
-
-  assert(count == n_ops);
+  _order_pipeline_ops(n_ops, ordered_ops, op_start);
 
   for (int op_id = 0; op_id < n_ops; op_id++) {
     cs_tree_node_t *tn = ordered_ops[op_id];
@@ -814,7 +875,7 @@ _preprocess_pipeline_apply(cs_mesh_t  *m)
     const char *op_name = cs_tree_node_get_tag(tn, "name");
     bft_printf(_("\n"
                  " Applying preprocessing pipeline operation: %s (%s)\n"
-                 " =========================================\n"),
+                 " -----------------------------------------\n\n"),
                (op_name != nullptr) ? op_name : "",  op_type);
 
     bool need_halo = (   strcmp(op_type, "face_joining")
@@ -860,11 +921,7 @@ _preprocess_pipeline_apply(cs_mesh_t  *m)
     }
   }
 
-  CS_FREE(ops);
   CS_FREE(ordered_ops);
-  CS_FREE(visited);
-
-  bft_printf("\n");
 }
 
 /*! (DOXYGEN_SHOULD_SKIP_THIS) \endcond */
