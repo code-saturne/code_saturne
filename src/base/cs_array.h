@@ -1635,7 +1635,7 @@ public:
 
   CS_F_HOST_DEVICE
   mdspan<T, N, L>
-  view()
+  view() const
   {
     return mdspan<T,N,L>(_span::_data, _span::_extent);
   }
@@ -1656,7 +1656,7 @@ public:
   get_mdspan
   (
     const cs_lnum_t(&dims)[_N_] /*!<[in] Array of dimensions sizes */
-  )
+  ) const
   {
     /* sanity check for total size */
     cs_lnum_t s = 1;
@@ -1694,7 +1694,7 @@ public:
   get_mdspan
   (
     Args... indices /*!<[in] Input arguments (parameter pack) */
-  )
+  ) const
   {
     check_non_empty_args_(indices...);
 
