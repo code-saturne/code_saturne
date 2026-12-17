@@ -113,6 +113,9 @@ struct car_context {
   bool                   twoway_dyn;
   cs_span_2d<cs_real_t>  lagr_st_vel;
 
+  /* Drift of the diffusive limit (extended scheme, fluid particles) */
+  cs_span_2d<cs_real_t>  ext_drift;
+
 };
 
 /*----------------------------------------------------------------------------*/
@@ -348,11 +351,18 @@ car_fluid_seen(const car_context    &c,
         r.bx[1][nor-1] = r.bx[0][nor-1];
         r.bx[2][nor-1] = r.bx[0][nor-1];
 
-        /* beta_i in the global frame */
+        /* beta_i in the global frame: b^2 grad(Tl) / (Tl - taup), with
+           b^2 grad(Tl) taken as 2 d / Tl, d the grouped drift of the
+           diffusive limit (div(b^2 Tl^2 / 2) - Tl Pi) */
         if (c.extended_t_scheme != 0 && phase_id == 0) {
+          const cs_real_t tl_c = cs::max(f.lagr_time(cell_id),
+                                         cs_math_epzero);
           for (int id = 0; id < 3; id++) {
             if (cs::abs(r.tlag[id] - taup) < cs_math_epzero * taup)
               r.beta[id] = 0.;
+            else if (c.ext_drift.size() > 0)
+              r.beta[id] = 2. * c.ext_drift(cell_id, id)
+                           / (tl_c * (r.tlag[id] - taup));
             else
               r.beta[id] = f0.grad_lagr_time(cell_id, id)
                            * cs_math_pow2(r.bx[id][nor-1])

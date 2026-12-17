@@ -129,6 +129,10 @@ cs_lagr_car_context(int  iprev)
 
   c.carrier = cs_lagr_get_carrier_bundle_view(extra, iprev);
 
+  const cs_field_t *f_ext = cs_field_by_name_try("lagr_extended_drift");
+  if (f_ext != nullptr)
+    c.ext_drift = cs_span_2d<cs_real_t>(f_ext->val, n_cells, 3);
+
   /* Model constants */
 
   c.c0 = cs_turb_crij_c0;

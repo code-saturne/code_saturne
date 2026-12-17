@@ -1389,11 +1389,11 @@ sde_vels_pos_1st_order(const sde_context    &c,
       }
 
       /* Drift correction of the extended scheme in the eigenbasis */
-      if (c.extended_t_scheme != 0) {
+      if (c.ext_drift.size() > 0) {
         for (int a = 0; a < 3; a++) {
           glm_d_r[a] = 0.;
           for (int i = 0; i < 3; i++)
-            glm_d_r[a] += trans_m[a][i] * c.glm_drift_corr(cell_id, i);
+            glm_d_r[a] += trans_m[a][i] * c.ext_drift(cell_id, i);
         }
       }
     }
@@ -1434,18 +1434,19 @@ sde_vels_pos_1st_order(const sde_context    &c,
           trans_m[a][i] = q_vec[i][a];
       }
 
-      /* Tl gradient drift: B.B^T grad(Tl) / (Tl - taup) */
-      if (c.extended_t_scheme != 0 && f.grad_lagr_time.size() > 0) {
-        const cs_real_t grad_tl[3] = {f.grad_lagr_time(cell_id, 0),
-                                      f.grad_lagr_time(cell_id, 1),
-                                      f.grad_lagr_time(cell_id, 2)};
+      /* Tl gradient drift B.B^T grad(Tl) / (Tl - taup), with B.B^T grad(Tl)
+         taken as 2 d / Tl, d the grouped drift of the diffusive limit */
+      if (c.extended_t_scheme != 0 && c.ext_drift.size() > 0) {
         const cs_real_t tl = tlag_r[phase_id][0];
         const cs_real_t diff_t = tl - taup[phase_id];
         for (int a = 0; a < 3; a++) {
           beta_r[a] = 0.;
-          if (cs::abs(diff_t) >= cs_math_epzero * taup[phase_id])
-            beta_r[a] = q_val[a] * cs_math_3_dot_product(trans_m[a], grad_tl)
-                      / diff_t;
+          if (cs::abs(diff_t) >= cs_math_epzero * taup[phase_id]) {
+            cs_real_t d_a = 0.;
+            for (int i = 0; i < 3; i++)
+              d_a += trans_m[a][i] * c.ext_drift(cell_id, i);
+            beta_r[a] = 2. * d_a / (tl * diff_t);
+          }
         }
       }
     }

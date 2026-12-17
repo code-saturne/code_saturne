@@ -1164,10 +1164,9 @@ cs_lagr_add_fields(void)
   if (cs_glob_lagr_model->langevin_model == CS_LAGR_LANGEVIN_GLM_BFH) {
     const char *f_names[] = {"lagr_glm_drift",
                              "lagr_glm_noise",
-                             "lagr_glm_return_ratio",
-                             "lagr_glm_drift_correction"};
-    const int f_dims[] = {6, 6, 1, 3};
-    for (int i = 0; i < 4; i++) {
+                             "lagr_glm_return_ratio"};
+    const int f_dims[] = {6, 6, 1};
+    for (int i = 0; i < 3; i++) {
       f = cs_field_create(f_names[i],
                           CS_FIELD_INTENSIVE | CS_FIELD_PROPERTY,
                           CS_MESH_LOCATION_CELLS,
@@ -1176,6 +1175,21 @@ cs_lagr_add_fields(void)
       f->set_key_int(k_log, 1);
       f->set_key_int(k_vis, 1);
     }
+  }
+
+  /* Drift of the diffusive limit for the extended time scheme
+     (fluid particles) */
+
+  if (   cs_glob_lagr_time_scheme->extended_t_scheme != 0
+      && cs_glob_lagr_model->idistu == 1
+      && cs_glob_lagr_model->cs_used == 1) {
+    f = cs_field_create("lagr_extended_drift",
+                        CS_FIELD_INTENSIVE | CS_FIELD_PROPERTY,
+                        CS_MESH_LOCATION_CELLS,
+                        3,
+                        false);
+    f->set_key_int(k_log, 1);
+    f->set_key_int(k_vis, 1);
   }
 
   /* Momentum source terms of the carrier phase, stored by the velocity

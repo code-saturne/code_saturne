@@ -343,6 +343,161 @@ _lyapunov_sym_33(const cs_real_t  r_vec[3][3],
 
 /*----------------------------------------------------------------------------*/
 /*!
+ * \brief Drift of the diffusive limit for the extended time scheme.
+ *
+ * d = div(K) - T Pi, with K the diffusivity of the diffusive limit and
+ * T Pi the position drift of the current scheme in that limit (T the
+ * Lagrangian time scale, or (-G)^-1 for the generalized model).
+ *
+ * The product K is formed in cells and its divergence is taken as a whole
+ * (Green-Gauss with the face value alpha K_i + (1 - alpha) K_j, K = 0 at
+ * walls): T div(R) + R grad(T) is never split, so that the position drift
+ * T Pi + d of the diffusive limit is exactly the discrete div(K), whatever
+ * Pi. If Pi were the same discrete div(R), the remainder on each face
+ * would be (1 - alpha) (T_j - T_i) R_j, a discrete R grad(T).
+ *
+ * The result is stored in the "lagr_extended_drift" field.
+ *
+ * \param[in, out]  k_diff  diffusivity K (6 components, halo updated)
+ * \param[in]       t_pi    T Pi
+ */
+/*----------------------------------------------------------------------------*/
+
+static void
+_extended_drift(cs_array_2d<cs_real_t>        &k_diff,
+                const cs_array_2d<cs_real_t>  &t_pi)
+{
+  const cs_mesh_t *m = cs_glob_mesh;
+  const cs_mesh_quantities_t *mq = cs_glob_mesh_quantities;
+  const cs_lnum_t n_cells = m->n_cells;
+
+  if (m->halo != nullptr)
+    cs_halo_sync_var_strided(m->halo, CS_HALO_STANDARD, k_diff.data(), 6);
+
+  const cs_lnum_2_t *i_face_cells = (const cs_lnum_2_t *)m->i_face_cells;
+  const cs_lnum_t *b_face_cells = m->b_face_cells;
+  const cs_real_t *weight = mq->weight;
+  const int *bc_type = cs_glob_bc_type;
+
+  /* Component ij of a symmetric tensor stored as xx yy zz xy yz xz */
+  const int t_id[3][3] = {{0, 3, 5}, {3, 1, 4}, {5, 4, 2}};
+
+  cs_array_2d<cs_real_t> div_k(n_cells, 3);
+  div_k.zero();
+
+  for (cs_lnum_t f_id = 0; f_id < m->n_i_faces; f_id++) {
+    const cs_lnum_t c0 = i_face_cells[f_id][0];
+    const cs_lnum_t c1 = i_face_cells[f_id][1];
+    const cs_nreal_t *n = mq->i_face_u_normal[f_id];
+    const cs_real_t surf = mq->i_face_surf[f_id];
+    const cs_real_t pond = weight[f_id];
+    for (int i = 0; i < 3; i++) {
+      cs_real_t flux = 0.;
+      for (int j = 0; j < 3; j++) {
+        const int ij = t_id[i][j];
+        flux += (pond * k_diff(c0, ij) + (1. - pond) * k_diff(c1, ij))
+                * n[j] * surf;
+      }
+      if (c0 < n_cells)
+        div_k(c0, i) += flux;
+      if (c1 < n_cells)
+        div_k(c1, i) -= flux;
+    }
+  }
+
+  for (cs_lnum_t f_id = 0; f_id < m->n_b_faces; f_id++) {
+    if (   bc_type != nullptr
+        && (   bc_type[f_id] == CS_SMOOTHWALL
+            || bc_type[f_id] == CS_ROUGHWALL))
+      continue;
+    const cs_lnum_t c0 = b_face_cells[f_id];
+    const cs_nreal_t *n = mq->b_face_u_normal[f_id];
+    const cs_real_t surf = mq->b_face_surf[f_id];
+    for (int i = 0; i < 3; i++) {
+      for (int j = 0; j < 3; j++)
+        div_k(c0, i) += k_diff(c0, t_id[i][j]) * n[j] * surf;
+    }
+  }
+
+  cs_real_3_t *d
+    = (cs_real_3_t *)cs_field_by_name("lagr_extended_drift")->val;
+
+  const cs_real_t *cell_vol = mq->cell_vol;
+  for (cs_lnum_t c_id = 0; c_id < n_cells; c_id++) {
+    for (int i = 0; i < 3; i++)
+      d[c_id][i] = div_k(c_id, i) / cell_vol[c_id] - t_pi(c_id, i);
+  }
+}
+
+/*----------------------------------------------------------------------------*/
+/*!
+ * \brief Drift of the diffusive limit of the simplified Langevin model for
+ *        the extended time scheme (fluid particles, isotropic drift).
+ *
+ * The position noise of the diffusive limit has the diffusivity
+ * K = T^2 B.B^T / 2, i.e. K = C0 cl k T / 2 I without viscous Rij, and the
+ * current scheme provides the drift T Pi, Pi = -grad(p) / rho + g. With the
+ * viscous Rij in the noise, T and B.B^T include the local Rotta constant.
+ *
+ * \param[in]  phase_id  carrier phase id
+ * \param[in]  grad_pr   pressure gradient (including the mean forces)
+ */
+/*----------------------------------------------------------------------------*/
+
+static void
+_compute_slm_extended_drift(int                 phase_id,
+                            const cs_real_3_t  *grad_pr)
+{
+  const cs_mesh_t *m = cs_glob_mesh;
+  const cs_lnum_t n_cells = m->n_cells;
+  const cs_lnum_t n_cells_ext = m->n_cells_with_ghosts;
+
+  const cs_lagr_extra_module_t *extra = cs_glob_lagr_extra_module + phase_id;
+
+  const cs_real_t *crom = extra->cromf->val;
+  const cs_real_t *tl_c = extra->lagr_time->val;
+  const cs_real_t *k_c = extra->cvar_k->val;
+  const cs_real_t *grav = cs_glob_physical_constants->gravity;
+  const cs_real_t c0 = cs_turb_crij_c0;
+  const cs_real_t cl = 1.0 / (0.5 + 0.75 * c0);
+
+  const bool visc_noise
+    = (cs_glob_lagr_model->viscous_rij == CS_LAGR_VISCOUS_RIJ_NOISE);
+  const cs_real_6_t *q_c = nullptr, *d_nu = nullptr;
+  if (visc_noise) {
+    q_c = (const cs_real_6_t *)extra->rij_visc_noise->val;
+    d_nu = (const cs_real_6_t *)
+      cs_field_by_name("lagr_rij_viscous_diffusion")->val;
+  }
+
+  cs_array_2d<cs_real_t> k_diff(n_cells_ext, 6), t_pi(n_cells, 3);
+  k_diff.zero();
+
+  for (cs_lnum_t c_id = 0; c_id < n_cells; c_id++) {
+    cs_real_t tl = tl_c[c_id];
+    const cs_real_t b2 = c0 * cl * k_c[c_id] / tl;
+    if (visc_noise) {
+      /* Local Rotta constant, as in the particle integration */
+      const cs_real_t b2_loc = q_c[c_id][0] - d_nu[c_id][0];
+      if (b2_loc > b2 && b2 > 0.)
+        tl /=   (1. + 1.5 * c0 * b2_loc / b2)
+              / (1. + 1.5 * c0);
+      for (int ij = 0; ij < 6; ij++)
+        k_diff(c_id, ij) = 0.5 * tl * tl * q_c[c_id][ij];
+    }
+    else {
+      for (int i = 0; i < 3; i++)
+        k_diff(c_id, i) = 0.5 * tl * tl * b2;
+    }
+    for (int i = 0; i < 3; i++)
+      t_pi(c_id, i) = tl * (- grad_pr[c_id][i] / crom[c_id] + grav[i]);
+  }
+
+  _extended_drift(k_diff, t_pi);
+}
+
+/*----------------------------------------------------------------------------*/
+/*!
  * \brief Compute the drift and diffusion tensors of the generalized
  *        Langevin model consistent with the BFH wall closure.
  *
@@ -685,71 +840,8 @@ _compute_glm_bfh(int                  phase_id,
                     " %llu cells\n"),
                   (unsigned long long)n_raised);
 
-  /* Drift correction d = div(K) - (-G)^-1 Pi of the extended scheme.
-     The product K = sym((-G)^-1 R) is formed in cells and its divergence
-     taken as a whole (Green-Gauss, face value of the product, K = 0 at
-     walls): (-G)^-1 div(R) + div((-G)^-1) R is never split, so that the
-     position drift (-G)^-1 Pi + d of the diffusive limit is exactly the
-     discrete div(K), whatever Pi. */
-
-  cs_real_3_t *d_corr
-    = (cs_real_3_t *)cs_field_by_name("lagr_glm_drift_correction")->val;
-
-  if (!extended) {
-    cs_array_real_fill_zero(3*n_cells, (cs_real_t *)d_corr);
-    return;
-  }
-
-  if (m->halo != nullptr)
-    cs_halo_sync_var_strided(m->halo, CS_HALO_STANDARD, k_diff.data(), 6);
-
-  const cs_mesh_quantities_t *mq = cs_glob_mesh_quantities;
-  const cs_lnum_2_t *i_face_cells = (const cs_lnum_2_t *)m->i_face_cells;
-  const cs_lnum_t *b_face_cells = m->b_face_cells;
-  const int *bc_type = cs_glob_bc_type;
-
-  cs_array_2d<cs_real_t> div_k(n_cells, 3);
-  div_k.zero();
-
-  for (cs_lnum_t f_id = 0; f_id < m->n_i_faces; f_id++) {
-    const cs_lnum_t c0 = i_face_cells[f_id][0];
-    const cs_lnum_t c1 = i_face_cells[f_id][1];
-    const cs_nreal_t *n = mq->i_face_u_normal[f_id];
-    const cs_real_t surf = mq->i_face_surf[f_id];
-    for (int i = 0; i < 3; i++) {
-      cs_real_t flux = 0.;
-      for (int j = 0; j < 3; j++) {
-        int ij = (i == j) ? i : ((i + j == 1) ? 3 : ((i + j == 3) ? 4 : 5));
-        flux += 0.5 * (k_diff(c0, ij) + k_diff(c1, ij)) * n[j] * surf;
-      }
-      if (c0 < n_cells)
-        div_k(c0, i) += flux;
-      if (c1 < n_cells)
-        div_k(c1, i) -= flux;
-    }
-  }
-
-  for (cs_lnum_t f_id = 0; f_id < m->n_b_faces; f_id++) {
-    if (   bc_type != nullptr
-        && (   bc_type[f_id] == CS_SMOOTHWALL
-            || bc_type[f_id] == CS_ROUGHWALL))
-      continue;
-    const cs_lnum_t c0 = b_face_cells[f_id];
-    const cs_nreal_t *n = mq->b_face_u_normal[f_id];
-    const cs_real_t surf = mq->b_face_surf[f_id];
-    for (int i = 0; i < 3; i++) {
-      for (int j = 0; j < 3; j++) {
-        int ij = (i == j) ? i : ((i + j == 1) ? 3 : ((i + j == 3) ? 4 : 5));
-        div_k(c0, i) += k_diff(c0, ij) * n[j] * surf;
-      }
-    }
-  }
-
-  const cs_real_t *cell_vol = mq->cell_vol;
-  for (cs_lnum_t c_id = 0; c_id < n_cells; c_id++) {
-    for (int i = 0; i < 3; i++)
-      d_corr[c_id][i] = div_k(c_id, i) / cell_vol[c_id] - g_inv_pi(c_id, i);
-  }
+  if (extended)
+    _extended_drift(k_diff, g_inv_pi);
 }
 
 /*============================================================================
@@ -1802,6 +1894,18 @@ cs_lagr_aux_mean_fluid_quantities(int            iprev, // FIXME compute at curr
         for (int i = 0; i < 3; i++)
           grad_lagr_time_r_et[c_id][i] = grad_lagr_time[c_id][i];
       });
+    }
+
+    /* Drift of the diffusive limit (extended scheme, fluid particles);
+       the generalized model computes its own (_compute_glm_bfh) */
+    cs_field_t *f_ext = cs_field_by_name_try("lagr_extended_drift");
+    if (   f_ext != nullptr
+        && cs_glob_lagr_model->langevin_model == CS_LAGR_LANGEVIN_SLM) {
+      ctx.wait();
+      if (!turb_disp_model && phase_id == 0)
+        _compute_slm_extended_drift(phase_id, (const cs_real_3_t *)grad_pr);
+      else
+        cs_array_real_fill_zero(3*n_cells, f_ext->val);
     }
   }
   else // idistu == 0
