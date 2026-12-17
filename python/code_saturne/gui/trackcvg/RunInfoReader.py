@@ -79,6 +79,7 @@ _VERSION_RE = re.compile(r"^\s+Version\s+(\S+)\s*$", re.M)
 # final mesh summary (cs_mesh_print_info), in serial and parallel
 _CELLS_RE = re.compile(r"^ Mesh\n\s+Number of cells:\s+(\d+)", re.M)
 _STEP_RE = re.compile(r"^ INSTANT\s+(%s)\s+TIME STEP NUMBER\s+(\d+)" % _NUM, re.M)
+_STEP_NCFD_RE = re.compile(r"^   \*\* Physical time:\s+(%s)\s+s\s+Iteration:\s+(\d+)" % _NUM, re.M)
 # log tables written at each listing step (cs_log_iteration.cpp): the
 # variables solved ("c" lines of the convergence table) and the minimum and
 # maximum of the fields on the cells ("v" lines)
@@ -96,6 +97,26 @@ _WARN_RE = re.compile(r"^code_saturne: \S+:\d+: Warning\n"
 
 # warnings.log: each message between two separator lines
 _SEPARATOR_RE = re.compile(r"^-{80}\n", re.M)
+
+#-------------------------------------------------------------------------------
+# Utility function
+#-------------------------------------------------------------------------------
+
+def get_solver_name(fname = ""):
+    """
+    Retrieve solver name from first lines of log file
+    """
+    retval = "unknown"
+    if fname:
+        with open(fname, "r") as f:
+            lines = [line for _, line in zip(range(2), f)]
+
+        if len(lines) == 2:
+            if "cs_solver" in lines[1]:
+                retval = "code_saturne"
+            elif "nc_solver" in lines[1]:
+                retval = "neptune_cfd"
+    return retval
 
 #-------------------------------------------------------------------------------
 # Incremental reading of a growing text file
@@ -299,8 +320,11 @@ class RunInfo(object):
     """
 
     def __init__(self, run_dir):
+        from code_saturne.base.cs_package import package
         self.run_dir = run_dir
         self._log = _TextTail(os.path.join(run_dir, "run_solver.log"))
+        self._solver_name = get_solver_name(os.path.join(run_dir, "run_solver.log"))
+        self._pkg = package(name=self._solver_name)
         # min and max of the fields along the run, plotted as a time plot file
         self.field_plot = FieldExtremaPlot(run_dir)
         self._warn_stat = None
@@ -475,37 +499,40 @@ class RunInfo(object):
 
     def _read_setup_xml(self):
         """Values from setup.xml, until setup.log is written."""
-        import xml.etree.ElementTree as ET
-        try:
-            root = ET.parse(os.path.join(self.run_dir, "setup.xml")).getroot()
-        except (OSError, ET.ParseError):
-            return
-        node = root.find(".//time_parameters")
-        if node is None:
-            return
+        from code_saturne.model.XMLengine import Case
+        if self._solver_name == 'code_saturne':
+            from code_saturne.model.TimeStepModel import TimeStepModel
+        elif self._solver_name == 'neptune_cfd':
+            from code_saturne.model.TimeStepModelNeptune import TimeStepModel
 
-        def value(tag, kind):
-            n = node.find(tag)
-            try:
-                return kind(n.text.strip()) if n is not None and n.text else None
-            except ValueError:
-                return None
+        tsm = TimeStepModel(Case(package=self._pkg,
+                                 file_name=os.path.join(self.run_dir, "setup.xml")))
 
-        tp = value("time_passing", str)
-        self.dt_type = _DT_TYPES.get(tp if tp is not None else "0")
-        self.dt_ref = value("time_step_ref", float)
-        # same precedence as cs_gui_time_parameters
-        t_max, t_add = value("maximum_time", float), value("maximum_time_add", float)
-        nt_max, nt_add = value("iterations", int), value("iterations_add", int)
         self._t_max_setup = self._t_add = self._nt_max_setup = self._nt_add = None
-        if t_max is not None and t_max >= 0:
-            self._t_max_setup = t_max
-        elif t_add is not None and t_add >= 0:
-            self._t_add = t_add
-        elif nt_max is not None and nt_max > -1:
-            self._nt_max_setup = nt_max
-        elif nt_add is not None and nt_add > -1:
-            self._nt_add = nt_add
+        if self._solver_name == 'code_saturne':
+            tp = int(tsm.getTimePassing())
+            self.dt_type = _DT_TYPES.get(str(tp))
+
+            crit_type, crit_val = tsm.getStopCriterion()
+            if crit_type == 'iterations':
+                self._nt_max_setup = int(crit_val)
+            elif crit_type == 'iterations_add':
+                self._nt_add = int(crit_val)
+            elif crit_type == 'maximum_time':
+                self._t_max_setup = float(crit_val)
+            elif crit_type == 'maximum_time_add':
+                self._t_add = float(crit_val)
+
+        elif self._solver_name == "neptune_cfd":
+            # NCFD uses a string based code
+            self.dt_type = tsm.getTimePassingChoice()
+            crit_type = tsm.getTimeStopChoice()
+            if crit_type == 'iteration':
+                self._nt_max_setup = int(tsm.getTimeStepsNumber())
+            elif crit_type == 'time':
+                self._t_max_setup = float(tsm.getMaximumTime())
+
+        self.dt_ref = float(tsm.getTimeStep())
 
 
     def _read_log(self):
@@ -527,9 +554,14 @@ class RunInfo(object):
             if m:
                 self.n_cells = int(m.group(1))
 
-        steps = _STEP_RE.findall(text[-4096:]) if self.nt_first is not None else []
+        _STEP_SEARCH = None
+        if self._solver_name == "code_saturne":
+            _STEP_SEARCH = _STEP_RE
+        elif self._solver_name == "neptune_cfd":
+            _STEP_SEARCH = _STEP_NCFD_RE
+        steps = _STEP_SEARCH.findall(text[-4096:]) if self.nt_first is not None else []
         if not steps:
-            steps = _STEP_RE.findall(text)
+            steps = _STEP_SEARCH.findall(text)
         if steps:
             if self.nt_first is None:
                 self.t_first, self.nt_first = float(steps[0][0]), int(steps[0][1])
@@ -566,8 +598,26 @@ class RunInfo(object):
         for m in _CONV_RE.finditer(text):
             if m.group(1) not in self.solved:
                 self.solved.append(m.group(1))
-        steps = [(m.start(), float(m.group(1)), int(m.group(2)))
-                 for m in _STEP_RE.finditer(text)]
+        if self._solver_name == "code_saturne":
+            steps = [(m.start(), float(m.group(1)), int(m.group(2)))
+                     for m in _STEP_RE.finditer(text)]
+        elif self._solver_name == "neptune_cfd":
+            steps = [(m.start(), float(m.group(1)), int(m.group(2)))
+                     for m in _STEP_NCFD_RE.finditer(text)]
+            # Update solved with velocites/enthalpies if needed
+            if "velocities" in self.solved or "enthalpies" in self.solved:
+                needs_enthalpy = False
+                if "enthalpies" in self.solved:
+                    needs_enthalpy = True
+                fld_names = []
+                for n in self.solved:
+                    if "vol_f_" in  n:
+                        fld_names.append(n.split("vol_f_")[1])
+                for fld in fld_names:
+                    self.solved.append("_".join(["U", fld]))
+                    if needs_enthalpy:
+                        self.solved.append("_".join(["enthalpy", fld]))
+
         i_step = 0
         # (time, step) of the table; values written before the first step
         # are the initial state, not plotted
