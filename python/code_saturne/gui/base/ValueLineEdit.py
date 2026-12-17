@@ -368,6 +368,31 @@ class ValueValidator(QValidator):
 # Line edit
 #-------------------------------------------------------------------------------
 
+def _formatValue(value):
+    """
+    Return the text of a value, real values being written as in the
+    XML file.
+    """
+    if isinstance(value, float):
+        return "%.12g" % value
+    return str(value)
+
+
+def _isDifferent(value, reference, default):
+    """
+    Return True if a value (or notebook reference) differs from a
+    default value.
+    """
+    if reference:
+        return True
+    try:
+        v = float(value)
+        d = float(default)
+    except (TypeError, ValueError):
+        return str(value).strip() != str(default).strip()
+    return abs(v - d) > 1.e-12 * max(1.0, abs(d))
+
+
 _style_sheet = """
 ValueLineEdit[valueState="invalid"]:enabled { color: #d0312d; }
 ValueLineEdit[valueState="reference"] { color: #2f7fd0; }
@@ -381,11 +406,17 @@ class ValueLineEdit(QLineEdit):
     ("dt  = 0.05"). The tooltip defined in the form is kept, except for
     an invalid input, whose reason is given instead.
 
+    When a default value is known, a value differing from it is shown
+    on a colored background, with a button going back to the default
+    value at the right of the field; the tooltip gives the default
+    value, and the context menu also allows going back to it.
+
     Typical use in a view:
 
         self.lineEditDTREF.configure('real', min=0.0, exclusive_min=True)
         self.lineEditDTREF.setNotebookModel(NotebookModel(case))
-        self.lineEditDTREF.bind(mdl.getTimeStep, mdl.setTimeStep)
+        self.lineEditDTREF.bind(mdl.getTimeStep, mdl.setTimeStep,
+                                default=0.1)
         self.lineEditDTREF.refresh()
 
     The model setter is called only with acceptable values, so the
@@ -420,6 +451,15 @@ class ValueLineEdit(QLineEdit):
         self._unit_label = None
         self._loading = False
         self._default_tooltip = None
+        self._default = None
+
+        reset_icon = self.style().standardIcon(
+            QStyle.StandardPixmap.SP_BrowserReload)
+        self._reset_action = self.addAction(
+            reset_icon, QLineEdit.ActionPosition.TrailingPosition)
+        self._reset_action.setVisible(False)
+        self._reset_action.triggered.connect(lambda checked=False:
+                                             self.resetToDefault())
 
         self._label = QLabel(self)
         self._label.setStyleSheet("color: #808080;")
@@ -434,6 +474,7 @@ class ValueLineEdit(QLineEdit):
         self.setCompleter(completer)
 
         self.setProperty("valueState", "valid")
+        self.setProperty("modified", False)
         self.setStyleSheet(_style_sheet)
 
         self.textChanged[str].connect(self.__slotTextChanged)
@@ -509,18 +550,59 @@ class ValueLineEdit(QLineEdit):
         self.__updateDisplay()
 
 
-    def bind(self, getter, setter):
+    def bind(self, getter, setter, default=None):
         """
         Connect the field to model accessors.
 
         getter():         return the current value
         setter(value):    store a typed value
+        default:          default value, or function returning it
+                          (None if unknown)
 
         The value is not read here, so binding may be done before the
         model allows reading it; call refresh() to display it.
         """
         self._getter = getter
         self._setter = setter
+        self._default = default
+
+
+    def setDefault(self, default):
+        """
+        Set the default value, or a function returning it
+        (None if unknown).
+        """
+        self._default = default
+        self.__updateDisplay()
+
+
+    def defaultValue(self):
+        """
+        Return the default value, or None if it is unknown.
+        """
+        default = self._default
+        if callable(default):
+            try:
+                default = default()
+            except Exception:
+                return None
+        return default
+
+
+    def isModified(self):
+        """
+        Return True if the current value differs from the default value.
+        """
+        return bool(self.property("modified"))
+
+
+    def resetToDefault(self):
+        """
+        Go back to the default value, storing it in the model.
+        """
+        default = self.defaultValue()
+        if default is not None:
+            self.setText(_formatValue(default))
 
 
     def refresh(self):
@@ -642,10 +724,23 @@ class ValueLineEdit(QLineEdit):
         else:
             value_state = "valid"
 
-        if self.property("valueState") != value_state:
+        default = self.defaultValue()
+        modified = False
+        if default is not None and value_state != "invalid":
+            modified = _isDifferent(value, reference, default)
+
+        if self.property("valueState") != value_state \
+           or self.property("modified") != modified:
             self.setProperty("valueState", value_state)
+            self.setProperty("modified", modified)
             self.style().unpolish(self)
             self.style().polish(self)
+            self.update()
+
+        self._reset_action.setVisible(modified and not self.isReadOnly())
+        if default is not None:
+            self._reset_action.setToolTip(
+                self.tr("Reset to default value (%s)") % _formatValue(default))
 
         # The tooltip of the form is kept, except for an invalid input,
         # whose reason is given instead. Forms set the tooltip after
@@ -655,8 +750,12 @@ class ValueLineEdit(QLineEdit):
         if value_state == "invalid":
             self.setToolTip(message or self._validator.rangeMessage())
         else:
-            self.setToolTip(self._default_tooltip
-                            or self._validator.rangeMessage())
+            tooltip = self._default_tooltip or self._validator.rangeMessage()
+            if default is not None:
+                if tooltip:
+                    tooltip += "\n"
+                tooltip += self.tr("Default value: %s") % _formatValue(default)
+            self.setToolTip(tooltip)
 
         if reference and value is not None:
             if isinstance(value, float):
@@ -679,8 +778,27 @@ class ValueLineEdit(QLineEdit):
         Place the resolved value label at the right of the field.
         """
         x = self.width() - self._label.width() - 6
+        if self._reset_action.isVisible():
+            # Leave room for the reset button
+            x -= self.height()
         y = (self.height() - self._label.height()) // 2
         self._label.move(max(x, 0), max(y, 0))
+
+
+    def paintEvent(self, event):
+        """
+        Tint a modified value.
+
+        The tint is painted over the field rather than set in a style
+        sheet, so that the application theme can not hide it.
+        """
+        QLineEdit.paintEvent(self, event)
+
+        if self.property("modified"):
+            painter = QPainter(self)
+            painter.fillRect(self.rect().adjusted(2, 2, -2, -2),
+                             QColor(255, 170, 0, 56))
+            painter.end()
 
 
     def resizeEvent(self, event):
@@ -710,6 +828,25 @@ class ValueLineEdit(QLineEdit):
         """
         self.__updateCompletion()
         QLineEdit.focusInEvent(self, event)
+
+
+    def contextMenuEvent(self, event):
+        """
+        Add going back to the default value to the standard menu.
+        """
+        menu = self.createStandardContextMenu()
+
+        default = self.defaultValue()
+        if default is not None:
+            menu.addSeparator()
+            action = menu.addAction(self.tr("Reset to default value (%s)")
+                                    % _formatValue(default))
+            action.setEnabled(self.isModified() and not self.isReadOnly())
+            action.triggered.connect(lambda checked=False:
+                                     self.resetToDefault())
+
+        menu.exec(event.globalPos())
+        menu.deleteLater()
 
 
     def mousePressEvent(self, event):

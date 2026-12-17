@@ -127,6 +127,7 @@ class TimeStepView(QWidget, Ui_TimeStepForm):
         # Values may also be given as notebook variables.
 
         self.notebook = NotebookModel(self.case)
+        self.defaults = self.mdl.defaultValues()
 
         self.lineEditDTREF.configure('real', min=0.0, exclusive_min=True)
         self.__bindField(self.lineEditDTREF, 'time_step_ref',
@@ -159,7 +160,8 @@ class TimeStepView(QWidget, Ui_TimeStepForm):
         self.lineEditStop.configure('integer', min=0)
         self.lineEditStop.setNotebookModel(self.notebook)
         self.lineEditStop.bind(self.__getStopValue,
-                               self.__setStopValue)
+                               self.__setStopValue,
+                               default=self.__getStopDefault)
 
         # Initialization
 
@@ -378,7 +380,7 @@ class TimeStepView(QWidget, Ui_TimeStepForm):
         Connect a value field to model accessors.
         """
         field.setNotebookModel(self.notebook)
-        field.bind(getter, setter)
+        field.bind(getter, setter, default=self.defaults.get(tag))
 
 
     def __bindOption(self, field, tag):
@@ -395,6 +397,17 @@ class TimeStepView(QWidget, Ui_TimeStepForm):
         Return the stop criterion value.
         """
         return self.mdl.getStopCriterion()[1]
+
+
+    def __getStopDefault(self):
+        """
+        Return the default value of the current stop criterion,
+        or None if it has no default value.
+        """
+        model = self.mdl.getStopCriterion()[0]
+        if model == "iterations":
+            return self.defaults['iterations']
+        return None
 
 
     def __setStopValue(self, value):
