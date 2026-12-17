@@ -807,7 +807,7 @@ _cs_boundary_conditions_set_coeffs_turb_scalar
         hbord[f_id] = exchange_coef;
 
       /* Internal coupling */
-      if (h_int_tot != nullptr)
+      if (is_wall_scalar_rough_legacy && h_int_tot != nullptr)
         h_int_tot[f_id] = exchange_coef;
 
       /* Radiative transfer */
@@ -974,7 +974,12 @@ _cs_boundary_conditions_set_coeffs_turb_scalar
 
   } /* End loop on faces */
 
-  /* internal coupling: update with final rough or smooth exchange coefficients */
+  /* Internal coupling: update with final rough or smooth
+     exchange coefficients.
+
+     FIXME: this was added in commit 19e46509 for rough walls.
+     Is it needed for smooth walls ?
+  */
   if (eqp_sc->icoupl > 0) {
     cs_ic_field_set_exchcoeff(f_sc, h_int_tot);
   }
