@@ -189,7 +189,6 @@ _preprocess_mesh_ensure_halo(cs_mesh_t        *m,
     }
     cs_mesh_init_halo(m, cs_glob_mesh_builder, halo_type,
                       verbosity, true);
-    cs_mesh_update_auxiliary(m);
   }
 }
 
@@ -1048,6 +1047,7 @@ cs_preprocess_mesh(cs_halo_type_t   halo_type)
     cs_internal_coupling_preprocess(m);
 
     _preprocess_mesh_ensure_halo(m, halo_type, -1);
+    cs_mesh_update_auxiliary(m);
 
     cs_porous_model_restart_read_stage_1();
 
