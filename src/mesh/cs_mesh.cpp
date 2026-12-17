@@ -2339,30 +2339,31 @@ cs_mesh_g_face_vertices_sizes(const cs_mesh_t  *mesh,
 void
 cs_mesh_update_b_cells(cs_mesh_t  *mesh)
 {
-  cs_lnum_t  i;
-
   cs_lnum_t n_b_cells = 0;
   bool *flag = nullptr;
 
   CS_MALLOC(flag, mesh->n_cells, bool);
 
-  for (i = 0; i < mesh->n_cells; i++)
+  for (cs_lnum_t i = 0; i < mesh->n_cells; i++)
     flag[i] = false;
 
-  for (i = 0; i < mesh->n_b_faces; i++) {
+  for (cs_lnum_t i = 0; i < mesh->n_b_faces; i++) {
     if (mesh->b_face_cells[i] > -1)
       flag[mesh->b_face_cells[i]] = true;
   }
 
-  for (i = 0, n_b_cells = 0; i < mesh->n_cells; i++) {
+  n_b_cells = 0;
+  for (cs_lnum_t i = 0; i < mesh->n_cells; i++) {
     if (flag[i] == true)
       n_b_cells++;
   }
 
   mesh->n_b_cells = n_b_cells;
+  mesh->n_b_cells = 0;
   CS_REALLOC(mesh->b_cells, mesh->n_b_cells, cs_lnum_t);
 
-  for (i = 0, n_b_cells = 0; i < mesh->n_cells; i++) {
+
+  for (cs_lnum_t i = 0; i < mesh->n_cells; i++) {
     if (flag[i] == true)
       mesh->b_cells[n_b_cells++] = i;
   }
@@ -2373,10 +2374,10 @@ cs_mesh_update_b_cells(cs_mesh_t  *mesh)
     char *shift = nullptr;
     CS_MALLOC(shift, mesh->n_cells, char);
 
-    for (i = 0; i < mesh->n_cells; i++)
+    for (cs_lnum_t i = 0; i < mesh->n_cells; i++)
       shift[i] = 0;
 
-    for (i = 0; i < mesh->n_b_faces; i++) {
+    for (cs_lnum_t i = 0; i < mesh->n_b_faces; i++) {
       cs_lnum_t j = mesh->b_face_cells[i];
       char r_c_idx = mesh->b_face_r_c_idx[i];
       if (j > -1 && r_c_idx != 127) { // already set
@@ -2384,7 +2385,7 @@ cs_mesh_update_b_cells(cs_mesh_t  *mesh)
       }
     }
 
-    for (i = 0; i < mesh->n_b_faces; i++) {
+    for (cs_lnum_t i = 0; i < mesh->n_b_faces; i++) {
       char r_c_idx = mesh->b_face_r_c_idx[i];
       if (r_c_idx == 127) {
         cs_lnum_t j = mesh->b_face_cells[i];
@@ -2409,8 +2410,6 @@ cs_mesh_update_b_cells(cs_mesh_t  *mesh)
 void
 cs_mesh_update_auxiliary(cs_mesh_t  *mesh)
 {
-  cs_lnum_t  i;
-
 #if defined(HAVE_MPI)
 
   if (cs_glob_n_ranks > 1) {
@@ -2428,19 +2427,19 @@ cs_mesh_update_auxiliary(cs_mesh_t  *mesh)
                   cs_glob_mpi_comm);
 
     max_elt_num[1] = 0;
-    for (i = 0; i < mesh->n_i_faces; i++) {
+    for (cs_lnum_t i = 0; i < mesh->n_i_faces; i++) {
       if (mesh->global_i_face_num[i] > max_elt_num[1])
         max_elt_num[1] = mesh->global_i_face_num[i];
     }
 
     max_elt_num[2] = 0;
-    for (i = 0; i < mesh->n_b_faces; i++) {
+    for (cs_lnum_t i = 0; i < mesh->n_b_faces; i++) {
       if (mesh->global_b_face_num[i] > max_elt_num[2])
         max_elt_num[2] = mesh->global_b_face_num[i];
     }
 
     max_elt_num[3] = 0;
-    for (i = 0; i < mesh->n_vertices; i++) {
+    for (cs_lnum_t i = 0; i < mesh->n_vertices; i++) {
       if (mesh->global_vtx_num[i] > max_elt_num[3])
         max_elt_num[3] = mesh->global_vtx_num[i];
     }
@@ -2470,7 +2469,7 @@ cs_mesh_update_auxiliary(cs_mesh_t  *mesh)
 
     const cs_lnum_t n_cells = mesh->n_cells;
     cs_gnum_t n_g_i_c_faces = 0;
-    for (i = 0; i < mesh->n_i_faces; i++) {
+    for (cs_lnum_t i = 0; i < mesh->n_i_faces; i++) {
       if (mesh->i_face_cells[i][0] < n_cells)
         n_g_i_c_faces++;
     }
