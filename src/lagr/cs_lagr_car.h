@@ -293,7 +293,6 @@ car_fluid_seen(const car_context    &c,
 
   const cs_lnum_t cell_id = pv.cell_id(p_id);
   const cs_real_t romf = r.rho_f;
-  const cs_real_t taup = r.taup;
 
   const cs_real_t *part_vel_seen = pv.velocity_seen(p_id);
   const cs_real_t *part_vel = pv.velocity(p_id);
@@ -316,18 +315,13 @@ car_fluid_seen(const car_context    &c,
           r.bx[id][nor-1] = (bxi > 0.0) ? sqrt(bxi) : 0.0;
         }
 
-        /* beta_i in the local frame (first phase). Only the grad(Tl)/b_i
-           term of grad(Tl*_i) is kept, to avoid computing grad(b_i) where
-           no particles are present. */
+        /* beta_i = b_i^2 grad(Tl*_i) in the local frame (first phase).
+           Only the grad(Tl)/b_i term of grad(Tl*_i) is kept, to avoid
+           computing grad(b_i) where no particles are present. */
         if (c.extended_t_scheme != 0 && phase_id == 0) {
-          for (int id = 0; id < 3; id++) {
-            if (cs::abs(r.tlag[id] - taup) < cs_math_epzero * taup)
-              r.beta[id] = 0.;
-            else
-              r.beta[id] = f.grad_lagr_time_r_et(cell_id, id)
-                           * cs_math_pow2(r.bx[id][nor-1])
-                           / (r.tlag[id] - taup);
-          }
+          for (int id = 0; id < 3; id++)
+            r.beta[id] = f.grad_lagr_time_r_et(cell_id, id)
+                         * cs_math_pow2(r.bx[id][nor-1]);
         }
 
       }
@@ -351,22 +345,18 @@ car_fluid_seen(const car_context    &c,
         r.bx[1][nor-1] = r.bx[0][nor-1];
         r.bx[2][nor-1] = r.bx[0][nor-1];
 
-        /* beta_i in the global frame: b^2 grad(Tl) / (Tl - taup), with
-           b^2 grad(Tl) taken as 2 d / Tl, d the grouped drift of the
-           diffusive limit (div(b^2 Tl^2 / 2) - Tl Pi) */
+        /* beta_i = b^2 grad(Tl) in the global frame, taken as 2 d / Tl,
+           d the grouped drift of the diffusive limit
+           (div(b^2 Tl^2 / 2) - Tl Pi) */
         if (c.extended_t_scheme != 0 && phase_id == 0) {
           const cs_real_t tl_c = cs::max(f.lagr_time(cell_id),
                                          cs_math_epzero);
           for (int id = 0; id < 3; id++) {
-            if (cs::abs(r.tlag[id] - taup) < cs_math_epzero * taup)
-              r.beta[id] = 0.;
-            else if (c.ext_drift.size() > 0)
-              r.beta[id] = 2. * c.ext_drift(cell_id, id)
-                           / (tl_c * (r.tlag[id] - taup));
+            if (c.ext_drift.size() > 0)
+              r.beta[id] = 2. * c.ext_drift(cell_id, id) / tl_c;
             else
               r.beta[id] = f0.grad_lagr_time(cell_id, id)
-                           * cs_math_pow2(r.bx[id][nor-1])
-                           / (r.tlag[id] - taup);
+                           * cs_math_pow2(r.bx[id][nor-1]);
           }
         }
       }

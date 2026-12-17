@@ -755,41 +755,10 @@ _sde_vels_pos_1_st_order_time_integ_mp(cs_lagr_particle_set_t         &p_set,
     }
 
     /* Additional terms when gradient of Tl is not negligible
-     * Only valid in the single phase model.
-     * */
-    cs_real_t taup_ddt = taup_r[0][id] / dt_part;
-    cs_real_t tlag_ddt = tlag_r[0][id] / dt_part;
-    /* particle positions term */
-    cs_real_t aux5b = taup_r[0][id] * (1.0 - aux1);
-    ter7x = beta[id] * (
-        aux4 * cs_math_pow2(taup_r[0][id]) * dt_part
-      + cs_math_pow2(tlag_r[0][id]) * dt_part * aux2
-      - cs_math_pow3(tlag_r[0][id])*(1. - aux2)
-      + 0.5 * tlag_r[0][id] * (tlag_r[0][id] - 2. * taup_r[0][id])
-            * (dt_part - taup_r[0][id] * (1. - aux2))
-      + aux3 * taup_r[0][id] * (2. * tlag_r[0][id] - taup_r[0][id]) * (aux5 - aux5b)
-      - 0.25 * cs_math_pow3(tlag_r[0][id])
-             * _secant_ter7x(taup_ddt, 0.5*tlag_ddt)
-      - cs_math_pow2(aux4) * cs_math_pow3(taup_r[0][id]) * (1. - aux1*aux2)
-      );
-
-    /* particle velocity term */
-    ter7p = beta[id] * (
-      cs_math_pow2(taup_r[0][id]) * aux4 * (1. - aux1 * aux2)
-      - tlag_r[0][id] * dt_part * aux2
-      + 0.5 * tlag_r[0][id] * (tlag_r[0][id] - 2. * taup_r[0][id]) * (1. - aux1)
-      + taup_r[0][id] * aux3 * (2. * tlag_r[0][id] - taup_r[0][id]) * (aux2 - aux1)
-      - 0.25 * cs_math_pow3(tlag_r[0][id]) / dt_part
-             * _secant_ter7p(taup_ddt, 0.5*tlag_ddt)
-      );
-
-    /* velocity seen by the particle */
-    ter7f = beta[id] * (
-        tlag_r[0][id] * aux7 * (1. - (1. + dt_part / tlag_r[0][id]) * aux2)
-        - 0.5 *cs_math_pow2(aux5)
-        + cs_math_pow2(taup_r[0][id]) / (tlag_r[0][id] + taup_r[0][id])
-          * (aux5 - aux2 * aux5b)
-        );
+     * (extended scheme, see _ext_scheme_terms).
+     * Only valid in the single phase model. */
+    cs::lagr::_ext_scheme_terms(beta[id], tlag_r[0][id], taup_r[0][id],
+                                dt_part, &ter7f, &ter7p, &ter7x);
 
     /* Now we can compute ter5p, ter5x via Cholesky decomposition */
     _lagr_sde_cholesky_increments(n_phases,

@@ -62,17 +62,6 @@ _x_expm1(double x) {
   return -x * expm1(-1.0 / x);
 }
 
-/* f'(x) = 1 - exp(-1/x) + exp(-1/x)/x
-         = - expm1(-1/x) + exp(-1/x)/x
-*/
-CS_F_HOST_DEVICE static inline double
-_x_expm1_p(double x)
-{
-  double invx = 1.0 / x;
-  double e = exp(-invx);
-  return -expm1(-invx) - e * invx;
-}
-
 
 // secant slope (f(b)-f(a)) / (b-a), numerically stable
 CS_F_HOST_DEVICE static inline double
@@ -101,34 +90,6 @@ _secant_ter2x(double a,
   } else {
     // standard difference quotient
     return (_x_expm1(b) - _x_expm1(a)) / h;
-  }
-}
-
-CS_F_HOST_DEVICE static inline double
-_secant_ter7x(double a,
-              double b) {
-  const double eps = 1e-12;
-  double h = b - a;
-  if (cs::abs(h) < eps * 0.5 * (a + b)) {
-    // if b ≈ a: use average of derivatives for stability
-    return 0.5 * (_x_expm1_p(a) + _x_expm1_p(b));
-  } else {
-    // standard difference quotient
-    return (_x_expm1(b) - _x_expm1(a)) / h;
-  }
-}
-
-CS_F_HOST_DEVICE static inline double
-_secant_ter7p(double a,
-              double b) {
-  const double eps = 1e-12;
-  double h = b - a;
-  if (cs::abs(h) < eps * 0.5 * (a + b)) {
-    // if b ≈ a: use average of derivatives for stability
-    return 0.5 * (exp(-1./a)/(a*a) + exp(-1./b)/(b*b));
-  } else {
-    // standard difference quotient
-    return (exp(-1./b) - exp(-1./a)) / h;
   }
 }
 
@@ -981,15 +942,16 @@ sde_molecular_diffusion(const sde_context    &c,
 /*!
  * \brief Factors of the extended exponential scheme in the tracer limit
  *        (Minier), for h = dt / T_L: the velocity seen receives d f_u(h)
- *        and the position d T_L g_x(h), where d is the drift of the
- *        diffusive limit. f_u = O(h^3) and g_x = O(h^4) for h << 1, while
- *        f_u -> 1 and T_L g_x -> dt for h >> 1. Small values of h use the
- *        Taylor expansions, free of cancellations.
+ *        and the position d T_L g_x(h), where d = sigma^2 T_L dT_L/dx / 2
+ *        is the drift of the diffusive limit. f_u = O(h^3) and
+ *        g_x = O(h^4) for h << 1, while f_u -> 1 and T_L g_x -> dt for
+ *        h >> 1. Small values of h use the Taylor expansions, free of
+ *        cancellations.
  */
 /*----------------------------------------------------------------------------*/
 
 CS_F_HOST_DEVICE static inline cs_real_t
-_glm_ext_fu(cs_real_t  h)
+_ext_tracer_fu(cs_real_t  h)
 {
   if (h < 1.e-2)
     return h*h*h / 3. * (1. - h);
@@ -997,11 +959,181 @@ _glm_ext_fu(cs_real_t  h)
 }
 
 CS_F_HOST_DEVICE static inline cs_real_t
-_glm_ext_gx(cs_real_t  h)
+_ext_tracer_gx(cs_real_t  h)
 {
   if (h < 1.e-2)
     return h*h*h*h / 12. - h*h*h*h*h / 15.;
   return h + 2.*h*exp(-h) + 2.*expm1(-h) + 0.5*expm1(-2.*h);
+}
+
+/*----------------------------------------------------------------------------*/
+/*!
+ * \brief Convolution chain of decreasing exponentials,
+ *
+ * E[l_1, ..., l_n](t) = (exp(-l_1 s) * ... * exp(-l_n s))(t)
+ *                     = t^(n-1) int_{simplex} exp(-t sum_i theta_i l_i)
+ *
+ * (Hermite-Genocchi), with l_i >= 0 and n <= 7. E is the (1, n) entry of
+ * exp(t A), A upper bidiagonal with A_ii = -l_i and A_i,i+1 = 1, and it is
+ * regular for any coincidence of the rates.
+ *
+ * The rates are sorted and E is computed on ranges of increasing length:
+ * by the recurrence E[l_i..l_j] = (E[l_i..l_j-1] - E[l_i+1..l_j])
+ * / (l_j - l_i) when (l_j - l_i) t > 1, by the series around the mean
+ * rate m otherwise:
+ *
+ * E[l_i..l_j](t) = t^(k-1) exp(-m t)
+ *                  sum_p (-1)^p h_p((l - m) t) / (k - 1 + p)!,
+ *
+ * with k = j - i + 1 and h_p the complete homogeneous symmetric
+ * polynomials (|(l - m) t| <= 1/2, 18 terms).
+ *
+ * \param[in]  n       number of rates
+ * \param[in]  lam_in  rates
+ * \param[in]  t       time
+ *
+ * \return E[lam_in](t)
+ */
+/*----------------------------------------------------------------------------*/
+
+CS_F_HOST_DEVICE static inline cs_real_t
+_exp_chain(int              n,
+           const cs_real_t  lam_in[],
+           cs_real_t        t)
+{
+  const int n_terms = 18;
+
+  cs_real_t lam[7];
+  for (int i = 0; i < n; i++) {
+    cs_real_t v = lam_in[i];
+    int j = i;
+    for (; j > 0 && lam[j-1] > v; j--)
+      lam[j] = lam[j-1];
+    lam[j] = v;
+  }
+
+  cs_real_t e[7][7];
+
+  for (int len = 1; len <= n; len++) {
+    for (int i = 0; i + len <= n; i++) {
+      const int j = i + len - 1;
+      const cs_real_t spread = lam[j] - lam[i];
+      if (len == 1)
+        e[i][j] = exp(-lam[i]*t);
+      else if (spread*t > 1.)
+        e[i][j] = (e[i][j-1] - e[i+1][j]) / spread;
+      else {
+        const cs_real_t m = 0.5 * (lam[i] + lam[j]);
+        cs_real_t h[n_terms + 1];
+        h[0] = 1.;
+        for (int p = 1; p <= n_terms; p++)
+          h[p] = 0.;
+        for (int k = i; k <= j; k++) {
+          const cs_real_t x = (lam[k] - m) * t;
+          for (int p = 1; p <= n_terms; p++)
+            h[p] += x * h[p-1];
+        }
+        cs_real_t fac = 1.;               /* 1 / (len - 1 + p)! */
+        for (int q = 2; q < len; q++)
+          fac /= q;
+        cs_real_t sum = fac, sgn = 1.;
+        for (int p = 1; p <= n_terms; p++) {
+          fac /= (len - 1 + p);
+          sgn = -sgn;
+          sum += sgn * h[p] * fac;
+        }
+        cs_real_t t_pow = 1.;
+        for (int q = 1; q < len; q++)
+          t_pow *= t;
+        e[i][j] = t_pow * exp(-m*t) * sum;
+      }
+    }
+  }
+
+  return e[0][n-1];
+}
+
+/*----------------------------------------------------------------------------*/
+/*!
+ * \brief Additional terms of the extended exponential scheme due to the
+ *        gradient of the Lagrangian time scale (Minier), in one direction
+ *        of the local frame.
+ *
+ * With s = sigma^2 dT/dx (T = T_L, tp = tau_p, dt the time step),
+ * Minier writes them with beta = s / (T - tp):
+ *
+ *   ST_Us = beta T (T - tp) [1 - (1 + dt/T) e^{-dt/T}]
+ *         - beta T^2 / 2 [1 - e^{-dt/T}]^2
+ *         + beta tp^2 / (T + tp)
+ *           [T (1 - e^{-dt/T}) - tp e^{-dt/T} (1 - e^{-dt/tp})]
+ *
+ *   ST_Up = beta T tp^2 / (T + tp) [1 - e^{-dt/tp} e^{-dt/T}]
+ *         - beta T dt e^{-dt/T}
+ *         + beta T (T - 2 tp) / 2 [1 - e^{-dt/tp}]
+ *         + beta T tp (2 T - tp) / (T - tp) [e^{-dt/T} - e^{-dt/tp}]
+ *         - beta T^3 / (2 (T - 2 tp)) [e^{-2 dt/T} - e^{-dt/tp}]
+ *
+ *   ST_x  = beta T tp^2 / (T + tp) dt
+ *         + beta T^2 dt e^{-dt/T} - beta T^3 [1 - e^{-dt/T}]
+ *         + beta T (T - 2 tp) / 2 [dt - tp (1 - e^{-dt/tp})]
+ *         + beta T tp (2 T - tp) / (T - tp)
+ *           [T (1 - e^{-dt/T}) - tp (1 - e^{-dt/tp})]
+ *         - beta T^3 / (2 (T - 2 tp))
+ *           [T / 2 (1 - e^{-2 dt/T}) - tp (1 - e^{-dt/tp})]
+ *         - beta T^2 tp^3 / (T + tp)^2 [1 - e^{-dt/tp} e^{-dt/T}]
+ *
+ * The poles T = tp and T = 2 tp cancel in the sums but each term is
+ * singular. With the rates a = 1/T and b = 1/tp, the impulse responses of
+ * U_s, U_p and x to the noise are E[a], b E[a, b] and b E[0, a, b]
+ * (see _exp_chain), the correlation <gamma Omega>(s) used by the scheme is
+ * sigma^2 b E[0, a, 2a, a+b](s), and the same terms read, without pole,
+ *
+ *   ST_Us = s a^2 b   E[0, a, a, 2a, a+b](dt)
+ *   ST_Up = s a^2 b^2 E[0, a, a, 2a, b, a+b](dt)
+ *   ST_x  = s a^2 b^2 E[0, 0, a, a, 2a, b, a+b](dt)
+ *
+ * In the tracer limit tp -> 0, each factor b removes the node b or a+b:
+ * ST_Us = ST_Up = s a^2 E[0, a, a, 2a](dt) = s T/2 f_u(dt/T) and
+ * ST_x = s a^2 E[0, 0, a, a, 2a](dt) = s T^2/2 g_x(dt/T).
+ *
+ * \param[in]   s       sigma^2 dT/dx
+ * \param[in]   tl      Lagrangian time scale T
+ * \param[in]   tp      particle relaxation time tau_p
+ * \param[in]   dt      time step
+ * \param[out]  st_us   ST_Us
+ * \param[out]  st_up   ST_Up
+ * \param[out]  st_x    ST_x
+ */
+/*----------------------------------------------------------------------------*/
+
+CS_F_HOST_DEVICE static inline void
+_ext_scheme_terms(cs_real_t   s,
+                  cs_real_t   tl,
+                  cs_real_t   tp,
+                  cs_real_t   dt,
+                  cs_real_t  *st_us,
+                  cs_real_t  *st_up,
+                  cs_real_t  *st_x)
+{
+  const cs_real_t a = 1. / tl;
+
+  if (tp <= cs_math_epzero * tl) {
+    const cs_real_t h = dt * a;
+    *st_us = 0.5 * s * tl * _ext_tracer_fu(h);
+    *st_up = *st_us;
+    *st_x = 0.5 * s * tl * tl * _ext_tracer_gx(h);
+    return;
+  }
+
+  const cs_real_t b = 1. / tp;
+  const cs_real_t lam_x[7] = {0., 0., a, a, 2.*a, b, a + b};
+  const cs_real_t lam_p[6] = {0., a, a, 2.*a, b, a + b};
+  const cs_real_t lam_s[5] = {0., a, a, 2.*a, a + b};
+
+  const cs_real_t c = s * a * a * b;
+  *st_us = c * _exp_chain(5, lam_s, dt);
+  *st_up = c * b * _exp_chain(6, lam_p, dt);
+  *st_x = c * b * _exp_chain(7, lam_x, dt);
 }
 
 /*----------------------------------------------------------------------------*/
@@ -1434,19 +1566,15 @@ sde_vels_pos_1st_order(const sde_context    &c,
           trans_m[a][i] = q_vec[i][a];
       }
 
-      /* Tl gradient drift B.B^T grad(Tl) / (Tl - taup), with B.B^T grad(Tl)
-         taken as 2 d / Tl, d the grouped drift of the diffusive limit */
+      /* Tl gradient drift B.B^T grad(Tl), taken as 2 d / Tl, d the grouped
+         drift of the diffusive limit */
       if (c.extended_t_scheme != 0 && c.ext_drift.size() > 0) {
         const cs_real_t tl = tlag_r[phase_id][0];
-        const cs_real_t diff_t = tl - taup[phase_id];
         for (int a = 0; a < 3; a++) {
-          beta_r[a] = 0.;
-          if (cs::abs(diff_t) >= cs_math_epzero * taup[phase_id]) {
-            cs_real_t d_a = 0.;
-            for (int i = 0; i < 3; i++)
-              d_a += trans_m[a][i] * c.ext_drift(cell_id, i);
-            beta_r[a] = 2. * d_a / (tl * diff_t);
-          }
+          cs_real_t d_a = 0.;
+          for (int i = 0; i < 3; i++)
+            d_a += trans_m[a][i] * c.ext_drift(cell_id, i);
+          beta_r[a] = 2. * d_a / tl;
         }
       }
     }
@@ -1631,56 +1759,19 @@ sde_vels_pos_1st_order(const sde_context    &c,
     ter3x = sc.c1 * tci;
     ter4x = (dt_part - sc.a1) * v_lim;
 
-    /* Additional drift terms when gradient of Tl is not negligible */
+    /* Additional drift terms when gradient of Tl is not negligible
+       (extended scheme, see _ext_scheme_terms); beta = sigma^2 grad(Tl) */
     if (c.glm) {
-      /* Generalized model: drift d of the diffusive limit applied with the
-         factors of the extended scheme in the tracer limit (the particle
-         velocity follows the velocity seen) */
+      /* Generalized model: sigma^2 grad(Tl) = 2 d / Tl, d the drift of the
+         diffusive limit, in the tracer limit (the particle velocity follows
+         the velocity seen) */
       const cs_real_t tl = tlag_r[phase_id][id];
-      const cs_real_t h = dt_part / tl;
-      ter7f = glm_d_r[id] * _glm_ext_fu(h);
-      ter7p = ter7f;
-      ter7x = glm_d_r[id] * tl * _glm_ext_gx(h);
+      _ext_scheme_terms(2. * glm_d_r[id] / tl, tl, 0., dt_part,
+                        &ter7f, &ter7p, &ter7x);
     }
-    else if (c.drsm && cs::abs(beta_r[id]) > cs_math_epzero) {
-      const cs_real_t tl = tlag_r[0][id];
-      const cs_real_t tp = taup_r[id];
-      const cs_real_t taup_ddt = tp / dt_part;
-      const cs_real_t tlag_ddt = tl / dt_part;
-      const cs_real_t theta    = tl / (tl - tp);
-      const cs_real_t harm_tl  = tl / (tl + tp);
-      const cs_real_t aux5     = tl * (1.0 - sc.exp_tlag);
-      const cs_real_t aux5b    = sc.a1;
-      const cs_real_t diff_t   = tl - tp;
-
-      ter7x = beta_r[id] * (
-          harm_tl * cs_math_pow2(tp) * dt_part
-        + cs_math_pow2(tl) * dt_part * sc.exp_tlag
-        - cs_math_pow3(tl) * (1.0 - sc.exp_tlag)
-        + 0.5 * tl * (tl - 2.0 * tp)
-              * (dt_part - tp * (1.0 - sc.exp_tlag))
-        + theta * tp * (2.0 * tl - tp) * (aux5 - aux5b)
-        - 0.25 * cs_math_pow3(tl)
-               * _secant_ter7x(taup_ddt, 0.5 * tlag_ddt)
-        - cs_math_pow2(harm_tl) * cs_math_pow3(tp)
-          * (1.0 - sc.exp_taup * sc.exp_tlag)
-      );
-
-      ter7p = beta_r[id] * (
-        cs_math_pow2(tp) * harm_tl * (1.0 - sc.exp_taup * sc.exp_tlag)
-        - tl * dt_part * sc.exp_tlag
-        + 0.5 * tl * (tl - 2.0 * tp) * (1.0 - sc.exp_taup)
-        + tp * theta * (2.0 * tl - tp) * (sc.exp_tlag - sc.exp_taup)
-        - 0.25 * cs_math_pow3(tl) / dt_part
-               * _secant_ter7p(taup_ddt, 0.5 * tlag_ddt)
-      );
-
-      ter7f = beta_r[id] * (
-          tl * diff_t * (1.0 - (1.0 + dt_part / tl) * sc.exp_tlag)
-          - 0.5 * cs_math_pow2(aux5)
-          + cs_math_pow2(tp) / (tl + tp)
-            * (aux5 - sc.exp_tlag * aux5b)
-      );
+    else if (c.drsm && cs::abs(beta_r[id]) > 0.) {
+      _ext_scheme_terms(beta_r[id], tlag_r[0][id], taup_r[id], dt_part,
+                        &ter7f, &ter7p, &ter7x);
     }
     else {
       ter7x = 0.0;
