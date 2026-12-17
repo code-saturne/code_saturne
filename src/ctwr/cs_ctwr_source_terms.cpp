@@ -271,7 +271,10 @@ _evap_rain(cs_air_fluid_props_t *air_prop,
   cs_real_t a_c = (nusselt * air_prop->lambda_h) / air_prop->droplet_diam;
 
   /* beta_x coefficient */
-  cs_real_t beta_x = a_c / (le_f * cp_h);
+  /* Lewis factor (Poppe, Bosnjakovic) defined with the specific heat of
+     the humid air per unit mass of dry air, beta being based on humidity
+     differences (kg of water per kg of dry air) */
+  cs_real_t beta_x = a_c / (le_f * cp_h * (1. + x));
 
   /* Exchange surface area per unit volume based on the total droplets
    * surface in the cell
@@ -994,6 +997,10 @@ cs_ctwr_source_term(int              f_id,
         cs_real_t x_s_th = cs_air_x_sat(t_h[cell_id], pphy);
 
         cs_real_t cp_h = cs_air_cp_humidair(x[cell_id], x_s[cell_id]);
+        /* Specific heat of the humid air per unit mass of dry air, as in the
+           Lewis factor of Poppe and Bosnjakovic (beta is based on humidity
+           differences, per unit mass of dry air) */
+        cs_real_t cp_ma = cp_h * (1. + x[cell_id]);
 
 
         /* Global mass source term for continuity (pressure) equation
@@ -1034,7 +1041,7 @@ cs_ctwr_source_term(int              f_id,
              * enthalpy relative to the air appears here):
              *
              * ST^h = beta_ai [
-             *          le_f * cp_h * (T_l - T_h)
+             *          le_f * cp_ma * (T_l - T_h)
              *        + cp_v * (T_l - T_h) * (x_s_tl - x)
              *        ]
              *
@@ -1044,20 +1051,20 @@ cs_ctwr_source_term(int              f_id,
              *
              * with:
              *
-             * A = beta_ai * (le_f * cp_h + cp_v * (x_s_tl - x))
+             * A = beta_ai * (le_f * cp_ma + cp_v * (x_s_tl - x))
              *
              * B = beta_ai * [
-             *        le_f * cp_h * T_l
+             *        le_f * cp_ma * T_l
              *      + cp_v * T_l * (x_s_tl - x)
              *     ]
              */
 
             cs_real_t dx = x_s_tl - x[cell_id];
 
-            l_imp_st += vol_beta_x_ai * (le_f * cp_h + cp_v * dx);
+            l_imp_st += vol_beta_x_ai * (le_f * cp_ma + cp_v * dx);
 
             l_exp_st += vol_beta_x_ai
-              * (  le_f * cp_h * coef * (t_l_p[cell_id] + t_shift)
+              * (  le_f * cp_ma * coef * (t_l_p[cell_id] + t_shift)
                  + dx * coef
                  * (cp_v * (t_l_p[cell_id] + t_shift)))
               - l_imp_st * f_var[cell_id];
@@ -1070,7 +1077,7 @@ cs_ctwr_source_term(int              f_id,
              * in the humid air):
              *
              * ST^h = beta_ai [
-             *          le_f * cp_h * (T_l - T_h)
+             *          le_f * cp_ma * (T_l - T_h)
              *        + (hv0 + cp_v * T_l - cp_l * T_h) * (x_s_tl - x_s_th)
              *        ]
              *
@@ -1080,20 +1087,20 @@ cs_ctwr_source_term(int              f_id,
              *
              * with:
              *
-             * A = beta_ai * (le_f * cp_h + cp_l * (x_s_tl - x_s_th))
+             * A = beta_ai * (le_f * cp_ma + cp_l * (x_s_tl - x_s_th))
              *
              * B = beta_ai * [
-             *        le_f * cp_h * T_l
+             *        le_f * cp_ma * T_l
              *      + (hv0 + cp_v * T_l) * (x_s_tl - x_s_th)
              *     ]
              */
 
             cs_real_t dx = x_s_tl - x_s_th;
 
-            l_imp_st += vol_beta_x_ai * (le_f * cp_h + cp_l * dx);
+            l_imp_st += vol_beta_x_ai * (le_f * cp_ma + cp_l * dx);
 
             l_exp_st += vol_beta_x_ai
-              * (  le_f * cp_h * coef * (t_l_p[cell_id] + t_shift)
+              * (  le_f * cp_ma * coef * (t_l_p[cell_id] + t_shift)
                  + dx * coef
                  * (hv0
                     /* hv0 is the latent heat at 0 degC: shift it only
@@ -1139,7 +1146,7 @@ cs_ctwr_source_term(int              f_id,
            * vapour in excess being a source for the humid air. */
           cs_real_t l_v = hv0 + (cp_v - cp_l) * t_l_p[cell_id];
           l_exp_st -= vol_mass_source * l_v
-                      + vol_beta_x_ai * le_f * cp_h
+                      + vol_beta_x_ai * le_f * cp_ma
                         * (t_l_p[cell_id] - t_h[cell_id]);
           /* Because we deal with an increment */
           exp_st[cell_id] += l_exp_st;
@@ -1155,7 +1162,7 @@ cs_ctwr_source_term(int              f_id,
            * of cooling tower tests. */
           thermal_power_pack[cell_id]
             = (  vol_mass_source * (hv0 + cp_v * t_l_p[cell_id])
-               + vol_beta_x_ai * le_f * cp_h
+               + vol_beta_x_ai * le_f * cp_ma
                  * (t_l_p[cell_id] - t_h[cell_id]))
               / cell_f_vol[cell_id];
         }
@@ -1217,6 +1224,10 @@ cs_ctwr_source_term(int              f_id,
               x_s_tl);
 
           cs_real_t cp_h = cs_air_cp_humidair(x[cell_id], x_s[cell_id]);
+          /* Specific heat of the humid air per unit mass of dry air, as in the
+             Lewis factor of Poppe and Bosnjakovic (beta is based on humidity
+             differences, per unit mass of dry air) */
+          cs_real_t cp_ma = cp_h * (1. + x[cell_id]);
 
           /* Water mass fraction in air has source terms associated with rain
            * evaporation only if it is not related to a mass injection i.e.,
@@ -1256,10 +1267,10 @@ cs_ctwr_source_term(int              f_id,
               /* Implicit and explicit terms for temperature T */
              cs_real_t dx = x_s_tl - x[cell_id];
 
-              l_imp_st += vol_beta_x_ai * (le_f * cp_h + cp_v * dx);
+              l_imp_st += vol_beta_x_ai * (le_f * cp_ma + cp_v * dx);
 
               l_exp_st += vol_beta_x_ai
-                      * (le_f * cp_h * coef * (t_l_r[cell_id] + t_shift)
+                      * (le_f * cp_ma * coef * (t_l_r[cell_id] + t_shift)
                         + dx * coef * (cp_v * (t_l_r[cell_id] + t_shift)))
                         - l_imp_st * f_var[cell_id];
            }
@@ -1267,10 +1278,10 @@ cs_ctwr_source_term(int              f_id,
               /* Implicit and explicit terms for temperature T */
               cs_real_t dx = x_s_tl - x_s_th;
 
-              l_imp_st += vol_beta_x_ai * (le_f * cp_h + cp_l * dx);
+              l_imp_st += vol_beta_x_ai * (le_f * cp_ma + cp_l * dx);
 
               l_exp_st += vol_beta_x_ai
-                 * (le_f * cp_h * coef * (t_l_r[cell_id] + t_shift)
+                 * (le_f * cp_ma * coef * (t_l_r[cell_id] + t_shift)
                    + dx * coef
                    * (hv0
                       /* hv0 is the latent heat at 0 degC: shift it only
@@ -1303,7 +1314,7 @@ cs_ctwr_source_term(int              f_id,
 
             cs_real_t l_v = hv0 + (cp_v - cp_l) * t_l_r[cell_id];
             l_exp_st -= vol_mass_source * l_v
-                        + vol_beta_x_ai * le_f * cp_h
+                        + vol_beta_x_ai * le_f * cp_ma
                           * (t_l_r[cell_id] - t_h[cell_id]);
             /* Because we deal with an increment */
             exp_st[cell_id] += l_exp_st;
@@ -1315,7 +1326,7 @@ cs_ctwr_source_term(int              f_id,
             if (t_l_r[cell_id] > 0.) {
               thermal_power_rain[cell_id]
                 = (  vol_mass_source * (hv0 + cp_v * t_l_r[cell_id])
-                   + vol_beta_x_ai * le_f * cp_h
+                   + vol_beta_x_ai * le_f * cp_ma
                      * (t_l_r[cell_id] - t_h[cell_id]))
                   / cell_f_vol[cell_id];
             }
