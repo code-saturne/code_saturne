@@ -84,6 +84,7 @@ struct sde_context {
   /* Drift and diffusion tensors of the generalized Langevin model (glm) */
   cs_span_2d<cs_real_t>  glm_drift;
   cs_span_2d<cs_real_t>  glm_noise;
+  cs_span_2d<cs_real_t>  glm_drift_corr;     /* extended scheme */
 
   /* Temperature seen (thermal model) */
   int                    solve_temperature_seen;

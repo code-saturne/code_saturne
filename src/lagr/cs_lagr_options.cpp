@@ -999,7 +999,6 @@ cs_lagr_options_definition(int         is_restart,
     if (   cs_glob_turb_model->model != CS_TURB_RIJ_EPSILON_BFH
         || cs_glob_turb_rans_model->bfh_slow_model != CS_TURB_BFH_SLOW_ROTTA
         || lagr_time_scheme->t_order == 2
-        || lagr_time_scheme->extended_t_scheme != 0
         || lagr_time_scheme->interpol_field == CS_LAGR_INTERPOL_NONE
         || lagr_model->cs_used != 1
         || lagr_model->idistu != 1
@@ -1011,7 +1010,7 @@ cs_lagr_options_definition(int         is_restart,
          _("in Lagrangian module"),
          _("langevin_model = CS_LAGR_LANGEVIN_GLM_BFH requires:\n"
            "  - the BFH Reynolds stress model with the Rotta slow term;\n"
-           "  - the first order time scheme without extended scheme;\n"
+           "  - the first order time scheme;\n"
            "  - an interpolation of the carrier velocity (P1 or RT0);\n"
            "  - code_saturne as carrier phase solver;\n"
            "  - fluid particles (idistu = 1, modcpl = 0), spherical,\n"

@@ -979,6 +979,33 @@ sde_molecular_diffusion(const sde_context    &c,
 
 /*----------------------------------------------------------------------------*/
 /*!
+ * \brief Factors of the extended exponential scheme in the tracer limit
+ *        (Minier), for h = dt / T_L: the velocity seen receives d f_u(h)
+ *        and the position d T_L g_x(h), where d is the drift of the
+ *        diffusive limit. f_u = O(h^3) and g_x = O(h^4) for h << 1, while
+ *        f_u -> 1 and T_L g_x -> dt for h >> 1. Small values of h use the
+ *        Taylor expansions, free of cancellations.
+ */
+/*----------------------------------------------------------------------------*/
+
+CS_F_HOST_DEVICE static inline cs_real_t
+_glm_ext_fu(cs_real_t  h)
+{
+  if (h < 1.e-2)
+    return h*h*h / 3. * (1. - h);
+  return 1. - exp(-2.*h) - 2.*h*exp(-h);
+}
+
+CS_F_HOST_DEVICE static inline cs_real_t
+_glm_ext_gx(cs_real_t  h)
+{
+  if (h < 1.e-2)
+    return h*h*h*h / 12. - h*h*h*h*h / 15.;
+  return h + 2.*h*exp(-h) + 2.*expm1(-h) + 0.5*expm1(-2.*h);
+}
+
+/*----------------------------------------------------------------------------*/
+/*!
  * \brief Integral of exp(-r s) over [0, dt], r >= 0.
  */
 /*----------------------------------------------------------------------------*/
@@ -1229,6 +1256,7 @@ sde_vels_pos_1st_order(const sde_context    &c,
   /* Generalized Langevin model: diffusion tensor in the eigenbasis of the
      symmetric drift, filled with the change of reference frame */
   cs_real_t glm_qt[3][3] = {{0., 0., 0.}, {0., 0., 0.}, {0., 0., 0.}};
+  cs_real_t glm_d_r[3] = {0., 0., 0.};  /* drift correction, eigenbasis */
 
   cs_real_3_t loc_fluid_vel;
   cs_real_3_t part_vel_seen_r;
@@ -1357,6 +1385,15 @@ sde_vels_pos_1st_order(const sde_context    &c,
           for (int i = 0; i < 3; i++)
             for (int j = 0; j < 3; j++)
               glm_qt[a][b] += trans_m[a][i] * q_mat[i][j] * trans_m[b][j];
+        }
+      }
+
+      /* Drift correction of the extended scheme in the eigenbasis */
+      if (c.extended_t_scheme != 0) {
+        for (int a = 0; a < 3; a++) {
+          glm_d_r[a] = 0.;
+          for (int i = 0; i < 3; i++)
+            glm_d_r[a] += trans_m[a][i] * c.glm_drift_corr(cell_id, i);
         }
       }
     }
@@ -1594,7 +1631,17 @@ sde_vels_pos_1st_order(const sde_context    &c,
     ter4x = (dt_part - sc.a1) * v_lim;
 
     /* Additional drift terms when gradient of Tl is not negligible */
-    if (c.drsm && cs::abs(beta_r[id]) > cs_math_epzero) {
+    if (c.glm) {
+      /* Generalized model: drift d of the diffusive limit applied with the
+         factors of the extended scheme in the tracer limit (the particle
+         velocity follows the velocity seen) */
+      const cs_real_t tl = tlag_r[phase_id][id];
+      const cs_real_t h = dt_part / tl;
+      ter7f = glm_d_r[id] * _glm_ext_fu(h);
+      ter7p = ter7f;
+      ter7x = glm_d_r[id] * tl * _glm_ext_gx(h);
+    }
+    else if (c.drsm && cs::abs(beta_r[id]) > cs_math_epzero) {
       const cs_real_t tl = tlag_r[0][id];
       const cs_real_t tp = taup_r[id];
       const cs_real_t taup_ddt = tp / dt_part;

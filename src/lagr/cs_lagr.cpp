@@ -1164,9 +1164,10 @@ cs_lagr_add_fields(void)
   if (cs_glob_lagr_model->langevin_model == CS_LAGR_LANGEVIN_GLM_BFH) {
     const char *f_names[] = {"lagr_glm_drift",
                              "lagr_glm_noise",
-                             "lagr_glm_return_ratio"};
-    const int f_dims[] = {6, 6, 1};
-    for (int i = 0; i < 3; i++) {
+                             "lagr_glm_return_ratio",
+                             "lagr_glm_drift_correction"};
+    const int f_dims[] = {6, 6, 1, 3};
+    for (int i = 0; i < 4; i++) {
       f = cs_field_create(f_names[i],
                           CS_FIELD_INTENSIVE | CS_FIELD_PROPERTY,
                           CS_MESH_LOCATION_CELLS,

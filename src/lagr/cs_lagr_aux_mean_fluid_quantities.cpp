@@ -358,14 +358,22 @@ _lyapunov_sym_33(const cs_real_t  r_vec[3][3],
  * The deviatoric return rate omega_s is raised to max(omega_s, omega_G)
  * where needed for lambda_max(G) <= 0.
  *
+ * With the extended scheme, the drift correction
+ * d = div(K) - (-G)^-1 Pi, with K = sym((-G)^-1 R) the diffusivity of the
+ * diffusive limit and Pi the mean drift seen by the particles, is also
+ * computed: in that limit the position drift (-G)^-1 Pi + d is then exactly
+ * the discrete div(K), which preserves a uniform concentration.
+ *
  * \param[in]  phase_id  carrier phase id
  * \param[in]  grad_vel  velocity gradient
+ * \param[in]  grad_pr   pressure gradient (including the mean forces)
  */
 /*----------------------------------------------------------------------------*/
 
 static void
 _compute_glm_bfh(int                  phase_id,
-                 const cs_real_33_t  *grad_vel)
+                 const cs_real_33_t  *grad_vel,
+                 const cs_real_3_t   *grad_pr)
 {
   const cs_mesh_t *m = cs_glob_mesh;
   const cs_lnum_t n_cells = m->n_cells;
@@ -421,6 +429,17 @@ _compute_glm_bfh(int                  phase_id,
   const int jv[6] = {0, 1, 2, 1, 2, 2};
 
   cs_gnum_t n_raised = 0;
+
+  /* Extended scheme: diffusivity K = sym((-G)^-1 R) of the diffusive limit
+     and (-G)^-1 Pi, Pi being the mean drift seen by the particles */
+  const bool extended = (cs_glob_lagr_time_scheme->extended_t_scheme != 0);
+  cs_array_2d<cs_real_t> k_diff, g_inv_pi;
+  if (extended) {
+    k_diff.reshape(n_cells_ext, 6);
+    g_inv_pi.reshape(n_cells, 3);
+    k_diff.zero();
+  }
+  const cs_real_t *grav = cs_glob_physical_constants->gravity;
 
   /* Host loop: the Jacobi eigen solver is used */
 
@@ -611,6 +630,43 @@ _compute_glm_bfh(int                  phase_id,
       n_raised += 1;
     ret_ratio[c_id] = (omega_s > 0.) ? omega_st / omega_s : 1.;
 
+    /* Inverse of -G (bounded eigenvalues), diffusivity K and (-G)^-1 Pi */
+    if (extended) {
+      cs_real_t g_full[3][3], gf_val[3], gf_vec[3][3];
+      for (int i = 0; i < 3; i++)
+        for (int j = 0; j < 3; j++)
+          g_full[i][j] =   0.5 * (g_rest[i][j] + g_rest[j][i])
+                         - ((i == j) ? 0.5 * omega_st : 0.);
+      _sym_33_eig_full(g_full, gf_val, gf_vec);
+      const cs_real_t g_floor = 1.e-12 / tau;
+      cs_real_t m_inv[3][3];
+      for (int i = 0; i < 3; i++) {
+        for (int j = 0; j < 3; j++) {
+          m_inv[i][j] = 0.;
+          for (int k = 0; k < 3; k++)
+            m_inv[i][j] +=   gf_vec[i][k] * gf_vec[j][k]
+                           / cs::max(-gf_val[k], g_floor);
+        }
+      }
+      cs_real_t pi[3];
+      for (int i = 0; i < 3; i++)
+        pi[i] = - grad_pr[c_id][i] / crom[c_id] + grav[i];
+      for (int i = 0; i < 3; i++) {
+        g_inv_pi(c_id, i) = 0.;
+        for (int k = 0; k < 3; k++)
+          g_inv_pi(c_id, i) += m_inv[i][k] * pi[k];
+      }
+      for (int ij = 0; ij < 6; ij++) {
+        const int i = iv[ij], j = jv[ij];
+        cs_real_t mr = 0., rm = 0.;
+        for (int k = 0; k < 3; k++) {
+          mr += m_inv[i][k] * r[k][j];
+          rm += r[i][k] * m_inv[k][j];
+        }
+        k_diff(c_id, ij) = 0.5 * (mr + rm);
+      }
+    }
+
     for (int ij = 0; ij < 6; ij++) {
       const int i = iv[ij], j = jv[ij];
       const cs_real_t delta = (i == j) ? 1. : 0.;
@@ -628,6 +684,72 @@ _compute_glm_bfh(int                  phase_id,
                   _("  Lagrangian GLM: deviatoric return rate raised in"
                     " %llu cells\n"),
                   (unsigned long long)n_raised);
+
+  /* Drift correction d = div(K) - (-G)^-1 Pi of the extended scheme.
+     The product K = sym((-G)^-1 R) is formed in cells and its divergence
+     taken as a whole (Green-Gauss, face value of the product, K = 0 at
+     walls): (-G)^-1 div(R) + div((-G)^-1) R is never split, so that the
+     position drift (-G)^-1 Pi + d of the diffusive limit is exactly the
+     discrete div(K), whatever Pi. */
+
+  cs_real_3_t *d_corr
+    = (cs_real_3_t *)cs_field_by_name("lagr_glm_drift_correction")->val;
+
+  if (!extended) {
+    cs_array_real_fill_zero(3*n_cells, (cs_real_t *)d_corr);
+    return;
+  }
+
+  if (m->halo != nullptr)
+    cs_halo_sync_var_strided(m->halo, CS_HALO_STANDARD, k_diff.data(), 6);
+
+  const cs_mesh_quantities_t *mq = cs_glob_mesh_quantities;
+  const cs_lnum_2_t *i_face_cells = (const cs_lnum_2_t *)m->i_face_cells;
+  const cs_lnum_t *b_face_cells = m->b_face_cells;
+  const int *bc_type = cs_glob_bc_type;
+
+  cs_array_2d<cs_real_t> div_k(n_cells, 3);
+  div_k.zero();
+
+  for (cs_lnum_t f_id = 0; f_id < m->n_i_faces; f_id++) {
+    const cs_lnum_t c0 = i_face_cells[f_id][0];
+    const cs_lnum_t c1 = i_face_cells[f_id][1];
+    const cs_nreal_t *n = mq->i_face_u_normal[f_id];
+    const cs_real_t surf = mq->i_face_surf[f_id];
+    for (int i = 0; i < 3; i++) {
+      cs_real_t flux = 0.;
+      for (int j = 0; j < 3; j++) {
+        int ij = (i == j) ? i : ((i + j == 1) ? 3 : ((i + j == 3) ? 4 : 5));
+        flux += 0.5 * (k_diff(c0, ij) + k_diff(c1, ij)) * n[j] * surf;
+      }
+      if (c0 < n_cells)
+        div_k(c0, i) += flux;
+      if (c1 < n_cells)
+        div_k(c1, i) -= flux;
+    }
+  }
+
+  for (cs_lnum_t f_id = 0; f_id < m->n_b_faces; f_id++) {
+    if (   bc_type != nullptr
+        && (   bc_type[f_id] == CS_SMOOTHWALL
+            || bc_type[f_id] == CS_ROUGHWALL))
+      continue;
+    const cs_lnum_t c0 = b_face_cells[f_id];
+    const cs_nreal_t *n = mq->b_face_u_normal[f_id];
+    const cs_real_t surf = mq->b_face_surf[f_id];
+    for (int i = 0; i < 3; i++) {
+      for (int j = 0; j < 3; j++) {
+        int ij = (i == j) ? i : ((i + j == 1) ? 3 : ((i + j == 3) ? 4 : 5));
+        div_k(c0, i) += k_diff(c0, ij) * n[j] * surf;
+      }
+    }
+  }
+
+  const cs_real_t *cell_vol = mq->cell_vol;
+  for (cs_lnum_t c_id = 0; c_id < n_cells; c_id++) {
+    for (int i = 0; i < 3; i++)
+      d_corr[c_id][i] = div_k(c_id, i) / cell_vol[c_id] - g_inv_pi(c_id, i);
+  }
 }
 
 /*============================================================================
@@ -1562,7 +1684,9 @@ cs_lagr_aux_mean_fluid_quantities(int            iprev, // FIXME compute at curr
 
     if (cs_glob_lagr_model->langevin_model == CS_LAGR_LANGEVIN_GLM_BFH) {
       ctx.wait();
-      _compute_glm_bfh(phase_id, (const cs_real_33_t *)grad_vel);
+      _compute_glm_bfh(phase_id,
+                       (const cs_real_33_t *)grad_vel,
+                       (const cs_real_3_t *)grad_pr);
     }
   }
 

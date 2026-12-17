@@ -1185,6 +1185,8 @@ cs_lagr_sde_context(void)
     const cs_field_t *f_q = cs_field_by_name("lagr_glm_noise");
     c.glm_drift = cs_span_2d<cs_real_t>(f_g->val, n_cells, 6);
     c.glm_noise = cs_span_2d<cs_real_t>(f_q->val, n_cells, 6);
+    const cs_field_t *f_d = cs_field_by_name("lagr_glm_drift_correction");
+    c.glm_drift_corr = cs_span_2d<cs_real_t>(f_d->val, n_cells, 3);
   }
 
   return c;
