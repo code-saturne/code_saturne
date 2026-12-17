@@ -241,7 +241,7 @@ class OpenTurnsDialogView(QDialog, Ui_OpenTurnsDialogForm):
         self.mdl.setBuildName(text)
 
 
-    @Slot()
+    @Slot(str)
     def slotOtDistWdir(self, text):
         """
         Set the distant workdir path
