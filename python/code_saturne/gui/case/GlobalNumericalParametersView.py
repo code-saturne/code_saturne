@@ -204,28 +204,35 @@ class GlobalNumericalParametersView(QWidget, Ui_GlobalNumericalParameters):
 
         self.lineEditMaxRestart.configure('integer', min=0)
         self.lineEditMaxRestart.setNotebookModel(self.notebook)
+        defaults = self.mdl.defaultValues()
         self.lineEditMaxRestart.bind(
             lambda: self.mdl.getMaxNumberOfRestart(),
-            lambda v: self.mdl.setMaxNumberOfRestart(v))
+            lambda v: self.mdl.setMaxNumberOfRestart(v),
+            default=defaults['max_number_restart'])
         self.lineEditTimeSplitting.configure('real',
                                              min=0.0, exclusive_min=True)
         self.lineEditTimeSplitting.setNotebookModel(self.notebook)
-        self.lineEditTimeSplitting.bind(lambda: self.mdl.getTimeSplit(),
-                                        lambda v: self.mdl.setTimeSplit(v))
+        self.lineEditTimeSplitting.bind(
+            lambda: self.mdl.getTimeSplit(),
+            lambda v: self.mdl.setTimeSplit(v),
+            default=defaults['time_step_splitting'])
         self.lineEditPressureRelaxation.configure('real',
                                                   min=0.0, exclusive_min=True)
         self.lineEditPressureRelaxation.setNotebookModel(self.notebook)
         self.lineEditPressureRelaxation.bind(
             lambda: self.mdl.getPressureRelaxation(),
-            lambda v: self.mdl.setPressureRelaxation(v))
+            lambda v: self.mdl.setPressureRelaxation(v),
+            default=defaults['pressure_relaxation'])
         self.lineEditMinimumPressure.configure('real')
         self.lineEditMinimumPressure.setNotebookModel(self.notebook)
         self.lineEditMinimumPressure.bind(lambda: self.mdl.getMinPressure(),
-                                          lambda v: self.mdl.setMinPressure(v))
+                                          lambda v: self.mdl.setMinPressure(v),
+                                          default=defaults['MinPressure'])
         self.lineEditMaximumPressure.configure('real')
         self.lineEditMaximumPressure.setNotebookModel(self.notebook)
         self.lineEditMaximumPressure.bind(lambda: self.mdl.getMaxPressure(),
-                                          lambda v: self.mdl.setMaxPressure(v))
+                                          lambda v: self.mdl.setMaxPressure(v),
+                                          default=defaults['MaxPressure'])
 
         # Connections
         self.checkBoxRestart.clicked.connect(self.slotRestart)

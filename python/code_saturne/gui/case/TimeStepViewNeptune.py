@@ -239,38 +239,47 @@ class TimeStepView(QWidget, Ui_TimeStep):
         self.lineEditReferenceTimeStep.configure('real',
                                                  min=0.0, exclusive_min=True)
         self.lineEditReferenceTimeStep.setNotebookModel(self.notebook)
-        self.lineEditReferenceTimeStep.bind(lambda: self.mdl.getTimeStep(),
-                                            lambda v: self.mdl.setTimeStep(v))
+        defaults = self.mdl.defaultValues()
+        self.lineEditReferenceTimeStep.bind(
+            lambda: self.mdl.getTimeStep(),
+            lambda v: self.mdl.setTimeStep(v),
+            default=defaults['reference_time_step'])
         self.lineEditNumberTimeStep.configure('integer',
                                               min=0, exclusive_min=True)
         self.lineEditNumberTimeStep.setNotebookModel(self.notebook)
         self.lineEditNumberTimeStep.bind(
             lambda: self.mdl.getTimeStepsNumber(),
-            lambda v: self.mdl.setTimeStepsNumber(v))
+            lambda v: self.mdl.setTimeStepsNumber(v),
+            default=defaults['iterations'])
         self.lineEditTimeAnalysis.configure('real')
         self.lineEditTimeAnalysis.setNotebookModel(self.notebook)
         self.lineEditTimeAnalysis.bind(lambda: self.mdl.getMaximumTime(),
-                                       lambda v: self.mdl.setMaximumTime(v))
+                                       lambda v: self.mdl.setMaximumTime(v),
+                                       default=defaults['maximum_time'])
         self.lineEditDtMin.configure('real', min=0.0, exclusive_min=True)
         self.lineEditDtMin.setNotebookModel(self.notebook)
         self.lineEditDtMin.bind(lambda: self.mdl.getMinDtDt0Variation(),
-                                lambda v: self.mdl.setMinDtDt0Variation(v))
+                                lambda v: self.mdl.setMinDtDt0Variation(v),
+                                default=defaults['dtdt0_min'])
         self.lineEditDtMax.configure('real', min=0.0, exclusive_min=True)
         self.lineEditDtMax.setNotebookModel(self.notebook)
         self.lineEditDtMax.bind(lambda: self.mdl.getMaxDtDt0Variation(),
-                                lambda v: self.mdl.setMaxDtDt0Variation(v))
+                                lambda v: self.mdl.setMaxDtDt0Variation(v),
+                                default=defaults['dtdt0_max'])
         self.lineEditDtIncreasingMax.configure('real',
                                                min=0.0, exclusive_min=True)
         self.lineEditDtIncreasingMax.setNotebookModel(self.notebook)
         self.lineEditDtIncreasingMax.bind(
             lambda: self.mdl.getMaxDtVariationIncreasing(),
-            lambda v: self.mdl.setMaxDtVariationIncreasing(v))
+            lambda v: self.mdl.setMaxDtVariationIncreasing(v),
+            default=defaults['dt_max_increasing_variation'])
         self.lineEditDtDecreasingMax.configure('real',
                                                min=0.0, exclusive_min=True)
         self.lineEditDtDecreasingMax.setNotebookModel(self.notebook)
         self.lineEditDtDecreasingMax.bind(
             lambda: self.mdl.getMaxDtVariationDecreasing(),
-            lambda v: self.mdl.setMaxDtVariationDecreasing(v))
+            lambda v: self.mdl.setMaxDtVariationDecreasing(v),
+            default=defaults['dt_max_decreasing_variation'])
 
         # tableViewCourantFourier
 

@@ -1617,12 +1617,17 @@ class OutputControlView(QWidget, Ui_OutputControlForm):
                                 self.mdl.setListingFrequencyLagrangian)
         self.lineEditTimePlot.configure('integer', min=1)
         self.lineEditTimePlot.setNotebookModel(self.notebook)
-        self.lineEditTimePlot.bind(self.mdl.getMonitoringPointFrequency,
-                                   self.mdl.setMonitoringPointFrequency)
+        probe_defaults = self.mdl.defaultInitialValues()
+        self.lineEditTimePlot.bind(
+            self.mdl.getMonitoringPointFrequency,
+            self.mdl.setMonitoringPointFrequency,
+            default=probe_defaults['probe_recording_frequency'])
         self.lineEditFRTimePlot.configure('real')
         self.lineEditFRTimePlot.setNotebookModel(self.notebook)
-        self.lineEditFRTimePlot.bind(self.mdl.getMonitoringPointFrequencyTime,
-                                     self.mdl.setMonitoringPointFrequencyTime)
+        self.lineEditFRTimePlot.bind(
+            self.mdl.getMonitoringPointFrequencyTime,
+            self.mdl.setMonitoringPointFrequencyTime,
+            default=probe_defaults['probe_recording_frequency_time'])
         self.lineEditFrequency.configure('integer', min=1)
         self.lineEditFrequencyTime.configure('real')
         for field in (self.lineEditFrequency, self.lineEditFrequencyTime):

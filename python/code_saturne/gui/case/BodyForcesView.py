@@ -96,16 +96,20 @@ class BodyForcesView(QWidget, Ui_BodyForcesForm):
 
         self.lineEditX.configure('real')
         self.lineEditX.setNotebookModel(self.notebook)
+        gravity_default = self.gmdl.defaultBodyForcesValues()['gravity']
         self.lineEditX.bind(lambda: self.gmdl.getGravity(self.gmdl.nodes[0]),
-                            lambda v: self.gmdl.setGravity('gravity_x', v))
+                            lambda v: self.gmdl.setGravity('gravity_x', v),
+                            default=gravity_default)
         self.lineEditY.configure('real')
         self.lineEditY.setNotebookModel(self.notebook)
         self.lineEditY.bind(lambda: self.gmdl.getGravity(self.gmdl.nodes[1]),
-                            lambda v: self.gmdl.setGravity('gravity_y', v))
+                            lambda v: self.gmdl.setGravity('gravity_y', v),
+                            default=gravity_default)
         self.lineEditZ.configure('real')
         self.lineEditZ.setNotebookModel(self.notebook)
         self.lineEditZ.bind(lambda: self.gmdl.getGravity(self.gmdl.nodes[2]),
-                            lambda v: self.gmdl.setGravity('gravity_z', v))
+                            lambda v: self.gmdl.setGravity('gravity_z', v),
+                            default=gravity_default)
 
         # Initialization
 
@@ -119,19 +123,24 @@ class BodyForcesView(QWidget, Ui_BodyForcesForm):
 
             self.lineEditOMEGAX.configure('real')
             self.lineEditOMEGAX.setNotebookModel(self.notebook)
+            omega_default \
+                = self.cmdl.defaultCoriolisSourceTermsValues()['omega']
             self.lineEditOMEGAX.bind(
                 lambda: self.cmdl.getOmega(self.cmdl.nodes[0]),
-                lambda v: self.cmdl.setOmega('omega_x', v))
+                lambda v: self.cmdl.setOmega('omega_x', v),
+                default=omega_default)
             self.lineEditOMEGAY.configure('real')
             self.lineEditOMEGAY.setNotebookModel(self.notebook)
             self.lineEditOMEGAY.bind(
                 lambda: self.cmdl.getOmega(self.cmdl.nodes[1]),
-                lambda v: self.cmdl.setOmega('omega_y', v))
+                lambda v: self.cmdl.setOmega('omega_y', v),
+                default=omega_default)
             self.lineEditOMEGAZ.configure('real')
             self.lineEditOMEGAZ.setNotebookModel(self.notebook)
             self.lineEditOMEGAZ.bind(
                 lambda: self.cmdl.getOmega(self.cmdl.nodes[2]),
-                lambda v: self.cmdl.setOmega('omega_z', v))
+                lambda v: self.cmdl.setOmega('omega_z', v),
+                default=omega_default)
 
             # Initialization
 
