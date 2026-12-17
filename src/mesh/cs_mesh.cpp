@@ -2339,7 +2339,6 @@ cs_mesh_g_face_vertices_sizes(const cs_mesh_t  *mesh,
 void
 cs_mesh_update_b_cells(cs_mesh_t  *mesh)
 {
-  cs_lnum_t n_b_cells = 0;
   bool *flag = nullptr;
 
   CS_MALLOC(flag, mesh->n_cells, bool);
@@ -2352,17 +2351,16 @@ cs_mesh_update_b_cells(cs_mesh_t  *mesh)
       flag[mesh->b_face_cells[i]] = true;
   }
 
-  n_b_cells = 0;
+  cs_lnum_t n_b_cells = 0;
   for (cs_lnum_t i = 0; i < mesh->n_cells; i++) {
     if (flag[i] == true)
       n_b_cells++;
   }
 
   mesh->n_b_cells = n_b_cells;
-  mesh->n_b_cells = 0;
   CS_REALLOC(mesh->b_cells, mesh->n_b_cells, cs_lnum_t);
 
-
+  n_b_cells = 0;
   for (cs_lnum_t i = 0; i < mesh->n_cells; i++) {
     if (flag[i] == true)
       mesh->b_cells[n_b_cells++] = i;
