@@ -1273,6 +1273,20 @@ else
   if test "$cs_have_pyvista" = "no" ; then
     AC_MSG_WARN([PyVista support is missing, some GUI Viewer functionnalities will not be available])
   fi
+
+  # Check for PyQtgraph
+  AC_MSG_CHECKING([for PyQtGraph support])
+  cs_have_pyqtgraph=no
+  $PYTHON -c "import pyqtgraph" 2>/dev/null
+  result_test_pyqtgraph=$?
+  if test "$result_test_pyqtgraph" = "0" ; then
+    cs_have_pyqtgraph=yes
+  fi
+  AC_MSG_RESULT($cs_have_pyqtgraph)
+  if test "$cs_have_pyqtgraph" = "no" ; then
+    AC_MSG_WARN([PyQtGraph support is missing, track convergence GUI will not be available])
+  fi
+
 fi
 
 AM_CONDITIONAL(HAVE_GUI, [test "x$cs_have_gui" != "xno"])
