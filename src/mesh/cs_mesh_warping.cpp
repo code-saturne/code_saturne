@@ -334,7 +334,8 @@ _cut_warped_faces(cs_mesh_t      *mesh,
   *p_face_vtx_lst = new_face_vtx_lst;
   *p_face_cells = new_face_cells;
   *p_face_family = new_face_family;
-  *p_face_r_gen = new_face_r_gen;
+  if (p_face_r_gen != nullptr)
+    *p_face_r_gen = new_face_r_gen;
   *p_face_vtx_connect_size = connect_size;
   *p_n_faces = n_new_faces;
   *p_n_cut_faces = n_cut_faces;
