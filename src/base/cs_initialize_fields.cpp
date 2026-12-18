@@ -80,6 +80,7 @@
 #include "atmo/cs_atmo.h"
 #include "cogz/cs_combustion_d3p.h"
 #include "cogz/cs_combustion_ebu.h"
+#include "cogz/cs_combustion_h2.h"
 #include "cogz/cs_combustion_lw.h"
 #include "cogz/cs_combustion_slfm.h"
 #include "comb/cs_coal_initialize.h"
@@ -533,6 +534,10 @@ cs_initialize_fields_stage_1(void)
 
   if (pm_flag[CS_COMBUSTION_3PT] >= 0)
     cs_combustion_d3p_fields_init1();
+
+  // H2 dedicated combustion model
+  if (cs::comb_h2::is_active())
+    cs::comb_h2::init();
 
   // Cooling towers
   if (pm_flag[CS_COOLING_TOWERS] >= 0)

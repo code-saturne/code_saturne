@@ -109,6 +109,8 @@
 #include "cfbl/cs_cf_boundary_conditions.h"
 #include "gui/cs_gui.h"
 
+#include "cogz/cs_combustion_h2.h"
+
 #include "lagr/cs_lagr.h"
 #include "lagr/cs_lagr_lec.h"
 
@@ -960,6 +962,9 @@ cs_time_stepping(void)
 
   cs_turbulence_bc_free_pointers();
   cs_boundary_conditions_free();
+
+  if (cs::comb_h2::is_active())
+    cs::comb_h2::finalize();
 
   if (cs_glob_physical_model_flag[CS_GAS_MIX] >= 0)
     cs_gas_mix_finalize();

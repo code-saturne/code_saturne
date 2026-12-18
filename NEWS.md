@@ -110,6 +110,11 @@
 
 - The report figures file is now stored in the POST folder
 
+### Phyiscal modeling
+
+- Add a dedicated combustion model for H2. This is still partly experimental,
+  and requires the usage of user functions.
+
 ### Bug fixes:
 
 - Fix rarely encountered crash in matrix assembler, when some local assigned
