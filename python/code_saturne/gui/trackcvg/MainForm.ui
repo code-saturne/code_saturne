@@ -18,150 +18,178 @@
     <bool>true</bool>
   </property>
   <widget class="QWidget" name="centralwidget">
-   <layout class="QGridLayout" name="gridLayout_4">
-    <item row="0" column="0">
-     <widget class="QGroupBox" name="groupBox">
-      <property name="title">
-       <string/>
+   <layout class="QVBoxLayout" name="verticalLayoutMain" stretch="0,1">
+    <property name="spacing">
+     <number>8</number>
+    </property>
+    <item>
+     <widget class="QFrame" name="frameToolbar">
+      <property name="sizePolicy">
+       <sizepolicy hsizetype="Preferred" vsizetype="Maximum">
+        <horstretch>0</horstretch>
+        <verstretch>0</verstretch>
+       </sizepolicy>
       </property>
-      <layout class="QGridLayout" name="gridLayout_3">
-       <item row="0" column="0" colspan="2">
-        <widget class="QGroupBox" name="groupBox_2">
-         <property name="title">
-          <string>General options</string>
+      <layout class="QHBoxLayout" name="horizontalLayoutToolbar">
+       <property name="spacing">
+        <number>8</number>
+       </property>
+       <property name="leftMargin">
+        <number>4</number>
+       </property>
+       <property name="topMargin">
+        <number>4</number>
+       </property>
+       <property name="rightMargin">
+        <number>4</number>
+       </property>
+       <property name="bottomMargin">
+        <number>4</number>
+       </property>
+       <item>
+        <widget class="QLabel" name="labelRun">
+         <property name="text">
+          <string>Run</string>
          </property>
-         <layout class="QGridLayout" name="gridLayout_2">
-          <item row="0" column="0">
-           <layout class="QGridLayout" name="gridLayout">
-            <item row="0" column="0">
-             <widget class="QLabel" name="label">
-              <property name="text">
-               <string>case</string>
-              </property>
-             </widget>
-            </item>
-            <item row="0" column="1">
-             <widget class="QToolButton" name="toolButtonDir">
-              <property name="text">
-               <string>...</string>
-              </property>
-              <property name="icon">
-               <iconset resource="resource_base.qrc">
-                <normaloff>:/data/icons/22x22/document-open.png</normaloff>:/data/icons/22x22/document-open.png</iconset>
-              </property>
-             </widget>
-            </item>
-            <item row="0" column="2" colspan="7">
-             <widget class="QLineEdit" name="lineEditCase"/>
-            </item>
-            <item row="1" column="0" colspan="2">
-             <widget class="QLabel" name="label_2">
-              <property name="text">
-               <string>refresh time</string>
-              </property>
-             </widget>
-            </item>
-            <item row="1" column="2">
-             <widget class="QLineEdit" name="lineEditTime"/>
-            </item>
-            <item row="1" column="3">
-             <spacer name="horizontalSpacer">
-              <property name="orientation">
-               <enum>Qt::Horizontal</enum>
-              </property>
-              <property name="sizeHint" stdset="0">
-               <size>
-                <width>13</width>
-                <height>20</height>
-               </size>
-              </property>
-             </spacer>
-            </item>
-            <item row="1" column="4">
-             <widget class="QLabel" name="label_3">
-              <property name="text">
-               <string>number of subplot</string>
-              </property>
-             </widget>
-            </item>
-            <item row="1" column="5">
-             <widget class="QSpinBox" name="spinBox">
-              <property name="minimum">
-               <number>1</number>
-              </property>
-              <property name="maximum">
-               <number>4</number>
-              </property>
-              <property name="value">
-               <number>2</number>
-              </property>
-             </widget>
-            </item>
-            <item row="1" column="6">
-             <spacer name="horizontalSpacer_2">
-              <property name="orientation">
-               <enum>Qt::Horizontal</enum>
-              </property>
-              <property name="sizeHint" stdset="0">
-               <size>
-                <width>13</width>
-                <height>20</height>
-               </size>
-              </property>
-             </spacer>
-            </item>
-            <item row="1" column="7">
-             <widget class="QPushButton" name="pushButtonRefresh">
-              <property name="text">
-               <string>Refresh</string>
-              </property>
-             </widget>
-            </item>
-            <item row="1" column="8">
-             <spacer name="horizontalSpacer_3">
-              <property name="orientation">
-               <enum>Qt::Horizontal</enum>
-              </property>
-              <property name="sizeHint" stdset="0">
-               <size>
-                <width>13</width>
-                <height>20</height>
-               </size>
-              </property>
-             </spacer>
-            </item>
-           </layout>
-          </item>
-         </layout>
         </widget>
        </item>
-       <item row="1" column="0">
-        <widget class="QTreeView" name="treeViewDirectory">
+       <item>
+        <widget class="QLineEdit" name="lineEditCase">
          <property name="minimumSize">
           <size>
-           <width>300</width>
+           <width>200</width>
            <height>0</height>
           </size>
          </property>
-         <property name="maximumSize">
-          <size>
-           <width>300</width>
-           <height>16777215</height>
-          </size>
+         <property name="readOnly">
+          <bool>true</bool>
+         </property>
+         <property name="placeholderText">
+          <string>Choose a run directory</string>
          </property>
         </widget>
        </item>
-       <item row="1" column="1">
-        <widget class="QWidget" name="widget" native="true">
-         <property name="minimumSize">
+       <item>
+        <widget class="QToolButton" name="toolButtonDir">
+         <property name="toolTip">
+          <string>Choose a run directory</string>
+         </property>
+         <property name="text">
+          <string>...</string>
+         </property>
+         <property name="icon">
+          <iconset resource="resource_base.qrc">
+           <normaloff>:/data/icons/22x22/document-open.png</normaloff>:/data/icons/22x22/document-open.png</iconset>
+         </property>
+        </widget>
+       </item>
+       <item>
+        <widget class="QLabel" name="labelStatus">
+         <property name="sizePolicy">
+          <sizepolicy hsizetype="Maximum" vsizetype="Fixed">
+           <horstretch>0</horstretch>
+           <verstretch>0</verstretch>
+          </sizepolicy>
+         </property>
+         <property name="text">
+          <string/>
+         </property>
+        </widget>
+       </item>
+       <item>
+        <spacer name="horizontalSpacerToolbar">
+         <property name="orientation">
+          <enum>Qt::Horizontal</enum>
+         </property>
+         <property name="sizeHint" stdset="0">
           <size>
-           <width>400</width>
-           <height>400</height>
+           <width>20</width>
+           <height>20</height>
           </size>
+         </property>
+        </spacer>
+       </item>
+       <item>
+        <widget class="QLabel" name="labelRefresh">
+         <property name="text">
+          <string>Refresh every</string>
+         </property>
+        </widget>
+       </item>
+       <item>
+        <widget class="QComboBox" name="comboBoxRefresh">
+         <property name="toolTip">
+          <string>Automatic refresh of the plots</string>
+         </property>
+        </widget>
+       </item>
+       <item>
+        <widget class="QPushButton" name="pushButtonRefresh">
+         <property name="toolTip">
+          <string>Ask the running solver to write its buffered log and monitoring values (residuals, probes), then refresh the plots</string>
+         </property>
+         <property name="text">
+          <string>Refresh now</string>
+         </property>
+         <property name="default">
+          <bool>true</bool>
+         </property>
+        </widget>
+       </item>
+       <item>
+        <widget class="QLabel" name="labelPlots">
+         <property name="text">
+          <string>Plots</string>
+         </property>
+        </widget>
+       </item>
+       <item>
+        <widget class="QComboBox" name="comboBoxPlots">
+         <property name="toolTip">
+          <string>Number of plots</string>
+         </property>
+        </widget>
+       </item>
+       <item>
+        <widget class="QCheckBox" name="checkBoxHover">
+         <property name="toolTip">
+          <string>Show the values of the curves under the mouse</string>
+         </property>
+         <property name="text">
+          <string>Show values</string>
+         </property>
+         <property name="checked">
+          <bool>true</bool>
          </property>
         </widget>
        </item>
       </layout>
+     </widget>
+    </item>
+    <item>
+     <widget class="QSplitter" name="splitter">
+      <property name="orientation">
+       <enum>Qt::Horizontal</enum>
+      </property>
+      <property name="childrenCollapsible">
+       <bool>false</bool>
+      </property>
+      <widget class="QTreeView" name="treeViewDirectory">
+       <property name="minimumSize">
+        <size>
+         <width>260</width>
+         <height>0</height>
+        </size>
+       </property>
+      </widget>
+      <widget class="QWidget" name="widget" native="true">
+       <property name="minimumSize">
+        <size>
+         <width>400</width>
+         <height>400</height>
+        </size>
+       </property>
+      </widget>
      </widget>
     </item>
    </layout>
@@ -202,8 +230,6 @@
     <property name="title">
      <string>&amp;Window</string>
     </property>
-    <addaction name="BrowserAction"/>
-    <addaction name="separator"/>
     <addaction name="backgroundColorAction"/>
     <addaction name="actionFont"/>
     <addaction name="RestoreStyleDefaults"/>
@@ -259,66 +285,6 @@
    </property>
    <property name="shortcut">
     <string>Ctrl+W</string>
-   </property>
-  </action>
-  <action name="openXtermAction">
-   <property name="icon">
-    <iconset resource="resource_base.qrc">
-     <normaloff>:/data/icons/22x22/utilities-terminal.png</normaloff>:/data/icons/22x22/utilities-terminal.png</iconset>
-   </property>
-   <property name="text">
-    <string>&amp;Open shell</string>
-   </property>
-   <property name="statusTip">
-    <string>Open shell</string>
-   </property>
-   <property name="shortcut">
-    <string>Ctrl+T</string>
-   </property>
-  </action>
-  <action name="displayCaseAction">
-   <property name="icon">
-    <iconset resource="resource_base.qrc">
-     <normaloff>:/data/icons/22x22/document-properties.png</normaloff>:/data/icons/22x22/document-properties.png</iconset>
-   </property>
-   <property name="text">
-    <string>&amp;Show current case</string>
-   </property>
-   <property name="statusTip">
-    <string>Show current case.</string>
-   </property>
-   <property name="shortcut">
-    <string>Ctrl+P</string>
-   </property>
-  </action>
-  <action name="reload_modulesAction">
-   <property name="icon">
-    <iconset>
-     <normaloff>:/data/icons/22x22/view-refresh.png</normaloff>:/data/icons/22x22/view-refresh.png</iconset>
-   </property>
-   <property name="text">
-    <string>&amp;Reload all loaded modules</string>
-   </property>
-   <property name="statusTip">
-    <string>Reload all loaded modules.</string>
-   </property>
-   <property name="shortcut">
-    <string>Ctrl+A</string>
-   </property>
-  </action>
-  <action name="reload_pageAction">
-   <property name="icon">
-    <iconset>
-     <normaloff>:/data/icons/22x22/view-refresh.png</normaloff>:/data/icons/22x22/view-refresh.png</iconset>
-   </property>
-   <property name="text">
-    <string>R&amp;eload the loaded page</string>
-   </property>
-   <property name="statusTip">
-    <string>Reload the loaded page.</string>
-   </property>
-   <property name="shortcut">
-    <string>Ctrl+R</string>
    </property>
   </action>
   <action name="displayAboutAction">
@@ -397,40 +363,6 @@
     <string>F6</string>
    </property>
   </action>
-  <action name="IdentityAction">
-   <property name="checkable">
-    <bool>true</bool>
-   </property>
-   <property name="checked">
-    <bool>true</bool>
-   </property>
-   <property name="text">
-    <string>&amp;Identity</string>
-   </property>
-   <property name="statusTip">
-    <string>Show/Hide the identity window.</string>
-   </property>
-   <property name="shortcut">
-    <string>Ctrl+I</string>
-   </property>
-  </action>
-  <action name="BrowserAction">
-   <property name="checkable">
-    <bool>true</bool>
-   </property>
-   <property name="checked">
-    <bool>true</bool>
-   </property>
-   <property name="text">
-    <string>&amp;Browser</string>
-   </property>
-   <property name="statusTip">
-    <string>Show/Hide the browser window.</string>
-   </property>
-   <property name="shortcut">
-    <string>Ctrl+B</string>
-   </property>
-  </action>
   <action name="fileQuitAction">
    <property name="icon">
     <iconset resource="resource_base.qrc">
@@ -462,51 +394,6 @@
    </property>
    <property name="text">
     <string>Font</string>
-   </property>
-  </action>
-  <action name="actionUndo">
-   <property name="checkable">
-    <bool>false</bool>
-   </property>
-   <property name="enabled">
-    <bool>true</bool>
-   </property>
-   <property name="icon">
-    <iconset resource="resource_base.qrc">
-     <normaloff>:/data/icons/22x22/edit-undo.png</normaloff>:/data/icons/22x22/edit-undo.png</iconset>
-   </property>
-   <property name="text">
-    <string>&amp;Undo</string>
-   </property>
-   <property name="shortcut">
-    <string>Ctrl+Z</string>
-   </property>
-  </action>
-  <action name="actionRedo">
-   <property name="icon">
-    <iconset resource="resource_base.qrc">
-     <normaloff>:/data/icons/22x22/edit-redo.png</normaloff>:/data/icons/22x22/edit-redo.png</iconset>
-   </property>
-   <property name="text">
-    <string>&amp;Redo</string>
-   </property>
-   <property name="shortcut">
-    <string>Ctrl+Shift+Z</string>
-   </property>
-  </action>
-  <action name="caseNewAction">
-   <property name="icon">
-    <iconset resource="resource_base.qrc">
-     <normaloff>:/data/icons/22x22/document-new.png</normaloff>:/data/icons/22x22/document-new.png</iconset>
-   </property>
-   <property name="text">
-    <string>&amp;New case</string>
-   </property>
-   <property name="toolTip">
-    <string>New case</string>
-   </property>
-   <property name="statusTip">
-    <string>Open a new case.</string>
    </property>
   </action>
   <action name="RestoreStyleDefaults">
