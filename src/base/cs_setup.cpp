@@ -2917,7 +2917,6 @@ _init_user(void)
   if (cs_glob_param_cdo_mode != CS_PARAM_CDO_MODE_ONLY)
     _create_property_fields();
 
-
   /* If rad solver is active, set default id's of external fields */
   if (cs::rad::is_active())
     cs_rad_transfer_set_default_ids();
@@ -2996,7 +2995,6 @@ _init_user(void)
     }
   }
 
-
   /* User functions */
   cs_user_parameters(cs_glob_domain);
 
@@ -3048,7 +3046,8 @@ _init_user(void)
   if (cs_glob_ale != CS_ALE_NONE)
     cs_mobile_structures_setup();
 
-  /* Gas Mixture : Finalize setup after all are created by GUI, options or user */
+  /* Gas Mixture: Finalize setup after all are created by GUI,
+     options or user */
   if (cs_glob_physical_model_flag[CS_GAS_MIX] != -1)
     cs_gas_mix_setup_finalize();
 }
