@@ -672,7 +672,7 @@ int
 fvm_periodicity_add_by_matrix(fvm_periodicity_t       *this_periodicity,
                               int                      external_num,
                               fvm_periodicity_type_t   type,
-                              double                   matrix[3][4])
+                              const double             matrix[3][4])
 {
   int  sub_transf, i, j, k;
 

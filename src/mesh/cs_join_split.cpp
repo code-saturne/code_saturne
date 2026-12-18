@@ -670,7 +670,7 @@ _dump_face_builder(cs_lnum_t              face_id,
  *---------------------------------------------------------------------------*/
 
 static bool
-_find_best_adj_face(cs_join_param_t         param,
+_find_best_adj_face(const cs_join_param_t  &param,
                     cs_lnum_t               eid,
                     cs_lnum_t               fid,
                     double                  fnorm[3],
@@ -800,7 +800,7 @@ _find_best_adj_face(cs_join_param_t         param,
  *---------------------------------------------------------------------------*/
 
 static cs_join_split_error_t
-_find_next(cs_join_param_t         param,
+_find_next(const cs_join_param_t  &param,
            cs_lnum_t               fid,
            cs_lnum_t               vid1,
            cs_lnum_t               vid2,
@@ -1077,7 +1077,7 @@ _find_next(cs_join_param_t         param,
 static cs_join_split_error_t
 _split_face(cs_lnum_t               fid,
             cs_lnum_t               block_id,
-            cs_join_param_t         param,
+            const cs_join_param_t  &param,
             const cs_real_t         face_normal[],
             const cs_join_mesh_t   *work,
             const cs_join_edges_t  *edges,
@@ -1838,7 +1838,7 @@ _update_mesh_after_split(cs_block_dist_info_t    bi,
  *---------------------------------------------------------------------------*/
 
 void
-cs_join_split_faces(cs_join_param_t          param,
+cs_join_split_faces(const cs_join_param_t   &param,
                     const cs_real_t          face_normal[],
                     const cs_join_edges_t   *edges,
                     cs_join_mesh_t         **work,
@@ -2254,7 +2254,7 @@ cs_join_split_faces(cs_join_param_t          param,
  *---------------------------------------------------------------------------*/
 
 void
-cs_join_split_update_struct(const cs_join_param_t   param,
+cs_join_split_update_struct(const cs_join_param_t  &param,
                             const cs_join_mesh_t   *work_mesh,
                             const cs_gnum_t         gnum_rank_index[],
                             cs_join_gset_t        **o2n_hist,

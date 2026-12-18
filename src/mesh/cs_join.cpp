@@ -167,7 +167,7 @@ static void
 _select_entities(cs_join_t   *this_join,
                  cs_mesh_t   *mesh)
 {
-  cs_join_param_t   param = this_join->param;
+  const cs_join_param_t  &param = this_join->param;
 
   const char   *selection_criteria = this_join->param.sel_criteria;
 
@@ -388,7 +388,7 @@ _build_join_structures(cs_join_t           *this_join,
   cs_join_gset_t  *edge_edge_vis = nullptr;
   cs_join_mesh_t  *loc_jmesh = nullptr, *work_jmesh = nullptr;
   cs_join_edges_t  *work_edges = nullptr;
-  cs_join_param_t  param = this_join->param;
+  const cs_join_param_t  &param = this_join->param;
   cs_join_select_t  *selection = this_join->selection;
 
   cs_timer_t t0 = cs_timer_time();
@@ -513,7 +513,7 @@ _intersect_edges(cs_join_t               *this_join,
   cs_join_inter_edges_t  *inter_edges = nullptr;
   cs_join_eset_t  *vtx_eset = nullptr;
   cs_join_inter_set_t  *inter_set = nullptr;
-  cs_join_param_t  param = this_join->param;
+  const cs_join_param_t  &param = this_join->param;
 
   const int  n_ranks = cs_glob_n_ranks;
 
@@ -678,11 +678,11 @@ _intersect_edges(cs_join_t               *this_join,
  *---------------------------------------------------------------------------*/
 
 static void
-_get_local_o2n_vtx_gnum(cs_join_param_t    param,
-                        cs_join_select_t  *select,
-                        cs_mesh_t         *mesh,
-                        cs_gnum_t          init_max_vtx_gnum,
-                        cs_gnum_t         *p_o2n_vtx_gnum[])
+_get_local_o2n_vtx_gnum(const cs_join_param_t   &param,
+                        cs_join_select_t        *select,
+                        cs_mesh_t               *mesh,
+                        cs_gnum_t                init_max_vtx_gnum,
+                        cs_gnum_t               *p_o2n_vtx_gnum[])
 {
   cs_lnum_t n_tot_vertices = mesh->n_vertices;
 
@@ -811,7 +811,7 @@ _prepare_update_after_merge(cs_join_t          *this_join,
   cs_join_mesh_t  *work_jmesh = *p_work_jmesh;
   cs_join_edges_t  *work_edges = *p_work_edges;
   cs_join_select_t  *selection = this_join->selection;
-  cs_join_param_t  param = this_join->param;
+  const cs_join_param_t  &param = this_join->param;
 
   const cs_lnum_t  n_ranks = cs_glob_n_ranks;
 
@@ -939,7 +939,7 @@ _merge_vertices(cs_join_t                *this_join,
   cs_join_mesh_t  *local_jmesh = *p_local_jmesh;
   cs_join_mesh_t  *work_jmesh = *p_work_jmesh;
   cs_join_edges_t  *work_join_edges = *p_work_join_edges;
-  cs_join_param_t  param = this_join->param;
+  const cs_join_param_t  &param = this_join->param;
   cs_join_select_t  *selection = this_join->selection;
   cs_gnum_t  *rank_face_gnum_index = selection->compact_rank_index;
 
@@ -1080,7 +1080,7 @@ _prepare_update_after_split(cs_join_t          *this_join,
                             cs_mesh_builder_t  *mesh_builder,
                             cs_join_gset_t    **p_history)
 {
-  cs_join_param_t  param = this_join->param;
+  const cs_join_param_t &param = this_join->param;
   cs_join_gset_t  *o2n_hist = *p_history, *n2o_hist = nullptr;
 
   const cs_lnum_t  n_ranks = cs_glob_n_ranks;
@@ -1154,7 +1154,7 @@ _split_faces(cs_join_t           *this_join,
              cs_mesh_builder_t   *mesh_builder)
 {
   cs_join_gset_t  *history = nullptr;
-  cs_join_param_t  param = this_join->param;
+  const cs_join_param_t  &param = this_join->param;
   cs_join_select_t  *selection = this_join->selection;
   cs_gnum_t  *rank_face_gnum_index = selection->compact_rank_index;
 
@@ -1265,10 +1265,11 @@ _print_mesh_info(const cs_mesh_t  *mesh,
  *---------------------------------------------------------------------------*/
 
 static void
-_print_join_info(cs_mesh_t        *mesh,
-                 cs_join_t        *this_join,
-                 cs_join_param_t   join_param)
+_print_join_info(const cs_mesh_t   *mesh,
+                 const cs_join_t   *this_join)
 {
+  const cs_join_param_t  &join_param = this_join->param;
+
   if (join_param.perio_type != FVM_PERIODICITY_NULL) {
     double m[3][4];
     memcpy(m, join_param.perio_matrix, sizeof(double)*12);
@@ -1639,7 +1640,7 @@ _join_execute(cs_join_t          *this_join,
               cs_mesh_builder_t **p_mesh_builder,
               cs_join_type_t     *join_type)
 {
-  cs_join_param_t  join_param = this_join->param;
+  const cs_join_param_t  &join_param = this_join->param;
 
   cs_timer_t t0 = cs_timer_time();  /* Start timer */
 
@@ -1656,7 +1657,7 @@ _join_execute(cs_join_t          *this_join,
   /* Print informations into log file */
 
   if (mesh->verbosity > 0)
-    _print_join_info(mesh, this_join, join_param);
+    _print_join_info(mesh, this_join);
 
 #if 0 && defined(DEBUG) && !defined(NDEBUG)
   _dump_mesh(this_join->name, "InitMesh", mesh);
@@ -1927,7 +1928,7 @@ cs_join_mark_selected_faces(const cs_mesh_t  *mesh,
     if (cs_glob_join_array[join_id] == nullptr)
       continue;
     cs_join_t  *this_join = cs_glob_join_array[join_id];
-    cs_join_param_t  join_param = this_join->param;
+    const cs_join_param_t  &join_param = this_join->param;
     if (join_param.preprocessing_op == preprocess)
       n_joinings++;
   }
@@ -1980,7 +1981,7 @@ cs_join_mark_selected_faces(const cs_mesh_t  *mesh,
 
     cs_join_t  *this_join = cs_glob_join_array[join_id];
 
-    cs_join_param_t  join_param = this_join->param;
+    const cs_join_param_t  &join_param = this_join->param;
 
     if (join_param.preprocessing_op != preprocess)
       continue;

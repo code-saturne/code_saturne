@@ -72,12 +72,12 @@
  *---------------------------------------------------------------------------*/
 
 void
-cs_join_update_mesh_after_merge(cs_join_param_t    join_param,
-                                const char            *join_name,
-                                cs_join_select_t  *join_select,
-                                cs_gnum_t          o2n_vtx_gnum[],
-                                cs_join_mesh_t    *join_mesh,
-                                cs_mesh_t         *mesh);
+cs_join_update_mesh_after_merge(const cs_join_param_t  &join_param,
+                                const char             *join_name,
+                                cs_join_select_t       *join_select,
+                                cs_gnum_t               o2n_vtx_gnum[],
+                                cs_join_mesh_t         *join_mesh,
+                                cs_mesh_t              *mesh);
 
 /*----------------------------------------------------------------------------
  * Update mesh structure (vertices + faces) after the face split step.
@@ -93,7 +93,7 @@ cs_join_update_mesh_after_merge(cs_join_param_t    join_param,
  *---------------------------------------------------------------------------*/
 
 void
-cs_join_update_mesh_after_split(cs_join_param_t          join_param,
+cs_join_update_mesh_after_split(const cs_join_param_t   &join_param,
                                 const char              *join_name,
                                 const cs_join_select_t  *join_select,
                                 const cs_join_gset_t    *o2n_face_hist,
@@ -112,9 +112,9 @@ cs_join_update_mesh_after_split(cs_join_param_t          join_param,
  *---------------------------------------------------------------------------*/
 
 void
-cs_join_update_mesh_clean(cs_join_param_t   param,
-                          const char       *join_name,
-                          cs_mesh_t        *mesh);
+cs_join_update_mesh_clean(const cs_join_param_t  &param,
+                          const char             *join_name,
+                          cs_mesh_t              *mesh);
 
 /*---------------------------------------------------------------------------*/
 

@@ -1099,10 +1099,10 @@ _compute_merged_vertex(cs_lnum_t               n_elts,
  *---------------------------------------------------------------------------*/
 
 static void
-_pre_merge(cs_join_param_t     param,
-           cs_join_gset_t     *merge_set,
-           cs_join_vertex_t    vertices[],
-           cs_join_gset_t    **p_equiv_gnum)
+_pre_merge(const cs_join_param_t   &param,
+           cs_join_gset_t          *merge_set,
+           cs_join_vertex_t         vertices[],
+           cs_join_gset_t         **p_equiv_gnum)
 {
   cs_lnum_t  i, j, j1, j2, k, k1, k2, n_sub_elts;
   cs_real_t  deltad, deltat, limit, min_tol;
@@ -1562,7 +1562,7 @@ _get_pos(cs_lnum_t       i1,
  *---------------------------------------------------------------------------*/
 
 static void
-_break_equivalence(cs_join_param_t         param,
+_break_equivalence(const cs_join_param_t  &param,
                    cs_lnum_t               set_size,
                    const cs_join_vertex_t  set[],
                    cs_lnum_t               state[],
@@ -1671,12 +1671,12 @@ _break_equivalence(cs_join_param_t         param,
  *---------------------------------------------------------------------------*/
 
 static cs_lnum_t
-_solve_transitivity(cs_join_param_t    param,
-                    cs_lnum_t          set_size,
-                    cs_join_vertex_t   set[],
-                    cs_join_vertex_t   vbuf[],
-                    cs_real_t          rbuf[],
-                    cs_lnum_t          ibuf[])
+_solve_transitivity(const cs_join_param_t  &param,
+                    cs_lnum_t               set_size,
+                    cs_join_vertex_t        set[],
+                    cs_join_vertex_t        vbuf[],
+                    cs_real_t               rbuf[],
+                    cs_lnum_t               ibuf[])
 {
   cs_lnum_t  i1, i2, k, n_issues;
 
@@ -1800,10 +1800,10 @@ _solve_transitivity(cs_join_param_t    param,
  *---------------------------------------------------------------------------*/
 
 static void
-_merge_vertices(cs_join_param_t    param,
-                cs_join_gset_t    *merge_set,
-                cs_lnum_t          n_vertices,
-                cs_join_vertex_t   vertices[])
+_merge_vertices(const cs_join_param_t  &param,
+                cs_join_gset_t         *merge_set,
+                cs_lnum_t               n_vertices,
+                cs_join_vertex_t        vertices[])
 {
   cs_lnum_t  i, j, k, list_size;
   cs_join_vertex_t  merged_vertex;
@@ -2325,7 +2325,7 @@ _count_new_sub_edge_elts(cs_lnum_t                     edge_id,
  *---------------------------------------------------------------------------*/
 
 static void
-_update_inter_edges_after_merge(cs_join_param_t          param,
+_update_inter_edges_after_merge(const cs_join_param_t   &param,
                                 cs_lnum_t                n_iwm_vertices,
                                 const cs_lnum_t          o2n_vtx_id[],
                                 const cs_join_edges_t   *edges,
@@ -2992,10 +2992,10 @@ cs_join_create_new_vertices(int                     verbosity,
  *---------------------------------------------------------------------------*/
 
 void
-cs_join_merge_vertices(cs_join_param_t        param,
-                       cs_gnum_t              n_g_vertices_tot,
-                       cs_join_mesh_t        *work,
-                       const cs_join_eset_t  *vtx_eset)
+cs_join_merge_vertices(const cs_join_param_t  &param,
+                       cs_gnum_t               n_g_vertices_tot,
+                       cs_join_mesh_t         *work,
+                       const cs_join_eset_t   *vtx_eset)
 {
   cs_gnum_t  *vtx_tags = nullptr;
   cs_join_gset_t  *merge_set = nullptr;
@@ -3140,7 +3140,7 @@ cs_join_merge_vertices(cs_join_param_t        param,
  *---------------------------------------------------------------------------*/
 
 void
-cs_join_merge_update_struct(cs_join_param_t          param,
+cs_join_merge_update_struct(const cs_join_param_t   &param,
                             cs_lnum_t                n_iwm_vertices,
                             const cs_gnum_t          iwm_vtx_gnum[],
                             cs_gnum_t                init_max_vtx_gnum,

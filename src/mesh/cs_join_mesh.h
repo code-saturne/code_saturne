@@ -207,7 +207,7 @@ cs_join_mesh_create_from_subset(const char            *mesh_name,
 
 cs_join_mesh_t *
 cs_join_mesh_create_from_select(const char              *name,
-                                const cs_join_param_t    param,
+                                const cs_join_param_t   &param,
                                 cs_join_select_t        *selection,
                                 const cs_lnum_t          b_f2v_idx[],
                                 const cs_lnum_t          b_f2v_lst[],
@@ -258,8 +258,8 @@ cs_join_mesh_copy(cs_join_mesh_t        **mesh,
  *---------------------------------------------------------------------------*/
 
 void
-cs_join_mesh_minmax_tol(cs_join_param_t    param,
-                        cs_join_mesh_t    *mesh);
+cs_join_mesh_minmax_tol(const cs_join_param_t  &param,
+                        cs_join_mesh_t         *mesh);
 
 #if defined(HAVE_MPI)
 

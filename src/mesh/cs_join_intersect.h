@@ -194,7 +194,7 @@ cs_join_inter_edges_destroy(cs_join_inter_edges_t  **inter_edges);
  *---------------------------------------------------------------------------*/
 
 void
-cs_join_add_equiv_from_edges(cs_join_param_t               param,
+cs_join_add_equiv_from_edges(const cs_join_param_t        &param,
                              cs_join_mesh_t               *mesh,
                              const cs_join_edges_t        *edges,
                              const cs_join_inter_edges_t  *inter_edges,
@@ -275,7 +275,7 @@ cs_join_intersect_update_struct(int                      verbosity,
  *---------------------------------------------------------------------------*/
 
 cs_join_type_t
-cs_join_intersect_edges(cs_join_param_t         param,
+cs_join_intersect_edges(const cs_join_param_t  &param,
                         const cs_join_gset_t   *edge_edge_vis,
                         const cs_join_edges_t  *edges,
                         const cs_join_mesh_t   *mesh,
@@ -298,7 +298,7 @@ cs_join_intersect_edges(cs_join_param_t         param,
  *---------------------------------------------------------------------------*/
 
 cs_join_gset_t *
-cs_join_intersect_faces(const cs_join_param_t   param,
+cs_join_intersect_faces(const cs_join_param_t  &param,
                         const cs_join_mesh_t   *join_mesh,
                         cs_join_stats_t        *stats);
 

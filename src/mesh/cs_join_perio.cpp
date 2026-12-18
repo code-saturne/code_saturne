@@ -244,8 +244,8 @@ _redistribute_mesh(const char             *join_name,
  *---------------------------------------------------------------------------*/
 
 static void
-_perio_face_clean(cs_join_param_t      param,
-                  cs_mesh_t           *mesh)
+_perio_face_clean(const cs_join_param_t  &param,
+                  cs_mesh_t              *mesh)
 {
   int  i, j, k, shift;
 
@@ -500,7 +500,7 @@ cs_join_perio_init(cs_join_t           *this_join,
                    cs_mesh_t           *mesh,
                    cs_mesh_builder_t  **builder)
 {
-  cs_join_param_t  param = this_join->param;
+  const cs_join_param_t  &param = this_join->param;
   fvm_periodicity_t  *periodicity = nullptr;
   cs_mesh_builder_t  *_builder;
 
@@ -569,7 +569,7 @@ cs_join_perio_apply(cs_join_t          *this_join,
   cs_lnum_t  i, j, k, shift;
   cs_real_t  matrix[3][4], xyz[4];
 
-  cs_join_param_t  param = this_join->param;
+  const cs_join_param_t  &param = this_join->param;
   cs_join_select_t  *select = this_join->selection;
   fvm_periodicity_t  *periodicity = mesh->periodicity;
 
@@ -766,7 +766,7 @@ cs_join_perio_merge_back(cs_join_t          *this_join,
   bool  *f_state = nullptr;
   cs_join_mesh_t  *work_jmesh = *p_work_jmesh;
   cs_join_edges_t  *work_edges = *p_work_edges;
-  cs_join_param_t  param = this_join->param;
+  const cs_join_param_t  &param = this_join->param;
   cs_join_select_t  *select = this_join->selection;
 
   int  perio_id = - 1;

@@ -94,10 +94,10 @@ cs_join_create_new_vertices(int                     verbosity,
  *---------------------------------------------------------------------------*/
 
 void
-cs_join_merge_vertices(cs_join_param_t        param,
-                       cs_gnum_t              n_g_vertices_tot,
-                       cs_join_mesh_t        *work,
-                       const cs_join_eset_t  *vtx_eset);
+cs_join_merge_vertices(const cs_join_param_t  &param,
+                       cs_gnum_t               n_g_vertices_tot,
+                       cs_join_mesh_t         *work,
+                       const cs_join_eset_t   *vtx_eset);
 
 /*----------------------------------------------------------------------------
  * Merge of equivalent vertices (and reduction of tolerance if necessary)
@@ -121,7 +121,7 @@ cs_join_merge_vertices(cs_join_param_t        param,
  *---------------------------------------------------------------------------*/
 
 void
-cs_join_merge_update_struct(cs_join_param_t          param,
+cs_join_merge_update_struct(const cs_join_param_t   &param,
                             cs_lnum_t                n_iwm_vertices,
                             const cs_gnum_t          iwm_vtx_gnum[],
                             cs_gnum_t                init_max_vtx_gnum,

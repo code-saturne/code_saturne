@@ -58,7 +58,7 @@
  *---------------------------------------------------------------------------*/
 
 void
-cs_join_split_faces(cs_join_param_t          param,
+cs_join_split_faces(const cs_join_param_t   &param,
                     const cs_real_t          face_normal[],
                     const cs_join_edges_t   *edges,
                     cs_join_mesh_t         **work,
@@ -77,7 +77,7 @@ cs_join_split_faces(cs_join_param_t          param,
  *---------------------------------------------------------------------------*/
 
 void
-cs_join_split_update_struct(const cs_join_param_t   param,
+cs_join_split_update_struct(const cs_join_param_t  &param,
                             const cs_join_mesh_t   *work_mesh,
                             const cs_gnum_t         gnum_rank_index[],
                             cs_join_gset_t        **o2n_hist,

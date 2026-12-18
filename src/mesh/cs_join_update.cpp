@@ -2184,7 +2184,7 @@ static void
 _exchange_cell_gnum_and_family(const cs_join_gset_t     *n2o_hist,
                                const cs_join_select_t   *join_select,
                                const cs_mesh_t          *mesh,
-                               cs_join_param_t           join_param,
+                               const cs_join_param_t    &join_param,
                                cs_gnum_t                 cell_gnum[],
                                int                       face_family[])
 {
@@ -2379,7 +2379,7 @@ _exchange_cell_gnum_and_family(const cs_join_gset_t     *n2o_hist,
 
 static void
 _get_linked_cell_gnum_and_family(const cs_join_select_t  *join_select,
-                                 cs_join_param_t          join_param,
+                                 const cs_join_param_t   &join_param,
                                  const cs_join_gset_t    *n2o_face_hist,
                                  const cs_mesh_t         *mesh,
                                  cs_gnum_t               *p_cell_gnum[],
@@ -2995,7 +2995,7 @@ _reorient(cs_lnum_t               jfnum,
 
 static void
 _add_new_border_faces(const cs_join_select_t     *join_select,
-                      cs_join_param_t             join_param,
+                      const cs_join_param_t      &join_param,
                       const cs_join_mesh_t       *jmesh,
                       const cs_lnum_t             join2mesh_vtx_id[],
                       cs_lnum_t                   n_new_b_faces,
@@ -3420,7 +3420,7 @@ _update_families(const cs_join_gset_t    *n2o_face_hist,
 
 static void
 _add_new_interior_faces(const cs_join_select_t     *join_select,
-                        cs_join_param_t             join_param,
+                        const cs_join_param_t      &join_param,
                         cs_join_mesh_t             *jmesh,
                         const cs_lnum_t             join2mesh_vtx_id[],
                         const cs_gnum_t             cell_gnum[],
@@ -3651,8 +3651,8 @@ _add_new_interior_faces(const cs_join_select_t     *join_select,
  *---------------------------------------------------------------------------*/
 
 static void
-_clean_vertices(cs_join_param_t   param,
-                cs_mesh_t        *mesh)
+_clean_vertices(const cs_join_param_t  &param,
+                cs_mesh_t              *mesh)
 {
   int  i, j, k, vid;
 
@@ -3871,7 +3871,7 @@ _delete_edges(cs_lnum_t        s,
  *---------------------------------------------------------------------------*/
 
 static cs_lnum_t
-_discard_extra_multiple_b_faces(cs_join_param_t          join_param,
+_discard_extra_multiple_b_faces(const cs_join_param_t   &join_param,
                                 const cs_join_select_t  *join_select,
                                 const cs_join_gset_t    *n2o_face_hist,
                                 cs_join_mesh_t          *join_mesh,
@@ -3953,12 +3953,12 @@ _discard_extra_multiple_b_faces(cs_join_param_t          join_param,
  *---------------------------------------------------------------------------*/
 
 void
-cs_join_update_mesh_after_merge(cs_join_param_t        join_param,
-                                const char            *join_name,
-                                cs_join_select_t      *join_select,
-                                cs_gnum_t              o2n_vtx_gnum[],
-                                cs_join_mesh_t        *join_mesh,
-                                cs_mesh_t             *mesh)
+cs_join_update_mesh_after_merge(const cs_join_param_t  &join_param,
+                                const char             *join_name,
+                                cs_join_select_t       *join_select,
+                                cs_gnum_t               o2n_vtx_gnum[],
+                                cs_join_mesh_t         *join_mesh,
+                                cs_mesh_t              *mesh)
 {
   cs_lnum_t  i, j, select_id, adj_id, old_id, new_num;
 
@@ -4182,7 +4182,7 @@ cs_join_update_mesh_after_merge(cs_join_param_t        join_param,
  *---------------------------------------------------------------------------*/
 
 void
-cs_join_update_mesh_after_split(cs_join_param_t          join_param,
+cs_join_update_mesh_after_split(const cs_join_param_t   &join_param,
                                 const char              *join_name,
                                 const cs_join_select_t  *join_select,
                                 const cs_join_gset_t    *n2o_face_hist,
@@ -4508,9 +4508,9 @@ cs_join_update_mesh_after_split(cs_join_param_t          join_param,
  *---------------------------------------------------------------------------*/
 
 void
-cs_join_update_mesh_clean(cs_join_param_t   param,
-                          const char       *join_name,
-                          cs_mesh_t        *mesh)
+cs_join_update_mesh_clean(const cs_join_param_t  &param,
+                          const char             *join_name,
+                          cs_mesh_t              *mesh)
 {
   assert(mesh != nullptr);
 

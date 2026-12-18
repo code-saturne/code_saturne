@@ -403,13 +403,13 @@ _compute_tolerance1(const cs_real_t   vtx_coords[],
  *---------------------------------------------------------------------------*/
 
 static void
-_get_local_tolerance(cs_join_param_t  param,
-                     const cs_real_t  vtx_coords[],
-                     const cs_lnum_t  n_faces,
-                     const cs_lnum_t  face_lst[],
-                     const cs_lnum_t  face_vtx_idx[],
-                     const cs_lnum_t  face_vtx_lst[],
-                     double           vtx_tolerance[])
+_get_local_tolerance(const cs_join_param_t  &param,
+                     const cs_real_t         vtx_coords[],
+                     const cs_lnum_t         n_faces,
+                     const cs_lnum_t         face_lst[],
+                     const cs_lnum_t         face_vtx_idx[],
+                     const cs_lnum_t         face_vtx_lst[],
+                     double                  vtx_tolerance[])
 {
   if (param.tcm % 10 == 1) {
 
@@ -566,18 +566,16 @@ _get_global_tolerance(cs_lnum_t            n_vertices,
  *---------------------------------------------------------------------------*/
 
 static cs_join_vertex_t *
-_define_vertices(cs_join_param_t        param,
-                 cs_join_select_t      *selection,
-                 const cs_lnum_t        b_f2v_idx[],
-                 const cs_lnum_t        b_f2v_lst[],
-                 const cs_lnum_t        i_f2v_idx[],
-                 const cs_lnum_t        i_f2v_lst[],
-                 const cs_lnum_t        n_vertices,
-                 const cs_real_t        vtx_coord[],
-                 const cs_gnum_t        vtx_gnum[])
+_define_vertices(const cs_join_param_t  &param,
+                 cs_join_select_t       *selection,
+                 const cs_lnum_t         b_f2v_idx[],
+                 const cs_lnum_t         b_f2v_lst[],
+                 const cs_lnum_t         i_f2v_idx[],
+                 const cs_lnum_t         i_f2v_lst[],
+                 const cs_lnum_t         n_vertices,
+                 const cs_real_t         vtx_coord[],
+                 const cs_gnum_t         vtx_gnum[])
 {
-  int  i;
-
   cs_join_vertex_t  *vertices = nullptr;
 
   assert(selection != nullptr);
@@ -603,7 +601,7 @@ _define_vertices(cs_join_param_t        param,
     memset(vertices, 0, selection->n_vertices*sizeof(cs_join_vertex_t));
 #endif
 
-    for (i = 0; i < selection->n_vertices; i++) {
+    for (cs_lnum_t i = 0; i < selection->n_vertices; i++) {
 
       cs_lnum_t  vtx_id = selection->vertices[i]-1;
 
@@ -629,7 +627,7 @@ _define_vertices(cs_join_param_t        param,
 
       CS_MALLOC(vtx_tolerance, n_vertices, double);
 
-      for (i = 0; i < n_vertices; i++)
+      for (cs_lnum_t i = 0; i < n_vertices; i++)
         vtx_tolerance[i] = DBL_MAX;
 
       /* Define local tolerance */
@@ -666,7 +664,7 @@ _define_vertices(cs_join_param_t        param,
 
       } /* Include adjacent faces in the computation of the vertex tolerance */
 
-      for (i = 0; i < selection->n_vertices; i++)
+      for (cs_lnum_t i = 0; i < selection->n_vertices; i++)
         vertices[i].tolerance = vtx_tolerance[selection->vertices[i]-1];
 
       CS_FREE(vtx_tolerance);
@@ -674,7 +672,7 @@ _define_vertices(cs_join_param_t        param,
     } /* End if tolerance > 0.0 */
 
 #if 0 && defined(DEBUG) && !defined(NDEBUG)   /* Sanity check */
-  for (i = 0; i < selection->n_vertices; i++)
+  for (cs_lnum_t i = 0; i < selection->n_vertices; i++)
     if (vertices[i].tolerance > (DBL_MAX - 1.))
       bft_error(__FILE__, __LINE__, 0,
                 "Incompatible value for the \"vertex tolerance\" item\n"
@@ -723,6 +721,7 @@ _define_vertices(cs_join_param_t        param,
 }
 
 #if defined(HAVE_MPI)
+
 /*----------------------------------------------------------------------------
  * Find for each face of the list its related rank
  *
@@ -1759,7 +1758,7 @@ cs_join_mesh_create_from_subset(const char            *mesh_name,
 
 cs_join_mesh_t *
 cs_join_mesh_create_from_select(const char              *name,
-                                const cs_join_param_t    param,
+                                const cs_join_param_t   &param,
                                 cs_join_select_t        *selection,
                                 const cs_lnum_t          b_f2v_idx[],
                                 const cs_lnum_t          b_f2v_lst[],
@@ -1966,8 +1965,8 @@ cs_join_mesh_copy(cs_join_mesh_t        **mesh,
  *---------------------------------------------------------------------------*/
 
 void
-cs_join_mesh_minmax_tol(cs_join_param_t    param,
-                        cs_join_mesh_t    *mesh)
+cs_join_mesh_minmax_tol(const cs_join_param_t  &param,
+                        cs_join_mesh_t         *mesh)
 {
   cs_lnum_t  i;
   cs_join_vertex_t  _min, _max, g_min, g_max;

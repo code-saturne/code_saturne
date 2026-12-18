@@ -112,13 +112,13 @@ cs_join_post_after_merge(const char              *join_name,
  *---------------------------------------------------------------------------*/
 
 void
-cs_join_post_after_split(cs_lnum_t         n_old_i_faces,
-                         cs_lnum_t         n_old_b_faces,
-                         cs_gnum_t         n_g_new_b_faces,
-                         cs_lnum_t         n_select_faces,
-                         const cs_mesh_t  *mesh,
-                         const char       *join_name,
-                         cs_join_param_t   join_param);
+cs_join_post_after_split(cs_lnum_t               n_old_i_faces,
+                         cs_lnum_t               n_old_b_faces,
+                         cs_gnum_t               n_g_new_b_faces,
+                         cs_lnum_t               n_select_faces,
+                         const cs_mesh_t        *mesh,
+                         const char             *join_name,
+                         const cs_join_param_t  &join_param);
 
 /*----------------------------------------------------------------------------
  * Post-process mesh after the update following the split operation.
@@ -149,10 +149,10 @@ cs_join_post_cleaned_faces(cs_lnum_t        n_i_clean_faces,
  *---------------------------------------------------------------------------*/
 
 void
-cs_join_post_dump_mesh(const char            *basename,
-                       const cs_join_mesh_t  *mesh,
-                       const char            *join_name,
-                       cs_join_param_t        param);
+cs_join_post_dump_mesh(const char             *basename,
+                       const cs_join_mesh_t   *mesh,
+                       const char             *join_name,
+                       const cs_join_param_t  &param);
 
 /*----------------------------------------------------------------------------*/
 
