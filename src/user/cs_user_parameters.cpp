@@ -54,8 +54,8 @@
 /*
  * Select physical model options, including user fields.
  *
- * This function is called at the earliest stages of the data setup,
- * so field ids are not available yet.
+ * This function is called at the earliest stages of the data setup. At this
+ * stage, field ids or mesh quantities are not available.
  */
 /*----------------------------------------------------------------------------*/
 
