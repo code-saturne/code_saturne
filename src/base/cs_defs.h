@@ -584,6 +584,26 @@ typedef enum {
 #define CS_HOST_LAMBDA [=] CS_F_HOST
 #define CS_CLASS_LAMBDA [=, *this] CS_F_HOST_DEVICE
 
+/*----------------------------------------------------------------------------
+ * Macros for caller file and line
+*----------------------------------------------------------------------------*/
+
+#if  !defined(CS_DEVICE_COMPILE) \
+  && (defined(__GNUC__) || defined(__clang__)) \
+  && __has_builtin(__builtin_LINE) && __has_builtin(__builtin_FILE)
+#define CS_CALLER_FILE() __builtin_FILE()
+#else
+#define CS_CALLER_FILE() __FILE__
+#endif
+
+#if  !defined(CS_DEVICE_COMPILE) \
+  && (defined(__GNUC__) || defined(__clang__)) \
+  && __has_builtin(__builtin_LINE) && __has_builtin(__builtin_FILE)
+#define CS_CALLER_LINE() __builtin_LINE()
+#else
+#define CS_CALLER_LINE() __LINE__
+#endif
+
 /*=============================================================================
  * Global variables
  *============================================================================*/

@@ -1569,7 +1569,7 @@ cs::grid_rank_merge::operator new
 void
 cs::grid_rank_merge::operator delete
 (
-  void *ptr   /*!<[in] Size to allocate */
+  void *ptr   /*!<[in] Pointer to free */
 )
 {
   cs_mem_free(ptr, "cs_grid_rank_merge::delete",

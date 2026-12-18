@@ -218,7 +218,58 @@ The following coding rules are strongly recommended:
   To call constructors or destructors on memory allocated through
   this system, use
   [placement new](https://en.cppreference.com/cpp/language/new)
-  and associated `delete`.
+  and associated `delete`, as shown in the following example:
+
+  ```{c++}
+  void *
+  cs::example_class::operator new
+  (
+    std::size_t size,   /*!<[in] Size to allocate */
+    const char *file_name   = CS_CALLER_FILE(), /*!<[in] Caller file (for log) */
+    const int   line_number = CS_CALLER_LINE()  /*!<[in] Caller line (for log) */
+  )
+  {
+    return cs_mem_malloc(1, size, "cs::example_class::new",
+                         file_name, line_number);
+  }
+
+  void
+  cs::my_class::operator delete
+  (
+    void *ptr,   /*!<[in] Pointer to free */
+    const char *file_name   = CS_CALLER_FILE(), /*!<[in] Caller file (for log) */
+    const int   line_number = CS_CALLER_LINE()  /*!<[in] Caller line (for log) */
+  )
+  {
+    cs_mem_free(ptr, "cs_my_class::delete",
+                file_name, line_number);
+  }
+  ```
+
+  Depending on the object's usage, the `new` operator must also use
+  placement new
+
+  ```{c++}
+  void *
+  cs::example_class::operator new[]
+  (
+    std::size_t size,   /*!<[in] Size to allocate */
+    const char *file_name   = CS_CALLER_FILE(), /*!<[in] Caller file (for log) */
+    const int   line_number = CS_CALLER_LINE()  /*!<[in] Caller line (for log) */
+  )
+  {
+    return cs_mem_malloc(1, size, "cs::example_class::new",
+                         file_name, line_number);
+  }
+  ```
+
+  Or forbid the use of `new[] by declaring it as private class member.
+  ```{c++}
+  private:
+
+    /* Prevent use of some non-relevant operators */
+    void * operator new[] (size_t);
+  ```
 
 - For the same reason, avoid using STL objects without a specified
   allocator using code_saturne's memory allocation scheme.
@@ -458,7 +509,7 @@ C++ file template {#sec_prg_cpp_file_template}
 The following template illustrates a typical C++ file's preferred
 organization, and should be followed so as to keep the code consistent.
 
-```
+```{c++}
 /*============================================================================
  * Short description.
  *============================================================================*/

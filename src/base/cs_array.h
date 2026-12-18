@@ -1172,12 +1172,10 @@ public:
   operator new
   (
     std::size_t count,   /*!<[in] Size to allocate */
-#if (defined(__GNUC__) || defined(__clang__)) \
-    && !defined(CS_AOCC_BUILTIN_WORKAROUND) \
-    && !defined(HAVE_AOCC_BUILTIN_WORKAROUND) \
-    && __has_builtin(__builtin_LINE) && __has_builtin(__builtin_FILE)
-    const char *file_name   = __builtin_FILE(), /*!<[in] Caller file (for log) */
-    const int   line_number = __builtin_LINE()  /*!<[in] Caller line (for log) */
+#if    !defined(CS_AOCC_BUILTIN_WORKAROUND) \
+    && !defined(HAVE_AOCC_BUILTIN_WORKAROUND)
+    const char *file_name   = CS_CALLER_FILE(), /*!<[in] Caller file (for log) */
+    const int   line_number = CS_CALLER_LINE()  /*!<[in] Caller line (for log) */
 #else
     const char *file_name   = __FILE__, /*!<[in] Caller file (for log) */
     const int   line_number = __LINE__  /*!<[in] Caller line (for log) */
@@ -1203,15 +1201,8 @@ public:
   operator new[]
   (
     std::size_t count,   /*!<[in] Size to allocate */
-#if (defined(__GNUC__) || defined(__clang__)) && \
-  __has_builtin(__builtin_LINE) && \
- __has_builtin(__builtin_FILE)
-    const char *file_name   = __builtin_FILE(), /*!<[in] Caller file (for log) */
-    const int   line_number = __builtin_LINE()  /*!<[in] Caller line (for log) */
-#else
-    const char *file_name   = __FILE__, /*!<[in] Caller file (for log) */
-    const int   line_number = __LINE__  /*!<[in] Caller line (for log) */
-#endif
+    const char *file_name   = CS_CALLER_FILE(), /*!<[in] Caller file (for log) */
+    const int   line_number = CS_CALLER_LINE()  /*!<[in] Caller line (for log) */
   )
   {
     return cs_mem_malloc_hd(CS_ALLOC_HOST,
@@ -1271,15 +1262,8 @@ public:
   (
     cs_lnum_t     size, /*!<[in] size of array */
     cs_alloc_mode_t alloc_mode = cs_alloc_mode, /*!<[in] Memory allocation mode */
-#if (defined(__GNUC__) || defined(__clang__)) && \
-  __has_builtin(__builtin_LINE) && \
- __has_builtin(__builtin_FILE)
-    const char *file_name   = __builtin_FILE(), /*!<[in] Caller file (for log) */
-    const int   line_number = __builtin_LINE()  /*!<[in] Caller line (for log) */
-#else
-    const char *file_name   = __FILE__, /*!<[in] Caller file (for log) */
-    const int   line_number = __LINE__  /*!<[in] Caller line (for log) */
-#endif
+    const char *file_name   = CS_CALLER_FILE(), /*!<[in] Caller file (for log) */
+    const int   line_number = CS_CALLER_LINE()  /*!<[in] Caller line (for log) */
   )
   :
     _mode(alloc_mode)
@@ -1306,15 +1290,8 @@ public:
   (
     const cs_lnum_t(&dims)[N], /*!<[in] Array of dimensions sizes */
     cs_alloc_mode_t alloc_mode = cs_alloc_mode, /*!<[in] Memory allocation mode */
-#if (defined(__GNUC__) || defined(__clang__)) && \
-  __has_builtin(__builtin_LINE) && \
- __has_builtin(__builtin_FILE)
-    const char *file_name   = __builtin_FILE(), /*!<[in] Caller file (for log) */
-    const int   line_number = __builtin_LINE()  /*!<[in] Caller line (for log) */
-#else
-    const char *file_name   = __FILE__, /*!<[in] Caller file (for log) */
-    const int   line_number = __LINE__  /*!<[in] Caller line (for log) */
-#endif
+    const char *file_name   = CS_CALLER_FILE(), /*!<[in] Caller file (for log) */
+    const int   line_number = CS_CALLER_LINE()  /*!<[in] Caller line (for log) */
   )
   :
     _mode(alloc_mode)
@@ -1338,15 +1315,8 @@ public:
     cs_lnum_t     size1, /*!<[in] First size of array */
     cs_lnum_t     size2, /*!<[in] Second size of array */
     cs_alloc_mode_t alloc_mode = cs_alloc_mode, /*!<[in] Memory allocation mode */
-#if (defined(__GNUC__) || defined(__clang__)) && \
-  __has_builtin(__builtin_LINE) && \
- __has_builtin(__builtin_FILE)
-    const char *file_name   = __builtin_FILE(), /*!<[in] Caller file (for log) */
-    const int   line_number = __builtin_LINE()  /*!<[in] Caller line (for log) */
-#else
-    const char *file_name   = __FILE__, /*!<[in] Caller file (for log) */
-    const int   line_number = __LINE__  /*!<[in] Caller line (for log) */
-#endif
+    const char *file_name   = CS_CALLER_FILE(), /*!<[in] Caller file (for log) */
+    const int   line_number = CS_CALLER_LINE()  /*!<[in] Caller line (for log) */
   )
   :
     _mode(alloc_mode)
@@ -1376,15 +1346,8 @@ public:
     cs_lnum_t     size2, /*!<[in] Second size of array */
     cs_lnum_t     size3, /*!<[in] Third size of array */
     cs_alloc_mode_t alloc_mode = cs_alloc_mode, /*!<[in] Memory allocation mode */
-#if (defined(__GNUC__) || defined(__clang__)) && \
-  __has_builtin(__builtin_LINE) && \
- __has_builtin(__builtin_FILE)
-    const char *file_name   = __builtin_FILE(), /*!<[in] Caller file (for log) */
-    const int   line_number = __builtin_LINE()  /*!<[in] Caller line (for log) */
-#else
-    const char *file_name   = __FILE__, /*!<[in] Caller file (for log) */
-    const int   line_number = __LINE__  /*!<[in] Caller line (for log) */
-#endif
+    const char *file_name   = CS_CALLER_FILE(), /*!<[in] Caller file (for log) */
+    const int   line_number = CS_CALLER_LINE()  /*!<[in] Caller line (for log) */
   )
   :
     _mode(alloc_mode)
@@ -1415,15 +1378,8 @@ public:
     cs_lnum_t     size3, /*!<[in] Third size of array */
     cs_lnum_t     size4, /*!<[in] Third size of array */
     cs_alloc_mode_t alloc_mode = cs_alloc_mode, /*!<[in] Memory allocation mode */
-#if (defined(__GNUC__) || defined(__clang__)) && \
-  __has_builtin(__builtin_LINE) && \
- __has_builtin(__builtin_FILE)
-    const char *file_name   = __builtin_FILE(), /*!<[in] Caller file (for log) */
-    const int   line_number = __builtin_LINE()  /*!<[in] Caller line (for log) */
-#else
-    const char *file_name   = __FILE__, /*!<[in] Caller file (for log) */
-    const int   line_number = __LINE__  /*!<[in] Caller line (for log) */
-#endif
+    const char *file_name   = CS_CALLER_FILE(), /*!<[in] Caller file (for log) */
+    const int   line_number = CS_CALLER_LINE()  /*!<[in] Caller line (for log) */
   )
   :
     _mode(alloc_mode)
@@ -1574,16 +1530,8 @@ public:
   void
   clear
   (
-#if (defined(__GNUC__) || defined(__clang__)) && \
-  __has_builtin(__builtin_LINE) && \
-  __has_builtin(__builtin_FILE) &&\
-  !defined(CS_DEVICE_COMPILE)
-    const char *file_name   = __builtin_FILE(), /*!<[in] Caller file (for log) */
-    const int   line_number = __builtin_LINE()  /*!<[in] Caller line (for log) */
-#else
-    const char *file_name   = __FILE__, /*!<[in] Caller file (for log) */
-    const int   line_number = __LINE__  /*!<[in] Caller line (for log) */
-#endif
+    const char *file_name   = CS_CALLER_FILE(), /*!<[in] Caller file (for log) */
+    const int   line_number = CS_CALLER_LINE()  /*!<[in] Caller line (for log) */
   )
   {
     if (_owner) {
@@ -1605,15 +1553,8 @@ public:
   array<T, N, L>
   get_deep_copy
   (
-#if (defined(__GNUC__) || defined(__clang__)) && \
-  __has_builtin(__builtin_LINE) && \
-  __has_builtin(__builtin_FILE)
-    const char *file_name   = __builtin_FILE(), /*!<[in] Caller file (for log) */
-    const int   line_number = __builtin_LINE()  /*!<[in] Caller line (for log) */
-#else
-    const char *file_name   = __FILE__, /*!<[in] Caller file (for log) */
-    const int   line_number = __LINE__  /*!<[in] Caller line (for log) */
-#endif
+    const char *file_name   = CS_CALLER_FILE(), /*!<[in] Caller file (for log) */
+    const int   line_number = CS_CALLER_LINE()  /*!<[in] Caller line (for log) */
   ) const
   {
     array<T, N, L> new_array(this->_extent,
@@ -1731,15 +1672,8 @@ public:
   void reshape
   (
     cs_lnum_t    new_size,      /*!<[in] New size */
-#if (defined(__GNUC__) || defined(__clang__)) && \
-  __has_builtin(__builtin_LINE) && \
-  __has_builtin(__builtin_FILE)
-    const char *file_name   = __builtin_FILE(), /*!<[in] Caller file (for log) */
-    const int   line_number = __builtin_LINE()  /*!<[in] Caller line (for log) */
-#else
-    const char *file_name   = __FILE__, /*!<[in] Caller file (for log) */
-    const int   line_number = __LINE__  /*!<[in] Caller line (for log) */
-#endif
+    const char *file_name   = CS_CALLER_FILE(), /*!<[in] Caller file (for log) */
+    const int   line_number = CS_CALLER_LINE()  /*!<[in] Caller line (for log) */
   )
   {
     static_assert(N == 1,
@@ -1774,15 +1708,8 @@ public:
   (
     cs_lnum_t       new_size,     /*!<[in] New size */
     cs_lnum_t       size_to_keep, /*!<[in] Size of data to keep (-1 for all) */
-#if (defined(__GNUC__) || defined(__clang__)) && \
-  __has_builtin(__builtin_LINE) && \
-  __has_builtin(__builtin_FILE)
-    const char *file_name   = __builtin_FILE(), /*!<[in] Caller file (for log) */
-    const int   line_number = __builtin_LINE()  /*!<[in] Caller line (for log) */
-#else
-    const char *file_name   = __FILE__, /*!<[in] Caller file (for log) */
-    const int   line_number = __LINE__  /*!<[in] Caller line (for log) */
-#endif
+    const char *file_name   = CS_CALLER_FILE(), /*!<[in] Caller file (for log) */
+    const int   line_number = CS_CALLER_LINE()  /*!<[in] Caller line (for log) */
   )
   {
     static_assert(N==1,
@@ -1822,15 +1749,8 @@ public:
   void reshape
   (
     const cs_lnum_t(&dims)[N], /*!<[in] Array of dimensions sizes */
-#if (defined(__GNUC__) || defined(__clang__)) && \
-  __has_builtin(__builtin_LINE) && \
-  __has_builtin(__builtin_FILE)
-    const char *file_name   = __builtin_FILE(), /*!<[in] Caller file (for log) */
-    const int   line_number = __builtin_LINE()  /*!<[in] Caller line (for log) */
-#else
-    const char *file_name   = __FILE__, /*!<[in] Caller file (for log) */
-    const int   line_number = __LINE__  /*!<[in] Caller line (for log) */
-#endif
+    const char *file_name   = CS_CALLER_FILE(), /*!<[in] Caller file (for log) */
+    const int   line_number = CS_CALLER_LINE()  /*!<[in] Caller line (for log) */
   )
   {
     /* If same dimensions, nothing to do ... */
@@ -1863,15 +1783,8 @@ public:
   (
     const cs_lnum_t(&dims)[N],   /*!<[in] Array of dimensions sizes */
     cs_lnum_t size_to_keep = -1, /*!<[in] Size to keep when copying data */
-#if (defined(__GNUC__) || defined(__clang__)) && \
-  __has_builtin(__builtin_LINE) && \
-  __has_builtin(__builtin_FILE)
-    const char *file_name   = __builtin_FILE(), /*!<[in] Caller file (for log) */
-    const int   line_number = __builtin_LINE()  /*!<[in] Caller line (for log) */
-#else
-    const char *file_name   = __FILE__, /*!<[in] Caller file (for log) */
-    const int   line_number = __LINE__  /*!<[in] Caller line (for log) */
-#endif
+    const char *file_name   = CS_CALLER_FILE(), /*!<[in] Caller file (for log) */
+    const int   line_number = CS_CALLER_LINE()  /*!<[in] Caller line (for log) */
   )
   {
     assert(size_to_keep <= dims[N-1] && size_to_keep <= _span::_extent[N-1]);
@@ -1972,15 +1885,8 @@ public:
   (
     const cs_lnum_t size1,       /*!<[in] Size along first dimension */
     const cs_lnum_t size2,       /*!<[in] Size along second dimension */
-#if (defined(__GNUC__) || defined(__clang__)) && \
-  __has_builtin(__builtin_LINE) && \
-  __has_builtin(__builtin_FILE)
-    const char *file_name   = __builtin_FILE(), /*!<[in] Caller file (for log) */
-    const int   line_number = __builtin_LINE()  /*!<[in] Caller line (for log) */
-#else
-    const char *file_name   = __FILE__, /*!<[in] Caller file (for log) */
-    const int   line_number = __LINE__  /*!<[in] Caller line (for log) */
-#endif
+    const char *file_name   = CS_CALLER_FILE(), /*!<[in] Caller file (for log) */
+    const int   line_number = CS_CALLER_LINE()  /*!<[in] Caller line (for log) */
   )
   {
     static_assert(N == 2,
@@ -2004,15 +1910,8 @@ public:
     const cs_lnum_t size1,  /*!<[in] Size along first dimension */
     const cs_lnum_t size2,  /*!<[in] Size along second dimension */
     cs_lnum_t size_to_keep, /*!<[in] Size to keep when copying data  (-1 for all) */
-#if (defined(__GNUC__) || defined(__clang__)) && \
-  __has_builtin(__builtin_LINE) && \
-  __has_builtin(__builtin_FILE)
-    const char *file_name   = __builtin_FILE(), /*!<[in] Caller file (for log) */
-    const int   line_number = __builtin_LINE()  /*!<[in] Caller line (for log) */
-#else
-    const char *file_name   = __FILE__, /*!<[in] Caller file (for log) */
-    const int   line_number = __LINE__  /*!<[in] Caller line (for log) */
-#endif
+    const char *file_name   = CS_CALLER_FILE(), /*!<[in] Caller file (for log) */
+    const int   line_number = CS_CALLER_LINE()  /*!<[in] Caller line (for log) */
   )
   {
     static_assert(N == 2,
@@ -2036,15 +1935,8 @@ public:
     const cs_lnum_t size1,       /*!<[in] Size along first dimension */
     const cs_lnum_t size2,       /*!<[in] Size along second dimension */
     const cs_lnum_t size3,       /*!<[in] Size along third dimension */
-#if (defined(__GNUC__) || defined(__clang__)) && \
-  __has_builtin(__builtin_LINE) && \
-  __has_builtin(__builtin_FILE)
-    const char *file_name   = __builtin_FILE(), /*!<[in] Caller file (for log) */
-    const int   line_number = __builtin_LINE()  /*!<[in] Caller line (for log) */
-#else
-    const char *file_name   = __FILE__, /*!<[in] Caller file (for log) */
-    const int   line_number = __LINE__  /*!<[in] Caller line (for log) */
-#endif
+    const char *file_name   = CS_CALLER_FILE(), /*!<[in] Caller file (for log) */
+    const int   line_number = CS_CALLER_LINE()  /*!<[in] Caller line (for log) */
   )
   {
     static_assert(N == 3,
@@ -2069,15 +1961,8 @@ public:
     const cs_lnum_t size2,  /*!<[in] Size along second dimension */
     const cs_lnum_t size3,  /*!<[in] Size along third dimension */
     cs_lnum_t size_to_keep, /*!<[in] Size to keep when copying data  (-1 for all) */
-#if (defined(__GNUC__) || defined(__clang__)) && \
-  __has_builtin(__builtin_LINE) && \
-  __has_builtin(__builtin_FILE)
-    const char *file_name   = __builtin_FILE(), /*!<[in] Caller file (for log) */
-    const int   line_number = __builtin_LINE()  /*!<[in] Caller line (for log) */
-#else
-    const char *file_name   = __FILE__, /*!<[in] Caller file (for log) */
-    const int   line_number = __LINE__  /*!<[in] Caller line (for log) */
-#endif
+    const char *file_name   = CS_CALLER_FILE(), /*!<[in] Caller file (for log) */
+    const int   line_number = CS_CALLER_LINE()  /*!<[in] Caller line (for log) */
   )
   {
     static_assert(N == 3,
@@ -2103,15 +1988,8 @@ public:
     const cs_lnum_t size3,  /*!<[in] Size along third dimension */
     const cs_lnum_t size4,  /*!<[in] Size along fourth dimension */
     cs_lnum_t size_to_keep, /*!<[in] Size to keep when copying data  (-1 for all) */
-#if (defined(__GNUC__) || defined(__clang__)) && \
-  __has_builtin(__builtin_LINE) && \
-  __has_builtin(__builtin_FILE)
-    const char *file_name   = __builtin_FILE(), /*!<[in] Caller file (for log) */
-    const int   line_number = __builtin_LINE()  /*!<[in] Caller line (for log) */
-#else
-    const char *file_name   = __FILE__, /*!<[in] Caller file (for log) */
-    const int   line_number = __LINE__  /*!<[in] Caller line (for log) */
-#endif
+    const char *file_name   = CS_CALLER_FILE(), /*!<[in] Caller file (for log) */
+    const int   line_number = CS_CALLER_LINE()  /*!<[in] Caller line (for log) */
   )
   {
     static_assert(N == 4,
