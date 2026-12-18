@@ -584,6 +584,11 @@ The list of third-party software usable with code_saturne is provided here:
   (MIT license), using the Qt binding already used by the GUI, and is
   available through pip, conda-forge, and most Linux distributions.
 
+* [pyvista](https://docs.pyvista.org) is required for the built-in vtk viewer
+  used for mesh previewing (boundary zones, probes or profiles location).
+  It is a pure python package (MIT license), compatible with PyQt and PySide,
+  and is available through pip, conda-forge and most Linux distributions.
+
 * [HDF5](https://www.hdfgroup.org/solutions/hdf5/)
   is necessary for MED, and may also be used by CGNS.
 
