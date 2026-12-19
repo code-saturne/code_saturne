@@ -85,41 +85,46 @@ cs_lagr_sde_model(cs_lagr_particle_set_t  &p_set,
 
 /*----------------------------------------------------------------------------*/
 /*!
- * \brief Open the per-cell water vapour budget used by the cooling tower
- *        droplet model.
+ * \brief Compute the per-cell fraction of the free condensation allowed on
+ *        the droplets of the cooling tower model over a time step.
  *
  * Condensation on the droplets of a cell cannot draw more water than the
- * cell actually holds as vapour. The budget is filled once per Lagrangian
- * time step and consumed by the droplets as they grow, so that the mass
- * transfer stays bounded by the available vapour without sub-cycling.
+ * cell holds above saturation, plus what its evaporating droplets give
+ * back. This water is shared among the condensing droplets in proportion
+ * to their free growth, independently of the integration order.
  *
  * Does nothing unless the cooling tower droplet model is active.
+ *
+ * \param[in]  dt         time step
+ * \param[in]  bulk_pass  droplets of the bulk (Eulerian microphysics step)
+ *                        or rain
  */
 /*----------------------------------------------------------------------------*/
 
 void
-cs_lagr_sde_model_vapour_budget_init(void);
+cs_lagr_sde_model_condensation_factor_init(cs_real_t  dt,
+                                           bool       bulk_pass);
 
 /*----------------------------------------------------------------------------*/
 /*!
- * \brief Release the per-cell water vapour budget.
+ * \brief Release the per-cell condensation factor.
  */
 /*----------------------------------------------------------------------------*/
 
 void
-cs_lagr_sde_model_vapour_budget_finalize(void);
+cs_lagr_sde_model_condensation_factor_finalize(void);
 
 /*----------------------------------------------------------------------------*/
 /*!
- * \brief Return the water vapour budget per cell of the cooling tower
+ * \brief Return the per-cell condensation factor of the cooling tower
  *        droplet model (allocated in device-accessible memory), or nullptr.
  *
- * \return  pointer to the vapour budget, or nullptr
+ * \return  pointer to the condensation factor, or nullptr
  */
 /*----------------------------------------------------------------------------*/
 
 cs_real_t *
-cs_lagr_sde_model_vapour_budget(void);
+cs_lagr_sde_model_condensation_factor(void);
 
 /*----------------------------------------------------------------------------*/
 /*!

@@ -581,60 +581,67 @@ ctwr_lewis_factor(bool       poppe,
 
 /*----------------------------------------------------------------------------*/
 /*!
- * \brief Integrate the heat and mass transfer due to the evaporation or
- *        condensation of a droplet of the cooling tower model (first order,
- *        same formulas as _sde_i_ct in cs_lagr_sde_model.cpp).
+ * \brief True when a droplet of the cooling tower model belongs to the humid
+ *        air bulk (Lagrangian cloud microphysics), false for the rain.
  *
- * The condensation is capped by the water vapour budget of the cell (if
- * present), consumed by the droplets of a cell in particle order.
+ * \param[in]  c     cooling tower model context
+ * \param[in]  pv    particle view
+ * \param[in]  p_id  particle id
  *
- * \param[in]       c               cooling tower model context
- * \param[in]       pv              particle view
- * \param[in]       p_id            particle id
- * \param[in]       dt_part         time step associated to the particle
- * \param[in, out]  vapour_budget   water vapour budget per cell, or nullptr
- * \param[in]       bulk_pass       integrate the bulk droplets (Eulerian
- *                                  microphysics step) or the rain
+ * \return  true for a bulk droplet
  */
 /*----------------------------------------------------------------------------*/
 
-CS_F_HOST_DEVICE inline void
-sde_ctwr(const ctwr_context   &c,
-         const particle_view  &pv,
-         cs_lnum_t             p_id,
-         cs_real_t             dt_part,
-         cs_real_t            *vapour_budget,
-         bool                  bulk_pass)
+CS_F_HOST_DEVICE inline bool
+ctwr_is_bulk(const ctwr_context   &c,
+             const particle_view  &pv,
+             cs_lnum_t             p_id)
 {
-  /* Split between the two droplet populations (see _sde_i_ct) */
+  return (c.microphysics && pv.diameter_prev(p_id) <= c.bulk_d_max);
+}
 
-  const bool is_bulk =    c.microphysics
-                       && pv.diameter_prev(p_id) <= c.bulk_d_max;
-  if (is_bulk != bulk_pass)
-    return;
+/*----------------------------------------------------------------------------*/
+/*!
+ * \brief Free mass transfer of a droplet of the cooling tower model over a
+ *        time step, i.e. not bounded by the water vapour of the cell.
+ *
+ * \param[in]  c        cooling tower model context
+ * \param[in]  pv       particle view
+ * \param[in]  p_id     particle id
+ * \param[in]  dt_part  time step associated to the particle
+ *
+ * \return  transfer coefficients, and the squared diameter at the end of
+ *          the step (non-positive for a fully evaporated droplet)
+ */
+/*----------------------------------------------------------------------------*/
+
+CS_F_HOST_DEVICE inline ctwr_transfer
+ctwr_free_transfer(const ctwr_context   &c,
+                   const particle_view  &pv,
+                   cs_lnum_t             p_id,
+                   cs_real_t             dt_part)
+{
+  ctwr_transfer t;
 
   const cs_real_t lambda_h = c.air.lambda_h;
   const cs_real_t rho_l = c.air.rho_l;
   const cs_real_t p0 = c.p0;
-  const cs_real_t molmassrat = c.air.molmass_rat;
 
   const cs_lnum_t cell_id = pv.cell_id_prev(p_id);
 
-  /* Calculating the current particle surface */
-  cs_real_t dia = pv.diameter_prev(p_id);
+  const cs_real_t dia = pv.diameter_prev(p_id);
   assert(isfinite(dia));
 
   /* Drop diameter based Reynolds number */
   const cs_real_t *vel_p = pv.velocity(p_id);
   const cs_real_t *vel_s = pv.velocity_seen(p_id);
-  cs_real_t rho_h = c.rho_f[cell_id];
-  cs_real_t mu_h  = c.mu_f[cell_id];
+  const cs_real_t rho_h = c.rho_f[cell_id];
+  const cs_real_t mu_h  = c.mu_f[cell_id];
 
-  /* local Reynolds number */
-  cs_real_t re_p = rho_h * cs_math_3_distance(vel_p, vel_s) * dia / mu_h;
+  const cs_real_t re_p = rho_h * cs_math_3_distance(vel_p, vel_s) * dia / mu_h;
 
   /* Local absolute humidity, from the cooling tower fields when present,
-     from the atmospheric total water otherwise. */
+     from the atmospheric total and liquid water otherwise. */
 
   cs_real_t x_c, x_s_c;
 
@@ -652,101 +659,117 @@ sde_ctwr(const ctwr_context   &c,
     x_s_c = (c.tc != nullptr) ? cs_air_x_sat(c.tc[cell_id], p0) : x_c;
   }
 
-  cs_real_t cp_h = cs_air_cp_humidair(c.air, x_c, x_s_c);
-  cs_real_t pr   = cp_h * mu_h / lambda_h;
+  const cs_real_t cp_h = cs_air_cp_humidair(c.air, x_c, x_s_c);
+  const cs_real_t pr   = cp_h * mu_h / lambda_h;
 
-  cs_real_t t_l_p = pv.attr_n_real(p_id, 1, CS_LAGR_TEMPERATURE);
-  cs_real_t x_s_tl = cs_air_x_sat(t_l_p, p0);
-  cs_real_t xlew   = ctwr_lewis_factor(c.poppe, molmassrat, x_c, x_s_tl);
+  t.temp_p = pv.attr_n_real(p_id, 1, CS_LAGR_TEMPERATURE);
+  assert(isfinite(t.temp_p));
+
+  const cs_real_t x_s_tl = cs_air_x_sat(t.temp_p, p0);
+  const cs_real_t xlew
+    = ctwr_lewis_factor(c.poppe, c.air.molmass_rat, x_c, x_s_tl);
 
   /* Nusselt number correlations */
   /* Ranz-Marshall or Hughmark when re_p <= 776.06 && pr <= 250. */
-  cs_real_t nusselt = 2. + 0.6*sqrt(re_p) * cbrt(pr);
+  t.nusselt = 2. + 0.6*sqrt(re_p) * cbrt(pr);
   /* Hughmark when re_p > 776.06 && pr <= 250. */
-  if (re_p > 776.06 && pr <= 250.) {
-    nusselt = 2. + 0.27*pow(re_p, 0.62) * cbrt(pr);
-  }
-
-  /* Integration of droplet diameter and mass */
-
-  cs_real_t mass_p = pv.mass_prev(p_id);
-
-  cs_real_t droplet_dia = cbrt(6.*mass_p/(cs_math_pi * rho_l));
-  pv.diameter(p_id) = droplet_dia;
-
-  /* Evaporation */
-
-  cs_real_t mass = pv.mass_prev(p_id);
+  if (re_p > 776.06 && pr <= 250.)
+    t.nusselt = 2. + 0.27*pow(re_p, 0.62) * cbrt(pr);
 
   /* Vapour diffusion coefficient in the carrier phase */
-  cs_real_t Dv = lambda_h / (rho_h * cp_h * xlew);
+  const cs_real_t Dv = lambda_h / (rho_h * cp_h * xlew);
 
-  /* Prandtl number */
-  cs_real_t nu_h = mu_h / rho_h;
-  cs_real_t prt = nu_h / Dv;
-
-  /* Sherwood number */
-  cs_real_t sherw = 2. + 0.55 * sqrt(re_p) * cbrt(prt);
-
-  cs_real_t temp_p = pv.attr_n_real(p_id, 1, CS_LAGR_TEMPERATURE);
-  assert(isfinite(temp_p));
+  /* Schmidt and Sherwood numbers */
+  const cs_real_t prt = (mu_h / rho_h) / Dv;
+  const cs_real_t sherw = 2. + 0.55 * sqrt(re_p) * cbrt(prt);
 
   /* Latent heat of vaporisation at the droplet temperature (Kirchhoff) */
-  const cs_real_t lv = c.air.hv0 + (c.air.cp_v - c.air.cp_l) * temp_p;
+  t.lv = c.air.hv0 + (c.air.cp_v - c.air.cp_l) * t.temp_p;
 
   /* Vapor mass fractions at the surface and in the far field */
-  cs_real_t y_v_s = x_s_tl / (1. + x_s_tl);
-  cs_real_t y_v_far = x_c / (1.0 + x_c);
+  t.y_v_s = x_s_tl / (1. + x_s_tl);
+  const cs_real_t y_v_far = x_c / (1.0 + x_c);
 
   /* Spalding mass transfer number (Abramzon and Sirignano 1989) */
-  cs_real_t log_1_p_b_m = log((1.0 - y_v_far) / (1.0 - y_v_s));
+  const cs_real_t log_1_p_b_m = log((1.0 - y_v_far) / (1.0 - t.y_v_s));
 
   /* d^2 law, with a_p = d_p^2 */
-  cs_real_t k_p = 4. * rho_h * Dv * sherw / rho_l;
+  t.k_p = 4. * rho_h * Dv * sherw / rho_l;
 
-  cs_real_t a_p = cs_math_pow2(dia) - dt_part * k_p * log_1_p_b_m;
-  assert(isfinite(a_p));
+  t.a_p = cs_math_pow2(dia) - dt_part * t.k_p * log_1_p_b_m;
+  assert(isfinite(t.a_p));
 
-  /* Fully evaporated droplet */
+  return t;
+}
 
-  if (a_p <= 0.) {
-    /* Its water becomes condensable again for the other droplets */
-    if (vapour_budget != nullptr)
-      vapour_budget[cell_id] += mass_p * cs::max(pv.stat_weight(p_id), 0.);
+/*----------------------------------------------------------------------------*/
+/*!
+ * \brief Integrate the heat and mass transfer due to the evaporation or
+ *        condensation of a droplet of the cooling tower model (first order,
+ *        same formulas as _sde_i_ct in cs_lagr_sde_model.cpp).
+ *
+ * The condensation is bounded by the water vapour of the cell (if
+ * cond_factor is given): every condensing droplet of a cell receives the
+ * same fraction of its free growth, so that the result does not depend on
+ * the order in which droplets are integrated.
+ *
+ * \param[in]       c               cooling tower model context
+ * \param[in]       pv              particle view
+ * \param[in]       p_id            particle id
+ * \param[in]       dt_part         time step associated to the particle
+ * \param[in]       cond_factor     fraction of the free condensation allowed
+ *                                  per cell, or nullptr
+ * \param[in]       bulk_pass       integrate the bulk droplets (Eulerian
+ *                                  microphysics step) or the rain
+ */
+/*----------------------------------------------------------------------------*/
+
+CS_F_HOST_DEVICE inline void
+sde_ctwr(const ctwr_context   &c,
+         const particle_view  &pv,
+         cs_lnum_t             p_id,
+         cs_real_t             dt_part,
+         const cs_real_t      *cond_factor,
+         bool                  bulk_pass)
+{
+  /* Split between the two droplet populations (see _sde_i_ct) */
+
+  if (ctwr_is_bulk(c, pv, p_id) != bulk_pass)
+    return;
+
+  const cs_real_t lambda_h = c.air.lambda_h;
+  const cs_real_t rho_l = c.air.rho_l;
+  const cs_real_t p0 = c.p0;
+
+  const cs_lnum_t cell_id = pv.cell_id_prev(p_id);
+
+  const ctwr_transfer t = ctwr_free_transfer(c, pv, p_id, dt_part);
+
+  const cs_real_t nusselt = t.nusselt;
+  const cs_real_t k_p = t.k_p;
+  const cs_real_t lv = t.lv;
+  const cs_real_t y_v_s = t.y_v_s;
+  cs_real_t temp_p = t.temp_p;
+
+  /* Fully evaporated droplet; its water goes back to the vapour */
+
+  if (t.a_p <= 0.) {
     pv.diameter(p_id) = 0.;
     pv.mass(p_id) = 0.;
     pv.set_flag(p_id, CS_LAGR_PART_TO_DELETE);
     return;
   }
 
-  dia = sqrt(a_p);
-  assert(isfinite(dia));
+  const cs_real_t mass = pv.mass_prev(p_id);
 
+  cs_real_t dia = sqrt(t.a_p);
   cs_real_t new_mass = cs_math_pi * rho_l * cs_math_pow3(dia) / 6.;
 
-  /* Cap the condensation to the water vapour available in the cell */
+  /* Condensation bounded by the water vapour of the cell */
 
-  if (vapour_budget != nullptr) {
-
-    const cs_real_t w_p = cs::max(pv.stat_weight(p_id), 0.);
-
-    if (new_mass > mass) { /* condensation: draw from the cell */
-
-      const cs_real_t demand = (new_mass - mass) * w_p;
-
-      if (demand > vapour_budget[cell_id]) {
-        const cs_real_t avail = cs::max(vapour_budget[cell_id], 0.);
-        new_mass = (w_p > 0.) ? mass + avail / w_p : mass;
-        dia = cbrt(6. * new_mass / (cs_math_pi * rho_l));
-        vapour_budget[cell_id] = 0.;
-      }
-      else
-        vapour_budget[cell_id] -= demand;
-
-    }
-    else /* evaporation: give back to the cell */
-      vapour_budget[cell_id] += (mass - new_mass) * w_p;
-
+  if (cond_factor != nullptr && new_mass > mass) {
+    new_mass = mass + cond_factor[cell_id] * (new_mass - mass);
+    dia = cbrt(6. * new_mass / (cs_math_pi * rho_l));
   }
 
   assert(isfinite(dia));

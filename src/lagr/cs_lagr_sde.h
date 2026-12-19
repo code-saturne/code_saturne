@@ -134,6 +134,22 @@ struct ctwr_context {
 
 };
 
+/* Cooling tower droplet model: free mass transfer of a droplet over a time
+   step (built by cs::lagr::ctwr_free_transfer) */
+
+struct ctwr_transfer {
+
+  cs_real_t              temp_p;             /* droplet temperature */
+  cs_real_t              nusselt;            /* Nusselt number */
+  cs_real_t              k_p;                /* d^2 law coefficient */
+  cs_real_t              lv;                 /* latent heat */
+  cs_real_t              y_v_s;              /* vapour mass fraction at
+                                                the droplet surface */
+  cs_real_t              a_p;                /* squared diameter at the
+                                                end of the step */
+
+};
+
 } // namespace cs::lagr
 
 typedef cs::lagr::sde_context  cs_lagr_sde_context_t;

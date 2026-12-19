@@ -102,10 +102,11 @@
 static const cs_real_t  _c_stephan = 5.6703e-8;
 static const cs_real_t  _tkelvi = 273.15;
 
-/* Per-cell mass of water vapour still available for condensation on the
-   cooling tower droplets, in kg. Filled once per Lagrangian time step by
-   cs_lagr_sde_model_vapour_budget_init and consumed by _sde_i_ct. */
-static cs_real_t  *_vapour_budget = nullptr;
+/* Per-cell fraction of the free condensation allowed on the cooling tower
+   droplets, so that they do not take more water than the cell holds.
+   Set by cs_lagr_sde_model_condensation_factor_init before each droplet
+   integration pass and used by _sde_i_ct. */
+static cs_real_t  *_cond_factor = nullptr;
 
 /*----------------------------------------------------------------------------*/
 /*!
@@ -1578,7 +1579,7 @@ _sde_i_ct(cs_lagr_particle_set_t  &p_set,
 
   const cs::lagr::ctwr_context c = cs_lagr_sde_model_ctwr_context();
 
-  cs::lagr::sde_ctwr(c, p_set.view(), p_id, dt_part, _vapour_budget,
+  cs::lagr::sde_ctwr(c, p_set.view(), p_id, dt_part, _cond_factor,
                      bulk_pass);
 }
 
@@ -1657,13 +1658,22 @@ cs_lagr_sde_model(cs_lagr_particle_set_t  &p_set,
 
 /*----------------------------------------------------------------------------*/
 /*!
- * \brief Open the per-cell water vapour budget used by the cooling tower
- *        droplet model.
+ * \brief Compute the per-cell fraction of the free condensation allowed on
+ *        the droplets of the cooling tower model over a time step.
+ *
+ * The condensable water of a cell (vapour above saturation, plus the water
+ * given back by its evaporating droplets) is shared among its condensing
+ * droplets in proportion to their free growth.
+ *
+ * \param[in]  dt         time step
+ * \param[in]  bulk_pass  droplets of the bulk (Eulerian microphysics step)
+ *                        or rain
  */
 /*----------------------------------------------------------------------------*/
 
 void
-cs_lagr_sde_model_vapour_budget_init(void)
+cs_lagr_sde_model_condensation_factor_init(cs_real_t  dt,
+                                           bool       bulk_pass)
 {
   if (cs_glob_lagr_model->physical_model != CS_LAGR_PHYS_CTWR)
     return;
@@ -1680,8 +1690,8 @@ cs_lagr_sde_model_vapour_budget_init(void)
   const cs_mesh_quantities_t *mq = cs_glob_mesh_quantities;
   const cs_lnum_t n_cells = m->n_cells;
 
-  if (_vapour_budget == nullptr)
-    CS_MALLOC_HD(_vapour_budget, n_cells, cs_real_t, cs_alloc_mode);
+  if (_cond_factor == nullptr)
+    CS_MALLOC_HD(_cond_factor, n_cells, cs_real_t, cs_alloc_mode);
 
   const cs_real_t *qw = f_qw->val;
   const cs_real_t *crom = cs_glob_lagr_extra_module->cromf->val;
@@ -1707,6 +1717,10 @@ cs_lagr_sde_model_vapour_budget_init(void)
     cs_lagr_droplet_liquid_concentration(_m_l_bulk.data());
     m_l_bulk = _m_l_bulk.data();
   }
+
+  /* Available water (kg) and free condensation demand (kg) per cell */
+
+  cs_array<cs_real_t> avail(n_cells), demand(n_cells);
 
   for (cs_lnum_t c_id = 0; c_id < n_cells; c_id++) {
 
@@ -1735,20 +1749,58 @@ cs_lagr_sde_model_vapour_budget_init(void)
     if (m_l_bulk != nullptr)
       budget -= m_l_bulk[c_id] * mq->cell_vol[c_id];
 
-    _vapour_budget[c_id] = cs::max(budget, 0.);
+    avail[c_id] = cs::max(budget, 0.);
+    demand[c_id] = 0.;
   }
+
+  /* Free mass transfer of the droplets of this pass: evaporation gives
+     water back to the cell, condensation draws from it */
+
+  cs_lagr_particle_set_t &p_set = cs_lagr_get_particle_set_ref();
+  const cs::lagr::particle_view pv = p_set.view();
+  const cs::lagr::ctwr_context c = cs_lagr_sde_model_ctwr_context();
+  const cs_real_t rho_l = c.air.rho_l;
+
+  for (cs_lnum_t p_id = 0; p_id < p_set.n_particles; p_id++) {
+
+    if (   pv.flag(p_id, CS_LAGR_PART_TO_DELETE)
+        || pv.flag(p_id, CS_LAGR_PART_FIXED))
+      continue;
+
+    const cs_lnum_t c_id = pv.cell_id_prev(p_id);
+    if (   c_id < 0 || pv.cell_id(p_id) < 0
+        || cs::lagr::ctwr_is_bulk(c, pv, p_id) != bulk_pass)
+      continue;
+
+    const cs::lagr::ctwr_transfer t
+      = cs::lagr::ctwr_free_transfer(c, pv, p_id, dt);
+
+    const cs_real_t mass = pv.mass_prev(p_id);
+    const cs_real_t new_mass = (t.a_p > 0.) ?
+      cs_math_pi * rho_l * cs_math_pow3(sqrt(t.a_p)) / 6. : 0.;
+    const cs_real_t dm = (new_mass - mass) * cs::max(pv.stat_weight(p_id), 0.);
+
+    if (dm > 0.)
+      demand[c_id] += dm;
+    else
+      avail[c_id] -= dm;
+  }
+
+  for (cs_lnum_t c_id = 0; c_id < n_cells; c_id++)
+    _cond_factor[c_id] = (demand[c_id] > avail[c_id]) ?
+      avail[c_id] / demand[c_id] : 1.;
 }
 
 /*----------------------------------------------------------------------------*/
 /*!
- * \brief Release the per-cell water vapour budget.
+ * \brief Release the per-cell condensation factor.
  */
 /*----------------------------------------------------------------------------*/
 
 void
-cs_lagr_sde_model_vapour_budget_finalize(void)
+cs_lagr_sde_model_condensation_factor_finalize(void)
 {
-  CS_FREE(_vapour_budget);
+  CS_FREE(_cond_factor);
 }
 
 /*----------------------------------------------------------------------------*/
@@ -1780,7 +1832,7 @@ cs_lagr_droplet_bulk_microphysics(const cs_real_t  dt)
 
   /* Share of the condensable water of each cell, so that the droplets of a
      cell cannot take up more water than the cell holds. */
-  cs_lagr_sde_model_vapour_budget_init();
+  cs_lagr_sde_model_condensation_factor_init(dt, true);
 
   for (cs_lnum_t p_id = 0; p_id < p_set.n_particles; p_id++) {
 
@@ -1792,7 +1844,7 @@ cs_lagr_droplet_bulk_microphysics(const cs_real_t  dt)
     _sde_i_ct(p_set, p_id, dt, 1, true /* bulk droplets only */);
   }
 
-  cs_lagr_sde_model_vapour_budget_finalize();
+  cs_lagr_sde_model_condensation_factor_finalize();
 }
 
 /*----------------------------------------------------------------------------*/
@@ -1841,17 +1893,17 @@ cs_lagr_droplet_liquid_concentration(cs_real_t  m_l[])
 
 /*----------------------------------------------------------------------------*/
 /*!
- * \brief Return the water vapour budget per cell of the cooling tower
+ * \brief Return the per-cell condensation factor of the cooling tower
  *        droplet model (allocated in device-accessible memory), or nullptr.
  *
- * \return  pointer to the vapour budget, or nullptr
+ * \return  pointer to the condensation factor, or nullptr
  */
 /*----------------------------------------------------------------------------*/
 
 cs_real_t *
-cs_lagr_sde_model_vapour_budget(void)
+cs_lagr_sde_model_condensation_factor(void)
 {
-  return _vapour_budget;
+  return _cond_factor;
 }
 
 /*----------------------------------------------------------------------------*/

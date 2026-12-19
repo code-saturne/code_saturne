@@ -2866,15 +2866,16 @@ cs_lagr_solve_time_step(const int         itypfb[],
       cs_lagr_resuspension_init_deposited();
 
 
-    /* Open the per-cell water vapour budget shared by the cooling tower
-       droplets, so that condensation over the time step cannot draw more
-       water than each cell actually holds as vapour. */
-    cs_lagr_sde_model_vapour_budget_init();
+    /* Share of the condensable water of each cell among the condensing
+       cooling tower droplets, so that condensation over the time step
+       cannot draw more water than each cell holds. */
+    cs_lagr_sde_model_condensation_factor_init(cs_glob_lagr_time_step->dtp,
+                                               false);
 
     cs_lnum_t particle_range[2] = {0, p_set.n_particles};
     cs_lagr_integ_track_particles(vislen, particle_range, true);
 
-    cs_lagr_sde_model_vapour_budget_finalize();
+    cs_lagr_sde_model_condensation_factor_finalize();
 
     if (cs_glob_lagr_time_scheme->iilagr == CS_LAGR_TWOWAY_COUPLING) {
       _lagr_stage_timer stage("lagr_coupling_stage");
