@@ -160,7 +160,8 @@
   \var  cs_turb_rans_model_t::idirsm
         turbulent diffusion model for second moment closure
         - 0: scalar diffusivity (Shir model, default model)
-        - 1: tensorial diffusivity (Daly and Harlow model)
+        - 1: tensorial diffusivity (Daly and Harlow model, default for
+             CS_TURB_RIJ_EPSILON_BFH)
   \var  cs_turb_rans_model_t::igrhok
         Indicates if the term \f$\frac{2}{3}\grad \rho k\f$
         is taken into account in the velocity equation.
@@ -1302,6 +1303,11 @@ cs_turb_compute_constants(int phase_id)
       f_eps->set_key_double(k_turb_schmidt, 1.30);
   }
 
+  /* The BFH near-wall closure is calibrated with the Daly-Harlow diffusion
+     and C_s = 0.11 (may be overwritten in cs_user_parameters) */
+  if (cs_glob_turb_model->model == CS_TURB_RIJ_EPSILON_BFH)
+    cs_get_glob_turb_rans_model()->idirsm = 1;
+
   if (cs_glob_turb_model->model == CS_TURB_RIJ_OMEGA) {
     if (cs_glob_turb_rans_model->idirsm == 0)
       cs_turb_csrij = 0.6 * cs_turb_cmu;
@@ -1312,10 +1318,11 @@ cs_turb_compute_constants(int phase_id)
     if (cs_glob_turb_rans_model->idirsm == 0)
       cs_turb_csrij = 0.11;
     else {
-      if (cs::any_eq(cs_glob_turb_model->model,
-                     CS_TURB_RIJ_EPSILON_EBRSM,
-                     CS_TURB_RIJ_EPSILON_BFH,
-                     CS_TURB_LES_TAUSGS))
+      if (cs_glob_turb_model->model == CS_TURB_RIJ_EPSILON_BFH)
+        cs_turb_csrij = 0.11;
+      else if (cs::any_eq(cs_glob_turb_model->model,
+                          CS_TURB_RIJ_EPSILON_EBRSM,
+                          CS_TURB_LES_TAUSGS))
         cs_turb_csrij = 0.21;
       else
         cs_turb_csrij = 0.22;
