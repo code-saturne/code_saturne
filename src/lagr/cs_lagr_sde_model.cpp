@@ -1877,12 +1877,17 @@ cs_lagr_sde_model_ctwr_context(void)
 
   /* Absolute humidity of the carrier phase, and its value at saturation:
      cooling tower fields, or total and liquid water of the humid
-     atmosphere model */
+     atmosphere model. With the humid atmosphere, "ym_water" is the total
+     water, so the cooling tower "humidity" built from it includes the
+     liquid and must not be used. */
+
+  const bool humid_atmo
+    = (cs_glob_physical_model_flag[CS_ATMOSPHERIC] == CS_ATMO_HUMID);
 
   const cs_field_t *f_x   = cs_field_by_name_try("humidity");
   const cs_field_t *f_x_s = cs_field_by_name_try("x_s");
-  c.x = (f_x != nullptr) ? f_x->val : nullptr;
-  c.x_s = (f_x_s != nullptr) ? f_x_s->val : nullptr;
+  c.x = (f_x != nullptr && !humid_atmo) ? f_x->val : nullptr;
+  c.x_s = (f_x_s != nullptr && !humid_atmo) ? f_x_s->val : nullptr;
   c.qw = nullptr;
   c.ql = nullptr;
   c.tc = nullptr;
