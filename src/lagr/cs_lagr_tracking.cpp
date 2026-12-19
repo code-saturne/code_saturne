@@ -2107,18 +2107,15 @@ _boundary_treatment(cs_lagr_particle_set_t    &p_set,
 
   /* Anelastic rebound */
   /* Specular rebound reached by the virtual partner after a non-zero
-     displacement: the stochastic particle has not crossed the face and must
-     not be reflected; it sees the rebound when it reaches the face itself
-     (wall sync step). With a zero displacement, the particle lies on the
-     face and leaves the domain: it is reflected below. */
+     displacement: a specular face does not change the cell, so the
+     stochastic particle is integrated over the whole remaining time and
+     then tracked from its start position, and it is reflected when it
+     crosses the face itself. With a zero displacement, the particle lies on
+     the face and leaves the domain: it is reflected below. */
   else if (vp_rebound_only) {
 
     particle_state = CS_LAGR_PART_TO_SYNC;
 
-    cs_real_t *cell_cen = fvq->cell_cen[cell_id];
-    for (int k = 0; k < 3; k++)
-      p_info->start_coords[k] =   intersect_pt[k]
-                                + bc_epsilon * (cell_cen[k] - intersect_pt[k]);
   }
 
   else if (b_type == CS_LAGR_REBOUND ) {
@@ -3193,6 +3190,14 @@ _local_propagation(cs_lagr_particle_set_t         &p_set,
         vp_specular_rebound = (   (   b_type == CS_LAGR_REBOUND
                                    || b_type == CS_LAGR_SYM)
                                && rel_disp_intersect > 0.);
+
+        /* A specular face does not change the cell: the whole remaining
+           time is spent in it. Stopping the integration at the face would
+           leave the stochastic particle short of it, the virtual partner
+           then reaching the face again after an ever smaller fraction of
+           the remaining time, until the loop limit. */
+        if (vp_specular_rebound)
+          dt_part = remain_time * cs_glob_lagr_time_step->dtp;
       }
 
       particle_state
@@ -3417,6 +3422,15 @@ _local_propagation(cs_lagr_particle_set_t         &p_set,
           p_set.remaining_integ_time(p_id) = -1.;
           p_info->tracking_step_id = CS_LAGR_TRACK_STEP_STOCHASTIC_FINAL;
         }
+      }
+      else if (vp_specular_rebound) {
+        /* The whole remaining time has been integrated: track the stochastic
+           particle to its final position, rebounds included */
+        save_old_cell_id = p_set.cell_id_prev(p_id);
+        p_set.current_to_previous(p_id);
+        p_set.remaining_integ_time(p_id) = -1.;
+        p_info->tracking_step_id = CS_LAGR_TRACK_STEP_STOCHASTIC_FINAL;
+        sum_t_intersect = 0.;
       }
       else if (specific_face_interaction) {
         /* If we track the deterministic virtual partner and there is a rebound
@@ -6429,11 +6443,9 @@ _cw_propagate_particle(const _cw_context_t            &cw,
         tc.exit_zone[p_id] = tc.b_face_zone_id[face_id];
       }
       else if (vp_specular_rebound) {
-        /* No interaction of the stochastic particle itself */
-        for (int k = 0; k < 3; k++)
-          prev_location[k] =   intersect_pt[k]
-                             + bc_epsilon * (  tc.cell_cen[cell_id][k]
-                                             - intersect_pt[k]);
+        /* No interaction of the stochastic particle itself; the whole
+           remaining time is spent in the cell (see _local_propagation) */
+        dt_part = remain_time * dtp;
       }
       else
         _specular_rebound(tc, pv, p_id, p_info, b_type, cell_id,
@@ -6551,6 +6563,13 @@ _cw_propagate_particle(const _cw_context_t            &cw,
           pv.remaining_integ_time(p_id) = -1.;
           p_info->tracking_step_id = CS_LAGR_TRACK_STEP_STOCHASTIC_FINAL;
         }
+      }
+      else if (vp_specular_rebound) {
+        save_old_cell_id = pv.cell_id_prev(p_id);
+        _cw_current_to_previous(cw, pv, p_id);
+        pv.remaining_integ_time(p_id) = -1.;
+        p_info->tracking_step_id = CS_LAGR_TRACK_STEP_STOCHASTIC_FINAL;
+        sum_t_intersect = 0.;
       }
       else if (specific_face_interaction) {
         if (p_info->state == CS_LAGR_PART_TO_SYNC)
