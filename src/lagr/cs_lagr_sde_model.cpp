@@ -1830,6 +1830,19 @@ cs_lagr_droplet_bulk_microphysics(const cs_real_t  dt)
 
   cs_lagr_particle_set_t &p_set = cs_lagr_get_particle_set_ref();
 
+  /* The bulk droplets are integrated from their latest state, which is the
+     beginning of the current time step. With the global integration scheme,
+     their previous values still hold the state at the beginning of the last
+     Lagrangian step (temperature seen, cell), the cell-wise scheme having
+     updated them along the trajectory. */
+
+  for (cs_lnum_t p_id = 0; p_id < p_set.n_particles; p_id++) {
+    if (   !p_set.flag(p_id, CS_LAGR_PART_TO_DELETE)
+        && p_set.cell_id(p_id) > -1
+        && _is_bulk_droplet(p_set.diameter(p_id)))
+      p_set.current_to_previous(p_id);
+  }
+
   /* Share of the condensable water of each cell, so that the droplets of a
      cell cannot take up more water than the cell holds. */
   cs_lagr_sde_model_condensation_factor_init(dt, true);
