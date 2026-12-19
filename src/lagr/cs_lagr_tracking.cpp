@@ -1132,7 +1132,15 @@ _integ_particle_quantities(const cs_lagr_sde_context_t     &sde_ctx,
   cs_lagr_extra_module_t *extra = cs_get_lagr_extra_module();
   cs_real_t dtp = cs_glob_lagr_time_step->dtp;
 
+  /* With the global scheme, a particle injected during the time step is
+     integrated over the part of the step it spends in the domain */
+  if (cs_glob_lagr_time_scheme->cell_wise_integ == 0)
+    dt_part = cs::lagr::time_in_step(p_set.view(), p_id, dt_part);
+
   assert(dt_part >= 0.);
+
+  if (dt_part <= 1.e-12 * dtp)
+    return;
 
   /* test whether a correction step should occur when using second order scheme
    * no correction if a specific treatment as occured at a face during the
@@ -1143,10 +1151,7 @@ _integ_particle_quantities(const cs_lagr_sde_context_t     &sde_ctx,
                && p_set.attr_lnum(p_id, CS_LAGR_REBOUND_ID) == 0)))
     return;
 
-  if (    !p_set.flag(p_id, CS_LAGR_PART_FIXED)
-      &&  (  p_set.residence_time(p_id)
-                  > 1.e-12 * dtp
-           || cs_glob_lagr_time_scheme->cell_wise_integ == 1)) {
+  if (!p_set.flag(p_id, CS_LAGR_PART_FIXED)) {
 
     /* if imposed motion no correction of the velocities */
     if (!(   nor == 2
@@ -4808,8 +4813,9 @@ _sde_ctwr_dispatch(cs_dispatch_context            &ctx,
   /* Fixed particles are not integrated */
 
   ctx.parallel_for(n_particles, [=] CS_F_HOST_DEVICE (cs_lnum_t p_id) {
-    if (!pv.flag(p_id, CS_LAGR_PART_FIXED))
-      cs::lagr::sde_ctwr(*cc, pv, p_id, dtp, cond_factor, false);
+    const cs_real_t dt_p = cs::lagr::time_in_step(pv, p_id, dtp);
+    if (!pv.flag(p_id, CS_LAGR_PART_FIXED) && dt_p > 1.e-12 * dtp)
+      cs::lagr::sde_ctwr(*cc, pv, p_id, dt_p, cond_factor, false);
   });
   ctx.wait();
 
@@ -4937,7 +4943,10 @@ _integ_sde_dispatch(const cs_lagr_car_context_t  &car_ctx,
     /* Deposition model: near-wall sub-model on host (see
        _sde_vels_pos_time_integ_depot, interface at y+ = 100) */
 
-    const bool integrate = (pv.residence_time(p_id) > 1.e-12 * dtp);
+    /* Part of the time step spent in the domain (a particle injected
+       during the step is only integrated over that part) */
+    const cs_real_t dt_p = cs::lagr::time_in_step(pv, p_id, dtp);
+    const bool integrate = (dt_p > 1.e-12 * dtp);
 
     if (host_flag != nullptr && integrate) {
       const cs_lnum_t face_id = pv.attr_lnum(p_id, CS_LAGR_NEIGHBOR_FACE_ID);
@@ -5007,12 +5016,11 @@ _integ_sde_dispatch(const cs_lagr_car_context_t  &car_ctx,
     cs_real_t force_p[3] = {0., 0., 0.};
     cs::lagr::car_force(*c_car, pv, p_id, force_p);
 
-    /* Integration of the SDEs (particles injected during this time step
-       have a zero residence time and are integrated at the next one) */
+    /* Integration of the SDEs */
 
     if (integrate) {
       cs_real_t coords[3], vel[3], vel_seen[3];
-      cs::lagr::sde_vels_pos_1st_order(*c_sde, pv, p_id, dtp, 1,
+      cs::lagr::sde_vels_pos_1st_order(*c_sde, pv, p_id, dt_p, 1,
                                        taup, tlag, piil, bx, vagaus,
                                        br_gaus, force_p, beta,
                                        false, /* is_virtual */
@@ -5033,21 +5041,21 @@ _integ_sde_dispatch(const cs_lagr_car_context_t  &car_ctx,
         cs_real_t xi[3];
         for (int i = 0; i < 3; i++)
           xi[i] = cs_random_stream_normal(&rs);
-        cs::lagr::sde_molecular_diffusion(*c_sde, pv, p_id, dtp, xi);
+        cs::lagr::sde_molecular_diffusion(*c_sde, pv, p_id, dt_p, xi);
       }
-    }
 
-    /* Temperature seen (thermal model), for all particles as in
-       _integ_particle_quantities */
+      /* Temperature seen (thermal model), as in _integ_particle_quantities */
 
-    if (c_sde->solve_temperature_seen)
-      cs::lagr::sde_temperature_seen(*c_sde, pv, p_id, dtp);
+      if (c_sde->solve_temperature_seen)
+        cs::lagr::sde_temperature_seen(*c_sde, pv, p_id, dt_p);
 
-    /* Particle temperature, diameter and mass (thermal model) */
+      /* Particle temperature, diameter and mass (thermal model) */
 
-    if (c_sde->solve_temperature || c_sde->solve_diameter || c_sde->solve_mass) {
-      if (! cs::lagr::sde_thermal_model(*c_sde, pv, p_id, dtp, tempct[0]))
-        cs::atomic::fetch_add(n_temp_err, (cs_lnum_t)1);
+      if (   c_sde->solve_temperature || c_sde->solve_diameter
+          || c_sde->solve_mass) {
+        if (! cs::lagr::sde_thermal_model(*c_sde, pv, p_id, dt_p, tempct[0]))
+          cs::atomic::fetch_add(n_temp_err, (cs_lnum_t)1);
+      }
     }
 
     /* Save particle characteristics for the SDEs of user variables */

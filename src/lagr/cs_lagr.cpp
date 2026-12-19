@@ -2445,8 +2445,13 @@ cs_lagr_solve_time_step(const int         itypfb[],
         = p_set.attr_lnum(p_id, CS_LAGR_REBOUND_ID);
       if (rebound_id >= 0)
         p_set.attr_lnum( p_id, CS_LAGR_REBOUND_ID) = rebound_id + 1;
+      /* A particle injected during the time step (continuous injection)
+         has a negative residence time -r dtp: it only spends the fraction
+         1 - r of the step in the domain */
       if (cs_glob_lagr_time_scheme->cell_wise_integ == 1)
-        p_set.remaining_integ_time(p_id) = 1.;
+        p_set.remaining_integ_time(p_id)
+          = cs::max(1. + cs::min(p_set.residence_time(p_id), 0.)
+                         / cs_glob_lagr_time_step->dtp, 0.);
     }
 
     /* Compute the Lagrangian time */

@@ -497,6 +497,29 @@ namespace cs::lagr {
 
 /*----------------------------------------------------------------------------*/
 /*!
+ * \brief Part of the time step spent in the domain by a particle.
+ *
+ * A particle injected during the time step (continuous injection) has a
+ * negative residence time -r dtp and only spends (1 - r) dtp in the domain.
+ *
+ * \param[in]  pv    particle view
+ * \param[in]  p_id  particle id
+ * \param[in]  dtp   time step
+ *
+ * \return  time spent in the domain during the step
+ */
+/*----------------------------------------------------------------------------*/
+
+CS_F_HOST_DEVICE inline cs_real_t
+time_in_step(const particle_view  &pv,
+             cs_lnum_t             p_id,
+             cs_real_t             dtp)
+{
+  return cs::max(dtp + cs::min(pv.residence_time(p_id), 0.), 0.);
+}
+
+/*----------------------------------------------------------------------------*/
+/*!
  * \brief Integrate the temperature seen by a particle (first order, same
  *        formulas as _sde_i_temp_seen in cs_lagr_sde_model.cpp).
  *

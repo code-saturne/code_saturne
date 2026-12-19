@@ -1772,8 +1772,12 @@ cs_lagr_sde_model_condensation_factor_init(cs_real_t  dt,
         || cs::lagr::ctwr_is_bulk(c, pv, p_id) != bulk_pass)
       continue;
 
+    const cs_real_t dt_p = cs::lagr::time_in_step(pv, p_id, dt);
+    if (dt_p <= 1.e-12 * dt)
+      continue;
+
     const cs::lagr::ctwr_transfer t
-      = cs::lagr::ctwr_free_transfer(c, pv, p_id, dt);
+      = cs::lagr::ctwr_free_transfer(c, pv, p_id, dt_p);
 
     const cs_real_t mass = pv.mass_prev(p_id);
     const cs_real_t new_mass = (t.a_p > 0.) ?
