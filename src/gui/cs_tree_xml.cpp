@@ -96,8 +96,8 @@ typedef struct {
   bool          have_attrs;     /*!< have attributes for tags */
   bool          first;          /*!< first node (descriptor) */
 
-  cs_tree_node_t  *node;        /*!< current node */
-  cs_tree_node_t  *parent;      /*!< parent node */
+  cs::tree::node  *node;        /*!< current node */
+  cs::tree::node  *parent;      /*!< parent node */
 
 } cs_xml_t;
 
@@ -127,7 +127,7 @@ _handle_element(cs_xml_t    *doc,
 {
   if (is_attr) {
     assert(doc->node != nullptr);
-    cs_tree_node_set_tag(doc->node, name, value);
+    doc->node->set_tag(name, value);
   }
   else {
     if (doc->node == nullptr) {
@@ -136,9 +136,7 @@ _handle_element(cs_xml_t    *doc,
           doc->parent = doc->parent->parent;
         doc->first = false;
       }
-      doc->node = cs_tree_add_child_str(doc->parent,
-                                        name,
-                                        value);
+      doc->node = doc->parent->add_child_str(name, value);
     }
     else if (doc->parent == nullptr) {
       /* We choose here to place the top (descriptor) and associated
@@ -146,13 +144,13 @@ _handle_element(cs_xml_t    *doc,
          its sub-nodes will be raised one level so as to be merged in
          the input tree */
       doc->parent = doc->node;
-      doc->node = cs_tree_add_child_str(doc->node, name, value);
+      doc->node = doc->node->add_child_str(name, value);
     }
     else {
       if (name != nullptr)
-        cs_tree_node_set_name(doc->node, name);
+        doc->node->set_name(name);
       if (value != nullptr)
-        cs_tree_node_set_value_str(doc->node, value);
+        doc->node->set_value_str(value);
     }
   }
 
@@ -714,7 +712,7 @@ _strip_comments(char    *buf,
 /*----------------------------------------------------------------------------*/
 
 void
-cs_tree_xml_read(cs_tree_node_t  *r,
+cs_tree_xml_read(cs::tree::node  *r,
                  const char       path[])
 {
   /* Read buffer */
@@ -770,7 +768,7 @@ cs_tree_xml_read(cs_tree_node_t  *r,
   CS_FREE(doc);
 
 #if 0 && defined(DEBUG) && !defined(NDEBUG)
-  cs_tree_dump(CS_LOG_DEFAULT, 0, r);
+  r->dump(CS_LOG_DEFAULT, 0);
 #endif
 }
 

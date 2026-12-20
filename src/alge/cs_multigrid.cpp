@@ -4711,8 +4711,8 @@ cs_multigrid_create(cs_multigrid_type_t   mg_type,
   CS_MALLOC(mg, 1, cs_multigrid_t);
 
   if (config == nullptr) {
-    mg->_config = cs_tree_node_create("type");
-    cs_tree_node_set_value_str(mg->_config, _multigrid_type_kname[mg_type]);
+    mg->_config = new cs::tree::node("type");
+    mg->_config->set_value_str(_multigrid_type_kname[mg_type]);
     mg->config = mg->_config;
   }
   else
@@ -4871,7 +4871,8 @@ cs_multigrid_destroy(void  **context)
       cs_multigrid_destroy((void **)(&(mg->lv_mg[i])));
   }
 
-  cs_tree_node_free(&(mg->_config));
+  delete mg->_config;
+  mg->_config = nullptr;
 
   CS_FREE(mg);
   *context = (void *)mg;

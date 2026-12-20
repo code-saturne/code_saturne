@@ -263,7 +263,7 @@ _run(void)
   cs_timer_stats_define_defaults();
 
   if (cs_glob_tree == nullptr)
-    cs_glob_tree = cs_tree_node_create(nullptr);
+    cs_glob_tree = new cs::tree::node(nullptr);
 
   cs_gui_parallel_io();
   if (cs_glob_n_ranks > 1)
@@ -688,7 +688,8 @@ _run(void)
 
   /* Free parameters tree info */
 
-  cs_tree_node_free(&cs_glob_tree);
+  delete cs_glob_tree;
+  cs_glob_tree = nullptr;
 
   /* CPU times and memory management finalization */
 

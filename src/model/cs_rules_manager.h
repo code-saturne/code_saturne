@@ -68,7 +68,7 @@ public:
   )
   {
     /* Create tree */
-    rules_tree_ = cs_tree_node_create("");
+    rules_tree_ = new cs::tree::node("");
 
     /* Build path */
     char rules_path[1024];
@@ -97,8 +97,8 @@ public:
 
   ~cs_rules_manager()
   {
-    if (rules_tree_ != nullptr)
-      cs_tree_node_free(&rules_tree_);
+    delete rules_tree_;
+    rules_tree_ = nullptr;
   }
 
 protected:

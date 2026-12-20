@@ -56,451 +56,626 @@
  * Type definitions
  *============================================================================*/
 
-typedef struct _cs_tree_node_t  cs_tree_node_t;
+namespace cs::tree {
 
-struct _cs_tree_node_t {
+class node {
 
-  char       *name;   /* name of the node */
-  char       *desc;   /* null or short description/help about this node */
-  int         flag;   /* metadata used to specify the node behavior */
+public:
 
-  void       *value;  /* value related to this node. Cast on-the-fly */
-  int         size;   /* size > 1 if it is an array */
+  /* Member variables
+     ---------------- */
+
+  char  *name;   /* name of the node */
+  char  *desc;   /* null or short description/help about this node */
+  int    flag;   /* metadata used to specify the node behavior */
+
+  void  *value;  /* value related to this node. Cast on-the-fly */
+  int    size;   /* size > 1 if it is an array */
 
   /* Pointers to other nodes to allow an easy navigation among the tree */
 
-  cs_tree_node_t  *parent;    /* Pointer to the parent node or null if root */
-  cs_tree_node_t  *children;  /* Pointer to the first child or null */
-  cs_tree_node_t  *prev;      /* Pointer to a previous node sharing the same
-                                 parent or null if this is the first child */
-  cs_tree_node_t  *next;      /* Pointer to a next node sharing the same parent
-                                 or null if there is no next node */
+  node  *parent;    /* Pointer to the parent node or null if root */
+  node  *children;  /* Pointer to the first child or null */
+  node  *prev;      /* Pointer to a previous node sharing the same
+                       parent or null if this is the first child */
+  node  *next;      /* Pointer to a next node sharing the same parent
+                       or null if there is no next node */
+
+private:
+
+  /* Prevent use of some non-relevant operators */
+  void * operator new[] (size_t);
+
+public:
+
+  /* Custom new and delete operators
+     ------------------------------- */
+
+  void *
+  operator new
+  (
+    std::size_t  size,
+    const char  *file_name   = CS_CALLER_FILE(),
+    const int    line_number = CS_CALLER_LINE()
+  );
+
+  void
+  operator delete(void *ptr);
+
+  void
+  operator delete
+  (
+    void        *ptr,
+    const char  *file_name,
+    const int    line_number
+  );
+
+  /* Constructors and destructor
+     --------------------------- */
+
+  node(const char *name = nullptr);
+
+  ~node();
+
+  /* Prevent copy and assignment */
+
+  node(const node &) = delete;
+  node &operator=(const node &) = delete;
+
+  /* Public member functions
+     ----------------------- */
+
+  void
+  dump
+  (
+    cs_log_t  log = CS_LOG_DEFAULT,
+    int       depth = 0
+  ) const;
+
+  int
+  get_sub_count
+  (
+    const char *sub_path
+  ) const;
+
+  int
+  get_sub_count_simple
+  (
+    const char *sub_name
+  ) const;
+
+  node *
+  find_node
+  (
+    const char *sub_path
+  );
+
+  const node *
+  find_node
+  (
+    const char *sub_path
+  ) const;
+
+  node *
+  get_node
+  (
+    const char *path
+  );
+
+  const node *
+  get_node
+  (
+    const char *path
+  ) const;
+
+  int
+  get_node_count
+  (
+    const char *path
+  ) const;
+
+  void
+  set_name
+  (
+    const char *name
+  );
+
+  node *
+  get_child
+  (
+    const char *name
+  );
+
+  const node *
+  get_child
+  (
+    const char *name
+  ) const;
+
+  node *
+  get_next_of_name();
+
+  const node *
+  get_next_of_name() const;
+
+  const char *
+  get_tag
+  (
+    const char *tag
+  );
+
+  void
+  set_tag
+  (
+    const char *tag,
+    const char *tag_str
+  );
+
+  const char *
+  get_value_str();
+
+  void
+  set_value_str
+  (
+    const char *val
+  );
+
+  const bool *
+  get_values_bool();
+
+  void
+  set_values_bool
+  (
+    int         n,
+    const bool *val
+  );
+
+  void
+  set_value_bool
+  (
+    bool val
+  )
+  {
+    set_values_bool(1, &val);
+  }
+
+  const int *
+  get_values_int();
+
+  void
+  set_values_int
+  (
+    int         n,
+    const int  *val
+  );
+
+  void
+  set_value_int
+  (
+    int val
+  )
+  {
+    set_values_int(1, &val);
+  }
+
+  const cs_real_t *
+  get_values_real();
+
+  void
+  set_values_real
+  (
+    int              n,
+    const cs_real_t *val
+  );
+
+  void
+  set_value_real
+  (
+    cs_real_t val
+  )
+  {
+    set_values_real(1, &val);
+  }
+
+  const char *
+  get_child_value_str
+  (
+    const char *child_name
+  );
+
+  const bool *
+  get_child_values_bool
+  (
+    const char *child_name
+  );
+
+  const int *
+  get_child_values_int
+  (
+    const char *child_name
+  );
+
+  const cs_real_t *
+  get_child_values_real
+  (
+    const char *child_name
+  );
+
+  node *
+  get_sibling_with_tag
+  (
+    const char *tag,
+    const char *tag_value
+  );
+
+  node *
+  add_node
+  (
+    const char *path
+  );
+
+  node *
+  get_node_with_tag
+  (
+    const char *path,
+    const char *tag,
+    const char *tag_value
+  )
+  {
+    node *_node = this->get_node(path);
+    if (_node != nullptr)
+      _node = _node->get_sibling_with_tag(tag, tag_value);
+
+    return _node;
+  }
+
+  node *
+  get_or_add_node
+  (
+    const char *path
+  );
+
+  node *
+  add_child
+  (
+    const char *name
+  );
+
+  node *
+  add_child_str
+  (
+    const char *child_name,
+    const char *val_str
+  )
+  {
+    node *child = this->add_child(child_name);
+    child->set_value_str(val_str);
+
+    return child;
+  }
+
+  node *
+  add_child_bool
+  (
+    const char *child_name,
+    bool        val
+  )
+  {
+    node *child = this->add_child(child_name);
+    child->set_value_bool(val);
+
+    return child;
+  }
+
+  node *
+  add_child_int
+  (
+    const char *child_name,
+    int         val
+  )
+  {
+    node *child = this->add_child(child_name);
+    child->set_value_int(val);
+
+    return child;
+  }
+
+  node *
+  add_child_real
+  (
+    const char *child_name,
+    cs_real_t   val
+  )
+  {
+    node *child = this->add_child(child_name);
+    child->set_value_real(val);
+
+    return child;
+  }
+
+  node *
+  add_sibling
+  (
+    const char *name
+  );
+
+  node *
+  find_node_simple
+  (
+    const char *name
+  );
+
+  const node *
+  find_node_simple
+  (
+    const char *name
+  ) const;
+
+  int
+  get_sub_node_count
+  (
+    const char *sub_path
+  ) const
+  {
+    return get_sub_count(sub_path);
+  }
+
+  int
+  get_sub_node_count_simple
+  (
+    const char *sub_name
+  ) const
+  {
+    return get_sub_count_simple(sub_name);
+  }
 
 };
+
+} /* namespace cs::tree */
+
+using cs_tree_node_t = cs::tree::node;
 
 /*============================================================================
  * Public function prototypes
  *============================================================================*/
 
-/*----------------------------------------------------------------------------*/
-/*
- * \brief  Create an empty node.
- *
- * Only the name is assigned if given
- *
- * \param[in]  name  name of the node, or null
- *
- * \return  pointer to a new allocated cs_tree_node_t structure
- */
-/*----------------------------------------------------------------------------*/
-
-cs_tree_node_t *
-cs_tree_node_create(const char  *name);
-
-/*----------------------------------------------------------------------------*/
-/*
- * \brief  Free a branch in a tree starting from a node.
- *
- *  If the node is the root of the tree, the whole tree is freed.
- *
- * \param[in, out]  pnode  pointer to a pointer to a cs_tree_node_t to free
- */
-/*----------------------------------------------------------------------------*/
-
-void
-cs_tree_node_free(cs_tree_node_t  **pnode);
-
-/*----------------------------------------------------------------------------*/
-/*
- * \brief  Name or rename a node.
- *
- * \param[in, out]  node    pointer to a cs_tree_node_t to modify
- * \param[in]       name    name to set
- */
-/*----------------------------------------------------------------------------*/
-
-void
-cs_tree_node_set_name(cs_tree_node_t  *node,
-                      const char      *name);
+namespace cs::tree {
 
 /*----------------------------------------------------------------------------*/
 /*
  * \brief  Return a child node with a given name.
-*
- * The child node must be located directly under the given node (i.e. it is
- * a child, not a grand-child or beyond).
  *
- * This function is similar to \ref cs_tree_get_node, but is simpler
- * (albeit more restricted in scope) and may be faster in cases where
- * one level of the tree is searched at a time.
+ * Safe to call with a null node pointer (returns null).
  *
- * In case of multiple children sharing the given name, the first such node
- * is returned.
- *
- * \param[in]  node  pointer to the given node
+ * \param[in]  node  pointer to the given node, or null
  * \param[in]  name  name of child node
  *
- * \return string value associated to tag if found, or null
+ * \return child node if found, or null
  */
 /*----------------------------------------------------------------------------*/
 
-cs_tree_node_t *
-cs_tree_node_get_child(cs_tree_node_t  *node,
-                       const char      *name);
+inline node *
+get_child(node        *node,
+          const char  *name)
+{
+  return (node != nullptr) ? node->get_child(name) : nullptr;
+}
+
+inline const node *
+get_child(const node  *node,
+          const char  *name)
+{
+  return (node != nullptr) ? node->get_child(name) : nullptr;
+}
 
 /*----------------------------------------------------------------------------*/
 /*
  * \brief  Return the next sibling node with the same name (type)
  *         as a given node.
  *
- * The first node of a series is obtained using \ref cs_tree_get_node.
+ * Safe to call with a null node pointer (returns null).
  *
- * \param[in]  node  pointer to the starting node
+ * \param[in]  node  pointer to the starting node, or null
  *
  * \return pointer to next sibling node with same name, or null
  */
 /*----------------------------------------------------------------------------*/
 
-cs_tree_node_t *
-cs_tree_node_get_next_of_name(cs_tree_node_t  *node);
+inline node *
+get_next_of_name(node *node)
+{
+  return (node != nullptr) ? node->get_next_of_name() : nullptr;
+}
+
+inline const node *
+get_next_of_name(const node *node)
+{
+  return (node != nullptr) ? node->get_next_of_name() : nullptr;
+}
 
 /*----------------------------------------------------------------------------*/
 /*
  * \brief  Search for a child node (used as a tag) with a given name,
  *         and return its associated string value.
  *
- * The child node must be located directly under the given node (i.e. it is
- * a child, not a grand-child or beyond).
+ * Safe to call with a null node pointer (returns null).
  *
- * If the child "tag" node does not exist, a null pointer is returned.
- *
- * The CS_TREE_NODE_TAG flag is set for child nodes accessed by this function.
- * It is currently only relevant for possible mapping to XML.
- *
- * \param[in]  node  pointer to the given node
+ * \param[in]  node  pointer to the given node, or null
  * \param[in]  tag   name of child node used as tag
  *
  * \return string value associated to tag if found, or null
  */
 /*----------------------------------------------------------------------------*/
 
-const char *
-cs_tree_node_get_tag(cs_tree_node_t  *node,
-                     const char      *tag);
-
-/*----------------------------------------------------------------------------*/
-/*
- * \brief  Assign a tag to a given node.
- *
- * A tag is simply a string-valued child node.
- *
- * The CS_TREE_NODE_TAG flag is also set for this child.
- * It is currently only relevant for possible mapping to XML.
- *
- * \param[in, out]  node     pointer to the given node
- * \param[in]       tag      name of child node used as tag
- * \param[in]       tag_str  character string to be copied to tag
- */
-/*----------------------------------------------------------------------------*/
-
-void
-cs_tree_node_set_tag(cs_tree_node_t  *node,
-                     const char      *tag,
-                     const char      *tag_str);
+inline const char *
+get_tag(node        *node,
+        const char  *tag)
+{
+  return (node != nullptr) ? node->get_tag(tag) : nullptr;
+}
 
 /*----------------------------------------------------------------------------*/
 /*
  * \brief  Return a character string value associated to a node if present.
  *
- * If the node was never accessed before and the value type was not defined,
- * it is set to CS_TREE_NODE_CHAR. If it was previously converted to
- * a different type, an error is returned.
+ * Safe to call with a null node pointer (returns null).
  *
- * \param[in]  node  pointer to a cs_tree_node_t to access, or null
+ * \param[in]  node  pointer to a node to access, or null
  *
  * \return  associated string, or null
  */
 /*----------------------------------------------------------------------------*/
 
-const char *
-cs_tree_node_get_value_str(cs_tree_node_t  *node);
-
-/*----------------------------------------------------------------------------*/
-/*
- * \brief  Assign a character string value to a node.
- *
- * The assigned value is copied to the node.
- *
- * \param[in, out]  node  pointer to a cs_tree_node_t to modify
- * \param[in]       val   pointer to character string
- */
-/*----------------------------------------------------------------------------*/
-
-void
-cs_tree_node_set_value_str(cs_tree_node_t  *node,
-                           const char      *val);
+inline const char *
+get_value_str(node *node)
+{
+  return (node != nullptr) ? node->get_value_str() : nullptr;
+}
 
 /*----------------------------------------------------------------------------*/
 /*
  * \brief  Return array of boolean values associated to a node if present.
  *
- * If the value type was not defined, or defined as a string, values are
- * converted and the type flag set to CS_TREE_NODE_BOOL. If it was previously
- * accessed (and converted) using  a different type, an error is returned.
+ * Safe to call with a null node pointer (returns null).
  *
- * The following strings (case-independent) are converted to "true":
- *   "true", "yes", "on", "1".
- * All other strings are converted to "false".
- *
- * \param[in]  node  pointer to a cs_tree_node_t to access, or null
+ * \param[in]  node  pointer to a node to access, or null
  *
  * \return  pointer to associated values, or null
  */
 /*----------------------------------------------------------------------------*/
 
-const bool *
-cs_tree_node_get_values_bool(cs_tree_node_t  *node);
-
-/*----------------------------------------------------------------------------*/
-/*
- * \brief  Assign an array of boolean values to node.
- *
- * The assigned array is copied to the node.
- *
- * \param[in, out]  node  pointer to a cs_tree_node_t to modify
- * \param[in]       n     number of elements in val
- * \param[in]       val   array of boolean
- */
-/*----------------------------------------------------------------------------*/
-
-void
-cs_tree_node_set_values_bool(cs_tree_node_t  *node,
-                             int              n,
-                             const bool      *val);
-
-/*----------------------------------------------------------------------------*/
-/*
- * \brief  Assign a single boolean value to a node.
- *
- * \param[in, out]  node  pointer to a cs_tree_node_t to modify
- * \param[in]       val   boolean value to assign
- */
-/*----------------------------------------------------------------------------*/
-
-inline void
-cs_tree_node_set_value_bool(cs_tree_node_t  *node,
-                            bool             val)
+inline const bool *
+get_values_bool(node *node)
 {
-  cs_tree_node_set_values_bool(node, 1, &val);
+  return (node != nullptr) ? node->get_values_bool() : nullptr;
 }
 
 /*----------------------------------------------------------------------------*/
 /*
  * \brief  Return an array of integer values associated to a node if present.
  *
- * If the value type was not defined, or defined as a string, values are
- * converted and the type flag set to CS_TREE_NODE_INT. If it was previously
- * accessed (and converted) using  a different type, an error is returned.
+ * Safe to call with a null node pointer (returns null).
  *
- * A value may also be defined by the name of a notebook parameter,
- * whose value must then be an integer.
- *
- * \param[in]  node  pointer to a cs_tree_node_t to access, or null
+ * \param[in]  node  pointer to a node to access, or null
  *
  * \return  pointer to associated array, or null
  */
 /*----------------------------------------------------------------------------*/
 
-const int *
-cs_tree_node_get_values_int(cs_tree_node_t  *node);
-
-/*----------------------------------------------------------------------------*/
-/*
- * \brief  Assign an array of integer values to a node.
- *
- * The array values are copied to the node.
- *
- * \param[in, out]  node  pointer to a cs_tree_node_t to modify
- * \param[in]       n     number of elements in val
- * \param[in]       val   array of integers
- */
-/*----------------------------------------------------------------------------*/
-
-void
-cs_tree_node_set_values_int(cs_tree_node_t  *node,
-                            int              n,
-                            const int       *val);
-
-/*----------------------------------------------------------------------------*/
-/*
- * \brief  Assign a single integer value to a node.
- *
- * \param[in, out]  node  pointer to a cs_tree_node_t to modify
- * \param[in]       val   integer value to assign
- */
-/*----------------------------------------------------------------------------*/
-
-inline void
-cs_tree_node_set_value_int(cs_tree_node_t  *node,
-                           int              val)
+inline const int *
+get_values_int(node *node)
 {
-  cs_tree_node_set_values_int(node, 1, &val);
+  return (node != nullptr) ? node->get_values_int() : nullptr;
 }
 
 /*----------------------------------------------------------------------------*/
 /*
  * \brief  Return an array of real values associated to a node if present.
  *
- * If the value type was not defined, or defined as a string, values are
- * converted and the type flag set to CS_TREE_NODE_REAL. If it was previously
- * accessed (and converted) using  a different type, an error is returned.
+ * Safe to call with a null node pointer (returns null).
  *
- * A value may also be defined by the name of a notebook parameter.
- *
- * \param[in]  node  pointer to a cs_tree_node_t to access, or null
+ * \param[in]  node  pointer to a node to access, or null
  *
  * \return  pointer to associated array, or null
  */
 /*----------------------------------------------------------------------------*/
 
-const cs_real_t *
-cs_tree_node_get_values_real(cs_tree_node_t  *node);
-
-/*----------------------------------------------------------------------------*/
-/*
- * \brief  Assign an array of real values to a node.
- *
- * The array values are copied to the node.
- *
- * \param[in, out]  node  pointer to a cs_tree_node_t to modify
- * \param[in]       n     number of elements in val
- * \param[in]       val   array of real values
- */
-/*----------------------------------------------------------------------------*/
-
-void
-cs_tree_node_set_values_real(cs_tree_node_t   *node,
-                             int               n,
-                             const cs_real_t  *val);
-
-/*----------------------------------------------------------------------------*/
-/*
- * \brief  Assign a single real value to a node.
- *
- * \param[in, out]  node  pointer to a cs_tree_node_t to modify
- * \param[in]       val   real value to assign
- */
-/*----------------------------------------------------------------------------*/
-
-inline void
-cs_tree_node_set_value_real(cs_tree_node_t  *node,
-                            cs_real_t        val)
+inline const cs_real_t *
+get_values_real(node *node)
 {
-  cs_tree_node_set_values_real(node, 1, &val);
+  return (node != nullptr) ? node->get_values_real() : nullptr;
 }
 
 /*----------------------------------------------------------------------------*/
 /*
  * \brief  Return a string value associated to a child node if present.
  *
- * The behavior is similar to that of \ref cs_tree_node_get_value_str.
-
- * \param[in]  node        pointer to a cs_tree_node_t to access, or null
+ * Safe to call with a null node pointer (returns null).
+ *
+ * \param[in]  node        pointer to a node to access, or null
  * \param[in]  child_name  name of child node
  *
  * \return  pointer to associated values, or null
  */
 /*----------------------------------------------------------------------------*/
 
-const char *
-cs_tree_node_get_child_value_str(cs_tree_node_t  *node,
-                                 const char      *child_name);
+inline const char *
+get_child_value_str(node        *node,
+                    const char  *child_name)
+{
+  return (node != nullptr) ? node->get_child_value_str(child_name) : nullptr;
+}
 
 /*----------------------------------------------------------------------------*/
 /*
  * \brief  Return array of boolean values associated to a child node if present.
  *
- * The behavior is similar to that of \ref cs_tree_node_get_values_bool.
+ * Safe to call with a null node pointer (returns null).
  *
- * \param[in]  node        pointer to a cs_tree_node_t to access, or null
+ * \param[in]  node        pointer to a node to access, or null
  * \param[in]  child_name  name of child node
  *
  * \return  pointer to associated values, or null
  */
 /*----------------------------------------------------------------------------*/
 
-const bool *
-cs_tree_node_get_child_values_bool(cs_tree_node_t  *node,
-                                   const char      *child_name);
+inline const bool *
+get_child_values_bool(node        *node,
+                      const char  *child_name)
+{
+  return (node != nullptr) ? node->get_child_values_bool(child_name)
+                           : nullptr;
+}
 
 /*----------------------------------------------------------------------------*/
 /*
  * \brief  Return an array of integer values associated to a child node
  *         if present.
  *
- * The behavior is similar to that of \ref cs_tree_node_get_values_int.
+ * Safe to call with a null node pointer (returns null).
  *
- * \param[in]  node        pointer to a cs_tree_node_t to access, or null
+ * \param[in]  node        pointer to a node to access, or null
  * \param[in]  child_name  name of child node
  *
  * \return  pointer to associated array, or null
  */
 /*----------------------------------------------------------------------------*/
 
-const int *
-cs_tree_node_get_child_values_int(cs_tree_node_t  *node,
-                                  const char      *child_name);
+inline const int *
+get_child_values_int(node        *node,
+                     const char  *child_name)
+{
+  return (node != nullptr) ? node->get_child_values_int(child_name) : nullptr;
+}
 
 /*----------------------------------------------------------------------------*/
 /*
  * \brief  Return an array of real values associated to a child node if present.
  *
- * The behavior is similar to that of \ref cs_tree_node_get_values_real.
+ * Safe to call with a null node pointer (returns null).
  *
- * \param[in]  node        pointer to a cs_tree_node_t to access, or null
+ * \param[in]  node        pointer to a node to access, or null
  * \param[in]  child_name  name of child node
  *
  * \return  pointer to associated array, or null
  */
 /*----------------------------------------------------------------------------*/
 
-const cs_real_t *
-cs_tree_node_get_child_values_real(cs_tree_node_t  *node,
-                                   const char      *child_name);
+inline const cs_real_t *
+get_child_values_real(node        *node,
+                      const char  *child_name)
+{
+  return (node != nullptr) ? node->get_child_values_real(child_name) : nullptr;
+}
 
 /*----------------------------------------------------------------------------*/
 /*
  * \brief  Retrieve the pointer to a node with a child having a given
  *         (character string) tag value.
  *
- * This node is searched for among siblings of a given node sharing the
- * same path (i.e. the same name).
+ * Safe to call with a null node pointer (returns null).
  *
- * Using the following example tree:
- *
- * /
- *   section1
- *   section2
- *     entry
- *       label
- *         (value = a)
- *     entry
- *       label
- *         (value = b)
- *
- * Using \ref cs_tree_get_node(node, "section2/entry") will return
- * the first node with path "section2/entry" (which has a child named
- * "label" with value a).
- *
- * Using \ref cs_tree_node_get_sibling_with_tag(node, "label", "a") from that
- * node will return the same node, while
- * \ref cs_tree_node_get_sibling_with_tag(node, "label", "b") will return
- * the second "section2/entry" node.
- *
- * This function can be called from any sibling (not necessarily the
- * first).
- *
- * \param[in]  node       pointer to the starting node
+ * \param[in]  node       pointer to the starting node, or null
  * \param[in]  tag        name of the required "tag" child
  * \param[in]  tag_value  value of the required "tag" child
  *
@@ -508,34 +683,29 @@ cs_tree_node_get_child_values_real(cs_tree_node_t  *node,
  */
 /*----------------------------------------------------------------------------*/
 
-cs_tree_node_t *
-cs_tree_node_get_sibling_with_tag(cs_tree_node_t  *node,
-                                  const char      *tag,
-                                  const char      *tag_value);
-
-/*----------------------------------------------------------------------------*/
-/*
- * \brief  Dump a cs_tree_node_t structure.
- *
- * \param[in]  log    indicate which log file to use
- * \param[in]  depth  shift to apply when printing
- * \param[in]  node   pointer to a cs_tree_node_t to dump
- */
-/*----------------------------------------------------------------------------*/
-
-void
-cs_tree_node_dump(cs_log_t                log,
-                  int                     depth,
-                  const cs_tree_node_t   *node);
+inline node *
+get_sibling_with_tag(node        *node,
+                     const char  *tag,
+                     const char  *tag_value)
+{
+  return (node != nullptr) ? node->get_sibling_with_tag(tag, tag_value)
+                           : nullptr;
+}
 
 /*----------------------------------------------------------------------------*/
 /*
  * \brief  Add a node to a tree.
  *
- * This node is located at "path" from the given node, with the path
- * separator indicated by a "/".
+ * \param[in, out]  node  pointer to the node where we start searching
+ * \param[in]       path  string describing the path access
  *
- * Exits on error if a node already exists on this path.
+ * \return  pointer to the new node
+ */
+/*----------------------------------------------------------------------------*/
+/*
+ * \brief  Add a node to a tree.
+ *
+ * Safe to call with a null node pointer (returns null).
  *
  * \param[in, out]  node  pointer to the node where we start searching
  * \param[in]       path  string describing the path access
@@ -544,19 +714,18 @@ cs_tree_node_dump(cs_log_t                log,
  */
 /*----------------------------------------------------------------------------*/
 
-cs_tree_node_t *
-cs_tree_add_node(cs_tree_node_t  *node,
-                 const char      *path);
+inline node *
+add_node(node        *node,
+         const char  *path)
+{
+  return (node != nullptr) ? node->add_node(path) : nullptr;
+}
 
 /*----------------------------------------------------------------------------*/
 /*
  * \brief  Retrieve the pointer to a node matching a given path.
  *
- * This node is located at "path" from the given node, with the path
- * separator indicated by a "/".
- *
- * In case of multiple nodes sharing the given path, the first such node
- * is returned.
+ * Safe to call with a null node pointer (returns null).
  *
  * \param[in]  node  pointer to the node where we start searching
  * \param[in]  path  string describing the path access
@@ -565,13 +734,25 @@ cs_tree_add_node(cs_tree_node_t  *node,
  */
 /*----------------------------------------------------------------------------*/
 
-cs_tree_node_t *
-cs_tree_get_node(cs_tree_node_t   *node,
-                 const char       *path);
+inline node *
+get_node(node        *node,
+         const char  *path)
+{
+  return (node != nullptr) ? node->get_node(path) : nullptr;
+}
+
+inline const node *
+get_node(const node  *node,
+         const char  *path)
+{
+  return (node != nullptr) ? node->get_node(path) : nullptr;
+}
 
 /*----------------------------------------------------------------------------*/
 /*
  * \brief  Count number of nodes sharing a given path.
+ *
+ * Safe to call with a null node pointer (returns 0).
  *
  * \param[in]  node  pointer to the node where we start searching
  * \param[in]  path  string describing the path access
@@ -580,17 +761,19 @@ cs_tree_get_node(cs_tree_node_t   *node,
  */
 /*----------------------------------------------------------------------------*/
 
-int
-cs_tree_get_node_count(cs_tree_node_t  *node,
-                       const char      *path);
+inline int
+get_node_count(const node  *node,
+               const char  *path)
+{
+  return (node != nullptr) ? node->get_node_count(path) : 0;
+}
 
 /*----------------------------------------------------------------------------*/
 /*
  * \brief  Retrieve the pointer to a node with a child having a given
  *         (character string) tag value.
  *
- * This node is located at "path" from the given node, with the path
- * separator indicated by a "/".
+ * Safe to call with a null node pointer (returns null).
  *
  * \param[in]  node       pointer to the node where we start searching
  * \param[in]  path       string describing the path access
@@ -601,28 +784,22 @@ cs_tree_get_node_count(cs_tree_node_t  *node,
  */
 /*----------------------------------------------------------------------------*/
 
-inline cs_tree_node_t *
-cs_tree_get_node_with_tag(cs_tree_node_t   *node,
-                          const char       *path,
-                          const char       *tag,
-                          const char       *tag_value)
+inline node *
+get_node_with_tag(node        *node,
+                  const char  *path,
+                  const char  *tag,
+                  const char  *tag_value)
 {
-  cs_tree_node_t *_node = cs_tree_get_node(node, path);
-  if (_node != NULL)
-    _node = cs_tree_node_get_sibling_with_tag(_node, tag, tag_value);
-
-  return _node;
+  return (node != nullptr)
+    ? node->get_node_with_tag(path, tag, tag_value)
+    : nullptr;
 }
 
 /*----------------------------------------------------------------------------*/
 /*
  * \brief  Retrieve the pointer to a node, adding it if not present.
  *
- * This node is located at "path" from the given node, with the path
- * separator indicated by a "/".
- *
- * In case of multiple nodes sharing the given path, the first such node
- * is returned.
+ * Safe to call with a null node pointer (returns null).
  *
  * \param[in]  node  pointer to the node where we start searching
  * \param[in]  path  string describing the path access
@@ -631,15 +808,11 @@ cs_tree_get_node_with_tag(cs_tree_node_t   *node,
  */
 /*----------------------------------------------------------------------------*/
 
-inline cs_tree_node_t *
-cs_tree_get_or_add_node(cs_tree_node_t   *node,
-                        const char       *path)
+inline node *
+get_or_add_node(node        *node,
+                const char  *path)
 {
-  cs_tree_node_t  *_node = cs_tree_get_node(node, path);
-  if (_node == NULL)
-    node = cs_tree_add_node(_node, path);
-
-  return _node;
+  return (node != nullptr) ? node->get_or_add_node(path) : nullptr;
 }
 
 /*----------------------------------------------------------------------------*/
@@ -653,39 +826,47 @@ cs_tree_get_or_add_node(cs_tree_node_t   *node,
  */
 /*----------------------------------------------------------------------------*/
 
-cs_tree_node_t *
-cs_tree_add_child(cs_tree_node_t  *parent,
-                  const char      *name);
+inline node *
+add_child(node        *parent,
+          const char  *name)
+{
+  if (parent == nullptr) {
+    node *n = new node(name);
+    n->parent = nullptr;
+    n->prev = n->next = nullptr;
+    return n;
+  }
+  return parent->add_child(name);
+}
 
 /*----------------------------------------------------------------------------*/
 /*
  * \brief  Create and add a string-valued node in a tree below the given node.
  *
- * This node has a string value set to val_str.
+ * Safe to call with a null node pointer (returns null).
  *
  * \param[in, out]  parent   pointer to the parent node
  * \param[in]       name     name of the node to add
  * \param[in]       val_str  value to assign
  *
- * \return a pointer to the new node in the tree structure
+ * \return pointer to the new node in the tree structure
  */
 /*----------------------------------------------------------------------------*/
 
-inline cs_tree_node_t *
-cs_tree_add_child_str(cs_tree_node_t  *parent,
-                      const char      *name,
-                      const char      *val_str)
+inline node *
+add_child_str(node        *parent,
+              const char  *name,
+              const char  *val_str)
 {
-  cs_tree_node_t  *child = cs_tree_add_child(parent, name);
-  cs_tree_node_set_value_str(child, val_str);
-
-  return child;
+  return (parent != nullptr) ? parent->add_child_str(name, val_str) : nullptr;
 }
 
 /*----------------------------------------------------------------------------*/
 /*
  * \brief  Create and add a boolean-valued node in a tree below the given node.
  *
+ * Safe to call with a null node pointer (returns null).
+ *
  * \param[in, out]  parent  pointer to the parent node
  * \param[in]       name    name of the node to add
  * \param[in]       val     value to assign
@@ -694,44 +875,41 @@ cs_tree_add_child_str(cs_tree_node_t  *parent,
  */
 /*----------------------------------------------------------------------------*/
 
-inline cs_tree_node_t *
-cs_tree_add_child_bool(cs_tree_node_t  *parent,
-                       const char      *name,
-                       bool             val)
+inline node *
+add_child_bool(node        *parent,
+               const char  *name,
+               bool         val)
 {
-  cs_tree_node_t  *child = cs_tree_add_child(parent, name);
-  cs_tree_node_set_values_bool(child, 1, &val);
-
-  return child;
+  return (parent != nullptr) ? parent->add_child_bool(name, val) : nullptr;
 }
 
 /*----------------------------------------------------------------------------*/
 /*
  * \brief  Create and add an integer-valued node in a tree below the given node.
  *
+ * Safe to call with a null node pointer (returns null).
+ *
  * \param[in, out]  parent  pointer to the parent node
  * \param[in]       name    name of the node to add
- * \param[in]       val     value to assign
  *
  * \return  pointer to the new node in the tree structure
  */
 /*----------------------------------------------------------------------------*/
 
-inline cs_tree_node_t *
-cs_tree_add_child_int(cs_tree_node_t  *parent,
-                      const char      *name,
-                      int              val)
+inline node *
+add_child_int(node        *parent,
+              const char  *name,
+              int          val)
 {
-  cs_tree_node_t  *child = cs_tree_add_child(parent, name);
-  cs_tree_node_set_values_int(child, 1, &val);
-
-  return child;
+  return (parent != nullptr) ? parent->add_child_int(name, val) : nullptr;
 }
 
 /*----------------------------------------------------------------------------*/
 /*
  * \brief  Create and add an real-valued node in a tree below the given node.
  *
+ * Safe to call with a null node pointer (returns null).
+ *
  * \param[in, out]  parent  pointer to the parent node
  * \param[in]       name    name of the node to add
  * \param[in]       val     value to assign
@@ -740,20 +918,17 @@ cs_tree_add_child_int(cs_tree_node_t  *parent,
  */
 /*----------------------------------------------------------------------------*/
 
-inline cs_tree_node_t *
-cs_tree_add_child_real(cs_tree_node_t  *parent,
-                       const char      *name,
-                       cs_real_t        val)
+inline node *
+add_child_real(node        *parent,
+               const char  *name,
+               cs_real_t    val)
 {
-  cs_tree_node_t  *child = cs_tree_add_child(parent, name);
-  cs_tree_node_set_values_real(child, 1, &val);
-
-  return child;
+  return (parent != nullptr) ? parent->add_child_real(name, val) : nullptr;
 }
 
 /*----------------------------------------------------------------------------*/
 /*
- * \brief  Create and add a node in a tree at the right of the given  node.
+ * \brief  Create and add a node in a tree at the right of the given node.
  *
  * \param[in, out]  sibling  pointer to the sibling node to handle
  * \param[in]       name     name of the node to add
@@ -762,19 +937,24 @@ cs_tree_add_child_real(cs_tree_node_t  *parent,
  */
 /*----------------------------------------------------------------------------*/
 
-cs_tree_node_t *
-cs_tree_add_sibling(cs_tree_node_t  *sibling,
-                    const char      *name);
+inline node *
+add_sibling(node        *sibling,
+            const char  *name)
+{
+  if (sibling == nullptr) {
+    node *n = new node(name);
+    n->parent = nullptr;
+    n->prev = n->next = nullptr;
+    return n;
+  }
+  return sibling->add_sibling(name);
+}
 
 /*----------------------------------------------------------------------------*/
 /*
  * \brief  Retrieve the pointer to a node matching a given sub-path.
  *
- * This node is located at "path" from the given node or one of its
- * descendants, with the path separator indicated by a "/".
- *
- * In case of multiple nodes sharing the given path, the first such node
- * is returned, using a depth-first search.
+ * Safe to call with a null node pointer (returns null).
  *
  * \param[in]  root      pointer to the root node where we start searching
  * \param[in]  sub_path  string describing the path access
@@ -783,20 +963,25 @@ cs_tree_add_sibling(cs_tree_node_t  *sibling,
  */
 /*----------------------------------------------------------------------------*/
 
-cs_tree_node_t *
-cs_tree_find_node(cs_tree_node_t  *root,
-                  const char      *sub_path);
+inline node *
+find_node(node        *root,
+          const char  *sub_path)
+{
+  return (root != nullptr) ? root->find_node(sub_path) : nullptr;
+}
+
+inline const node *
+find_node(const node  *root,
+          const char  *sub_path)
+{
+  return (root != nullptr) ? root->find_node(sub_path) : nullptr;
+}
 
 /*----------------------------------------------------------------------------*/
 /*
  * \brief  Retrieve the pointer to the next node matching a given sub-path
  *         and following a given node in a depth-first order.
  *
- * This node is located at "path" from the given node or one of its
- * descendants, with the path separator indicated by a "/".
- *
- * If current is null, this function behaves as \ref cs_tree_find_node.
- *
  * \param[in]  root      pointer to the root node where we start searching
  * \param[in]  current   pointer to the current node
  * \param[in]  sub_path  string describing the path access
@@ -805,63 +990,61 @@ cs_tree_find_node(cs_tree_node_t  *root,
  */
 /*----------------------------------------------------------------------------*/
 
-cs_tree_node_t *
-cs_tree_find_node_next(cs_tree_node_t  *root,
-                       cs_tree_node_t  *current,
-                       const char      *sub_path);
+node *
+find_node_next(node        *root,
+               node        *current,
+               const char  *sub_path);
 
 /*----------------------------------------------------------------------------*/
 /*
  * \brief  Retrieve the pointer to a node's descendants matching a given name.
  *
- * This function is similar to \ref cs_tree_find_node,
- * but is simpler (as it assumes a simple name instead of a more general path)
- * and should thus be faster.
- *
- * In case of multiple nodes sharing the given path, the first such node
- * is returned, using a depth-first search.
+ * Safe to call with a null node pointer (returns null).
  *
  * \param[in]  root  pointer to the root node where we start searching
- * \param[in]  name      node name searched for
+ * \param[in]  name  node name searched for
  *
  * \return  pointer to the first matching node, or null if not found
  */
 /*----------------------------------------------------------------------------*/
 
-cs_tree_node_t *
-cs_tree_find_node_simple(cs_tree_node_t  *root,
-                         const char      *name);
+inline node *
+find_node_simple(node        *root,
+                 const char  *name)
+{
+  return (root != nullptr) ? root->find_node_simple(name) : nullptr;
+}
+
+inline const node *
+find_node_simple(const node  *root,
+                 const char  *name)
+{
+  return (root != nullptr) ? root->find_node_simple(name) : nullptr;
+}
 
 /*----------------------------------------------------------------------------*/
 /*
  * \brief  Retrieve the pointer to the next node with a given name
  *         and following a given node in a depth-first order.
  *
- * This function is similar to \ref cs_tree_find_node_next,
- * but is simpler (as it assumes a simple name instead of a more general path)
- * and should thus be faster.
- *
- * If current is null, this function behaves as \ref cs_tree_find_node.
- *
- * \param[in]  root      pointer to the root node where we start searching
- * \param[in]  current   pointer to the current node
- * \param[in]  name      node name searched for
+ * \param[in]  root     pointer to the root node where we start searching
+ * \param[in]  current  pointer to the current node
+ * \param[in]  name     node name searched for
  *
  * \return  pointer to the next matching node, or null if not found
  */
 /*----------------------------------------------------------------------------*/
 
-cs_tree_node_t *
-cs_tree_find_node_next_simple(cs_tree_node_t  *root,
-                              cs_tree_node_t  *current,
-                              const char      *name);
+node *
+find_node_next_simple(node        *root,
+                      node        *current,
+                      const char  *name);
 
 /*----------------------------------------------------------------------------*/
 /*
  * \brief  Count a node's descendants matching a given sub-path.
  *
- * These nodes are located at "path" from the given node or one of its
- * descendants, with the path separator indicated by a "/".
+ * Safe to call with a null node pointer (returns 0).
  *
  * \param[in]  root      pointer to the root node where we start searching
  * \param[in]  sub_path  string describing the path access
@@ -870,43 +1053,374 @@ cs_tree_find_node_next_simple(cs_tree_node_t  *root,
  */
 /*----------------------------------------------------------------------------*/
 
-int
-cs_tree_get_sub_node_count(cs_tree_node_t  *root,
-                           const char      *sub_path);
+inline int
+get_sub_node_count(const node  *root,
+                   const char  *sub_path)
+{
+  return (root != nullptr) ? root->get_sub_node_count(sub_path) : 0;
+}
 
 /*----------------------------------------------------------------------------*/
 /*
- * \brief  Count a node's descendants with a given name
+ * \brief  Count a node's descendants with a given name.
  *
- * This function is similar to \ref cs_tree_get_sub_node_count,
- * but is simpler (as it assumes a simple name instead of a more general path)
- * and should thus be faster.
+ * Safe to call with a null node pointer (returns 0).
  *
- * \param[in]  root      pointer to the root node where we start searching
- * \param[in]  name      node name searched for
+ * \param[in]  root  pointer to the root node where we start searching
+ * \param[in]  name  node name searched for
  *
  * \return  number of matching nodes
  */
 /*----------------------------------------------------------------------------*/
 
-int
-cs_tree_get_sub_node_count_simple(cs_tree_node_t  *root,
-                                  const char      *name);
+inline int
+get_sub_node_count_simple(const node  *root,
+                          const char  *name)
+{
+  return (root != nullptr) ? root->get_sub_node_count_simple(name) : 0;
+}
 
-/*----------------------------------------------------------------------------*/
-/*
- * \brief  Dump a cs_tree_node_t structure starting from a given node
- *
- * \param[in] log    indicate which log file to use
- * \param[in] depth  starting depth in the tree
- * \param[in] node   pointer to a cs_tree_node_t to dump
- */
-/*----------------------------------------------------------------------------*/
+} /* namespace cs::tree */
 
-void
-cs_tree_dump(cs_log_t                log,
-             int                     depth,
-             const cs_tree_node_t   *node);
+/*============================================================================
+ * Legacy compatibility wrappers
+ *============================================================================*/
+
+[[deprecated("Use new cs::tree::node instead")]]
+inline cs::tree::node *
+cs_tree_node_create(const char *name)
+{
+  return new cs::tree::node(name);
+}
+
+[[deprecated("Use delete instead")]]
+inline void
+cs_tree_node_free(cs::tree::node **pnode)
+{
+  if (pnode != nullptr && *pnode != nullptr) {
+    delete *pnode;
+    *pnode = nullptr;
+  }
+}
+
+[[deprecated("Use node->set_name(name) instead")]]
+inline void
+cs_tree_node_set_name(cs::tree::node  *node,
+                      const char      *name)
+{
+  if (node != nullptr)
+    node->set_name(name);
+}
+
+inline cs::tree::node *
+cs_tree_node_get_child(cs::tree::node  *node,
+                       const char      *name)
+{
+  return cs::tree::get_child(node, name);
+}
+
+inline const cs::tree::node *
+cs_tree_node_get_child(const cs::tree::node  *node,
+                       const char            *name)
+{
+  return cs::tree::get_child(node, name);
+}
+
+inline cs::tree::node *
+cs_tree_node_get_next_of_name(cs::tree::node *node)
+{
+  return cs::tree::get_next_of_name(node);
+}
+
+inline const cs::tree::node *
+cs_tree_node_get_next_of_name(const cs::tree::node *node)
+{
+  return cs::tree::get_next_of_name(node);
+}
+
+inline const char *
+cs_tree_node_get_tag(cs::tree::node  *node,
+                     const char      *tag)
+{
+  return cs::tree::get_tag(node, tag);
+}
+
+[[deprecated("Use node->set_tag(tag, tag_str) instead")]]
+inline void
+cs_tree_node_set_tag(cs::tree::node  *node,
+                     const char      *tag,
+                     const char      *tag_str)
+{
+  if (node != nullptr)
+    node->set_tag(tag, tag_str);
+}
+
+inline const char *
+cs_tree_node_get_value_str(cs::tree::node *node)
+{
+  return cs::tree::get_value_str(node);
+}
+
+[[deprecated("Use node->set_value_str(val) instead")]]
+inline void
+cs_tree_node_set_value_str(cs::tree::node  *node,
+                           const char      *val)
+{
+  if (node != nullptr)
+    node->set_value_str(val);
+}
+
+inline const bool *
+cs_tree_node_get_values_bool(cs::tree::node *node)
+{
+  return cs::tree::get_values_bool(node);
+}
+
+[[deprecated("Use node->set_values_bool(n, val) instead")]]
+inline void
+cs_tree_node_set_values_bool(cs::tree::node  *node,
+                             int              n,
+                             const bool      *val)
+{
+  if (node != nullptr)
+    node->set_values_bool(n, val);
+}
+
+[[deprecated("Use node->set_value_bool(val) instead")]]
+inline void
+cs_tree_node_set_value_bool(cs::tree::node  *node,
+                            bool             val)
+{
+  if (node != nullptr)
+    node->set_value_bool(val);
+}
+
+inline const int *
+cs_tree_node_get_values_int(cs::tree::node *node)
+{
+  return cs::tree::get_values_int(node);
+}
+
+[[deprecated("Use node->set_values_int(n, val) instead")]]
+inline void
+cs_tree_node_set_values_int(cs::tree::node  *node,
+                            int              n,
+                            const int       *val)
+{
+  if (node != nullptr)
+    node->set_values_int(n, val);
+}
+
+[[deprecated("Use node->set_value_int(val) instead")]]
+inline void
+cs_tree_node_set_value_int(cs::tree::node  *node,
+                           int              val)
+{
+  if (node != nullptr)
+    node->set_value_int(val);
+}
+
+inline const cs_real_t *
+cs_tree_node_get_values_real(cs::tree::node *node)
+{
+  return cs::tree::get_values_real(node);
+}
+
+[[deprecated("Use node->set_values_real(n, val) instead")]]
+inline void
+cs_tree_node_set_values_real(cs::tree::node   *node,
+                             int               n,
+                             const cs_real_t  *val)
+{
+  if (node != nullptr)
+    node->set_values_real(n, val);
+}
+
+[[deprecated("Use node->set_value_real(val) instead")]]
+inline void
+cs_tree_node_set_value_real(cs::tree::node  *node,
+                            cs_real_t        val)
+{
+  if (node != nullptr)
+    node->set_value_real(val);
+}
+
+inline const char *
+cs_tree_node_get_child_value_str(cs::tree::node  *node,
+                                 const char      *child_name)
+{
+  return cs::tree::get_child_value_str(node, child_name);
+}
+
+inline const bool *
+cs_tree_node_get_child_values_bool(cs::tree::node  *node,
+                                   const char      *child_name)
+{
+  return cs::tree::get_child_values_bool(node, child_name);
+}
+
+inline const int *
+cs_tree_node_get_child_values_int(cs::tree::node  *node,
+                                  const char      *child_name)
+{
+  return cs::tree::get_child_values_int(node, child_name);
+}
+
+inline const cs_real_t *
+cs_tree_node_get_child_values_real(cs::tree::node  *node,
+                                   const char      *child_name)
+{
+  return cs::tree::get_child_values_real(node, child_name);
+}
+
+inline cs::tree::node *
+cs_tree_node_get_sibling_with_tag(cs::tree::node  *node,
+                                  const char      *tag,
+                                  const char      *tag_value)
+{
+  return cs::tree::get_sibling_with_tag(node, tag, tag_value);
+}
+
+inline cs::tree::node *
+cs_tree_add_node(cs::tree::node  *node,
+                 const char      *path)
+{
+  return cs::tree::add_node(node, path);
+}
+
+inline cs::tree::node *
+cs_tree_get_node(cs::tree::node  *node,
+                 const char      *path)
+{
+  return cs::tree::get_node(node, path);
+}
+
+inline const cs::tree::node *
+cs_tree_get_node(const cs::tree::node  *node,
+                 const char            *path)
+{
+  return cs::tree::get_node(node, path);
+}
+
+inline int
+cs_tree_get_node_count(const cs::tree::node  *node,
+                       const char            *path)
+{
+  return cs::tree::get_node_count(node, path);
+}
+
+inline cs::tree::node *
+cs_tree_get_node_with_tag(cs::tree::node  *node,
+                          const char      *path,
+                          const char      *tag,
+                          const char      *tag_value)
+{
+  return cs::tree::get_node_with_tag(node, path, tag, tag_value);
+}
+
+inline cs::tree::node *
+cs_tree_get_or_add_node(cs::tree::node  *node,
+                        const char      *path)
+{
+  return cs::tree::get_or_add_node(node, path);
+}
+
+inline cs::tree::node *
+cs_tree_add_child(cs::tree::node  *parent,
+                  const char      *name)
+{
+  return cs::tree::add_child(parent, name);
+}
+
+inline cs::tree::node *
+cs_tree_add_child_str(cs::tree::node  *parent,
+                      const char      *name,
+                      const char      *val_str)
+{
+  return cs::tree::add_child_str(parent, name, val_str);
+}
+
+inline cs::tree::node *
+cs_tree_add_child_bool(cs::tree::node  *parent,
+                       const char      *name,
+                       bool             val)
+{
+  return cs::tree::add_child_bool(parent, name, val);
+}
+
+inline cs::tree::node *
+cs_tree_add_child_int(cs::tree::node  *parent,
+                      const char      *name,
+                      int              val)
+{
+  return cs::tree::add_child_int(parent, name, val);
+}
+
+inline cs::tree::node *
+cs_tree_add_child_real(cs::tree::node  *parent,
+                       const char      *name,
+                       cs_real_t        val)
+{
+  return cs::tree::add_child_real(parent, name, val);
+}
+
+inline cs::tree::node *
+cs_tree_add_sibling(cs::tree::node  *sibling,
+                    const char      *name)
+{
+  return cs::tree::add_sibling(sibling, name);
+}
+
+inline cs::tree::node *
+cs_tree_find_node(cs::tree::node  *root,
+                  const char      *sub_path)
+{
+  return cs::tree::find_node(root, sub_path);
+}
+
+inline const cs::tree::node *
+cs_tree_find_node(const cs::tree::node  *root,
+                  const char            *sub_path)
+{
+  return cs::tree::find_node(root, sub_path);
+}
+
+inline cs::tree::node *
+cs_tree_find_node_next(cs::tree::node  *root,
+                       cs::tree::node  *current,
+                       const char      *sub_path)
+{
+  return cs::tree::find_node_next(root, current, sub_path);
+}
+
+inline cs::tree::node *
+cs_tree_find_node_simple(cs::tree::node  *root,
+                         const char      *name)
+{
+  return cs::tree::find_node_simple(root, name);
+}
+
+inline cs::tree::node *
+cs_tree_find_node_next_simple(cs::tree::node  *root,
+                              cs::tree::node  *current,
+                              const char      *name)
+{
+  return cs::tree::find_node_next_simple(root, current, name);
+}
+
+inline int
+cs_tree_get_sub_node_count(const cs::tree::node  *root,
+                           const char            *sub_path)
+{
+  return cs::tree::get_sub_node_count(root, sub_path);
+}
+
+inline int
+cs_tree_get_sub_node_count_simple(const cs::tree::node  *root,
+                                  const char            *name)
+{
+  return cs::tree::get_sub_node_count_simple(root, name);
+}
 
 /*----------------------------------------------------------------------------*/
 

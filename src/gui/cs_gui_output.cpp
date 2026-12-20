@@ -372,7 +372,7 @@ _get_profile_child_str(cs_tree_node_t  *tn,
   if (name == nullptr) {
     cs_base_warn(__FILE__, __LINE__);
     bft_printf(_("Incorrect setup tree definition for the following node:\n"));
-    cs_tree_dump(CS_LOG_DEFAULT, 2, tn);
+    tn->dump(CS_LOG_DEFAULT, 2);
     bft_error(__FILE__, __LINE__, 0,
               _("Missing child node: %s"), child_name);
   }
@@ -401,7 +401,7 @@ _get_profile_child_int(cs_tree_node_t  *tn,
   if (v == nullptr) {
     cs_base_warn(__FILE__, __LINE__);
     bft_printf(_("Incorrect setup tree definition for the following node:\n"));
-    cs_tree_dump(CS_LOG_DEFAULT, 2, tn);
+    tn->dump(CS_LOG_DEFAULT, 2);
     bft_error(__FILE__, __LINE__, 0,
               _("Missing child node: %s"), child_name);
   }
@@ -1031,7 +1031,7 @@ cs_gui_postprocess_meshes(void)
     if (v_i == nullptr || label == nullptr || type == nullptr) {
       cs_base_warn(__FILE__, __LINE__);
       bft_printf(_("Incorrect setup tree definition for the following node:\n"));
-      cs_tree_dump(CS_LOG_DEFAULT, 2, tn);
+      tn->dump(CS_LOG_DEFAULT, 2);
       bft_error(__FILE__, __LINE__, 0,
                 _("One of the following child (tag) nodes is missing: %s"),
                 "id, label, type");
@@ -1228,7 +1228,7 @@ cs_gui_postprocess_writers(void)
     if (v_i == nullptr || label == nullptr) {
       cs_base_warn(__FILE__, __LINE__);
       bft_printf(_("Incorrect setup tree definition for the following node:\n"));
-      cs_tree_dump(CS_LOG_DEFAULT, 2, tn);
+      tn->dump(CS_LOG_DEFAULT, 2);
       bft_error(__FILE__, __LINE__, 0,
                 _("One of the following child (tag) nodes is missing: %s"),
                 "id, label");

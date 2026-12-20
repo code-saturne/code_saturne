@@ -114,7 +114,7 @@ cs_gui_is_equal_real(cs_real_t v1,
 /*----------------------------------------------------------------------------*/
 
 void
-cs_gui_node_get_int(cs_tree_node_t  *node,
+cs_gui_node_get_int(cs::tree::node  *node,
                     int             *value);
 
 /*----------------------------------------------------------------------------*/
@@ -130,7 +130,7 @@ cs_gui_node_get_int(cs_tree_node_t  *node,
 /*----------------------------------------------------------------------------*/
 
 void
-cs_gui_node_get_real(cs_tree_node_t  *node,
+cs_gui_node_get_real(cs::tree::node  *node,
                      cs_real_t       *value);
 
 /*----------------------------------------------------------------------------*/
@@ -146,7 +146,7 @@ cs_gui_node_get_real(cs_tree_node_t  *node,
 /*----------------------------------------------------------------------------*/
 
 void
-cs_gui_node_get_status_int(cs_tree_node_t  *node,
+cs_gui_node_get_status_int(cs::tree::node  *node,
                            int             *status);
 
 /*----------------------------------------------------------------------------*/
@@ -162,7 +162,7 @@ cs_gui_node_get_status_int(cs_tree_node_t  *node,
 /*----------------------------------------------------------------------------*/
 
 void
-cs_gui_node_get_status_bool(cs_tree_node_t  *node,
+cs_gui_node_get_status_bool(cs::tree::node  *node,
                             bool            *status);
 
 /*----------------------------------------------------------------------------*/
@@ -180,7 +180,7 @@ cs_gui_node_get_status_bool(cs_tree_node_t  *node,
 /*----------------------------------------------------------------------------*/
 
 const char *
-cs_gui_node_get_tag(cs_tree_node_t  *node,
+cs_gui_node_get_tag(cs::tree::node  *node,
                     const char      *tag_name);
 
 /*----------------------------------------------------------------------------*/
@@ -197,7 +197,7 @@ cs_gui_node_get_tag(cs_tree_node_t  *node,
 /*----------------------------------------------------------------------------*/
 
 void
-cs_gui_node_get_child_int(cs_tree_node_t  *node,
+cs_gui_node_get_child_int(cs::tree::node  *node,
                           const char      *child_name,
                           int             *value);
 
@@ -215,7 +215,7 @@ cs_gui_node_get_child_int(cs_tree_node_t  *node,
 /*----------------------------------------------------------------------------*/
 
 void
-cs_gui_node_get_child_real(cs_tree_node_t  *node,
+cs_gui_node_get_child_real(cs::tree::node  *node,
                            const char      *child_name,
                            cs_real_t       *value);
 
@@ -234,7 +234,7 @@ cs_gui_node_get_child_real(cs_tree_node_t  *node,
 /*----------------------------------------------------------------------------*/
 
 void
-cs_gui_node_get_child_status_int(cs_tree_node_t  *node,
+cs_gui_node_get_child_status_int(cs::tree::node  *node,
                                  const char      *child_name,
                                  int             *status);
 
@@ -253,7 +253,7 @@ cs_gui_node_get_child_status_int(cs_tree_node_t  *node,
 /*----------------------------------------------------------------------------*/
 
 void
-cs_gui_node_get_child_status_bool(cs_tree_node_t  *node,
+cs_gui_node_get_child_status_bool(cs::tree::node  *node,
                                   const char      *child_name,
                                   bool            *status);
 

@@ -3065,7 +3065,7 @@ cs_join_pipeline_insert_op(const char   *op_type,
   extern cs_tree_node_t *cs_glob_tree;
 
   if (cs_glob_tree == nullptr)
-    cs_glob_tree = cs_tree_node_create(nullptr);
+    cs_glob_tree = new cs::tree::node(nullptr);
 
   cs_tree_node_t *sd = cs_tree_get_node(cs_glob_tree, "solution_domain");
   if (sd == nullptr)
@@ -3110,8 +3110,8 @@ cs_join_pipeline_insert_op(const char   *op_type,
   snprintf(name, sizeof(name), "%s_%d", name_prefix, op_num);
 
   cs_tree_node_t *op = cs_tree_add_child(p_node, "operation");
-  cs_tree_node_set_tag(op, "name", name);
-  cs_tree_node_set_tag(op, "op_type", op_type);
+  op->set_tag("name", name);
+  op->set_tag("op_type", op_type);
 
   /* Insert in pipeline */
 
@@ -3120,7 +3120,7 @@ cs_join_pipeline_insert_op(const char   *op_type,
   if (op_prev != nullptr) {
     name_prev = cs_tree_node_get_tag(op_prev, "name");
     assert(name_prev != nullptr);
-    cs_tree_node_set_tag(op, "source", name_prev);
+    op->set_tag("source", name_prev);
   }
 
   cs_tree_node_t *op_next = nullptr;
@@ -3149,7 +3149,7 @@ cs_join_pipeline_insert_op(const char   *op_type,
   }
 
   if (op_next != nullptr)
-    cs_tree_node_set_tag(op_next, "source", name);
+    op_next->set_tag("source", name);
 
   return op;
 }

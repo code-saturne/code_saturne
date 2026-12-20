@@ -100,7 +100,7 @@ cs_gui_load_file(const char  *filename)
   int argerr = 0;
 
   if (cs_glob_tree == nullptr)
-    cs_glob_tree = cs_tree_node_create(nullptr);
+    cs_glob_tree = new cs::tree::node(nullptr);
 
   cs_tree_xml_read(cs_glob_tree, filename);
 
@@ -119,12 +119,13 @@ cs_gui_check_version(void)
   double version_sat = XML_READER_VERSION;
   double major, maj_sat;
 
-  cs_tree_node_t *tn = cs_glob_tree;
-  tn = cs_tree_get_node(tn, "Code_Saturne_GUI");
-  if (tn == nullptr)
-    tn = cs_tree_get_node(cs_glob_tree, "NEPTUNE_CFD_GUI");
+  cs::tree::node *tn = cs_glob_tree;
+  if (tn != nullptr)
+    tn = tn->get_node("Code_Saturne_GUI");
+  if (tn == nullptr && cs_glob_tree != nullptr)
+    tn = cs_glob_tree->get_node("NEPTUNE_CFD_GUI");
 
-  const char *version = cs_tree_node_get_tag(tn, "version");
+  const char *version = (tn != nullptr) ? tn->get_tag("version") : nullptr;
 
   double version_number = (version != nullptr) ? atof(version) : 0.0;
 
@@ -245,12 +246,12 @@ cs_gui_is_equal_real(cs_real_t v1,
 /*----------------------------------------------------------------------------*/
 
 void
-cs_gui_node_get_int(cs_tree_node_t  *node,
+cs_gui_node_get_int(cs::tree::node  *node,
                     int             *value)
 {
   if (node != nullptr) {
 
-    const int *v_i = cs_tree_node_get_values_int(node);
+    const int *v_i = node->get_values_int();
 
     if (node->size != 1)
       bft_error(__FILE__, __LINE__, 0,
@@ -278,12 +279,12 @@ cs_gui_node_get_int(cs_tree_node_t  *node,
 /*----------------------------------------------------------------------------*/
 
 void
-cs_gui_node_get_real(cs_tree_node_t  *node,
+cs_gui_node_get_real(cs::tree::node  *node,
                      cs_real_t       *value)
 {
   if (node != nullptr) {
 
-    const cs_real_t *v_r = cs_tree_node_get_values_real(node);
+    const cs_real_t *v_r = node->get_values_real();
 
     if (node->size != 1)
       bft_error(__FILE__, __LINE__, 0,
@@ -311,10 +312,10 @@ cs_gui_node_get_real(cs_tree_node_t  *node,
 /*----------------------------------------------------------------------------*/
 
 void
-cs_gui_node_get_status_int(cs_tree_node_t  *node,
+cs_gui_node_get_status_int(cs::tree::node  *node,
                            int             *status)
 {
-  const char  *value = cs_tree_node_get_tag(node, "status");
+  const char  *value = (node != nullptr) ? node->get_tag("status") : nullptr;
 
   if (cs_gui_strcmp(value, "on"))
     *status = 1;
@@ -338,10 +339,10 @@ cs_gui_node_get_status_int(cs_tree_node_t  *node,
 /*----------------------------------------------------------------------------*/
 
 void
-cs_gui_node_get_status_bool(cs_tree_node_t  *node,
+cs_gui_node_get_status_bool(cs::tree::node  *node,
                             bool            *status)
 {
-  const char  *value = cs_tree_node_get_tag(node, "status");
+  const char  *value = (node != nullptr) ? node->get_tag("status") : nullptr;
 
   if (cs_gui_strcmp(value, "on"))
     *status = true;
@@ -367,15 +368,15 @@ cs_gui_node_get_status_bool(cs_tree_node_t  *node,
 /*----------------------------------------------------------------------------*/
 
 const char *
-cs_gui_node_get_tag(cs_tree_node_t  *node,
+cs_gui_node_get_tag(cs::tree::node  *node,
                     const char      *tag_name)
 {
-  const char *name = cs_tree_node_get_tag(node, tag_name);
+  const char *name = (node != nullptr) ? node->get_tag(tag_name) : nullptr;
 
   if (name == nullptr) {
     cs_base_warn(__FILE__, __LINE__);
     bft_printf(_("Incorrect setup tree definition for the following node:\n"));
-    cs_tree_dump(CS_LOG_DEFAULT, 2, node);
+    node->dump(CS_LOG_DEFAULT, 2);
     bft_error(__FILE__, __LINE__, 0,
               _("Missing child (tag) node: %s"), tag_name);
   }
@@ -397,14 +398,16 @@ cs_gui_node_get_tag(cs_tree_node_t  *node,
 /*----------------------------------------------------------------------------*/
 
 void
-cs_gui_node_get_child_int(cs_tree_node_t  *node,
+cs_gui_node_get_child_int(cs::tree::node  *node,
                           const char      *child_name,
                           int             *value)
 {
-  cs_tree_node_t *tn_c = cs_tree_node_get_child(node, child_name);
+  cs::tree::node *tn_c = (node != nullptr)
+    ? node->get_child(child_name)
+    : nullptr;
 
   if (tn_c != nullptr) {
-    const int *v_i = cs_tree_node_get_values_int(tn_c);
+    const int *v_i = tn_c->get_values_int();
 
     if (tn_c->size != 1)
       bft_error(__FILE__, __LINE__, 0,
@@ -434,14 +437,16 @@ cs_gui_node_get_child_int(cs_tree_node_t  *node,
 /*----------------------------------------------------------------------------*/
 
 void
-cs_gui_node_get_child_real(cs_tree_node_t  *node,
+cs_gui_node_get_child_real(cs::tree::node  *node,
                            const char      *child_name,
                            cs_real_t       *value)
 {
-  cs_tree_node_t *tn_c = cs_tree_node_get_child(node, child_name);
+  cs::tree::node *tn_c = (node != nullptr)
+    ? node->get_child(child_name)
+    : nullptr;
 
   if (tn_c != nullptr) {
-    const cs_real_t *v_r = cs_tree_node_get_values_real(tn_c);
+    const cs_real_t *v_r = tn_c->get_values_real();
 
     if (tn_c->size != 1)
       bft_error(__FILE__, __LINE__, 0,
@@ -472,13 +477,15 @@ cs_gui_node_get_child_real(cs_tree_node_t  *node,
 /*----------------------------------------------------------------------------*/
 
 void
-cs_gui_node_get_child_status_int(cs_tree_node_t  *node,
+cs_gui_node_get_child_status_int(cs::tree::node  *node,
                                  const char      *child_name,
                                  int             *status)
 {
-  cs_tree_node_t *tn_c = cs_tree_node_get_child(node, child_name);
+  cs::tree::node *tn_c = (node != nullptr)
+    ? node->get_child(child_name)
+    : nullptr;
 
-  const char  *value = cs_tree_node_get_tag(tn_c, "status");
+  const char  *value = (tn_c != nullptr) ? tn_c->get_tag("status") : nullptr;
 
   if (value != nullptr) {
     if (! strcmp(value, "on"))
@@ -506,13 +513,15 @@ cs_gui_node_get_child_status_int(cs_tree_node_t  *node,
 /*----------------------------------------------------------------------------*/
 
 void
-cs_gui_node_get_child_status_bool(cs_tree_node_t  *node,
+cs_gui_node_get_child_status_bool(cs::tree::node  *node,
                                   const char      *child_name,
                                   bool            *status)
 {
-  cs_tree_node_t *tn_c = cs_tree_node_get_child(node, child_name);
+  cs::tree::node *tn_c = (node != nullptr)
+    ? node->get_child(child_name)
+    : nullptr;
 
-  const char  *value = cs_tree_node_get_tag(tn_c, "status");
+  const char  *value = (tn_c != nullptr) ? tn_c->get_tag("status") : nullptr;
 
   if (value != nullptr) {
     if (! strcmp(value, "on"))

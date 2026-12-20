@@ -125,7 +125,7 @@ _add_perio_join(fvm_periodicity_type_t  perio_type,
   cs_tree_add_child_int(op, "visualization", visualization);
 
   if (perio_type == FVM_PERIODICITY_TRANSLATION) {
-    cs_tree_node_set_tag(op, "mode", "translation");
+    op->set_tag("mode", "translation");
     if (matrix != nullptr) {
       cs_tree_add_child_real(op, "translation_x", matrix[0][3]);
       cs_tree_add_child_real(op, "translation_y", matrix[1][3]);
@@ -133,7 +133,7 @@ _add_perio_join(fvm_periodicity_type_t  perio_type,
     }
   }
   else if (perio_type == FVM_PERIODICITY_ROTATION) {
-    cs_tree_node_set_tag(op, "mode", "rotation");
+    op->set_tag("mode", "rotation");
     cs_tree_add_child_real(op, "angle", angle);
     if (axis != nullptr) {
       cs_tree_add_child_real(op, "axis_x", axis[0]);
@@ -147,7 +147,7 @@ _add_perio_join(fvm_periodicity_type_t  perio_type,
     }
   }
   else if (perio_type == FVM_PERIODICITY_MIXED) {
-    cs_tree_node_set_tag(op, "mode", "mixed");
+    op->set_tag("mode", "mixed");
   }
 
   if (matrix != nullptr) {
