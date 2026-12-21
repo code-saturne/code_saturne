@@ -78,6 +78,7 @@
 #include "base/cs_velocity_pressure.h"
 #include "turb/cs_turbulence_model.h"
 #include "turb/cs_les_balance.h"
+#include "turb/cs_turbulence_rij.h"
 
 /*----------------------------------------------------------------------------
  *  Header for the current file
@@ -506,12 +507,17 @@ _compute_slm_extended_drift(int                 phase_id,
  * conditional acceleration: relaxations of the fluctuation carried by the
  * particle go to the symmetric drift G, gains independent of it go to the
  * diffusion Q = B.B^T. Losses of the wall block not of the form M R + R M are
- * carried by -A, with A R + R A = E_loss. When viscous_rij is active, the
- * viscous term Theta^nu = D^nu - R / tau (before integration by parts), an
- * acceleration of the fluid particle, is carried by the drift L - I / (2 tau)
- * with L R + R L = D^nu; Q is then positive semi-definite by construction.
+ * carried by -A, with A R + R A = E_loss. The viscous term
+ * Theta^nu = D^nu - R / tau (before integration by parts), an acceleration
+ * of the fluid particle, is carried by the drift L - I / (2 tau) with
+ * L R + R L = D^nu, so that the second order moments correspond exactly to
+ * the BFH budget (independently of viscous_rij); Q is then positive
+ * semi-definite by construction.
+ * A viscous decorrelation, -c I in the drift and 2 c R in the noise with
+ * c = 1 / min(k / eps, z^2 / (2 nu)), leaves the budget unchanged and bounds
+ * the Lagrangian time scale by the viscous time near walls.
  * The deviatoric return rate omega_s is raised to max(omega_s, omega_G)
- * where needed for lambda_max(G) <= 0.
+ * where needed for lambda_max(G) <= -c, c being the decorrelation rate.
  *
  * With the extended scheme, the drift correction
  * d = div(K) - (-G)^-1 Pi, with K = sym((-G)^-1 R) the diffusivity of the
@@ -541,10 +547,8 @@ _compute_glm_bfh(int                  phase_id,
   const cs_real_t *viscl = extra->viscl->val;
   const cs_real_t *crom = extra->cromf->val;
 
-  const cs_field_t *f_d = cs_field_by_name_try("lagr_rij_viscous_diffusion");
-  const cs_real_6_t *d_nu
-    = (cs_glob_lagr_model->viscous_rij != CS_LAGR_VISCOUS_RIJ_OFF
-       && f_d != nullptr) ? (const cs_real_6_t *)f_d->val : nullptr;
+  const cs_real_6_t *d_nu = (const cs_real_6_t *)
+    cs_field_by_name("lagr_rij_viscous_diffusion")->val;
 
   cs_real_6_t *g_glm = (cs_real_6_t *)cs_field_by_name("lagr_glm_drift")->val;
   cs_real_6_t *q_glm = (cs_real_6_t *)cs_field_by_name("lagr_glm_noise")->val;
@@ -567,6 +571,8 @@ _compute_glm_bfh(int                  phase_id,
   const cs_real_t crij2 = cs_turb_crij2;
   const cs_real_t crijeps = cs_turb_crij_eps;
   const int beta2_form = rans_mdl->bfh_beta2_form;
+  const cs_real_t beta2_coef = rans_mdl->bfh_beta2_coef;
+  const cs_real_t beta2_coef_2c = rans_mdl->bfh_beta2_coef_2c;
   const int use_drb_time = rans_mdl->bfh_use_durbin_time;
   const cs_real_t tred_ct = (rans_mdl->bfh_tred_ct > 0.) ? rans_mdl->bfh_tred_ct
                                                      : cs_turb_xct;
@@ -580,8 +586,11 @@ _compute_glm_bfh(int                  phase_id,
      to the direction s normal to the shear-aligned one t */
   const cs_real_t w_split = -2.5;
   const cs_real_t w_eta = cs::max(rans_mdl->bfh_wall_split_eta, 1.e-12);
-  const cs_real_t c_v = cs::max(cs_glob_lagr_model->glm_visc_decorrelation,
-                                0.);
+  const bool rotta = (rans_mdl->bfh_slow_model == CS_TURB_BFH_SLOW_ROTTA);
+  const cs_real_t w_transfer = (rotta) ? rans_mdl->bfh_wall_transfer : 0.;
+  const cs_real_t r_target = (rotta) ? rans_mdl->bfh_return_target : 0.;
+  const bool has_transfer
+    = (cs::abs(w_transfer) > 0. || cs::abs(r_target) > 0.);
 
   const int iv[6] = {0, 1, 2, 0, 1, 0};
   const int jv[6] = {0, 1, 2, 1, 2, 2};
@@ -630,8 +639,17 @@ _compute_glm_bfh(int                  phase_id,
 
     /* Rapid coefficient, as in the BFH closure */
     cs_real_t beta2;
-    if (beta2_form == 1)
-      beta2 = 0.6 * r_val[0] / cs::max(r_val[2] + r_val[0], cs_math_epzero);
+    if (beta2_form == 1 || beta2_form == 2) {
+      cs_real_t c_b2 = beta2_coef;
+      if (beta2_form == 2) {
+        const cs_real_t tr = r_val[0] + r_val[1] + r_val[2];
+        const cs_real_t flat
+          = 27. * r_val[0] * r_val[1] * r_val[2] / (tr * tr * tr);
+        c_b2 = beta2_coef * flat + beta2_coef_2c * (1. - flat);
+      }
+      beta2 =   c_b2 * r_val[0]
+              / cs::max(r_val[2] + r_val[0], cs_math_epzero);
+    }
     else
       beta2 = 0.75 * crij2 * r_val[0] / tke;
 
@@ -669,7 +687,7 @@ _compute_glm_bfh(int                  phase_id,
       r_t[i] = r_n[i] - rnn * xn[i];
     const cs_real_t rt_sq = cs_math_3_square_norm(r_t);
     const cs_real_t phi_t
-      = (cs::abs(w_split) > 0.)
+      = (cs::abs(w_split) > 0. || has_transfer)
       ? rt_sq / (rt_sq + cs_math_pow2(w_eta * tke)) : 0.;
 
     cs_real_t e_t[3] = {0., 0., 0.}, e_s[3] = {0., 0., 0.};
@@ -681,6 +699,43 @@ _compute_glm_bfh(int                  phase_id,
     }
     const cs_real_t *e_m = (w_split < 0.) ? e_t : e_s; /* losing direction */
     const cs_real_t *e_p = (w_split < 0.) ? e_s : e_t; /* gaining direction */
+
+    /* Time scales of the dissipation and of the deviatoric return
+       (two time scales, tau_red switched by y* or Re_t) */
+
+    cs_real_t f_tred;
+    {
+      cs_real_t tred_s, tred_q;
+      if (tred_var == 1) {
+        const cs_real_t eta_k = pow(cs_math_pow3(nu) / eps, 0.25);
+        tred_s = y / (cs::max(eta_k, cs_math_epzero) * tred_ystar);
+        tred_q = (4. / 3.) * tred_pow * tred_n;
+      }
+      else {
+        const cs_real_t ret_c = tke * tke / (eps * nu);
+        tred_s = cs::max(ret_c, 0.) / (tred_ct * tred_ct);
+        tred_q = tred_pow * tred_n;
+      }
+      if (tred_s >= 1.) {
+        const cs_real_t xn_ = pow(1. / tred_s, tred_q);
+        f_tred = pow(1. / (1. + xn_), 1. / tred_n);
+      }
+      else {
+        const cs_real_t xn_ = pow(tred_s, tred_q);
+        f_tred = pow(xn_ / (1. + xn_), 1. / tred_n);
+      }
+    }
+
+    cs_real_t inv_t_eps, omega_s;
+    if (use_drb_time != 0) {
+      inv_t_eps = crijeps / tau;
+      omega_s = (crij1 - 1.) * f_tred / tau;
+    }
+    else {
+      const cs_real_t inv_twall = cs::max(1. / tau, omega_w);
+      inv_t_eps = crijeps * inv_twall;
+      omega_s = crij1 * inv_twall;
+    }
 
     /* Wall losses and gains */
 
@@ -695,39 +750,30 @@ _compute_glm_bfh(int                  phase_id,
       }
     }
 
-    /* Time scales of the dissipation and of the deviatoric return
-       (two time scales, tau_red switched by y* or Re_t) */
+    /* Near-wall transfer t -> s and anisotropic target of the return, as
+       in the BFH closure: losses c (1 - f) (eps / k) R_tt phi t.t and
+       b f eps n.n, gains c (1 - f) (eps / k) R_tt phi s.s and
+       b f eps (P - phi (t.t - s.s)) / 2 */
 
-    cs_real_t inv_t_eps, omega_s;
-    if (use_drb_time != 0) {
-      cs_real_t tred_s, tred_q;
-      if (tred_var == 1) {
-        const cs_real_t eta_k = pow(cs_math_pow3(nu) / eps, 0.25);
-        tred_s = y / (cs::max(eta_k, cs_math_epzero) * tred_ystar);
-        tred_q = (4. / 3.) * tred_pow * tred_n;
+    if (has_transfer) {
+      cs_real_t r_tt = 0.;
+      for (int i = 0; i < 3; i++)
+        for (int j = 0; j < 3; j++)
+          r_tt += e_t[i] * r[i][j] * e_t[j];
+      const cs_real_t c_tr = w_transfer * (1. - f_tred) / tau * r_tt * phi_t;
+      const cs_real_t c_rt = r_target * f_tred * eps;
+      for (int i = 0; i < 3; i++) {
+        for (int j = 0; j < 3; j++) {
+          const cs_real_t nn = xn[i] * xn[j];
+          const cs_real_t pp = ((i == j) ? 1. : 0.) - nn;
+          const cs_real_t tt = e_t[i] * e_t[j];
+          const cs_real_t ss = e_s[i] * e_s[j];
+          e_loss[i][j] += c_tr * tt + c_rt * nn;
+          e_gain[i][j] += c_tr * ss + 0.5 * c_rt * (pp - phi_t * (tt - ss));
+        }
       }
-      else {
-        const cs_real_t ret_c = tke * tke / (eps * nu);
-        tred_s = cs::max(ret_c, 0.) / (tred_ct * tred_ct);
-        tred_q = tred_pow * tred_n;
-      }
-      cs_real_t f_tred;
-      if (tred_s >= 1.) {
-        const cs_real_t xn_ = pow(1. / tred_s, tred_q);
-        f_tred = pow(1. / (1. + xn_), 1. / tred_n);
-      }
-      else {
-        const cs_real_t xn_ = pow(tred_s, tred_q);
-        f_tred = pow(xn_ / (1. + xn_), 1. / tred_n);
-      }
-      inv_t_eps = crijeps / tau;
-      omega_s = (crij1 - 1.) * f_tred / tau;
     }
-    else {
-      const cs_real_t inv_twall = cs::max(1. / tau, omega_w);
-      inv_t_eps = crijeps * inv_twall;
-      omega_s = crij1 * inv_twall;
-    }
+
 
     /* Lyapunov equations in the eigenbasis of R, whose eigenvalues are
        bounded below to handle a singular R at walls:
@@ -745,8 +791,8 @@ _compute_glm_bfh(int                  phase_id,
     cs_real_t a_mat[3][3];
     _lyapunov_sym_33(r_vec, lam, e_loss, a_mat);
 
-    cs_real_t l_visc[3][3] = {{0., 0., 0.}, {0., 0., 0.}, {0., 0., 0.}};
-    if (d_nu != nullptr) {
+    cs_real_t l_visc[3][3];
+    {
       const cs_real_t d_mat[3][3]
         = {{d_nu[c_id][0], d_nu[c_id][3], d_nu[c_id][5]},
            {d_nu[c_id][3], d_nu[c_id][1], d_nu[c_id][4]},
@@ -758,7 +804,7 @@ _compute_glm_bfh(int                  phase_id,
        the budget unchanged and bound the Lagrangian time scale by
        T_wall = min(k / eps, z^2 / (2 nu)), as the wall block of BFH */
 
-    const cs_real_t c_dec = c_v * cs::max(1. / tau, omega_w);
+    const cs_real_t c_dec = cs::max(1. / tau, omega_w);
 
     /* Drift without the deviatoric return; the noise E_gain + 2 c R,
        independent of the velocity of the particle, is positive
@@ -777,12 +823,13 @@ _compute_glm_bfh(int                  phase_id,
     }
 
     /* Variable deviatoric return rate, raised only where needed for the
-       drift not to amplify the fluctuations: lambda_max(G) <= 0 */
+       drift to keep the decorrelation margin: lambda_max(G) <= -c, the
+       safeguard being computed without the shift -c I of g_rest */
 
     cs_real_t g_val[3], vec[3][3];
     _sym_33_eig_full(g_rest, g_val, vec);
 
-    const cs_real_t omega_g = 2. * g_val[2];
+    const cs_real_t omega_g = 2. * (g_val[2] + c_dec);
     const cs_real_t omega_st = cs::max(omega_s, omega_g);
     if (omega_st > omega_s)
       n_raised += 1;
@@ -1655,7 +1702,8 @@ cs_lagr_aux_mean_fluid_quantities(int            iprev, // FIXME compute at curr
     /* Viscous diffusion of the Reynolds stresses
      * ========================================== */
 
-    if (cs_glob_lagr_model->viscous_rij != CS_LAGR_VISCOUS_RIJ_OFF) {
+    if (   cs_glob_lagr_model->viscous_rij != CS_LAGR_VISCOUS_RIJ_OFF
+        || cs_glob_lagr_model->langevin_model == CS_LAGR_LANGEVIN_GLM_BFH) {
       ctx.wait();
       _compute_viscous_rij(phase_id);
     }
@@ -1916,6 +1964,148 @@ cs_lagr_aux_mean_fluid_quantities(int            iprev, // FIXME compute at curr
 
   ctx.wait();
 
+}
+
+/*----------------------------------------------------------------------------*/
+/*!
+ * \brief Make the mean pressure gradient seen by the particles consistent
+ *        with their own mean momentum balance.
+ *
+ * With a frozen carrier phase, the mean pressure balances the divergence of
+ * the carrier Reynolds stresses R, whereas the mean momentum of the
+ * particles involves their own stresses R^p. Without correction, the
+ * difference div(R^p - R) acts as a spurious mean force, and an initially
+ * uniform concentration does not remain uniform (Pope 1987). The pressure
+ * gradient seen by the particles is replaced by
+ *   grad P^c / rho = grad P / rho - div(R^p - R),
+ * with R^p averaged per cell over the time scale
+ * cs_glob_lagr_model->glm_consistent_pressure_t.
+ *
+ * \param[in]       phase_id   carrier phase id
+ * \param[in, out]  grad_pr    pressure gradient seen by the particles
+ */
+/*----------------------------------------------------------------------------*/
+
+void
+cs_lagr_consistent_mean_pressure(int          phase_id,
+                                 cs_real_3_t  grad_pr[])
+{
+  const cs_real_t t_avg = cs_glob_lagr_model->glm_consistent_pressure_t;
+  if (!(t_avg > 0.) || phase_id != 0 || CS_F_(rij) == nullptr)
+    return;
+
+  const cs_mesh_t *mesh = cs_glob_mesh;
+  const cs_lnum_t n_cells = mesh->n_cells;
+  const cs_lnum_t n_cells_ext = mesh->n_cells_with_ghosts;
+  cs_lagr_particle_set_t *p_set = cs_glob_lagr_particle_set;
+  const cs_real_t *crom = CS_F_(rho)->val;
+  const cs_real_6_t *r_f = (const cs_real_6_t *)CS_F_(rij)->val;
+  cs_real_6_t *rp_avg
+    = (cs_real_6_t *)cs_field_by_name("lagr_particle_stress_avg")->val;
+  cs_real_3_t *a_c
+    = (cs_real_3_t *)cs_field_by_name("lagr_consistent_force")->val;
+
+  /* Gradient computed by the auxiliary quantities (base) and first call */
+  static cs_real_3_t *grad_base = nullptr;
+  const bool first = (grad_base == nullptr);
+  if (first) {
+    CS_MALLOC(grad_base, n_cells, cs_real_3_t);
+    for (cs_lnum_t c = 0; c < n_cells; c++)
+      for (int i = 0; i < 3; i++) {
+        grad_base[c][i] = grad_pr[c][i];
+        a_c[c][i] = 0.;
+      }
+  }
+
+  /* Instantaneous particle stresses per cell */
+  cs_array<cs_real_t> sw(n_cells);
+  cs_array_2d<cs_real_t> s1(n_cells, 3), s2(n_cells, 6);
+  sw.zero();
+  s1.zero();
+  s2.zero();
+  const int iv[6] = {0, 1, 2, 0, 1, 0};
+  const int jv[6] = {0, 1, 2, 1, 2, 2};
+  for (cs_lnum_t p = 0; p < p_set->n_particles; p++) {
+    const cs_lnum_t c = p_set->attr_lnum(p, CS_LAGR_CELL_ID);
+    if (c < 0 || c >= n_cells)
+      continue;
+    const cs_real_t w = p_set->attr_real(p, CS_LAGR_STAT_WEIGHT);
+    const cs_real_t *u = p_set->attr_real_ptr(p, CS_LAGR_VELOCITY);
+    sw[c] += w;
+    for (int i = 0; i < 3; i++)
+      s1(c, i) += w * u[i];
+    for (int ij = 0; ij < 6; ij++)
+      s2(c, ij) += w * u[iv[ij]] * u[jv[ij]];
+  }
+
+  /* Exponential average over t_avg */
+  const cs_real_t alpha
+    = (first) ? 1. : cs::min(cs_glob_lagr_time_step->dtp / t_avg, 1.);
+  for (cs_lnum_t c = 0; c < n_cells; c++) {
+    if (!(sw[c] > 0.))
+      continue;
+    const cs_real_t m[3] = {s1(c, 0) / sw[c], s1(c, 1) / sw[c],
+                            s1(c, 2) / sw[c]};
+    for (int ij = 0; ij < 6; ij++) {
+      const cs_real_t cov = s2(c, ij) / sw[c] - m[iv[ij]] * m[jv[ij]];
+      rp_avg[c][ij] = (first) ? cov : (1. - alpha) * rp_avg[c][ij]
+                                      + alpha * cov;
+    }
+  }
+
+  /* div(R^p - R), homogeneous Neumann condition at the boundaries */
+  cs_array<cs_real_t> d(n_cells_ext);
+  cs_array_2d<cs_real_t> g(n_cells_ext, 3);
+  cs_array_2d<cs_real_t> a_new(n_cells, 3);
+  a_new.zero();
+  for (int ij = 0; ij < 6; ij++) {
+    for (cs_lnum_t c = 0; c < n_cells; c++)
+      d[c] = rp_avg[c][ij] - r_f[c][ij];
+    if (mesh->halo != nullptr)
+      cs_halo_sync(mesh->halo, CS_HALO_STANDARD, d.data());
+    cs_gradient_scalar("particle stress consistency [Lagrangian module]",
+                       CS_GRADIENT_GREEN_ITER,
+                       CS_HALO_STANDARD,
+                       1,      /* inc */
+                       0,      /* n_r_sweeps */
+                       0,      /* hyd_p_flag */
+                       1,      /* w_stride */
+                       0,      /* verbosity */
+                       CS_GRADIENT_LIMIT_NONE,
+                       1.e-5,  /* epsilon */
+                       1.5,    /* clip coefficient */
+                       nullptr,
+                       nullptr,
+                       d.data(),
+                       nullptr,
+                       nullptr,
+                       (cs_real_3_t *)g.data());
+    const int i = iv[ij], j = jv[ij];
+    for (cs_lnum_t c = 0; c < n_cells; c++) {
+      a_new(c, i) += g(c, j);
+      if (i != j)
+        a_new(c, j) += g(c, i);
+    }
+  }
+
+  /* Detect a recomputation of the gradient since the last call */
+  int recomputed = 0;
+  for (cs_lnum_t c = 0; c < n_cells && !first; c++)
+    for (int i = 0; i < 3; i++) {
+      const cs_real_t expected = grad_base[c][i] - crom[c] * a_c[c][i];
+      if (cs::abs(grad_pr[c][i] - expected)
+          > 1.e-12 * (cs::abs(expected) + cs::abs(grad_base[c][i]) + 1.e-30))
+        recomputed = 1;
+    }
+  cs_parall_max(1, CS_INT_TYPE, &recomputed);
+
+  for (cs_lnum_t c = 0; c < n_cells; c++)
+    for (int i = 0; i < 3; i++) {
+      if (recomputed)
+        grad_base[c][i] = grad_pr[c][i];
+      a_c[c][i] = a_new(c, i);
+      grad_pr[c][i] = grad_base[c][i] - crom[c] * a_c[c][i];
+    }
 }
 
 /*----------------------------------------------------------------------------*/

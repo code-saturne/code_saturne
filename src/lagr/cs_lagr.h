@@ -425,7 +425,8 @@ typedef struct {
   /*! Viscous diffusion of the Reynolds stresses
       \f$ D^\nu_{ij} = \partial_k (\nu \partial_k R_{ij}) \f$
       in the velocity seen SDE (second order turbulence models, fluid
-      particles, first order time scheme). With
+      particles, first order time scheme) for the simplified Langevin model
+      (the generalized model always includes it). With
       \ref CS_LAGR_VISCOUS_RIJ_NOISE, the diffusion tensor of the velocity
       seen is \f$ \tens{B}\tens{B}^T = \frac{2}{3}(C_R-1) \varepsilon
       \tens{I} + \tens{D}^\nu \f$, the Rotta constant
@@ -442,21 +443,19 @@ typedef struct {
       semi-definite) and the diffusion \f$ \tens{B}\tens{B}^T \f$
       (positive semi-definite) satisfy
       \f$ \tens{G}\tens{R} + \tens{R}\tens{G}^T + \tens{B}\tens{B}^T
-      = (\tens{\Phi} - \tens{\varepsilon})^{\mathrm{BFH}} \f$. When
-      \ref viscous_rij is active, the whole viscous term
+      = (\tens{\Phi} - \tens{\varepsilon})^{\mathrm{BFH}} + \tens{D}^\nu \f$:
+      the whole viscous term
       \f$ \tens{\Theta}^\nu = \tens{D}^\nu - \tens{\varepsilon} \f$ (before
-      integration by parts) is carried by the drift. The deviatoric return
+      integration by parts) is carried by the drift, so that the second
+      order moments correspond exactly to BFH (\ref viscous_rij concerns
+      the simplified model only). The deviatoric return
       rate is raised locally where needed for the drift not to amplify the
-      fluctuations. */
-  cs_lagr_langevin_model_t langevin_model;
-
-  /*! Constant \f$ C_v \f$ of the viscous decorrelation of the generalized
-      Langevin model: the pair \f$ -c\tens{I} \f$ in the drift and
-      \f$ 2c\tens{R} \f$ in the diffusion, with
-      \f$ c = C_v / \min(k/\varepsilon, z^2/(2\nu)) \f$, leaves the Reynolds
+      fluctuations. A viscous decorrelation, \f$ -c\tens{I} \f$ in the drift
+      and \f$ 2c\tens{R} \f$ in the diffusion with
+      \f$ c = 1 / \min(k/\varepsilon, z^2/(2\nu)) \f$, leaves the Reynolds
       stress budget unchanged and bounds the Lagrangian time scale by the
-      viscous time near walls (0 to disable, default 1) */
-  cs_real_t glm_visc_decorrelation;
+      viscous time near walls. */
+  cs_lagr_langevin_model_t langevin_model;
 
   /*! Molecular diffusion of particle positions (tracer limit):
       dX = U_p dt + sqrt(2 Gamma) dW', with Gamma = nu / sc_molecular
@@ -471,6 +470,14 @@ typedef struct {
   /*! Molecular Schmidt (or Prandtl) number used for the molecular
       diffusivity of particle positions (Gamma = nu / sc_molecular) */
   cs_real_t sc_molecular;
+
+  /*! Mean pressure gradient seen by the particles made consistent with their
+      own mean momentum balance (frozen carrier phase):
+      grad P^c / rho = grad P / rho - div(R^p - R), with R^p the Reynolds
+      stresses of the particles averaged over the time scale
+      glm_consistent_pressure_t and R those of the carrier phase.
+      0 (default) disables the correction. */
+  cs_real_t glm_consistent_pressure_t;
 
   /*! Failsafe mode:
       - 0: continue calculation with warning if tracking error occurs

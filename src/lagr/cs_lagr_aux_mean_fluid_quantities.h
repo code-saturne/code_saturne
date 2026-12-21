@@ -139,6 +139,22 @@ cs_lagr_aux_mean_fluid_quantities(int            iprev,
 
 /*----------------------------------------------------------------------------*/
 /*!
+ * \brief Make the mean pressure gradient seen by the particles consistent
+ *        with their own mean momentum balance: grad P^c / rho
+ *        = grad P / rho - div(R^p - R), R^p being the particle stresses
+ *        averaged over cs_glob_lagr_model->glm_consistent_pressure_t.
+ *
+ * \param[in]       phase_id   carrier phase id
+ * \param[in, out]  grad_pr    pressure gradient seen by the particles
+ */
+/*----------------------------------------------------------------------------*/
+
+void
+cs_lagr_consistent_mean_pressure(int          phase_id,
+                                 cs_real_3_t  grad_pr[]);
+
+/*----------------------------------------------------------------------------*/
+/*!
  * \brief Compute RT0 divergence-free velocity reconstruction from mass fluxes.
  *
  * \param[in]   phase_id   carrier phase id

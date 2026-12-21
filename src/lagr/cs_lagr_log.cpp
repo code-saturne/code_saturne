@@ -527,10 +527,16 @@ cs_lagr_log_setup(void)
     = {N_("off"),
        N_("whole D in noise (B.B^T = 2/3 (C_R-1) eps I + D)")};
 
-  cs_log_printf
-    (CS_LOG_SETUP,
-     _("  Viscous diffusion of Rij in the velocity seen: %s\n"),
-     _(viscous_rij_value_str[cs_glob_lagr_model->viscous_rij]));
+  if (cs_glob_lagr_model->langevin_model == CS_LAGR_LANGEVIN_GLM_BFH)
+    cs_log_printf
+      (CS_LOG_SETUP,
+       _("  Viscous diffusion of Rij in the velocity seen: %s\n"),
+       _("Theta^nu = D^nu - eps_ij in the drift (generalized model)"));
+  else
+    cs_log_printf
+      (CS_LOG_SETUP,
+       _("  Viscous diffusion of Rij in the velocity seen: %s\n"),
+       _(viscous_rij_value_str[cs_glob_lagr_model->viscous_rij]));
 
   const char *langevin_value_str[]
     = {N_("simplified Langevin model (Rotta)"),
@@ -540,12 +546,6 @@ cs_lagr_log_setup(void)
     (CS_LOG_SETUP,
      _("  Langevin model of the velocity seen: %s\n"),
      _(langevin_value_str[cs_glob_lagr_model->langevin_model]));
-
-  if (cs_glob_lagr_model->langevin_model == CS_LAGR_LANGEVIN_GLM_BFH)
-    cs_log_printf
-      (CS_LOG_SETUP,
-       _("    viscous decorrelation constant C_v:           %14.5e\n"),
-       cs_glob_lagr_model->glm_visc_decorrelation);
 
   if (cs_glob_lagr_model->molecular_diffusion_position)
     cs_log_printf
@@ -557,6 +557,17 @@ cs_lagr_log_setup(void)
     cs_log_printf
       (CS_LOG_SETUP,
        _("  Molecular diffusion of particle positions: off\n"));
+
+  if (cs_glob_lagr_model->glm_consistent_pressure_t > 0.)
+    cs_log_printf
+      (CS_LOG_SETUP,
+       _("  Mean pressure consistent with the particle stresses: on\n"
+         "    grad P_c = grad P - rho div(R_p - R), averaging time: %14.5e\n"),
+       cs_glob_lagr_model->glm_consistent_pressure_t);
+  else
+    cs_log_printf
+      (CS_LOG_SETUP,
+       _("  Mean pressure consistent with the particle stresses: off\n"));
 
   const char *deposition_value_str[]
     = {N_("none"),

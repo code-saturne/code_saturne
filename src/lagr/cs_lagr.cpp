@@ -228,9 +228,9 @@ static cs_lagr_model_t  _lagr_model
      .viscous_terms = false,
      .viscous_rij = CS_LAGR_VISCOUS_RIJ_OFF,
      .langevin_model = CS_LAGR_LANGEVIN_SLM,
-     .glm_visc_decorrelation = 1.0,
      .molecular_diffusion_position = false,
      .sc_molecular = 1.0,
+     .glm_consistent_pressure_t = 0.,
      .failsafe_mode = 0,
      .verbosity = 0};
 
@@ -1142,9 +1142,11 @@ cs_lagr_add_fields(void)
   f->set_key_int(k_vis, 1);
 
   /* Viscous diffusion of the Reynolds stresses D^nu, and diffusion tensor
-     of the velocity seen including it */
+     of the velocity seen including it (always needed by the generalized
+     model) */
 
-  if (cs_glob_lagr_model->viscous_rij != CS_LAGR_VISCOUS_RIJ_OFF) {
+  if (   cs_glob_lagr_model->viscous_rij != CS_LAGR_VISCOUS_RIJ_OFF
+      || cs_glob_lagr_model->langevin_model == CS_LAGR_LANGEVIN_GLM_BFH) {
     const char *f_names[] = {"lagr_rij_viscous_diffusion",
                              "lagr_rij_viscous_noise"};
     for (int i = 0; i < 2; i++) {
@@ -1167,6 +1169,24 @@ cs_lagr_add_fields(void)
                              "lagr_glm_return_ratio"};
     const int f_dims[] = {6, 6, 1};
     for (int i = 0; i < 3; i++) {
+      f = cs_field_create(f_names[i],
+                          CS_FIELD_INTENSIVE | CS_FIELD_PROPERTY,
+                          CS_MESH_LOCATION_CELLS,
+                          f_dims[i],
+                          false);
+      f->set_key_int(k_log, 1);
+      f->set_key_int(k_vis, 1);
+    }
+  }
+
+  /* Averaged particle stresses and consistency correction of the mean
+     pressure gradient seen by the particles */
+
+  if (cs_glob_lagr_model->glm_consistent_pressure_t > 0.) {
+    const char *f_names[] = {"lagr_particle_stress_avg",
+                             "lagr_consistent_force"};
+    const int f_dims[] = {6, 3};
+    for (int i = 0; i < 2; i++) {
       f = cs_field_create(f_names[i],
                           CS_FIELD_INTENSIVE | CS_FIELD_PROPERTY,
                           CS_MESH_LOCATION_CELLS,
@@ -2675,6 +2695,9 @@ cs_lagr_solve_time_step(const int         itypfb[],
                                                extra_i[phase_id].grad_cov_sk);
           */
       }
+
+      /* Mean pressure gradient consistent with the particle stresses */
+      cs_lagr_consistent_mean_pressure(phase_id, extra_i[phase_id].grad_pr);
     }
 
     if (t_fluid_top_id > -1)
