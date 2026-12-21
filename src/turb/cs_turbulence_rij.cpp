@@ -2822,6 +2822,8 @@ _pre_solve_bfh(const cs_field_t  *f_rij,
   const cs_real_t aw = rans_mdl->bfh_aw;
   const cs_real_t pw = rans_mdl->bfh_pw;
   const int beta2_form = rans_mdl->bfh_beta2_form;
+  const cs_real_t beta2_coef = rans_mdl->bfh_beta2_coef;
+  const cs_real_t beta2_coef_2c = rans_mdl->bfh_beta2_coef_2c;
   const int ck_damping = rans_mdl->bfh_ck_damping;
   const int use_drb_time = rans_mdl->bfh_use_durbin_time;
   const cs_real_t tred_ct = (rans_mdl->bfh_tred_ct > 0.) ? rans_mdl->bfh_tred_ct
@@ -2837,6 +2839,8 @@ _pre_solve_bfh(const cs_field_t  *f_rij,
   const cs_real_t w_split = -2.5;
   const cs_real_t w_eta
     = cs::max(rans_mdl->bfh_wall_split_eta, 1.e-12);
+  const cs_real_t w_transfer = rans_mdl->bfh_wall_transfer;
+  const cs_real_t r_target = rans_mdl->bfh_return_target;
 
   const int t2v[3][3] = _T2V;
   const int iv2t[6] = _IV2T;
@@ -2974,20 +2978,26 @@ _pre_solve_bfh(const cs_field_t  *f_rij,
     cs_real_t lambda_min = eig_vals[0]; /* lambda^min(R)/k */
     cs_real_t lambda_max = eig_vals[2]; /* lambda^max(R)/k */
 
-    /* Rapid coefficient. Both forms give beta2 = 3/10 in isotropic
-     * turbulence, where lambda_min = lambda_max = tr(R)/3.
-     *   form 0: beta2 = 9/10 lambda_min / tr(R) = 9/20 lambda_min / k
-     *           = 0.6 * 3/4 * lambda_min / k, i.e. 90 percent of the
-     *           hyperbolic stability bound beta2 <= lambda_min / tr(R).
-     *   form 1: beta2 = 3/5 lambda_min / (lambda_max + lambda_min).
-     * Form 1 is not bounded by lambda_min / tr(R): their ratio is
-     * 3/5 tr(R) / (lambda_max + lambda_min), which equals 9/10 in the
-     * isotropic state but grows to 6/5 when the intermediate eigenvalue
-     * approaches lambda_max, i.e. in near two-component states. */
+    /* Rapid coefficient. All forms give beta2 = 3/10 in isotropic
+     * turbulence, where lambda_min = lambda_max = tr(R)/3, and remain
+     * below the stability bound beta2 <= lambda_min / (lambda_min
+     * + lambda_max):
+     *   form 0: beta2 = 9/10 lambda_min / tr(R);
+     *   form 1: beta2 = c lambda_min / (lambda_max + lambda_min);
+     *   form 2: as form 1 with c A + c_2c (1 - A) instead of c, where
+     *           A = 27 det(R) / tr(R)^3 is 1 in isotropic turbulence and 0
+     *           in two-component states, and c_2c < 1. */
     cs_real_t beta2;
-    if (beta2_form == 1)
-      beta2 = 0.6 * lambda_min / cs::max(lambda_max + lambda_min,
-                                         cs_math_epzero);
+    if (beta2_form == 1 || beta2_form == 2) {
+      cs_real_t c_b2 = beta2_coef;
+      if (beta2_form == 2) {
+        const cs_real_t flat
+          = 3.375 * eig_vals[0] * eig_vals[1] * eig_vals[2];
+        c_b2 = beta2_coef * flat + beta2_coef_2c * (1. - flat);
+      }
+      beta2 = c_b2 * lambda_min / cs::max(lambda_max + lambda_min,
+                                          cs_math_epzero);
+    }
     else
       beta2 = 0.75 * crij2 * lambda_min;
 
@@ -3036,6 +3046,8 @@ _pre_solve_bfh(const cs_field_t  *f_rij,
      * 2 nu / z^2 vanishes but the implicit operator still needs the
      * diagonal dominance that this term provides: scaling on 2 nu / z^2
      * alone destroys the convergence away from the wall.
+     * The sufficient condition c_w / T_wall >= imp_phiw (n.R.n)(n.R^-1.n)
+     * is not a bound valid for every realizable state (bfh_wall_stab).
      * The 2C-3C slow model has no explicit wall term, so neither the wall
      * implicitation nor the stabilisation apply to it. */
     const bool has_wall_term
@@ -3055,7 +3067,10 @@ _pre_solve_bfh(const cs_field_t  *f_rij,
      * falls back to the isotropic tangential projector. */
     cs_real_t rt_v[3] = {0., 0., 0.};
     cs_real_t w_lambda = 0., rt_sq = 0.;
-    const bool has_split = (cs::abs(w_split) > 0.);
+    const bool has_transfer
+      = (   slow_model == CS_TURB_BFH_SLOW_ROTTA
+         && (cs::abs(w_transfer) > 0. || cs::abs(r_target) > 0.));
+    const bool has_split = (cs::abs(w_split) > 0. || has_transfer);
     if (has_split) {
       for (cs_lnum_t i = 0; i < 3; i++)
         rt_v[i] = r_n[i] - rnn * xnal[i];
@@ -3132,6 +3147,40 @@ _pre_solve_bfh(const cs_field_t  *f_rij,
     }
 
     const cs_real_t inv_tdrb = f_tred / xttke;
+
+    /* Near-wall transfer and anisotropic target of the return: R_tt in the
+     * shear direction and implicit-only stabilisation of their rank-one
+     * losses, l t.t and m n.n, by gamma R with
+     * gamma >= l (t.R^-1.t) + m (n.R^-1.n) (Cauchy-Schwarz), which keeps
+     * the explicit balance positive and leaves the converged state
+     * unchanged */
+    cs_real_t r_tt = 0., inv_tau_t = 0.;
+    if (has_transfer) {
+      cs_real_t r_6[6], ri_6[6];
+      for (int ij = 0; ij < 6; ij++)
+        r_6[ij] = cvara_var[c_id][ij] / tke;
+      cs_math_sym_33_inv_cramer(r_6, ri_6);
+      cs_real_t m_ri[3][3];
+      for (int i = 0; i < 3; i++)
+        for (int j = 0; j < 3; j++)
+          m_ri[i][j] = ri_6[t2v[i][j]] / tke;
+      cs_real_t rt_r_rt = 0., rt_ri_rt = 0., n_ri_n = 0.;
+      for (int i = 0; i < 3; i++) {
+        for (int j = 0; j < 3; j++) {
+          rt_r_rt += rt_v[i] * m_rij[i][j] * rt_v[j];
+          rt_ri_rt += rt_v[i] * m_ri[i][j] * rt_v[j];
+          n_ri_n += xnal[i] * m_ri[i][j] * xnal[j];
+        }
+      }
+      const cs_real_t phi_t = w_lambda * rt_sq;
+      r_tt = (rt_sq > 0.) ? rt_r_rt / rt_sq : 0.;
+      const cs_real_t t_ri_t = (rt_sq > 0.) ? rt_ri_rt / rt_sq : 0.;
+      const cs_real_t eps_c = cvara_ep[c_id];
+      const cs_real_t loss_t
+        = cs::abs(w_transfer) * (1. - f_tred) * eps_c / tke * r_tt * phi_t;
+      const cs_real_t loss_n = cs::abs(r_target) * f_tred * eps_c;
+      inv_tau_t = loss_t * t_ri_t + loss_n * n_ri_n;
+    }
 
     cpro_beta2[c_id] = beta2;
 
@@ -3404,6 +3453,20 @@ _pre_solve_bfh(const cs_field_t  *f_rij,
         phiij1 = - (c_slow * inv_t_rotta) * f_w
                  * (m_rij[i][j] - d2s3 * st_deltaij[ij] * tke)
                  - phiijw * imp_phiw;
+
+        /* Near-wall transfer t -> s on the complementary activation, and
+         * anisotropic target of the return on tau_red, with
+         * s.s - t.t = -lam and s.s = (P - lam) / 2 in the regularised
+         * shear-aligned frame (lam = phi (t.t - s.s)) */
+        if (has_transfer) {
+          const cs_real_t p_ij = st_deltaij[ij] - xnal[i] * xnal[j];
+          const cs_real_t lam_ij
+            = w_lambda * (2. * rt_v[i] * rt_v[j] - rt_sq * p_ij);
+          const cs_real_t eps_c = cvara_ep[c_id];
+          phiij1 -= w_transfer * (1. - f_tred) * eps_c / tke * r_tt * lam_ij;
+          phiij1 +=   r_target * f_tred * eps_c
+                    * (0.5 * (p_ij - lam_ij) - xnal[i] * xnal[j]);
+        }
       }
       else if (slow_model == CS_TURB_BFH_SLOW_CHUNG_KIM) {
         /* Chung & Kim: (Q R + R Q)_{ij} */
@@ -3498,7 +3561,7 @@ _pre_solve_bfh(const cs_field_t  *f_rij,
            M = c/2 I in M.R + R.M^t, as required by the theorem */
         fimp[c_id][ij][ij] += crom[c_id] * cell_f_vol[c_id]
           * (  imp_slow - 2.0 * beta2 * (cs::min(k_prod, 0.0) / tke)
-             + inv_tau_w);
+             + inv_tau_w + inv_tau_t);
 
         if (coupled_components != 0) {
           for (cs_lnum_t kl = 0; kl < 6; kl++)
@@ -4266,6 +4329,10 @@ _solve_epsilon(int              phase_id,
 
   else if (cs_glob_turb_model->model == CS_TURB_RIJ_EPSILON_BFH) {
     const cs_real_t xa1 = cs_turb_xa1;
+    const int eps_time_mean = cs_glob_turb_rans_model->bfh_eps_time_mean;
+    const int ceps2_low_re = cs_glob_turb_rans_model->bfh_ceps2_low_re;
+    const cs_real_t eps_n
+      = cs::max(cs_glob_turb_rans_model->bfh_tred_n, cs_math_epzero);
 
     ctx.parallel_for(n_cells, [=] CS_F_HOST_DEVICE (cs_lnum_t c_id) {
 
@@ -4277,11 +4344,14 @@ _solve_epsilon(int              phase_id,
       const cs_real_t k_prod = 0.5 * cs_math_6_trace(prod[c_id]);
       const cs_real_t tke = 0.5 * cs_math_6_trace(cvara_rij[c_id]);
 
-      /* Calculation of the Durbin time scale */
+      /* Time scale: Durbin maximum, or power mean of the same two scales */
       const cs_real_t xttke = tke / cvara_ep[c_id];
       const cs_real_t xttkmg
         = xct*sqrt(viscl[c_id] / crom[c_id] / cvara_ep[c_id]);
-      const cs_real_t xttdrb = cs::max(xttke, xttkmg);
+      const cs_real_t xttdrb
+        = (eps_time_mean != 0)
+        ? pow(pow(xttke, eps_n) + pow(xttkmg, eps_n), 1. / eps_n)
+        : cs::max(xttke, xttkmg);
 
       /* Definition of Re_t of Lai and So 1990 */
       const cs_real_t ret_c = tke * tke / (cvara_ep[c_id] * viscl[c_id] / crom[c_id]);
@@ -4304,8 +4374,13 @@ _solve_epsilon(int              phase_id,
       fimp[c_id] += cs::max(-_rhs / cvara_ep[c_id], 0.0);
       w1[c_id] = _rhs;
 
-      /* Dissipation (implicit) */
-      const cs_real_t _ce2 = ceps2;
+      /* Dissipation (implicit), with the low-Reynolds-number reduction of
+         C_eps2 towards the final period of decay if requested */
+      cs_real_t _ce2 = ceps2;
+      if (ceps2_low_re == 1)
+        _ce2 *= 1. - 0.3 * exp(- ret_c * ret_c);
+      else if (ceps2_low_re == 2)
+        _ce2 *= 1. - 2. / 9. * exp(- cs_math_pow2(ret_c / 6.));
 
       const cs_real_t crom_vol = crom[c_id] * cell_f_vol[c_id];
       rhs[c_id]  -= crom_vol * _ce2 * cvara_ep[c_id] / xttdrb;

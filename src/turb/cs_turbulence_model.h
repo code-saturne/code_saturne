@@ -415,9 +415,21 @@ typedef struct cs_turb_rans_model_t {
 
   /*! Form of the rapid coefficient beta2:
    *  0: 9/10 lambda_min / tr(R) (default, 90 percent of the stability bound)
-   *  1: 3/5 lambda_min / (lambda_max + lambda_min)
+   *  1: c lambda_min / (lambda_max + lambda_min), c = bfh_beta2_coef
+   *  2: as 1 with c A + c_2c (1 - A), A = 27 det(R) / tr(R)^3,
+   *     c_2c = bfh_beta2_coef_2c
    */
   int    bfh_beta2_form {0};
+
+  /*! Coefficient c of the rapid coefficient when bfh_beta2_form = 1
+   *  (default: 0.6)
+   */
+  double bfh_beta2_coef {0.6};
+
+  /*! Two-component limit of the coefficient when bfh_beta2_form = 2
+   *  (default: 0.7)
+   */
+  double bfh_beta2_coef_2c {0.7};
 
   /*! Use Durbin time scale T_drb for Rotta:
    *  0: false (default: T = k/eps or dt_wall)
@@ -495,6 +507,34 @@ typedef struct cs_turb_rans_model_t {
    * the budgets ask for it (default: 1e-3)
    */
   double bfh_wall_split_eta {1.e-3};
+
+  /*! Near-wall transfer from the shear direction t to the spanwise
+   * direction s, carried by the complementary activation of the Rotta
+   * redistribution time: + c (1 - f) (eps/k) R_tt (s.s - t.t), with
+   * f = tau / tau_red. Traceless, it does not act on the wall-normal
+   * component (default: 0, off)
+   */
+  double bfh_wall_transfer {0.};
+
+  /*! Anisotropic target of the Rotta return, carried by tau_red:
+   * + b f eps (s.s - n.n) (default: 0, off)
+   */
+  double bfh_return_target {0.};
+
+  /*! Time scale of the dissipation equation:
+   *  0: Durbin, max(k/eps, C_T (nu/eps)^1/2)
+   *  1: power mean of order bfh_tred_n of the same two scales, as for the
+   *     redistribution time scale (default)
+   */
+  int    bfh_eps_time_mean {1};
+
+  /*! Low-Reynolds-number function of C_eps2 in the dissipation equation,
+   *  which tends to the value of the final period of decay:
+   *  0: constant C_eps2 (default)
+   *  1: C_eps2 [1 - 0.3 exp(-Re_t^2)] (Jones and Launder)
+   *  2: C_eps2 [1 - 2/9 exp(-(Re_t/6)^2)] (Hanjalic and Launder, Lai and So)
+   */
+  int    bfh_ceps2_low_re {0};
 
   /*! Constant c_w of the implicit-only stabilisation - c_w R / tau of the wall
    * tensor. The remainder left explicit by the exact implicitation of 2

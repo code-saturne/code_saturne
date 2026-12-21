@@ -1720,6 +1720,31 @@ cs_turb_model_log_setup(void)
                   _("    idirsm:             %d (%s)\n"),
                   idirsm, s_turb_diff_model[idirsm]);
 
+    if (turb_model->model == CS_TURB_RIJ_EPSILON_BFH) {
+      const cs_turb_rans_model_t *r_m = cs_glob_turb_rans_model;
+      cs_log_printf
+        (CS_LOG_SETUP,
+         _("    bfh_slow_model:     %d\n"
+           "    bfh_beta2_form:     %d (coefficient %g, 2C limit %g)\n"
+           "    bfh_tred_var:       %d (0: Re_t, 1: y*)\n"
+           "    bfh_tred_pow:       %g\n"
+           "    bfh_tred_n:         %g\n"
+           "    bfh_tred_ct:        %g\n"
+           "    bfh_tred_ystar:     %g\n"
+           "    bfh_wall_transfer:  %g\n"
+           "    bfh_return_target:  %g\n"
+           "    bfh_eps_time_mean:  %d (0: max, 1: power mean)\n"
+           "    bfh_ceps2_low_re:   %d\n"),
+         r_m->bfh_slow_model, r_m->bfh_beta2_form, r_m->bfh_beta2_coef,
+         r_m->bfh_beta2_coef_2c,
+         r_m->bfh_tred_var,
+         r_m->bfh_tred_pow,
+         r_m->bfh_tred_n, r_m->bfh_tred_ct, r_m->bfh_tred_ystar,
+         r_m->bfh_wall_transfer,
+         r_m->bfh_return_target, r_m->bfh_eps_time_mean,
+         r_m->bfh_ceps2_low_re);
+    }
+
     if (turb_model->model == CS_TURB_RIJ_EPSILON_LRR) {
       cs_log_printf(CS_LOG_SETUP,
                     _("    irijec:           %d (Wall echo terms)\n"),
