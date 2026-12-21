@@ -3091,7 +3091,7 @@ cs_atmo_1d_rad_source_term(void)
 
     // Note: we use previous values of the ground to be coherent with
     // previous datasetting and what have seen the fluid.
-    const cs_real_t *bvar_tempp = cs_field("ground_pot_temperature")->val_pre;
+    const cs_real_t *bvar_t_ground = cs_field("ground_temperature")->val;
     const cs_real_t *bvar_total_water = cs_field("ground_total_water")->val_pre;
 
     const cs_real_t *bpro_albedo = cs_field("boundary_albedo")->val;
@@ -3111,9 +3111,9 @@ cs_atmo_1d_rad_source_term(void)
       // Density: property of the boundary face:
       ground_mean_density += f_surf * crom[b_face_cells[face_id]];
 
-      // Potential temperature for consistency with the code before.
-      //TODO is it correct?
-      ground_mean_ttground  += f_surf * (bvar_tempp[isol] - tkelvi);
+      // Real surface temperature (Celsius), emitting temperature of the
+      // ground model and of the 3D model
+      ground_mean_ttground  += f_surf * bvar_t_ground[isol];
       ground_mean_totwat  += f_surf * bvar_total_water[isol];
 
       ground_mean_albedo += f_surf * bpro_albedo[face_id];

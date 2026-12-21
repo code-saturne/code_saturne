@@ -54,6 +54,7 @@
 #include "base/cs_boundary_zone.h"
 #include "base/cs_log.h"
 #include "base/cs_field.h"
+#include "atmo/cs_atmo.h"
 #include "base/cs_field_pointer.h"
 #include "base/cs_ht_convert.h"
 #include "base/cs_internal_coupling.h"
@@ -1190,6 +1191,25 @@ cs_rad_transfer_bc_coeffs_dom(int                   bc_type[],
   if (cs_glob_thermal_model->temperature_scale == CS_TEMPERATURE_SCALE_CELSIUS)
     xmtk = cs_physical_constants_celsius_to_kelvin;
 
+  cs_array<cs_real_t> twall_k(n_b_faces);
+  for (cs_lnum_t face_id = 0; face_id < n_b_faces; face_id++)
+    twall_k[face_id] = f_tempb->val[face_id] + xmtk;
+
+  /* Atmospheric ground model: the ground emits at its (real) surface
+     temperature, as in the ground model and the 1D radiative model, not at
+     the boundary value of the thermal variable (potential temperature) */
+  const cs_field_t *f_t_ground = cs_field_by_name_try("ground_temperature");
+  if (   cs_glob_rad_transfer_params->atmo_model != CS_RAD_ATMO_3D_NONE
+      && f_t_ground != nullptr) {
+    cs_lnum_t n_g_elts = 0;
+    int n_g_cat = 0;
+    const cs_lnum_t *g_elt_ids = nullptr;
+    cs_atmo_get_ground_zone(&n_g_elts, &n_g_cat, &g_elt_ids);
+    const cs_real_t tkelvi = cs_physical_constants_celsius_to_kelvin;
+    for (cs_lnum_t g_id = 0; g_id < n_g_elts; g_id++)
+      twall_k[g_elt_ids[g_id]] = f_t_ground->val[g_id] + tkelvi;
+  }
+
   /* -> Initialization to a non-admissible value for testing after raycll   */
 
   for (cs_lnum_t face_id = 0; face_id < n_b_faces; face_id++)
@@ -1307,7 +1327,7 @@ cs_rad_transfer_bc_coeffs_dom(int                   bc_type[],
 
       /* Wall boundary face: calculated intensity */
       else if (cs::any_eq(bc_type[face_id], CS_SMOOTHWALL, CS_ROUGHWALL)) {
-        cs_real_t twall = f_tempb->val[face_id] + xmtk;
+        cs_real_t twall = twall_k[face_id];
         /* Remember: In case of the usage of the standard radiation
            models of code_saturne, w_gg=1  */
         cs_real_t pimp;
