@@ -97,23 +97,6 @@ constexpr int DEBUG_LEVEL_CPL = 0;
 // For the moment use nodal projection (but loose conservativity)
 constexpr bool USE_CFEMDEC_BSTRESS = true;
 
-static bool
-_cs_aster_version_at_least(int major,
-                           int minor,
-                           int patch,
-                           int required_major,
-                           int required_minor,
-                           int required_patch)
-{
-  if (major != required_major)
-    return major > required_major;
-
-  if (minor != required_minor)
-    return minor > required_minor;
-
-  return patch >= required_patch;
-}
-
 /*=============================================================================
  * Local Structure Definitions
  *============================================================================*/
@@ -353,6 +336,45 @@ struct _cs_aster_coupling_t {
   {
     const char *version = getenv("CS_ASTER_VERSION");
 
+    /* Coupling requires code_aster >= 18.1.15 */
+    if (!this->cs_aster_version_at_least(18, 1, 15)) {
+      bft_error(__FILE__,
+                __LINE__,
+                0,
+                "Coupling with code_aster is not implemented "
+                "in version %s.\n"
+                "Minimum required version: 18.1.15.",
+                version);
+    }
+
+    /* Multi-step coupling requires code_aster >= 18.2.2 */
+    if (this->cs_aster_version_at_least(18, 2, 2)) {
+      enable_multi_step = true;
+    }
+    else {
+      if (coupling_frequency > 1) {
+        bft_error(__FILE__,
+                  __LINE__,
+                  0,
+                  "Multi-step coupling is not available "
+                  "in code_aster version %s.\n"
+                  "Minimum required version: 18.2.2.",
+                  version);
+      }
+    }
+  }
+
+  /*----------------------------------------------------------------------------
+   * Check code_aster version compatibility with coupling features.
+   *----------------------------------------------------------------------------*/
+
+  bool
+  cs_aster_version_at_least(int required_major,
+                            int required_minor,
+                            int required_patch) const
+  {
+    const char *version = getenv("CS_ASTER_VERSION");
+
     int major = 0;
     int minor = 0;
     int patch = 0;
@@ -375,32 +397,13 @@ struct _cs_aster_coupling_t {
                 "share/aster/config.yaml.");
     }
 
-    /* Coupling requires code_aster >= 18.1.15 */
-    if (!_cs_aster_version_at_least(major, minor, patch, 18, 1, 15)) {
-      bft_error(__FILE__,
-                __LINE__,
-                0,
-                "Coupling with code_aster is not implemented "
-                "in version %s.\n"
-                "Minimum required version: 18.1.15.",
-                version);
-    }
+    if (major != required_major)
+      return major > required_major;
 
-    /* Multi-step coupling requires code_aster >= 18.2.2 */
-    if (_cs_aster_version_at_least(major, minor, patch, 18, 2, 2)) {
-      enable_multi_step = true;
-    }
-    else {
-      if (coupling_frequency > 1) {
-        bft_error(__FILE__,
-                  __LINE__,
-                  0,
-                  "Multi-step coupling is not available "
-                  "in code_aster version %s.\n"
-                  "Minimum required version: 18.2.2.",
-                  version);
-      }
-    }
+    if (minor != required_minor)
+      return minor > required_minor;
+
+    return patch >= required_patch;
   }
 };
 
@@ -411,6 +414,10 @@ struct _cs_aster_coupling_t {
 static const char _name_b_s[] = "boundary_stress";
 static const char _name_m_d[] = "mesh_displacement";
 static const char _name_m_v[] = "mesh_velocity";
+
+// Update coupling version each time MPI communications
+// are modified with code_aster. This is for backward compatibility
+static const char _coupling_version[] = "1.0.0";
 
 static int _verbosity     = 1;
 static int _visualization = 1;
@@ -528,6 +535,56 @@ _cs_ast_sync_send_value(int         rank_id,
                var_name,
                iteration,
                double(val));
+  }
+
+  return success;
+}
+
+/*----------------------------------------------------------------------------
+ * Write string values.
+ *
+ * parameters:
+ *   rank_id    <-- communicating MPI rank id
+ *   iteration  <-- iteration number
+ *   var_name   <-- name of the variable to read
+ *   val        <-- values written
+ *
+ * returns:
+ *   0 in case of success, error code otherwise
+ *----------------------------------------------------------------------------*/
+
+int
+_cs_ast_sync_send_value(int         rank_id,
+                        int         iteration,
+                        const char *var_name,
+                        const char *val)
+{
+  int success = -1;
+
+#if defined(HAVE_MPI)
+  if (rank_id > -1) {
+    /* Set datatype for global communication */
+    MPI_Send(val,
+             static_cast<int>(strlen(val) + 1),
+             MPI_CHAR,
+             rank_id,
+             iteration,
+             MPI_COMM_WORLD);
+    success = 0;
+  }
+#else
+  bft_error(__FILE__,
+            __LINE__,
+            0,
+            _("Error: %s cannot be called without MPI support."),
+            __func__);
+#endif
+
+  if (_verbosity > 1) {
+    bft_printf("[ok] sending value %s to code_aster at iteration %d: %s.\n",
+               var_name,
+               iteration,
+               val);
   }
 
   return success;
@@ -996,7 +1053,12 @@ cs_aster_coupling_initialize(int nalimx, cs_real_t epalim)
                             0,
                             "ALGOP",
                             int(USE_CFEMDEC_BSTRESS));
-
+    if (cpl->cs_aster_version_at_least(18, 2, 2)) {
+      _cs_ast_sync_send_value(cpl->aci.root_rank,
+                              0,
+                              "VERSION",
+                              _coupling_version);
+    }
     _cs_ast_sync_send_value(cpl->aci.root_rank, 0, "NBSSIT", cpl->nbssit);
     _cs_ast_sync_send_value(cpl->aci.root_rank, 0, "TADAPT", idtvar);
 
