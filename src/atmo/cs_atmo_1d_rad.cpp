@@ -1091,6 +1091,8 @@ cs_atmo_1d_rad_compute_solar(const int       ivertc,
 
   cs_array<cs_real_t> w0_sir(kmx);
   cs_array<cs_real_t> w0_suv(kmx);
+  cs_array<cs_real_t> w0_sir_r(kmx);
+  cs_array<cs_real_t> w0_suv_r(kmx);
   cs_array<cs_real_t> g_apc_sir(kmx);
   cs_array<cs_real_t> g_apc_suv(kmx);
   cs_array<cs_real_t> ckup_suv_f(kmx);
@@ -1142,6 +1144,8 @@ cs_atmo_1d_rad_compute_solar(const int       ivertc,
   for (int k = 0; k <= kmray; k++) {
     w0_sir[k] = 0.;
     w0_suv[k] = 0.;
+    w0_sir_r[k] = 0.;
+    w0_suv_r[k] = 0.;
     g_apc_sir[k] = 0.;
     g_apc_suv[k] = 0.;
 
@@ -1871,13 +1875,13 @@ cs_atmo_1d_rad_compute_solar(const int       ivertc,
       cs_real_t ckapcf = 0.;
       cs_real_t ck_aero_h2of = 0.;
       cs_real_t ck_aero_h2od = 0.;
+      cs_real_t picapc = 0.;
 
       if (tauapc < epsc) {
-        w0_sir[k] = 0.;
         g_apc_sir[k] = 0.;
       }
       else {
-        cs_real_t picapc
+        picapc
           = (pic_h2o[k] * tauc[k] + at_1d_rad->piaero_h2o * tauah2o[k]) / tauapc;
 
         /* if we take into account asymmetry factor for forward diffuse radiation
@@ -1888,7 +1892,6 @@ cs_atmo_1d_rad_compute_solar(const int       ivertc,
 
         // Save values without Joseph correction for 3D
         g_apc_sir[k] = gapc;
-        w0_sir[k] = picapc;
 
         // Absorption and forward diffusion
         ckapcf = tauapc / deltaz;
@@ -1912,6 +1915,19 @@ cs_atmo_1d_rad_compute_solar(const int       ivertc,
       ckdown_sir_f[k] = ckdown_sir_f[k]
                       + ck_aero_h2of * (1. - fneray[k])
                       + ckapcf       * fneray[k];
+
+      /* Single scattering albedo of the gas-particle mixture, relative to
+         the total extinction (gas included) the 3D model applies it to.
+         The upward diffuse radiation uses the downward value. */
+      const cs_real_t sig_r
+        =   picapc * ckapcd * fneray[k]
+          + at_1d_rad->piaero_h2o * ck_aero_h2od * (1. - fneray[k]);
+      const cs_real_t sig_f
+        =   picapc * ckapcf * fneray[k]
+          + at_1d_rad->piaero_h2o * ck_aero_h2of * (1. - fneray[k]);
+
+      w0_sir_r[k] = (sig_r > 0.) ? sig_r / ckdown_sir_r[k] : 0.;
+      w0_sir[k] = (sig_f > 0.) ? sig_f / ckdown_sir_f[k] : 0.;
     }
 
     // SUV band
@@ -1923,13 +1939,13 @@ cs_atmo_1d_rad_compute_solar(const int       ivertc,
       cs_real_t ckapcf = 0.;
       cs_real_t ck_aero_o3f = 0.;
       cs_real_t ck_aero_o3d = 0.;
+      cs_real_t picapc = 0.;
 
       if (tauapc < epsc) {
-        w0_suv[k] = 0.;
         g_apc_suv[k] = 0.;
       }
       else {
-        const cs_real_t picapc
+        picapc
           = (pic_o3[k] * tauc[k] + at_1d_rad->piaero_o3 * tauao3[k]) / tauapc;
         // if we take into account asymmetry factor for forward diffuse radiation
         const cs_real_t gapc = (  pic_o3[k] * tauc[k] * gco3[k]
@@ -1938,7 +1954,6 @@ cs_atmo_1d_rad_compute_solar(const int       ivertc,
                              / (tauapc * picapc);
         // Direct (no Joseph correction)
         ckapcd = tauapc / (deltaz * muzero_cor);
-        w0_suv[k] = picapc;
         g_apc_suv[k] = gapc;
         // Absorption and forward diffusion
         ckapcf = tauapc / deltaz;
@@ -1952,6 +1967,17 @@ cs_atmo_1d_rad_compute_solar(const int       ivertc,
         = ckdown_suv_r[k] + ck_aero_o3d * (1.0 - fneray[k]) + ckapcd * fneray[k];
       ckdown_suv_f[k]
         = ckdown_suv_f[k] + ck_aero_o3f * (1.0 - fneray[k]) + ckapcf * fneray[k];
+
+      // Mixture single scattering albedo (see SIR band)
+      const cs_real_t sig_r
+        =   picapc * ckapcd * fneray[k]
+          + at_1d_rad->piaero_o3 * ck_aero_o3d * (1. - fneray[k]);
+      const cs_real_t sig_f
+        =   picapc * ckapcf * fneray[k]
+          + at_1d_rad->piaero_o3 * ck_aero_o3f * (1. - fneray[k]);
+
+      w0_suv_r[k] = (sig_r > 0.) ? sig_r / ckdown_suv_r[k] : 0.;
+      w0_suv[k] = (sig_f > 0.) ? sig_f / ckdown_suv_f[k] : 0.;
     }
 
     /* In addition a source term has to be added in 3D for diffuse radiation.
@@ -1987,6 +2013,8 @@ cs_atmo_1d_rad_compute_solar(const int       ivertc,
 
       w0_sir[k] = 0.;
       w0_suv[k] = 0.;
+      w0_sir_r[k] = 0.;
+      w0_suv_r[k] = 0.;
 
       g_apc_sir[k] = 0.;
       g_apc_suv[k] = 0.;
@@ -2025,7 +2053,7 @@ cs_atmo_1d_rad_compute_solar(const int       ivertc,
                          cell_cen, cpro_ck_down);
 
       _interpolate_coeff(idx, dim, kmx,
-                         n_cells, zray, w0_sir,
+                         n_cells, zray, w0_sir_r,
                          cell_cen, cpro_w0);
 
     }
@@ -2044,7 +2072,7 @@ cs_atmo_1d_rad_compute_solar(const int       ivertc,
                          cell_cen, cpro_ck_down);
 
       _interpolate_coeff(idx, dim, kmx,
-                         n_cells, zray, w0_suv,
+                         n_cells, zray, w0_suv_r,
                          cell_cen, cpro_w0);
     }
 
