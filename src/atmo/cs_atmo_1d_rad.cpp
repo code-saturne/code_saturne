@@ -1592,8 +1592,10 @@ cs_atmo_1d_rad_compute_solar(const int       ivertc,
 
       if (l <= kmray) {
         const cs_real_t dzx = ozone_gradient(zq);
-        ckdown_suv_r[l] = d_ray_ozone_absorption(x, dzx)
-                        / (f_suv - rrbar - ray_ozone_absorption(x));
+        // Direct: collimated path (air mass m), also under the cloud top
+        const cs_real_t x_dir = m * ozone_amount(zq);
+        ckdown_suv_r[l] = d_ray_ozone_absorption(x_dir, dzx)
+                        / (f_suv - rrbar - ray_ozone_absorption(x_dir));
         ckdown_suv_f[l] = d_ray_ozone_absorption(x, dzx)
                         / (f_suv - rrbar - ray_ozone_absorption(x));
         ckup_suv_f[l]   = d_ray_ozone_absorption(xstar, dzx)
@@ -1822,8 +1824,11 @@ cs_atmo_1d_rad_compute_solar(const int       ivertc,
         cs_real_t dy =
           romray[i] * (qvray[i] * corp * sqrt(tkelvi / (temray[i] + tkelvi)));
 
-        // Absorption coefficients
-        ckdown_sir_r[i] = ray_sve_derivative(y, dy) / (f_sir - ray_sve(y));
+        // Absorption coefficients (per unit length of path).
+        // Direct: collimated path (air mass m), also under the cloud top
+        const cs_real_t y_dir = m * (qqvtot - qqv[i]);
+        ckdown_sir_r[i] =   ray_sve_derivative(y_dir, dy)
+                          / (f_sir - ray_sve(y_dir));
         ckdown_sir_f[i] = ray_sve_derivative(y, dy) / (f_sir - ray_sve(y));
         ckup_sir_f[i] = ray_sve_derivative(ystar, dy)
                       / (f_sir - ray_sve(ystar));
@@ -1896,11 +1901,12 @@ cs_atmo_1d_rad_compute_solar(const int       ivertc,
         // Absorption and forward diffusion
         ckapcf = tauapc / deltaz;
 
-        // Direct (no Joseph correction)
-        ckapcd = tauapc / (deltaz * muzero_cor);
+        /* Direct: extinction per unit length, the 3D model follows the
+           slanted solar direction */
+        ckapcd = tauapc / deltaz;
         // Aerosol contributions
         ck_aero_h2of = tauah2o[k] / deltaz;
-        ck_aero_h2od = tauah2o[k] / (deltaz * muzero_cor);
+        ck_aero_h2od = tauah2o[k] / deltaz;
       }
 
       // Final coefficients
@@ -1952,13 +1958,13 @@ cs_atmo_1d_rad_compute_solar(const int       ivertc,
                                 +   at_1d_rad->piaero_o3 * tauao3[k]
                                   * at_1d_rad->gaero_o3)
                              / (tauapc * picapc);
-        // Direct (no Joseph correction)
-        ckapcd = tauapc / (deltaz * muzero_cor);
+        // Direct: extinction per unit length (see SIR band)
+        ckapcd = tauapc / deltaz;
         g_apc_suv[k] = gapc;
         // Absorption and forward diffusion
         ckapcf = tauapc / deltaz;
         ck_aero_o3f = tauao3[k] / deltaz;
-        ck_aero_o3d = tauao3[k] / (deltaz * muzero_cor);
+        ck_aero_o3d = tauao3[k] / deltaz;
       }
 
       ckup_suv_f[k]
