@@ -494,6 +494,20 @@ _cs_rad_transfer_sol(int                        gg_id,
   cs_array<cs_real_t> rhs0(n_cells_ext);
   cs_array<cs_real_t> dpvar(n_cells_ext);
 
+  /* Exponential scheme: outgoing projected area and scaled extinction.
+     The cell value is then the outgoing radiance, not the mean one: not
+     applied to the diffuse solar bands, whose scattering source couples
+     the directions (their reduced extinction keeps tau small). */
+  const bool exp_scheme
+    =    rt_params->exp_scheme
+      && !cs::any_eq(gg_id, rt_params->atmo_df_id, rt_params->atmo_df_o3_id);
+  cs_array<cs_real_t> a_out;
+  cs_array<cs_real_t> rovsdt_exp;
+  if (exp_scheme) {
+    a_out.reshape(n_cells_ext);
+    rovsdt_exp.reshape(n_cells_ext);
+  }
+
   /* Specific heat capacity of the bulk phase */
   // CAUTION FOR NEPTUNE INTEGRATION HERE
 
@@ -837,11 +851,95 @@ _cs_rad_transfer_sol(int                        gg_id,
 
           cs_arrays_set_zero<cs_real_t, 1>(ctx, n_b_faces, viscb);
 
+          /* Exponential scheme: the extinction and the volume sources are
+             scaled by (e^tau - 1)/tau, tau = rovsdt / A_out being the optical
+             thickness of the cell along the direction, so that the upwind
+             scheme transmits e^-tau (exact for a slab).
+             Atmospheric (layered) meshes: the faces of a cell normal to the
+             layer (lateral, often periodic) exchange the radiance of the same
+             layer; only the faces along the gravity are outlets, so that the
+             transmission of a horizontally homogeneous layer is exact. */
+          cs_real_t *rovsdt_dir = rovsdt;
+          if (exp_scheme) {
+            const cs_lnum_2_t *i_face_cells = m->i_face_cells;
+            const cs_lnum_t *b_face_cells = m->b_face_cells;
+            const cs_real_t s_x = vect_s[0], s_y = vect_s[1], s_z = vect_s[2];
+            const bool layered = (rt_params->atmo_model != CS_RAD_ATMO_3D_NONE);
+            const cs_real_t *grav = cs_glob_physical_constants->gravity;
+            const cs_real_t g_n = cs_math_3_norm(grav);
+            const cs_real_t g_x = (g_n > 0.) ? grav[0]/g_n : 0.;
+            const cs_real_t g_y = (g_n > 0.) ? grav[1]/g_n : 0.;
+            const cs_real_t g_z = (g_n > 0.) ? grav[2]/g_n : 0.;
+            cs_real_t *_a_out = a_out.data();
+            cs_real_t *_rovsdt_exp = rovsdt_exp.data();
+
+            cs_dispatch_sum_type_t i_sum_type
+              = ctx.get_parallel_for_i_faces_sum_type(m);
+            cs_dispatch_sum_type_t b_sum_type
+              = ctx.get_parallel_for_b_faces_sum_type(m);
+
+            cs_arrays_set_zero<cs_real_t, 1>(ctx, n_cells_ext, _a_out);
+            ctx.wait();
+
+            ctx.parallel_for_i_faces(m, [=] CS_F_HOST_DEVICE
+                                     (cs_lnum_t face_id) {
+              const cs_nreal_t *n = i_face_u_normal[face_id];
+              const cs_real_t sn
+                = (s_x*n[0] + s_y*n[1] + s_z*n[2]) * i_face_surf[face_id];
+              if (layered && cs::abs(g_x*n[0] + g_y*n[1] + g_z*n[2]) < 0.5)
+                return;
+              const cs_lnum_t c_id_l = i_face_cells[face_id][0];
+              const cs_lnum_t c_id_r = i_face_cells[face_id][1];
+              if (sn > 0.) {
+                if (c_id_l < n_cells)
+                  cs_dispatch_sum(&_a_out[c_id_l], sn, i_sum_type);
+              }
+              else if (c_id_r < n_cells)
+                cs_dispatch_sum(&_a_out[c_id_r], -sn, i_sum_type);
+            });
+
+            /* Boundary faces with a homogeneous Neumann condition let the
+               radiance pass through (infinite extrusion): not an outlet */
+            const cs_real_t *coefb = bc_coeffs_rad->b;
+            ctx.parallel_for_b_faces(m, [=] CS_F_HOST_DEVICE
+                                     (cs_lnum_t face_id) {
+              const cs_nreal_t *n = b_face_u_normal[face_id];
+              const cs_real_t sn
+                = (s_x*n[0] + s_y*n[1] + s_z*n[2]) * b_face_surf[face_id];
+              if (layered && cs::abs(g_x*n[0] + g_y*n[1] + g_z*n[2]) < 0.5)
+                return;
+              if (sn > 0. && coefb[face_id] < 0.5)
+                cs_dispatch_sum(&_a_out[b_face_cells[face_id]], sn,
+                                b_sum_type);
+            });
+
+            ctx.wait();
+
+            ctx.parallel_for(n_cells, [=] CS_F_HOST_DEVICE (cs_lnum_t c_id) {
+              cs_real_t f = 1.;
+              if (_a_out[c_id] > 0.) {
+                /* Bounded: the transmission is already negligible */
+                const cs_real_t tau
+                  = cs::min(rovsdt[c_id] / _a_out[c_id], 30.);
+                if (tau > 1.e-8)
+                  f = expm1(tau) / tau;
+              }
+              _rovsdt_exp[c_id] = f * rovsdt[c_id];
+              rhs[c_id] *= f;
+              /* Keep the factor for the absorption and emission */
+              _a_out[c_id] = f;
+            });
+
+            ctx.wait();
+
+            rovsdt_dir = _rovsdt_exp;
+          }
+
           /* Because we deal with an increment */
           if (rt_params->save_radiance_dir) {
             f_id = CS_FI_(radiance, rad_id)->id;
             ctx.parallel_for(n_cells, [=] CS_F_HOST_DEVICE (cs_lnum_t c_id) {
-              rhs[c_id] -= rovsdt[c_id] * radiance_prev[c_id];
+              rhs[c_id] -= rovsdt_dir[c_id] * radiance_prev[c_id];
             });
           }
           else {
@@ -870,6 +968,18 @@ _cs_rad_transfer_sol(int                        gg_id,
           /* In case of a theta-scheme, set theta = 1;
              no relaxation in steady case either */
 
+          /* Exponential scheme: the rows of optically thick cells (scaled
+             extinction) dominate the normalization of the residual, so
+             that thin cells coupled through periodic or lateral faces are
+             not converged with the default precision */
+          cs_equation_param_t *eqp_solve = eqp;
+          cs_equation_param_t eqp_exp;
+          if (exp_scheme) {
+            eqp_exp = *eqp;
+            eqp_exp.epsilo = cs::min(eqp->epsilo, 1.e-12);
+            eqp_solve = &eqp_exp;
+          }
+
           cs_sles_push(f_id, sles_name);
 
           cs_equation_iterative_solve_scalar(0,   /* idtvar */
@@ -879,7 +989,7 @@ _cs_rad_transfer_sol(int                        gg_id,
                                              0,   /* iescap */
                                              0,   /* imucpp */
                                              -1,  /* normp */
-                                             eqp,
+                                             eqp_solve,
                                              radiance_prev,
                                              radiance_prev,
                                              bc_coeffs_rad,
@@ -893,7 +1003,7 @@ _cs_rad_transfer_sol(int                        gg_id,
                                              nullptr,
                                              nullptr,
                                              nullptr, /* icvfli (upwind) */
-                                             rovsdt,
+                                             rovsdt_dir,
                                              rhs,
                                              radiance,
                                              dpvar,
@@ -946,20 +1056,24 @@ _cs_rad_transfer_sol(int                        gg_id,
 
           if (rt_params->atmo_model != CS_RAD_ATMO_3D_NONE) {
             const int atmo_ir_id = rt_params->atmo_ir_id;
+            /* Exponential scheme: same scaling as in the transport */
+            const cs_real_t *f_exp = (exp_scheme) ? a_out.data() : nullptr;
             ctx.parallel_for(n_cells, [=] CS_F_HOST_DEVICE (cs_lnum_t cell_id) {
               cs_real_t aa = radiance[cell_id] * domegat;
               int_rad_domega[cell_id] += aa;
+              const cs_real_t ck_f = (f_exp != nullptr) ?
+                ck_u_d[cell_id] * f_exp[cell_id] : ck_u_d[cell_id];
               /* Absorption */
-              int_abso[cell_id] += ck_u_d[cell_id] * aa;
+              int_abso[cell_id] += ck_f * aa;
               /* No emission in solar bands
                * TODO: transfer from direct to diffuse solar? */
               if (gg_id == atmo_ir_id) {
                 /* Emmission */
-                int_emi[cell_id] -=   ck_u_d[cell_id]
+                int_emi[cell_id] -=   ck_f
                                     * c_stefan * domegat * onedpi
                                     * cs::pow4(tempk[cell_id]);
 
-                int_rad_ist[cell_id] -= 4.0 * dcp[cell_id] * ck_u_d[cell_id]
+                int_rad_ist[cell_id] -= 4.0 * dcp[cell_id] * ck_f
                                             * c_stefan * domegat * onedpi
                                             * cs::pow3(tempk[cell_id]);
               }

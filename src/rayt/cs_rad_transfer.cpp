@@ -194,6 +194,19 @@
         (for comparison with the 1D model): the thermal scalar and the
         ground model use the radiative source terms and fluxes of the
         1D model.
+  \var  cs_rad_transfer_params_t::exp_scheme
+        False by default (true for atmo). If activated, the extinction and
+        the volume sources of each direction are multiplied by
+        (exp(tau) - 1) / tau, with tau = ck V / A_out the optical thickness
+        of the cell along the direction (A_out: outgoing projected area),
+        so that the upwind scheme gives the exponential transmission across
+        a cell. The cell value is then the outgoing radiance, so the scheme
+        is not applied to the atmospheric diffuse solar bands, whose
+        scattering source couples the directions. For the atmospheric
+        radiation, only the faces along the gravity are counted in A_out
+        (the lateral faces of a layer exchange the radiance of the same
+        layer), so that the transmission of a horizontally homogeneous
+        layer is exact.
 
 */
 
@@ -304,6 +317,7 @@ cs_rad_transfer_params_t _rt_params = {
   .dispersion_coeff = 1.,
   .save_radiance_dir = false,
   .atmo_3d_diagnostic = false,
+  .exp_scheme = false,
   .time_control = cs_time_control_t(-1, -1, 1, true, true)
 };
 

@@ -166,6 +166,8 @@ cs_rad_transfer_options(void)
       rt_params->idiver = 1;
       /* Save radiance fields for all directions */
       rt_params->save_radiance_dir = true;
+      /* Exponential scheme (consistent with the 1D model) */
+      rt_params->exp_scheme = true;
     }
 
     /* Fields for atmospheric Direct Solar (DR) model
@@ -357,6 +359,10 @@ cs_rad_transfer_log_setup(void)
         (CS_LOG_SETUP,
          _("    atmo_3d_diagnostic:      %s\n"),
          cs_glob_rad_transfer_params->atmo_3d_diagnostic ? "true" : "false");
+    cs_log_printf
+      (CS_LOG_SETUP,
+       _("    exp_scheme:              %s\n"),
+       cs_glob_rad_transfer_params->exp_scheme ? "true" : "false");
 
   }
 

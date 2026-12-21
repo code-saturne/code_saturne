@@ -215,6 +215,14 @@ typedef struct {
                                         the 1D model are applied to the
                                         thermal scalar and the ground model,
                                         not the 3D ones. */
+  bool          exp_scheme;          /*!< Exponential (step characteristic)
+                                        scheme for the DOM: extinction and
+                                        volume sources of each direction are
+                                        scaled so that the upwind scheme
+                                        transmits exp(-tau) across a cell.
+                                        Not applied to the diffuse solar
+                                        bands (scattering source).
+                                        Default for atmospheric radiation. */
   cs_time_control_t  time_control;   /* Time control for radiation updates */
 
 
