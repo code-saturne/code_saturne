@@ -2850,9 +2850,10 @@ cs_atmo_1d_rad_compute_infrared(const int        ivertc,
     // Infra Red radiation incident
     if (rad_atmo_model & CS_RAD_ATMO_3D_INFRARED) {
       idx++;
+      /* Walls keep the incident flux computed by the 3D model, which
+         gives the reflected part (1 - emissivity) of their radiance */
       for (cs_lnum_t face_id = 0; face_id < n_b_faces; face_id++) {
         const int id = idx + face_id * dim;
-        bpro_rad_inc[id] = 0.0;
         if (   bc_type[face_id] != CS_SMOOTHWALL
             && bc_type[face_id] != CS_ROUGHWALL) {
           cs_real_t var;
