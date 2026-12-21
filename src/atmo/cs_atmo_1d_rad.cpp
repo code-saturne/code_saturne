@@ -2480,12 +2480,19 @@ cs_atmo_1d_rad_compute_infrared(const int        ivertc,
     const cs_real_t alpha_k = (zqq[k] - zray[k-1]) / (zray[k] - zray[k-1]);
     tqq[k] = alpha_k * temray[k] + (1.0 - alpha_k) * temray[k-1] + tkelvi;
     pspoqq[k] = alpha_k * pspo[k] + (1.0 - alpha_k) * pspo[k - 1];
-    // dT^4/dz × dz = 4 T³ ΔT
-    dt4[k] = 4.0 * cs_math_pow3(tqq[k]) * (temray[k] - temray[k-1]);
+    // T_k^4 - T_{k-1}^4, exact factorization
+    const cs_real_t tk = temray[k] + tkelvi;
+    const cs_real_t tkm1 = temray[k-1] + tkelvi;
+    dt4[k] =   (temray[k] - temray[k-1])
+             * (tk + tkm1) * (tk*tk + tkm1*tkm1);
   }
 
   // Boundary dual cell: transition from soil surface to center of layer 1
-  dt4[k1] = 4.0 * cs_math_pow3(tqq[k1]) * (temray[k1] - t_surf);
+  {
+    const cs_real_t tk1 = temray[k1] + tkelvi;
+    const cs_real_t ts = t_surf + tkelvi;
+    dt4[k1] = (temray[k1] - t_surf) * (tk1 + ts) * (tk1*tk1 + ts*ts);
+  }
 
   for (int k = k1; k <= kmray; ++k) {
     qqqv[k] = qqv[k] + (zray[k] - zqq[k]) * rov[k];
