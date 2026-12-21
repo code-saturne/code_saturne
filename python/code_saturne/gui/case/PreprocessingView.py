@@ -145,14 +145,15 @@ class FloatDelegate(QItemDelegate):
 #-------------------------------------------------------------------------------
 
 class IntDelegate(QItemDelegate):
-    def __init__(self, parent=None):
+    def __init__(self, parent=None, exclusive_min=True):
         super(IntDelegate, self).__init__(parent)
+        self.exclusive_min = exclusive_min
 
 
     def createEditor(self, parent, option, index):
         editor = QLineEdit(parent)
         validator = IntValidator(editor, min=0)
-        validator.setExclusiveMin(True)
+        validator.setExclusiveMin(self.exclusive_min)
         editor.setValidator(validator)
         return editor
 
@@ -485,8 +486,15 @@ class StandardItemModelPrepro(QStandardItemModel):
         elif col == 4:
             k = 'notes'
 
-        self.data_prepro[row][k] = str(value)
-        self.mdl.modifyOp(row, k, self.data_prepro[row])
+        if k in ('verbosity', 'visualization'):
+            value = int(value)
+        else:
+            value = str(value)
+
+        # Pass only the new value: the model needs the old name to
+        # update the source of the next operation when renaming.
+        self.mdl.modifyOp(row, k, {k: value})
+        self.data_prepro[row][k] = value
 
         log.debug("setData -> data_prepro = %s" % self.data_prepro)
         self.dataChanged.emit(index, index)
@@ -610,6 +618,9 @@ class PreprocessingView(QWidget, Ui_PreprocessingForm):
         op_name_delegate = OpNameDelegate(self.tableView)
 
         self.tableView.setItemDelegateForColumn(0, op_name_delegate)
+        level_delegate = IntDelegate(self.tableView, exclusive_min=False)
+        self.tableView.setItemDelegateForColumn(2, level_delegate)
+        self.tableView.setItemDelegateForColumn(3, level_delegate)
         self._tableViewLayout()
 
         self.current_op_idx = -1
@@ -788,6 +799,18 @@ class PreprocessingView(QWidget, Ui_PreprocessingForm):
         row = self.tableView.currentIndex().row()
         last_row = self.tableModel.rowCount() - 1
         if row >= 0 :
+            name = self.tableModel.data(self.tableModel.index(row, 0),
+                                        Qt.ItemDataRole.DisplayRole)
+            answer = QMessageBox.question(
+                self,
+                self.tr("Delete operation"),
+                self.tr("Delete operation '%s'? Its settings will be lost.")
+                % name,
+                QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No,
+                QMessageBox.StandardButton.No)
+            if answer != QMessageBox.StandardButton.Yes:
+                return
+
             log.debug("slotDeleteOp -> %s" % row)
             self.tableModel.delItem(row)
             self._tableViewLayout()
