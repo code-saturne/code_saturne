@@ -180,6 +180,34 @@ _compute_cloud_transmission(cs_real_t        &fn,
     taul = exp(-qqqqql / fn);
 }
 
+/*----------------------------------------------------------------------------
+ * \brief Effective optical thickness of a layer with a fractional cloud
+ *        cover: the transmissions (not the optical thicknesses) of the
+ *        cloudy and clear fractions are averaged, as in the 1D model,
+ *        exp(-tau_eff) = fn exp(-tau) + 1 - fn.
+ *
+ * \param[in]  fn   cloud fraction
+ * \param[in]  tau  in-cloud optical thickness along the path
+ *
+ * \return  effective optical thickness along the path
+ *----------------------------------------------------------------------------*/
+
+static inline cs_real_t
+_fractional_cloud_tau(const cs_real_t  fn,
+                      const cs_real_t  tau)
+{
+  if (fn <= 0. || tau <= 0.)
+    return 0.;
+
+  /* Fraction removed from the beam */
+  const cs_real_t a = - fn * expm1(-tau);
+  if (a < 0.5)
+    return - log1p(-a);
+
+  const cs_real_t t = fn * exp(-tau) + (1. - fn);
+  return (t > 0.) ? - log(t) : tau;
+}
+
 /*----------------------------------------------------------------------------*/
 /*
  * \brief Compute reflection and transmission
@@ -1876,7 +1904,6 @@ cs_atmo_1d_rad_compute_solar(const int       ivertc,
       cs_real_t tauapc = tauah2o[k] + tauc[k];
       deltaz = zqq[k + 1] - zqq[k];
 
-      cs_real_t ckapcd = 0.;
       cs_real_t ckapcf = 0.;
       cs_real_t ck_aero_h2of = 0.;
       cs_real_t ck_aero_h2od = 0.;
@@ -1901,9 +1928,6 @@ cs_atmo_1d_rad_compute_solar(const int       ivertc,
         // Absorption and forward diffusion
         ckapcf = tauapc / deltaz;
 
-        /* Direct: extinction per unit length, the 3D model follows the
-           slanted solar direction */
-        ckapcd = tauapc / deltaz;
         // Aerosol contributions
         ck_aero_h2of = tauah2o[k] / deltaz;
         ck_aero_h2od = tauah2o[k] / deltaz;
@@ -1914,9 +1938,12 @@ cs_atmo_1d_rad_compute_solar(const int       ivertc,
                     + ck_aero_h2of * (1. - fneray[k])
                     + ckapcf * fneray[k];
 
-      ckdown_sir_r[k] = ckdown_sir_r[k]
-                      + ck_aero_h2od * (1. - fneray[k])
-                      + ckapcd       * fneray[k];
+      /* Direct: transmissions averaged over the fractional cloud cover, as
+         in the 1D model (path of air mass m in the layer) */
+      const cs_real_t ck_cloud_d
+        = _fractional_cloud_tau(fneray[k], m * tauc[k]) / (m * deltaz);
+
+      ckdown_sir_r[k] = ckdown_sir_r[k] + ck_aero_h2od + ck_cloud_d;
 
       ckdown_sir_f[k] = ckdown_sir_f[k]
                       + ck_aero_h2of * (1. - fneray[k])
@@ -1926,8 +1953,8 @@ cs_atmo_1d_rad_compute_solar(const int       ivertc,
          the total extinction (gas included) the 3D model applies it to.
          The upward diffuse radiation uses the downward value. */
       const cs_real_t sig_r
-        =   picapc * ckapcd * fneray[k]
-          + at_1d_rad->piaero_h2o * ck_aero_h2od * (1. - fneray[k]);
+        =   pic_h2o[k] * ck_cloud_d
+          + at_1d_rad->piaero_h2o * ck_aero_h2od;
       const cs_real_t sig_f
         =   picapc * ckapcf * fneray[k]
           + at_1d_rad->piaero_h2o * ck_aero_h2of * (1. - fneray[k]);
@@ -1941,7 +1968,6 @@ cs_atmo_1d_rad_compute_solar(const int       ivertc,
       cs_real_t tauapc = tauao3[k] + tauc[k];
       deltaz = zqq[k + 1] - zqq[k];
 
-      cs_real_t ckapcd = 0.;
       cs_real_t ckapcf = 0.;
       cs_real_t ck_aero_o3f = 0.;
       cs_real_t ck_aero_o3d = 0.;
@@ -1958,8 +1984,6 @@ cs_atmo_1d_rad_compute_solar(const int       ivertc,
                                 +   at_1d_rad->piaero_o3 * tauao3[k]
                                   * at_1d_rad->gaero_o3)
                              / (tauapc * picapc);
-        // Direct: extinction per unit length (see SIR band)
-        ckapcd = tauapc / deltaz;
         g_apc_suv[k] = gapc;
         // Absorption and forward diffusion
         ckapcf = tauapc / deltaz;
@@ -1969,15 +1993,17 @@ cs_atmo_1d_rad_compute_solar(const int       ivertc,
 
       ckup_suv_f[k]
         = ckup_suv_f[k] + ck_aero_o3f * (1.0 - fneray[k]) + ckapcf * fneray[k];
-      ckdown_suv_r[k]
-        = ckdown_suv_r[k] + ck_aero_o3d * (1.0 - fneray[k]) + ckapcd * fneray[k];
+      // Direct: transmissions averaged over the cloud cover (see SIR band)
+      const cs_real_t ck_cloud_d
+        = _fractional_cloud_tau(fneray[k], m * tauc[k]) / (m * deltaz);
+      ckdown_suv_r[k] = ckdown_suv_r[k] + ck_aero_o3d + ck_cloud_d;
       ckdown_suv_f[k]
         = ckdown_suv_f[k] + ck_aero_o3f * (1.0 - fneray[k]) + ckapcf * fneray[k];
 
       // Mixture single scattering albedo (see SIR band)
       const cs_real_t sig_r
-        =   picapc * ckapcd * fneray[k]
-          + at_1d_rad->piaero_o3 * ck_aero_o3d * (1. - fneray[k]);
+        =   pic_o3[k] * ck_cloud_d
+          + at_1d_rad->piaero_o3 * ck_aero_o3d;
       const cs_real_t sig_f
         =   picapc * ckapcf * fneray[k]
           + at_1d_rad->piaero_o3 * ck_aero_o3f * (1. - fneray[k]);
@@ -2800,10 +2826,15 @@ cs_atmo_1d_rad_compute_infrared(const int        ivertc,
     rayi[k] =  ctray * ( a1 - a2 + t4zt * term_1
                         -(1.0 - emis) * (a3 + t4zt * term_2));
 
-    // Save for 3D: add cloud contribution rol / fnerir
+    /* Save for 3D: add cloud contribution, transmissions averaged over
+       the fractional cloud cover (in-cloud optical thickness of the layer
+       rol dz / fnerir), as in the 1D model */
     cs_real_t ck_cloud = 0.0;
-    if (fnerir[k] > cs_math_epzero)
-      ck_cloud = rol[k] / fnerir[k];
+    if (fnerir[k] > cs_math_epzero) {
+      const cs_real_t dz_k = zqq[k+1] - zqq[k];
+      ck_cloud =   _fractional_cloud_tau(fnerir[k], rol[k] * dz_k / fnerir[k])
+                 / dz_k;
+    }
 
     ckup[k] = (dabcinfe - dtvinfe) / (tvinfe - abcinfe) + ck_cloud;
     ckdown[k] = (dabcsup - dtvsup) / (tvsup - abcsup) + ck_cloud;
