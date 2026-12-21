@@ -175,6 +175,10 @@ cs_rad_transfer_add_variable_fields(void)
               eqp->imrgra =  cs_glob_space_disc->imrgra;
               eqp->blencv =  0; /* Pure upwind...*/
               eqp->epsrsm =  1e-05; /* should not be smaller than epsilo... */
+              /* Exponential scheme: the scaled rows of optically thick cells
+                 dominate the normalization of the residual */
+              if (rt_params->exp_scheme)
+                eqp->epsilo = 1e-12;
 
               if (rt_params->dispersion) {
                 eqp->idiff  =  1; /* Added face diffusion */
@@ -219,6 +223,10 @@ cs_rad_transfer_add_variable_fields(void)
       eqp->imrgra =  cs_glob_space_disc->imrgra;
       eqp->blencv =  0; /* Pure upwind...*/
       eqp->epsrsm =  1e-05; /* should not be smaller than epsilo... */
+      /* Exponential scheme: the scaled rows of optically thick cells
+         dominate the normalization of the residual */
+      if (rt_params->exp_scheme)
+        eqp->epsilo = 1e-12;
 
       if (rt_params->dispersion) {
         eqp->idiff  =  1; /* Added face diffusion */

@@ -1022,18 +1022,6 @@ _cs_rad_transfer_sol(int                        gg_id,
           /* In case of a theta-scheme, set theta = 1;
              no relaxation in steady case either */
 
-          /* Exponential scheme: the rows of optically thick cells (scaled
-             extinction) dominate the normalization of the residual, so
-             that thin cells coupled through periodic or lateral faces are
-             not converged with the default precision */
-          cs_equation_param_t *eqp_solve = eqp;
-          cs_equation_param_t eqp_exp;
-          if (exp_scheme) {
-            eqp_exp = *eqp;
-            eqp_exp.epsilo = cs::min(eqp->epsilo, 1.e-12);
-            eqp_solve = &eqp_exp;
-          }
-
           cs_sles_push(f_id, sles_name);
 
           cs_equation_iterative_solve_scalar(0,   /* idtvar */
@@ -1043,7 +1031,7 @@ _cs_rad_transfer_sol(int                        gg_id,
                                              0,   /* iescap */
                                              0,   /* imucpp */
                                              -1,  /* normp */
-                                             eqp_solve,
+                                             eqp,
                                              radiance_prev,
                                              radiance_prev,
                                              bc_coeffs_rad,

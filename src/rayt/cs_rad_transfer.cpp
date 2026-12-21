@@ -207,7 +207,10 @@
         H_c = 1/2 sum_f |n_f.g| S_f the horizontal projected area of the
         cell (g: unit gravity vector), so that the transmission of a
         horizontally homogeneous layer is exact whatever the shape of the
-        cells.
+        cells. When active at the creation of the radiance fields, their
+        linear solver precision (epsilo) is set to 1e-12, the scaled rows of
+        optically thick cells dominating the normalization of the residual
+        (to be set by the user if the scheme is activated afterwards).
 
 */
 
