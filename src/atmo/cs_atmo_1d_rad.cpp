@@ -2583,186 +2583,129 @@ cs_atmo_1d_rad_compute_infrared(const int        ivertc,
   fo += t4zt * (1.0 - (1.0 + fn * (taul - 1.0)) * (tauv - abco2));
   foir = fo;
 
-  // IR flux calculation in the vertical layers
+  /* IR fluxes at the levels (interfaces zqq), as the solar fluxes:
+     level k1 is the ground surface, level kmray+1 the top of the column.
+     The blackbody jumps dt4[k] are located at the levels zqq[k]. */
   cs_real_t qqqqv, qqqqc, qqqqco2, qqqql;
-  for (int i = k1; i <= kmray; i++) {
-    // cloud fraction estimation (we take the maximum)
+
+  dfir[k1] = foir;
+  ufir[k1] = emis * t41 + (1.0 - emis) * foir;
+
+  for (int i = k1 + 1; i <= kmray + 1; i++) {
+
+    // Layer above the level (last layer at the top) for local properties
+    const int il = cs::min(i, kmray);
+
     dfir[i] = 0.0;
     ufir[i] = 0.0;
-    fn = fnerir[i];
+
+    // Downward flux: jumps above the level
+    fn = fnerir[il];
     for (int k = i + 1; k <= kmray; k++) {
-      qqqqv = qqv[k] - qqqv[i];
-      qqqqc = qqc[k] - qqqc[i];
-      qqqql = qql[k] - qqql[i];
-      qqqqco2 = qqco2[k] - qqqco2[i];
+      qqqqv = qqv[k] - qqv[i];
+      qqqqc = qqc[k] - qqc[i];
+      qqqql = qql[k] - qql[i];
+      qqqqco2 = qqco2[k] - qqco2[i];
 
       // Cloud fraction estimation (we take the maximum)
       _compute_cloud_transmission(fn, taul, 1e-3, fnerir[k], qqqql);
 
-      // Downward fluxes
-      _compute_ir_h2o_dimer_transmission(tauv, dtauv, qqqqv, qv0[i], qqqqc,
-                                         qc[i], romray[i]);
-
-      // Compute from i to level k
+      _compute_ir_h2o_dimer_transmission(tauv, dtauv, qqqqv, qv0[il], qqqqc,
+                                         qc[il], romray[il]);
       _compute_ir_co2_o3_absorption(zqq[i], zqq[k], abco2, dabco2, qqqqv,
-                                    qv0[i], qqqqco2, qco2[i], romray[i]);
+                                    qv0[il], qqqqco2, qco2[il], romray[il]);
 
       dfir[i] -= (1.0 - (1.0 + fn * (taul - 1.0)) * (tauv - abco2)) * dt4[k];
     }
 
-    qqqqv = xqqvinf - qqqv[i];
-    qqqqc = xqqcinf - qqqc[i];
-    qqqqco2 = xqqco2inf - qqqco2[i];
+    // Isothermal atmosphere above the column
+    qqqqv = cs::max(xqqvinf - qqv[i], 0.);
+    qqqqc = cs::max(xqqcinf - qqc[i], 0.);
+    qqqqco2 = cs::max(xqqco2inf - qqco2[i], 0.);
 
-    _compute_ir_h2o_dimer_transmission(tauv, dtauv, qqqqv, qv0[i],
-                                       qqqqc, qc[i], romray[i]);
+    _compute_ir_h2o_dimer_transmission(tauv, dtauv, qqqqv, qv0[il],
+                                       qqqqc, qc[il], romray[il]);
     _compute_ir_co2_o3_absorption(zqq[k1], zqq0, abco2, dabco2, qqqqv,
-                                  qv0[i], qqqqco2, qco2[i], romray[i]);
+                                  qv0[il], qqqqco2, qco2[il], romray[il]);
 
     dfir[i] += t4zt * (1.0 - (1.0 + fn * (taul - 1.0)) * (tauv - abco2));
 
-    // upward fluxes
-    if (i > k1) {
-      fn = fnerir[i];
-      for (int k = k1; k <= i; k++) {
-        // Cloud fraction estimation (we take the maximum)
-        qqqqv = qqqv[i] - qqv[k];
-        qqqqc = qqqc[i] - qqc[k];
-        qqqql = qqql[i] - qql[k];
-        qqqqco2 = qqqco2[i] - qqco2[k];
-        _compute_cloud_transmission(fn, taul, 1e-3, fnerir[k], qqqql);
+    // Upward flux: jumps below the level (the ground one included)
+    fn = fnerir[il];
+    for (int k = k1; k < i; k++) {
+      qqqqv = qqv[i] - qqv[k];
+      qqqqc = qqc[i] - qqc[k];
+      qqqql = qql[i] - qql[k];
+      qqqqco2 = qqco2[i] - qqco2[k];
+      _compute_cloud_transmission(fn, taul, 1e-3, fnerir[k], qqqql);
 
-        _compute_ir_h2o_dimer_transmission(tauv, dtauv, qqqqv, qv0[i],
-                                           qqqqc, qc[i], romray[i]);
-        _compute_ir_co2_o3_absorption(zqq[i], zqq[k], abco2, dabco2, qqqqv,
-                                      qv0[i], qqqqco2, qco2[i], romray[i]);
+      _compute_ir_h2o_dimer_transmission(tauv, dtauv, qqqqv, qv0[il],
+                                         qqqqc, qc[il], romray[il]);
+      _compute_ir_co2_o3_absorption(zqq[i], zqq[k], abco2, dabco2, qqqqv,
+                                    qv0[il], qqqqco2, qco2[il], romray[il]);
 
-        ufir[i] += (1.0 - (1.0 + fn * (taul - 1.0)) * (tauv - abco2)) * dt4[k];
-      }
+      ufir[i] += (1.0 - (1.0 + fn * (taul - 1.0)) * (tauv - abco2)) * dt4[k];
     }
 
-    // Contribution of the upward flux reflected at the ground.
-    // The modification proposed by Ponnulakshmi and al. (2009) for the upward
-    // flux reflected by the ground when emissivity is different from 1
-    // requires to compute the integral below (a3).
+    // Contribution of the downward flux reflected at the ground
+    // (Ponnulakshmi et al., 2009, when the emissivity differs from 1):
+    // path from the level down to the ground and up to the emitting level
+    fn = fnerir[k1];
+    for (int ineb = k1; ineb <= kmray; ineb++)
+      fn = cs::max(fn, fnerir[ineb]);
+
     cs_real_t a3 = 0.0;
     for (int k = k1; k <= kmray; k++) {
-      qqqqv = qqqv[i] + qqv[k];
-      qqqqc = qqqc[i] + qqc[k];
-      qqqql = qqql[i] + qql[k];
-      qqqqco2 = qqqco2[i] + qqco2[k];
-      _compute_ir_h2o_dimer_transmission(tauv, dtauv, qqqqv, qv0[i],
-                                         qqqqc, qc[i], romray[i]);
-      // Integration from i to k
+      qqqqv = qqv[i] + qqv[k];
+      qqqqc = qqc[i] + qqc[k];
+      qqqql = qql[i] + qql[k];
+      qqqqco2 = qqco2[i] + qqco2[k];
+      _compute_ir_h2o_dimer_transmission(tauv, dtauv, qqqqv, qv0[il],
+                                         qqqqc, qc[il], romray[il]);
       _compute_ir_co2_o3_absorption(zqq[i], zqq[k], abco2, dabco2, qqqqv,
-                                    qv0[i], qqqqco2, qco2[i], romray[i]);
+                                    qv0[il], qqqqco2, qco2[il], romray[il]);
 
-      fn = fnerir[k1];
-      for (int ineb = k1; ineb <= kmray; ineb++)
-        fn = std::max(fn, fnerir[ineb]);
+      cs_real_t fn_k = fn;
+      _compute_cloud_transmission(fn_k, taul, 1e-3, fn, qqqql);
 
-      _compute_cloud_transmission(fn, taul, 1e-3, fn, qqqql);
-
-      a3 -= (1.0 - (1.0 + fn * (taul - 1.0)) * (tauv - abco2)) * dt4[k];
+      a3 -= (1.0 - (1.0 + fn_k * (taul - 1.0)) * (tauv - abco2)) * dt4[k];
     }
 
-    qqqqv = qqqv[i] + xqqvinf;
-    qqqqc = qqqc[i] + xqqcinf;
-    qqqqco2 = qqqco2[i] + xqqco2inf;
-    _compute_ir_h2o_dimer_transmission(tvsups, dtvsups, qqqqv, qv0[i],
-                                       qqqqc, qc[i], romray[i]);
+    qqqqv = qqv[i] + xqqvinf;
+    qqqqc = qqc[i] + xqqcinf;
+    qqqql = qql[i] + xqqlinf;
+    qqqqco2 = qqco2[i] + xqqco2inf;
+    _compute_ir_h2o_dimer_transmission(tvsups, dtvsups, qqqqv, qv0[il],
+                                       qqqqc, qc[il], romray[il]);
     _compute_ir_co2_o3_absorption(zqq[k1], zqq[i], abcsups, dabcsups,
-                                  qqqqv, qv0[i], qqqqco2, qco2[i], romray[i]);
+                                  qqqqv, qv0[il], qqqqco2, qco2[il],
+                                  romray[il]);
+    cs_real_t fn_s = fn;
+    _compute_cloud_transmission(fn_s, taul, 1e-3, fn, qqqql);
 
     const cs_real_t foirs = a3
-      + (1.0- (1.0 + fn * (taul - 1.0)) * (tvsups - abcsups)) * t4zt;
+      + (1.0- (1.0 + fn_s * (taul - 1.0)) * (tvsups - abcsups)) * t4zt;
 
-    if (i > k1)
-      ufir[i] += emis * t41 + (1.0 - emis) * foirs;
-    else
-      ufir[k1] = emis * t41 + (1.0 - emis) * foir;
+    ufir[i] += emis * t41 + (1.0 - emis) * foirs;
 
   } //end IR
 
-  // 5. Cooling in the vertical layers
-
-  // For cloudy sky (also valid for clear sky)
+  // 5. Cooling in the vertical layers: divergence of the net upward flux
+  //    between the levels bounding the layer (finite volume, conservative)
   for (int k = k1; k <= kmray; k++) {
 
     const cs_real_t ctray
       = sig / romray[k] / (cp0 * (1.0 + (cpvcpa - 1.0) * qvray[k]));
-    // a1: contribution from 0 to z
-    cs_real_t a1 = 0.0;
-    cs_real_t dul = rol[k];
 
-    for (int kk = k1; kk <= k; kk++) {
-      qqqqv = qqqv[k] - qqv[kk];
-      qqqqc = qqqc[k] - qqc[kk];
-      qqqql = qqql[k] - qql[kk];
-      qqqqco2 = qqqco2[k] - qqco2[kk];
+    rayi[k] =   ctray
+              * ((ufir[k+1] - dfir[k+1]) - (ufir[k] - dfir[k]))
+              / (zqq[k+1] - zqq[k]);
 
-      // Integration from k to kk
-      _compute_ir_h2o_dimer_transmission(tauv, dtauv, qqqqv, qv0[k],
-                                         qqqqc, qc[k], romray[k]);
-      _compute_ir_co2_o3_absorption(zqq[k], zqq[kk], abco2, dabco2, qqqqv,
-                                    qv0[k], qqqqco2, qco2[k], romray[k]);
+    /* Gray absorption coefficients for the 3D model (layer centre) */
 
-      fn = fnerir[kk];
-      for (int ineb = kk; ineb <= k; ineb++)
-        fn = std::max(fn, fnerir[ineb]);
-      _compute_cloud_transmission(fn, taul, 1e-3, fn, qqqql);
-
-      a1 += dt4[kk] * (  (1.0 + fn * (taul - 1.0)) * (dabco2 - dtauv)
-                       + taul * dul * (tauv - abco2));
-    }
-
-    // a2: contribution from z to ztop
-    cs_real_t a2 = 0.0;
-    for (int kk = k + 1; kk <= kmray; kk++) {
-      qqqqv = qqv[kk] - qqqv[k];
-      qqqqc = qqc[kk] - qqqc[k];
-      qqqql = qql[kk] - qqql[k];
-      qqqqco2 = qqco2[kk] -  qqqco2[k];
-      _compute_ir_h2o_dimer_transmission(tauv, dtauv, qqqqv, qv0[k],
-                                         qqqqc, qc[k], romray[k]);
-      _compute_ir_co2_o3_absorption(zqq[k], zqq[kk], abco2, dabco2, qqqqv,
-                                    qv0[k], qqqqco2, qco2[k], romray[k]);
-      fn = fnerir[kk];
-      for (int ineb = k; ineb <= kk; ineb++)
-        fn = std::max(fn, fnerir[ineb]);
-      _compute_cloud_transmission(fn, taul, 1e-3, fn, qqqql);
-
-      a2 += dt4[kk]*(  (1.0 + fn * (taul - 1.0)) * (dabco2-dtauv)
-                       + taul * dul * (tauv - abco2));
-    }
-
-    // a3: contribution of the upward flux reflected at the ground
-    // Modification of Ponnulakshmi and al. (2009)
-    cs_real_t a3 = 0.0;
-    for (int kk = k1; kk <= kmray; kk++) {
-      qqqqv = qqqv[k] + qqv[kk];
-      qqqqc = qqqc[k] + qqc[kk];
-      qqqql = qqql[k] + qql[kk];
-      qqqqco2 = qqqco2[k] + qqco2[kk];
-      _compute_ir_h2o_dimer_transmission(tauv, dtauv, qqqqv, qv0[k],
-                                         qqqqc, qc[k], romray[k]);
-      _compute_ir_co2_o3_absorption(zqq[k], zqq[kk], abco2, dabco2, qqqqv,
-                                    qv0[k], qqqqco2, qco2[k], romray[k]);
-
-      fn = fnerir[k1];
-      for (int ineb = k1; ineb <= kmray; ineb++)
-        fn = std::max(fn, fnerir[ineb]);
-
-      _compute_cloud_transmission(fn, taul, 1e-3, fn, qqqql);
-
-      a3 += dt4[kk] * ( (1.0 + fn * (taul - 1.0)) * (dabco2 - dtauv)
-          + taul * dul * (tauv - abco2));
-    }
-
-    // Contribution from z to infinity
+    // Path from the layer centre to the top of the atmosphere
     qqqqv = xqqvinf - qqqv[k];
     qqqqc = xqqcinf - qqqc[k];
-    qqqql = xqqlinf - qqql[k];
     qqqqco2 = xqqco2inf - qqqco2[k];
     cs_real_t tvsup, dtvsup, abcsup, dabcsup;
     _compute_ir_h2o_dimer_transmission(tvsup, dtvsup, qqqqv, qv0[k],
@@ -2770,61 +2713,15 @@ cs_atmo_1d_rad_compute_infrared(const int        ivertc,
     _compute_ir_co2_o3_absorption(zqq[k], zqq0, abcsup, dabcsup, qqqqv,
                                   qv0[k], qqqqco2, qco2[k], romray[k]);
 
-    cs_real_t tlsup;
-    cs_real_t fns = fnerir[k];
-    for (int ineb = k; ineb <= kmray; ineb++)
-      fns = std::max(fns, fnerir[ineb]);
-
-    _compute_cloud_transmission(fns, tlsup, 1e-3, fns, qqqql);
-
-    // ground contribution transmitted by lower layers (0-z)
+    // Path from the ground to the layer centre
     qqqqv = qqqv[k];
     qqqqc = qqqc[k];
-    qqqql = qqql[k];
     qqqqco2 = qqqco2[k];
     cs_real_t tvinfe, dtvinfe, abcinfe, dabcinfe;
     _compute_ir_h2o_dimer_transmission(tvinfe, dtvinfe, qqqqv, qv0[k],
                                        qqqqc, qc[k], romray[k]);
-
     _compute_ir_co2_o3_absorption(zqq[k1], zqq[k], abcinfe, dabcinfe, qqqqv,
                                   qv0[k], qqqqco2, qco2[k], romray[k]);
-    cs_real_t tlinfe;
-    cs_real_t fni = fnerir[k1];
-    for (int ineb = k1; ineb <= k; ineb++)
-      fni = std::max(fni, fnerir[ineb]);
-    _compute_cloud_transmission(fni, tlinfe, 1e-3, fni, qqqql);
-
-    // contribution of the upward flux reflected by the ground
-    qqqqv = qqqv[k] + xqqvinf;
-    qqqqc = qqqc[k] + xqqcinf;
-    qqqql = qqql[k] + xqqlinf;
-    qqqqco2 = qqqco2[k] + xqqco2inf;
-    _compute_ir_h2o_dimer_transmission(tvsups, dtvsups, qqqqv, qv0[k],
-                                       qqqqc, qc[k], romray[k]);
-
-    _compute_ir_co2_o3_absorption(zqq[k1], zqq0, abcsups, dabcsups, qqqqv,
-                                  qv0[k], qqqqco2, qco2[k], romray[k]);
-
-    cs_real_t fnss = fnerir[k];
-    cs_real_t tlsups;
-    for (int ineb = k1; ineb <= kmray; ineb++)
-      fnss = std::max(fnss, fnerir[ineb]);
-    _compute_cloud_transmission(fnss, tlsups, 1e-3, fnss, qqqql);
-
-    const cs_real_t term_1
-      =   ((1.0 + fns*(tlsup - 1.0))
-        * (dabcsup - dtvsup) + dul*tlsup*(tvsup - abcsup));
-    const cs_real_t term_2
-      =   ((1.0 + fnss*(tlsups - 1.0))
-        * (dtvsups - dabcsups) - dul * tlsups * (tvsups - abcsups));
-
-    /*! cooling rate in cloudy conditions
-       Formula follows Ponnulakshmi and al. (2009)
-       TODO should give back previous formula for dul=0 and tlsup=1 and tlsups=1
-     */
-
-    rayi[k] =  ctray * ( a1 - a2 + t4zt * term_1
-                        -(1.0 - emis) * (a3 + t4zt * term_2));
 
     /* Save for 3D: add cloud contribution, transmissions averaged over
        the fractional cloud cover (in-cloud optical thickness of the layer
@@ -2840,8 +2737,8 @@ cs_atmo_1d_rad_compute_infrared(const int        ivertc,
     ckdown[k] = (dabcsup - dtvsup) / (tvsup - abcsup) + ck_cloud;
   }
 
-  // Finalization: multiplication by sig
-  for (int k = 0; k <= kmray; k++) {
+  // Finalization: multiplication by sig (fluxes at the levels)
+  for (int k = 0; k <= kmray + 1; k++) {
     const int idx = k + ivertc * kmx;
     ufir[k] *= sig;
     dfir[k] *= sig;
