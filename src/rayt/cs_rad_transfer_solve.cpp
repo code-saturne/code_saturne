@@ -302,6 +302,71 @@ _order_by_direction(void)
 
 /*----------------------------------------------------------------------------*/
 /*!
+ * \brief Order the cells along the solar direction for the direct radiation
+ *        solver, so that Gauss-Seidel gives the upwind solution in one sweep.
+ *
+ * The solar direction changes with time: the order is updated when the
+ * direction changes. A solver of another type, defined by the user, is
+ * left unchanged.
+ *
+ * \param[in]  v  solar direction (unit vector)
+ */
+/*----------------------------------------------------------------------------*/
+
+static void
+_order_direct_radiation(const cs_real_t  v[3])
+{
+  static cs_real_t v_prev[3] = {0., 0., 0.};
+
+  cs_dispatch_context ctx;
+
+  /* Same restrictions as in _order_by_direction */
+  if (   cs_glob_rad_transfer_params->dispersion == true
+      || ctx.use_gpu() == true)
+    return;
+
+  const char name[] = "direct_radiation";
+  cs_sles_t *sles = cs_sles_find(-1, name);
+
+  if (sles == nullptr) {
+    (void)cs_sles_it_define(-1,
+                            name,
+                            CS_SLES_P_GAUSS_SEIDEL,
+                            0,      /* poly_degree */
+                            1000);  /* n_max_iter */
+    sles = cs_sles_find(-1, name);
+  }
+  else if (cs_math_3_dot_product(v, v_prev) > 1. - 1.e-14)
+    return;
+
+  if (strcmp(cs_sles_get_type(sles), "cs_sles_it_t") != 0)
+    return;
+
+  cs_sles_it_t *sc
+    = static_cast<cs_sles_it_t *>(cs_sles_get_context(sles));
+  if (cs_sles_it_get_type(sc) != CS_SLES_P_GAUSS_SEIDEL)
+    return;
+
+  const cs_lnum_t n_cells = cs_glob_mesh->n_cells;
+  const cs_real_3_t *cell_cen = cs_glob_mesh_quantities->cell_cen;
+
+  cs_array<cs_real_t> s(n_cells);
+  for (cs_lnum_t c_id = 0; c_id < n_cells; c_id++)
+    s[c_id] = cs_math_3_dot_product(v, cell_cen[c_id]);
+
+  cs_lnum_t *order;
+  CS_MALLOC(order, n_cells, cs_lnum_t);
+
+  _order_axis(s.data(), order, n_cells);
+
+  cs_sles_it_assign_order(sc, &order); /* becomes owner of order */
+
+  for (int i = 0; i < 3; i++)
+    v_prev[i] = v[i];
+}
+
+/*----------------------------------------------------------------------------*/
+/*!
  * \brief Radiative flux and source term computation
  *
  * 1/ Luminance data at domain boundaries
@@ -504,6 +569,8 @@ _cs_rad_transfer_sol(int                        gg_id,
       if (verbosity > 0)
         bft_printf("     Solar direction [%f, %f, %f]\n",
                    vect_s[0], vect_s[1], vect_s[2]);
+
+      _order_direct_radiation(vect_s);
     }
   }
 
