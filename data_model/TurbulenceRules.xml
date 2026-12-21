@@ -309,7 +309,7 @@
 
   <Rule Type="RequiredComponents" Model="mixing_length">
     <RequireProperty Name="turbulent_viscosity"/>
-    <RequireMixingLength/>
+    <RequireMixingLength></RequireMixingLength>
   </Rule>
 
   <Rule Type="RequiredComponents" Model="k-epsilon">
