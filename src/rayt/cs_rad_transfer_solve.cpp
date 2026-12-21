@@ -1647,6 +1647,17 @@ _rad_transfer_solve(int bc_type[])
       tempk(0, cell_id) = cvara_scalt[cell_id] + xptk;
     });
 
+    /* Atmospheric flows: the thermal variable is the potential temperature,
+       the emission requires the real temperature (Celsius) */
+    const cs_field_t *f_real_t = cs_field_by_name_try("real_temperature");
+    if (   cs_glob_physical_model_flag[CS_ATMOSPHERIC] >= 0
+        && f_real_t != nullptr) {
+      const cs_real_t *real_t = f_real_t->val;
+      ctx.parallel_for(n_cells, [=] CS_F_HOST_DEVICE (cs_lnum_t cell_id) {
+        tempk(0, cell_id) = real_t[cell_id] + tkelvi;
+      });
+    }
+
   }
 
   /* Enthalpy transport (flurdb is a temporary array) */
