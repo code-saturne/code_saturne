@@ -138,7 +138,6 @@ model::compute_source_terms
 
   const cs_real_3_t *xyzcen = (const cs_real_3_t *)mq->cell_cen;
   const cs_real_t  *cell_vol = mq->cell_vol;
-  cs_lnum_t nfabor   = mesh->n_b_faces;
   cs_lnum_t *ifabor = mesh->b_face_cells;
 
   const cs_real_t dt = cs_glob_time_step->dt[0];
@@ -188,7 +187,7 @@ model::compute_source_terms
     cvara_ep = CS_F_(eps)->get_val_s(1);
 
     w1 = cs_array<cs_real_t>(n_cells_ext, amode);
-    ctx.parallel_for(n_cells, [=] CS_F_HOST (cs_lnum_t c_id) {
+    ctx.parallel_for(n_cells, CS_LAMBDA (cs_lnum_t c_id) {
       w1[c_id] = 0.5 * cs_math_6_trace(cvara_rij.sym_tensor(c_id));
     });
     cvara_k = w1.view();
@@ -199,7 +198,7 @@ model::compute_source_terms
 
     const cs_real_t cmu = cs_turb_cmu;
     w1 = cs_array<cs_real_t>(n_cells_ext, amode);
-    ctx.parallel_for(n_cells, [=] CS_F_HOST (cs_lnum_t c_id) {
+    ctx.parallel_for(n_cells, CS_LAMBDA (cs_lnum_t c_id) {
       w1[c_id] = cmu * cvara_k[c_id]* cvara_omg[c_id];
     });
     cvara_ep = w1.view();
@@ -208,7 +207,6 @@ model::compute_source_terms
   const model_type model_comb = _comb_h2.model_choice();
 
   const cs_real_t tau = 0.01;
-  const cs_real_t eps = 0.1;
   cs_real_t coeff = 2*Mk_h2 / Mk_o2;
   const cs_real_t cebu = 3.5;
 
@@ -226,7 +224,6 @@ model::compute_source_terms
   }
 
   constexpr cs_real_t h2_threshold = 0.42;
-  constexpr cs_real_t pref = 101325.; // 1 atm
 
   // Mass source term computation
   const cs_real_t r2 = radius * radius;
