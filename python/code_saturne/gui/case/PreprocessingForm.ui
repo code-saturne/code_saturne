@@ -885,97 +885,185 @@
    </item>
    <item row="0" column="0">
     <widget class="QGroupBox" name="groupBoxPrepro">
-     <property name="maximumSize">
-      <size>
-       <width>16777215</width>
-       <height>200</height>
-      </size>
-     </property>
      <property name="title">
-      <string>Preprocessing operations</string>
-     </property>
-     <property name="checkable">
-      <bool>false</bool>
+      <string>Preprocessing pipeline</string>
      </property>
      <layout class="QGridLayout" name="gridLayout_2">
-      <item row="0" column="1">
-       <widget class="QPushButton" name="pushButtonAdd">
-        <property name="toolTip">
-         <string>&lt;html&gt;&lt;head/&gt;&lt;body&gt;&lt;p&gt;Add preprocessing operation to end of pipeline.&lt;/p&gt;&lt;/body&gt;&lt;/html&gt;</string>
-        </property>
-        <property name="text">
-         <string/>
-        </property>
-        <property name="icon">
-         <iconset>
-          <normaloff>:data/icons/22x22/add.png</normaloff>:data/icons/22x22/add.png</iconset>
-        </property>
+      <item row="0" column="0">
+       <widget class="QWidget" name="widgetPipeline" native="true">
+        <layout class="QVBoxLayout" name="verticalLayoutPipeline">
+         <property name="leftMargin">
+          <number>0</number>
+         </property>
+         <property name="topMargin">
+          <number>0</number>
+         </property>
+         <property name="rightMargin">
+          <number>0</number>
+         </property>
+         <property name="bottomMargin">
+          <number>0</number>
+         </property>
+        </layout>
        </widget>
       </item>
-      <item row="1" column="1">
-       <widget class="QPushButton" name="pushButtonDelete">
-        <property name="toolTip">
-         <string>&lt;html&gt;&lt;head/&gt;&lt;body&gt;&lt;p&gt;Remove selected operation from pipeline.&lt;/p&gt;&lt;/body&gt;&lt;/html&gt;</string>
+      <item row="1" column="0">
+       <widget class="QGroupBox" name="groupBoxOperation">
+        <property name="title">
+         <string>Selected operation</string>
         </property>
-        <property name="text">
-         <string/>
-        </property>
-        <property name="icon">
-         <iconset>
-          <normaloff>:data/icons/22x22/remove.png</normaloff>:data/icons/22x22/remove.png</iconset>
-        </property>
-       </widget>
-      </item>
-      <item row="2" column="1">
-       <widget class="QPushButton" name="pushButtonUp">
-        <property name="toolTip">
-         <string>&lt;html&gt;&lt;head/&gt;&lt;body&gt;&lt;p&gt;Move selected operation up in pipeline.&lt;/p&gt;&lt;/body&gt;&lt;/html&gt;</string>
-        </property>
-        <property name="text">
-         <string/>
-        </property>
-        <property name="icon">
-         <iconset>
-          <normaloff>:data/icons/22x22/go-up.png</normaloff>:data/icons/22x22/go-up.png</iconset>
-        </property>
-       </widget>
-      </item>
-      <item row="3" column="1">
-       <widget class="QPushButton" name="pushButtonDown">
-        <property name="toolTip">
-         <string>&lt;html&gt;&lt;head/&gt;&lt;body&gt;&lt;p&gt;Move selected operation down in pipeline.&lt;/p&gt;&lt;/body&gt;&lt;/html&gt;</string>
-        </property>
-        <property name="text">
-         <string/>
-        </property>
-        <property name="icon">
-         <iconset>
-          <normaloff>:data/icons/22x22/go-down.png</normaloff>:data/icons/22x22/go-down.png</iconset>
-        </property>
-       </widget>
-      </item>
-      <item row="0" column="0" rowspan="4">
-       <widget class="QTableView" name="tableView">
-        <property name="toolTip">
-         <string>&lt;html&gt;&lt;head/&gt;&lt;body&gt;&lt;p&gt;Preprocessing pipeline&lt;/p&gt;&lt;/body&gt;&lt;/html&gt;</string>
-        </property>
-        <property name="sizeAdjustPolicy">
-         <enum>QAbstractScrollArea::AdjustIgnored</enum>
-        </property>
-        <property name="selectionMode">
-         <enum>QAbstractItemView::SingleSelection</enum>
-        </property>
-        <property name="selectionBehavior">
-         <enum>QAbstractItemView::SelectRows</enum>
-        </property>
-        <attribute name="horizontalHeaderStretchLastSection">
-         <bool>true</bool>
-        </attribute>
-       </widget>
-      </item>
-     </layout>
-    </widget>
-   </item>
+        <layout class="QGridLayout" name="gridLayoutOperation">
+        <item row="0" column="0">
+         <widget class="QLabel" name="labelName">
+          <property name="text">
+           <string>Name</string>
+          </property>
+         </widget>
+        </item>
+        <item row="0" column="1">
+         <widget class="QLineEdit" name="lineEditName">
+          <property name="toolTip">
+           <string>Operation name, also used in cs_user_mesh_modify for user-defined operations.</string>
+          </property>
+         </widget>
+        </item>
+        <item row="0" column="2">
+         <widget class="QLabel" name="labelType">
+          <property name="text">
+           <string>Type</string>
+          </property>
+         </widget>
+        </item>
+        <item row="0" column="3">
+         <widget class="QLabel" name="labelTypeValue">
+          <property name="text">
+           <string></string>
+          </property>
+         </widget>
+        </item>
+        <item row="1" column="0">
+         <widget class="QLabel" name="labelVerbosity">
+          <property name="text">
+           <string>Verbosity</string>
+          </property>
+         </widget>
+        </item>
+        <item row="1" column="1">
+         <widget class="QSpinBox" name="spinBoxVerbosity">
+          <property name="toolTip">
+           <string>Verbosity level</string>
+          </property>
+          <property name="maximum">
+           <number>100</number>
+          </property>
+         </widget>
+        </item>
+        <item row="1" column="2">
+         <widget class="QLabel" name="labelVisualization">
+          <property name="text">
+           <string>Visualization</string>
+          </property>
+         </widget>
+        </item>
+        <item row="1" column="3">
+         <widget class="QSpinBox" name="spinBoxVisualization">
+          <property name="toolTip">
+           <string>Visualization output level (0 for none)</string>
+          </property>
+          <property name="maximum">
+           <number>100</number>
+          </property>
+         </widget>
+        </item>
+        <item row="2" column="0">
+         <widget class="QLabel" name="labelNotes">
+          <property name="text">
+           <string>Remarks</string>
+          </property>
+         </widget>
+        </item>
+        <item row="2" column="1" colspan="3">
+         <widget class="QLineEdit" name="lineEditNotes">
+          <property name="toolTip">
+           <string>Optional description or remarks</string>
+          </property>
+         </widget>
+        </item>
+        <item row="3" column="0" colspan="4">
+         <widget class="QLabel" name="labelUserHint">
+          <property name="wordWrap">
+           <bool>true</bool>
+          </property>
+          <property name="textInteractionFlags">
+           <set>Qt::TextSelectableByMouse</set>
+          </property>
+         </widget>
+        </item>
+        <item row="4" column="0" colspan="4">
+         <layout class="QHBoxLayout" name="horizontalLayoutOpButtons">
+          <item>
+           <spacer name="horizontalSpacerOpButtons">
+            <property name="orientation">
+             <enum>Qt::Horizontal</enum>
+            </property>
+            <property name="sizeHint" stdset="0">
+             <size>
+              <width>40</width>
+              <height>20</height>
+             </size>
+            </property>
+           </spacer>
+          </item>
+         <item>
+          <widget class="QPushButton" name="pushButtonUp">
+           <property name="toolTip">
+            <string>Move the operation before the previous one.</string>
+           </property>
+           <property name="text">
+            <string>Move before</string>
+           </property>
+           <property name="icon">
+            <iconset>
+             <normaloff>:data/icons/22x22/go-up.png</normaloff>:data/icons/22x22/go-up.png</iconset>
+           </property>
+          </widget>
+         </item>
+         <item>
+          <widget class="QPushButton" name="pushButtonDown">
+           <property name="toolTip">
+            <string>Move the operation after the next one.</string>
+           </property>
+           <property name="text">
+            <string>Move after</string>
+           </property>
+           <property name="icon">
+            <iconset>
+             <normaloff>:data/icons/22x22/go-down.png</normaloff>:data/icons/22x22/go-down.png</iconset>
+           </property>
+          </widget>
+         </item>
+         <item>
+          <widget class="QPushButton" name="pushButtonDelete">
+           <property name="toolTip">
+            <string>Remove the operation from the pipeline.</string>
+           </property>
+           <property name="text">
+            <string>Delete</string>
+           </property>
+           <property name="icon">
+            <iconset>
+             <normaloff>:data/icons/22x22/remove.png</normaloff>:data/icons/22x22/remove.png</iconset>
+           </property>
+          </widget>
+         </item>
+         </layout>
+        </item>
+       </layout>
+      </widget>
+     </item>
+    </layout>
+   </widget>
+  </item>
    <item row="10" column="0">
     <spacer>
      <property name="orientation">
