@@ -203,10 +203,11 @@
         a cell. The cell value is then the outgoing radiance, so the scheme
         is not applied to the atmospheric diffuse solar bands, whose
         scattering source couples the directions. For the atmospheric
-        radiation, only the faces along the gravity are counted in A_out
-        (the lateral faces of a layer exchange the radiance of the same
-        layer), so that the transmission of a horizontally homogeneous
-        layer is exact.
+        radiation (plane-parallel assumption), A_out = |s.g| H_c, with
+        H_c = 1/2 sum_f |n_f.g| S_f the horizontal projected area of the
+        cell (g: unit gravity vector), so that the transmission of a
+        horizontally homogeneous layer is exact whatever the shape of the
+        cells.
 
 */
 

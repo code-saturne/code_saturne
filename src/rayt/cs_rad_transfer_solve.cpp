@@ -508,6 +508,60 @@ _cs_rad_transfer_sol(int                        gg_id,
     rovsdt_exp.reshape(n_cells_ext);
   }
 
+  /* Atmospheric (plane-parallel) radiation: the outgoing area is built
+     from the component of the direction along the gravity,
+     A_out = |s.g| H_c, with H_c = 1/2 sum_f |n_f.g| S_f the horizontal
+     projected area of the cell; the transmission of a horizontally
+     homogeneous layer is then exact, whatever the shape of the cells. */
+  cs_real_t g_u[3] = {0., 0., 0.};
+  bool exp_layered = false;
+  cs_array<cs_real_t> h_proj;
+  if (exp_scheme && rt_params->atmo_model != CS_RAD_ATMO_3D_NONE) {
+    const cs_real_t *grav = cs_glob_physical_constants->gravity;
+    const cs_real_t g_n = cs_math_3_norm(grav);
+    if (g_n > 0.) {
+      exp_layered = true;
+      for (int i = 0; i < 3; i++)
+        g_u[i] = grav[i] / g_n;
+    }
+  }
+  if (exp_layered) {
+    h_proj.reshape(n_cells_ext);
+    cs_real_t *_h_proj = h_proj.data();
+    const cs_lnum_2_t *i_face_cells = m->i_face_cells;
+    const cs_lnum_t *b_face_cells = m->b_face_cells;
+    const cs_real_t g_x = g_u[0], g_y = g_u[1], g_z = g_u[2];
+
+    cs_dispatch_sum_type_t i_sum_type
+      = ctx.get_parallel_for_i_faces_sum_type(m);
+    cs_dispatch_sum_type_t b_sum_type
+      = ctx.get_parallel_for_b_faces_sum_type(m);
+
+    cs_arrays_set_zero<cs_real_t, 1>(ctx, n_cells_ext, _h_proj);
+    ctx.wait();
+
+    ctx.parallel_for_i_faces(m, [=] CS_F_HOST_DEVICE (cs_lnum_t face_id) {
+      const cs_nreal_t *n = i_face_u_normal[face_id];
+      const cs_real_t h_f
+        = 0.5 * cs::abs(g_x*n[0] + g_y*n[1] + g_z*n[2]) * i_face_surf[face_id];
+      const cs_lnum_t c_id_l = i_face_cells[face_id][0];
+      const cs_lnum_t c_id_r = i_face_cells[face_id][1];
+      if (c_id_l < n_cells)
+        cs_dispatch_sum(&_h_proj[c_id_l], h_f, i_sum_type);
+      if (c_id_r < n_cells)
+        cs_dispatch_sum(&_h_proj[c_id_r], h_f, i_sum_type);
+    });
+
+    ctx.parallel_for_b_faces(m, [=] CS_F_HOST_DEVICE (cs_lnum_t face_id) {
+      const cs_nreal_t *n = b_face_u_normal[face_id];
+      const cs_real_t h_f
+        = 0.5 * cs::abs(g_x*n[0] + g_y*n[1] + g_z*n[2]) * b_face_surf[face_id];
+      cs_dispatch_sum(&_h_proj[b_face_cells[face_id]], h_f, b_sum_type);
+    });
+
+    ctx.wait();
+  }
+
   /* Specific heat capacity of the bulk phase */
   // CAUTION FOR NEPTUNE INTEGRATION HERE
 
@@ -854,64 +908,64 @@ _cs_rad_transfer_sol(int                        gg_id,
           /* Exponential scheme: the extinction and the volume sources are
              scaled by (e^tau - 1)/tau, tau = rovsdt / A_out being the optical
              thickness of the cell along the direction, so that the upwind
-             scheme transmits e^-tau (exact for a slab).
-             Atmospheric (layered) meshes: the faces of a cell normal to the
-             layer (lateral, often periodic) exchange the radiance of the same
-             layer; only the faces along the gravity are outlets, so that the
-             transmission of a horizontally homogeneous layer is exact. */
+             scheme transmits e^-tau (exact for a slab). A_out is the mean
+             chord outgoing area, or |s.g| H_c for the atmospheric radiation
+             (see above). */
           cs_real_t *rovsdt_dir = rovsdt;
           if (exp_scheme) {
             const cs_lnum_2_t *i_face_cells = m->i_face_cells;
             const cs_lnum_t *b_face_cells = m->b_face_cells;
             const cs_real_t s_x = vect_s[0], s_y = vect_s[1], s_z = vect_s[2];
-            const bool layered = (rt_params->atmo_model != CS_RAD_ATMO_3D_NONE);
-            const cs_real_t *grav = cs_glob_physical_constants->gravity;
-            const cs_real_t g_n = cs_math_3_norm(grav);
-            const cs_real_t g_x = (g_n > 0.) ? grav[0]/g_n : 0.;
-            const cs_real_t g_y = (g_n > 0.) ? grav[1]/g_n : 0.;
-            const cs_real_t g_z = (g_n > 0.) ? grav[2]/g_n : 0.;
             cs_real_t *_a_out = a_out.data();
             cs_real_t *_rovsdt_exp = rovsdt_exp.data();
 
-            cs_dispatch_sum_type_t i_sum_type
-              = ctx.get_parallel_for_i_faces_sum_type(m);
-            cs_dispatch_sum_type_t b_sum_type
-              = ctx.get_parallel_for_b_faces_sum_type(m);
+            if (exp_layered) {
+              const cs_real_t s_g
+                = cs::abs(s_x*g_u[0] + s_y*g_u[1] + s_z*g_u[2]);
+              const cs_real_t *_h_proj = h_proj.data();
+              ctx.parallel_for(n_cells, [=] CS_F_HOST_DEVICE (cs_lnum_t c_id) {
+                _a_out[c_id] = s_g * _h_proj[c_id];
+              });
+            }
+            else {
 
-            cs_arrays_set_zero<cs_real_t, 1>(ctx, n_cells_ext, _a_out);
-            ctx.wait();
+              cs_dispatch_sum_type_t i_sum_type
+                = ctx.get_parallel_for_i_faces_sum_type(m);
+              cs_dispatch_sum_type_t b_sum_type
+                = ctx.get_parallel_for_b_faces_sum_type(m);
 
-            ctx.parallel_for_i_faces(m, [=] CS_F_HOST_DEVICE
-                                     (cs_lnum_t face_id) {
-              const cs_nreal_t *n = i_face_u_normal[face_id];
-              const cs_real_t sn
-                = (s_x*n[0] + s_y*n[1] + s_z*n[2]) * i_face_surf[face_id];
-              if (layered && cs::abs(g_x*n[0] + g_y*n[1] + g_z*n[2]) < 0.5)
-                return;
-              const cs_lnum_t c_id_l = i_face_cells[face_id][0];
-              const cs_lnum_t c_id_r = i_face_cells[face_id][1];
-              if (sn > 0.) {
-                if (c_id_l < n_cells)
-                  cs_dispatch_sum(&_a_out[c_id_l], sn, i_sum_type);
-              }
-              else if (c_id_r < n_cells)
-                cs_dispatch_sum(&_a_out[c_id_r], -sn, i_sum_type);
-            });
+              cs_arrays_set_zero<cs_real_t, 1>(ctx, n_cells_ext, _a_out);
+              ctx.wait();
 
-            /* Boundary faces with a homogeneous Neumann condition let the
-               radiance pass through (infinite extrusion): not an outlet */
-            const cs_real_t *coefb = bc_coeffs_rad->b;
-            ctx.parallel_for_b_faces(m, [=] CS_F_HOST_DEVICE
-                                     (cs_lnum_t face_id) {
-              const cs_nreal_t *n = b_face_u_normal[face_id];
-              const cs_real_t sn
-                = (s_x*n[0] + s_y*n[1] + s_z*n[2]) * b_face_surf[face_id];
-              if (layered && cs::abs(g_x*n[0] + g_y*n[1] + g_z*n[2]) < 0.5)
-                return;
-              if (sn > 0. && coefb[face_id] < 0.5)
-                cs_dispatch_sum(&_a_out[b_face_cells[face_id]], sn,
-                                b_sum_type);
-            });
+              ctx.parallel_for_i_faces(m, [=] CS_F_HOST_DEVICE
+                                       (cs_lnum_t face_id) {
+                const cs_nreal_t *n = i_face_u_normal[face_id];
+                const cs_real_t sn
+                  = (s_x*n[0] + s_y*n[1] + s_z*n[2]) * i_face_surf[face_id];
+                const cs_lnum_t c_id_l = i_face_cells[face_id][0];
+                const cs_lnum_t c_id_r = i_face_cells[face_id][1];
+                if (sn > 0.) {
+                  if (c_id_l < n_cells)
+                    cs_dispatch_sum(&_a_out[c_id_l], sn, i_sum_type);
+                }
+                else if (c_id_r < n_cells)
+                  cs_dispatch_sum(&_a_out[c_id_r], -sn, i_sum_type);
+              });
+
+              /* Boundary faces with a homogeneous Neumann condition let the
+                 radiance pass through (infinite extrusion): not an outlet */
+              const cs_real_t *coefb = bc_coeffs_rad->b;
+              ctx.parallel_for_b_faces(m, [=] CS_F_HOST_DEVICE
+                                       (cs_lnum_t face_id) {
+                const cs_nreal_t *n = b_face_u_normal[face_id];
+                const cs_real_t sn
+                  = (s_x*n[0] + s_y*n[1] + s_z*n[2]) * b_face_surf[face_id];
+                if (sn > 0. && coefb[face_id] < 0.5)
+                  cs_dispatch_sum(&_a_out[b_face_cells[face_id]], sn,
+                                  b_sum_type);
+              });
+
+            } /* End of mean chord outgoing area */
 
             ctx.wait();
 
