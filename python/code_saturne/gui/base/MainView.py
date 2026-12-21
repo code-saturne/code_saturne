@@ -651,7 +651,11 @@ class MainView(object):
 
         self.runOrSubmitAction.triggered.connect(self.runOrSubmit)
         self.__highlightRunButton()
-        self.__initToolbarTexts()
+        # Calling the following method adds text to toolbars, leading
+        # to a taller toolbar. Do we want this, given thant we already
+        # have text when hovering with the mouse ?
+        # Maybe an optional user setting would be nice here.
+        # self.__initToolbarTexts()
 
         self.editCouplingParametersAction.triggered.connect(self.editCouplingParams)
 
