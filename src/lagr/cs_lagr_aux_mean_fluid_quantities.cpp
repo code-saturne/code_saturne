@@ -575,7 +575,10 @@ _compute_glm_bfh(int                  phase_id,
   const cs_real_t tred_ystar = cs::max(rans_mdl->bfh_tred_ystar,
                                        cs_math_epzero);
   const int tred_var = rans_mdl->bfh_tred_var;
-  const cs_real_t w_split = rans_mdl->bfh_wall_split;
+  /* Unequal tangential split of the wall tensor, - R_nn [(5/2 + d) t.t
+     + (5/2 - d) s.s] with d = -5/2: the whole tangential redistribution goes
+     to the direction s normal to the shear-aligned one t */
+  const cs_real_t w_split = -2.5;
   const cs_real_t w_eta = cs::max(rans_mdl->bfh_wall_split_eta, 1.e-12);
   const cs_real_t c_v = cs::max(cs_glob_lagr_model->glm_visc_decorrelation,
                                 0.);

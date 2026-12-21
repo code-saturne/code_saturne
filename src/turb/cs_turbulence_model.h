@@ -487,18 +487,6 @@ typedef struct cs_turb_rans_model_t {
    */
   double bfh_ck_cr_add {0.0};
 
-  /*! Unequal tangential split of the wall tensor. The redistribution
-   * - (5/2) R_nn P of the trace-free wall model shares equally between the two
-   * tangential directions; it is replaced by
-   * - R_nn [(5/2 + d) t.t + (5/2 - d) s.s],
-   * where t is the unit vector along the tangential part of R.n (the shear
-   * direction) and s = n x t. The sum of the two coefficients is unchanged,
-   * so W stays trace free, the wall asymptotics are untouched, and d > 0
-   * removes more from the streamwise component and relatively less from the
-   * spanwise one (default: 0, equal split)
-   */
-  double bfh_wall_split {-10.0};
-
   /*! Regularisation of the shear-aligned frame of the wall tensor split:
    *  the split is weighted by |r_t|^2 / (|r_t|^2 + (eta k)^2) so that
    * it switches off smoothly where the tangential part r_t of R.n no longer
