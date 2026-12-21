@@ -742,11 +742,15 @@ cs_atmo_scalar_source_term(int              f_id,
 
   /*-------------------------------------------------------------------
    * Taking into account radiative forcing for the 1D radiative module
-   *    (if the 3D module is not activated)
+   *    (if the 3D module is not activated, or is a diagnostic)
    *-------------------------------------------------------------------*/
 
+  const bool rad_3d_active
+    =    cs_glob_rad_transfer_params->type > 0
+      && !(cs_glob_rad_transfer_params->atmo_3d_diagnostic);
+
   if (   cs_glob_atmo_1d_rad->radiative_model_1d > 0
-      && cs_glob_rad_transfer_params->type == 0
+      && !rad_3d_active
       && cs_glob_physical_model_flag[CS_ATMOSPHERIC] > 0) {
 
     const cs_real_t *cvar_pottemp = th_f->val;
@@ -757,8 +761,10 @@ cs_atmo_scalar_source_term(int              f_id,
       cs_array<cs_real_t> ray3Dst(n_cells);
 
       /* Call the 1D radiative model
-       * Compute the divergence of the IR and solar radiative fluxes: */
-      cs_atmo_1d_rad_source_term();
+       * Compute the divergence of the IR and solar radiative fluxes
+       * (already done before the 3D model when it is solved) */
+      if (cs_glob_rad_transfer_params->type == 0)
+        cs_atmo_1d_rad_source_term();
 
       /* Cressman interpolation of the 1D radiative fluxes on the 3D mesh:
        * Infra red */

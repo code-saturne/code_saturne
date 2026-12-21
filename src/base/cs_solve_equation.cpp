@@ -1639,7 +1639,9 @@ cs_solve_equation_scalar(cs_field_t        *f,
 
   if (cs_glob_rad_transfer_params->type > CS_RAD_TRANSFER_NONE) {
 
-    if (is_thermal_model_field) {
+    /* Not applied if the atmospheric 3D model is a diagnostic */
+    if (   is_thermal_model_field
+        && !(cs_glob_rad_transfer_params->atmo_3d_diagnostic)) {
       cs_rad_transfer_source_terms(rhs, fimp);
     }
 

@@ -186,6 +186,12 @@
         False by default (true for atmo), if activated, the radiance field
         is savec by direction and therefore it is solved by increment
         (solving is simplified).
+  \var  cs_rad_transfer_params_t::atmo_3d_diagnostic
+        False by default. If activated with the atmospheric 3D radiation
+        and the 1D radiative model, the 3D model is solved as a diagnostic
+        (for comparison with the 1D model): the thermal scalar and the
+        ground model use the radiative source terms and fluxes of the
+        1D model.
 
 */
 
@@ -295,6 +301,7 @@ cs_rad_transfer_params_t _rt_params = {
   .dispersion = false,
   .dispersion_coeff = 1.,
   .save_radiance_dir = false,
+  .atmo_3d_diagnostic = false,
   .time_control = cs_time_control_t(-1, -1, 1, true, true)
 };
 

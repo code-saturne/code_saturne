@@ -210,6 +210,11 @@ typedef struct {
                                         because diffusion process induce
                                         redistribution from one direction to
                                         another*/
+  bool          atmo_3d_diagnostic;  /*!< Atmospheric 3D radiation computed
+                                        as a diagnostic: the source terms of
+                                        the 1D model are applied to the
+                                        thermal scalar and the ground model,
+                                        not the 3D ones. */
   cs_time_control_t  time_control;   /* Time control for radiation updates */
 
 

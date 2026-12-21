@@ -351,6 +351,12 @@ cs_rad_transfer_log_setup(void)
        _("    save_radiance_dir:       %s\n"),
        cs_glob_rad_transfer_params->save_radiance_dir ? "true" : "false");
 
+    if (cs_glob_rad_transfer_params->atmo_model != CS_RAD_ATMO_3D_NONE)
+      cs_log_printf
+        (CS_LOG_SETUP,
+         _("    atmo_3d_diagnostic:      %s\n"),
+         cs_glob_rad_transfer_params->atmo_3d_diagnostic ? "true" : "false");
+
   }
 
   const char *imgrey_value_str[]

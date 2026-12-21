@@ -1277,8 +1277,9 @@ cs_ground_model(void)
 
       /* Infrared and Solar radiative fluxes
        * Warning: should be adapted for many verticales */
-      if (at_1d_rad->radiative_model_1d == 1
-         && rt_params->atmo_model == CS_RAD_ATMO_3D_NONE) {
+      if (   at_1d_rad->radiative_model_1d == 1
+          && (   rt_params->atmo_model == CS_RAD_ATMO_3D_NONE
+              || rt_params->atmo_3d_diagnostic)) {
         foir = ird[0];
         fos = sold[0];
       }
