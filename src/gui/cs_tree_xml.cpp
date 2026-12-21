@@ -469,13 +469,18 @@ _read_tag(cs_xml_t  *doc,
   while (i < doc->size) {
     doc->s_char = doc->buf[i];
     if (doc->buf[i] == '>' || isspace(doc->buf[i])) {
-      if (doc->buf[i] == '>' && doc->buf[i-1] == '/')
+      /* Empty element without attributes, such as <tag/> */
+      bool self_closed = false;
+      if (doc->buf[i] == '>' && doc->buf[i-1] == '/') {
         *closed = true;
+        self_closed = true;
+        doc->buf[i-1] = '\0';
+      }
       doc->buf[i] = '\0';
       tag = doc->buf + s_id;
       if (tag[0] == '/')
         *closed = true;
-      if (*closed == false)
+      else if (*closed == false || self_closed)
         _handle_element(doc, false, tag, nullptr);
       i++;
       break;
