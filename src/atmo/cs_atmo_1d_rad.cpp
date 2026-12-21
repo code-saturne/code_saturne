@@ -2701,40 +2701,58 @@ cs_atmo_1d_rad_compute_infrared(const int        ivertc,
               * ((ufir[k+1] - dfir[k+1]) - (ufir[k] - dfir[k]))
               / (zqq[k+1] - zqq[k]);
 
-    /* Gray absorption coefficients for the 3D model (layer centre) */
+    /* Gray absorption coefficients for the 3D model: conditional
+       transmissivity of the layer between its two levels, along the path
+       of the radiation, from the ground for the upward radiation and from
+       the top for the downward one (line saturation kept), with the cloud
+       overlap of the 1D fluxes: ck dz = -ln(T(level k+1) / T(level k)) */
+    const cs_real_t dz_k = zqq[k+1] - zqq[k];
+    cs_real_t t_up[2], t_dn[2];
+    cs_real_t fni = fnerir[k1];
+    for (int ineb = k1; ineb <= k; ineb++)
+      fni = cs::max(fni, fnerir[ineb]);
+    cs_real_t fns = fnerir[k];
+    for (int ineb = k; ineb <= kmray; ineb++)
+      fns = cs::max(fns, fnerir[ineb]);
 
-    // Path from the layer centre to the top of the atmosphere
-    qqqqv = xqqvinf - qqqv[k];
-    qqqqc = xqqcinf - qqqc[k];
-    qqqqco2 = xqqco2inf - qqqco2[k];
-    cs_real_t tvsup, dtvsup, abcsup, dabcsup;
-    _compute_ir_h2o_dimer_transmission(tvsup, dtvsup, qqqqv, qv0[k],
-                                       qqqqc, qc[k], romray[k]);
-    _compute_ir_co2_o3_absorption(zqq[k], zqq0, abcsup, dabcsup, qqqqv,
-                                  qv0[k], qqqqco2, qco2[k], romray[k]);
+    for (int j = 0; j < 2; j++) {
+      const int l = k + j;
+      cs_real_t tv, dtv, abc, dabc, tl, fn_l;
 
-    // Path from the ground to the layer centre
-    qqqqv = qqqv[k];
-    qqqqc = qqqc[k];
-    qqqqco2 = qqqco2[k];
-    cs_real_t tvinfe, dtvinfe, abcinfe, dabcinfe;
-    _compute_ir_h2o_dimer_transmission(tvinfe, dtvinfe, qqqqv, qv0[k],
-                                       qqqqc, qc[k], romray[k]);
-    _compute_ir_co2_o3_absorption(zqq[k1], zqq[k], abcinfe, dabcinfe, qqqqv,
-                                  qv0[k], qqqqco2, qco2[k], romray[k]);
+      // From the ground to level l
+      _compute_ir_h2o_dimer_transmission(tv, dtv, qqv[l], qv0[k],
+                                         qqc[l], qc[k], romray[k]);
+      _compute_ir_co2_o3_absorption(zqq[k1], zqq[l], abc, dabc, qqv[l],
+                                    qv0[k], qqco2[l], qco2[k], romray[k]);
+      fn_l = fni;
+      _compute_cloud_transmission(fn_l, tl, 1e-3, fni, qql[l]);
+      t_up[j] = (1.0 + fn_l * (tl - 1.0)) * cs::max(tv - abc, 0.);
 
-    /* Save for 3D: add cloud contribution, transmissions averaged over
-       the fractional cloud cover (in-cloud optical thickness of the layer
-       rol dz / fnerir), as in the 1D model */
-    cs_real_t ck_cloud = 0.0;
-    if (fnerir[k] > cs_math_epzero) {
-      const cs_real_t dz_k = zqq[k+1] - zqq[k];
-      ck_cloud =   _fractional_cloud_tau(fnerir[k], rol[k] * dz_k / fnerir[k])
-                 / dz_k;
+      // From the top of the atmosphere to level l
+      qqqqv = cs::max(xqqvinf - qqv[l], 0.);
+      qqqqc = cs::max(xqqcinf - qqc[l], 0.);
+      qqqql = cs::max(xqqlinf - qql[l], 0.);
+      qqqqco2 = cs::max(xqqco2inf - qqco2[l], 0.);
+      _compute_ir_h2o_dimer_transmission(tv, dtv, qqqqv, qv0[k],
+                                         qqqqc, qc[k], romray[k]);
+      _compute_ir_co2_o3_absorption(zqq[l], zqq0, abc, dabc, qqqqv,
+                                    qv0[k], qqqqco2, qco2[k], romray[k]);
+      fn_l = fns;
+      _compute_cloud_transmission(fn_l, tl, 1e-3, fns, qqqql);
+      t_dn[j] = (1.0 + fn_l * (tl - 1.0)) * cs::max(tv - abc, 0.);
     }
 
-    ckup[k] = (dabcinfe - dtvinfe) / (tvinfe - abcinfe) + ck_cloud;
-    ckdown[k] = (dabcsup - dtvsup) / (tvsup - abcsup) + ck_cloud;
+    /* Bounded flux optical thicknesses of the layer */
+    const cs_real_t t_min = exp(-50.);
+    const cs_real_t tau_up
+      = (t_up[0] > t_min && t_up[1] > t_min) ?
+          cs::max(log(t_up[0] / t_up[1]), 0.) : 50.;
+    const cs_real_t tau_dn
+      = (t_dn[0] > t_min && t_dn[1] > t_min) ?
+          cs::max(log(t_dn[1] / t_dn[0]), 0.) : 50.;
+
+    ckup[k] = tau_up / dz_k;
+    ckdown[k] = tau_dn / dz_k;
   }
 
   // Finalization: multiplication by sig (fluxes at the levels)
