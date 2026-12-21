@@ -58,7 +58,7 @@ def CompletionTextEdit(target):
 
         ## has ctrl-E been pressed??
         isShortcut = (event.modifiers() == Qt.KeyboardModifier.ControlModifier and
-                      event.key() == Qt.Key_E)
+                      event.key() == Qt.Key.Key_E)
         if (not target.completer or not isShortcut):
             QTextEdit.keyPressEvent(target, event)
 
