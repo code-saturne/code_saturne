@@ -132,9 +132,9 @@ cs_rad_transfer_options(void)
       && (rt_params->idiver == 1 || rt_params->idiver == 2)) {
     cs_parameters_error(CS_WARNING,
                         _("in Radiative module"),
-                        "Using the semi-analytic (idiver = 1)\n"
-                        "or conservative (idiver = 2) explicit source term\n"
-                        "computation mode is not recommended.\n");
+                        "Using the conservative (idiver = 1)\n"
+                        "or corrected semi-analytic (idiver = 2) explicit\n"
+                        "source term computation mode is not recommended.\n");
   }
 
   if (rt_params->imoadf == 1)
@@ -161,8 +161,9 @@ cs_rad_transfer_options(void)
   {
     if (rt_params->atmo_model != CS_RAD_ATMO_3D_NONE) {
       rt_params->nwsgg = 0;
-      /* No pseudo correction for radiance balance */
-      rt_params->idiver = 0;
+      /* Conservative source term (divergence of the upwind face fluxes),
+         consistent with the scattering between directions and bands */
+      rt_params->idiver = 1;
       /* Save radiance fields for all directions */
       rt_params->save_radiance_dir = true;
     }

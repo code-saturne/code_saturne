@@ -49,6 +49,7 @@
 
 #include "atmo/cs_atmo.h"
 #include "alge/cs_blas.h"
+#include "alge/cs_divergence.h"
 #include "base/cs_array.h"
 #include "base/cs_boundary_conditions.h"
 #include "base/cs_boundary_zone.h"
@@ -410,6 +411,11 @@ _order_direct_radiation(const cs_real_t  v[3])
  * \param[out]    int_abso       work array for absorption
  * \param[out]    int_emi        work array for emission
  * \param[out]    int_rad_ist    work array for implicit source term
+ * \param[in]     wq_gg          quadrature weight of the band
+ * \param[in,out] i_rad_flux     upwind radiative flux at interior faces,
+ *                               summed over directions and bands, or nullptr
+ * \param[in,out] b_rad_flux     upwind radiative flux at boundary faces,
+ *                               summed over directions and bands, or nullptr
  */
 /*----------------------------------------------------------------------------*/
 
@@ -430,7 +436,10 @@ _cs_rad_transfer_sol(int                        gg_id,
                      cs_real_t        *restrict int_rad_domega,
                      cs_real_t        *restrict int_abso,
                      cs_real_t        *restrict int_emi,
-                     cs_real_t        *restrict int_rad_ist)
+                     cs_real_t        *restrict int_rad_ist,
+                     cs_real_t                  wq_gg,
+                     cs_real_t        *restrict i_rad_flux,
+                     cs_real_t        *restrict b_rad_flux)
 {
   const cs_mesh_t *m = cs_glob_mesh;
   const cs_mesh_quantities_t *fvq = cs_glob_mesh_quantities;
@@ -893,6 +902,45 @@ _cs_rad_transfer_sol(int                        gg_id,
 
           cs_sles_pop(f_id);
 
+          /* Upwind face fluxes, for the conservative source term */
+          if (i_rad_flux != nullptr) {
+            if (m->halo != nullptr)
+              cs_halo_sync_var(m->halo, CS_HALO_STANDARD, radiance);
+
+            const cs_lnum_2_t *i_face_cells = m->i_face_cells;
+            const cs_lnum_t *b_face_cells = m->b_face_cells;
+            const cs_real_t *coefa = bc_coeffs_rad->a;
+            const cs_real_t *coefb = bc_coeffs_rad->b;
+            const cs_real_t *_radiance = radiance;
+            const cs_real_t w_dir = wq_gg * domegat;
+            const cs_real_t d_x = vect_s[0], d_y = vect_s[1];
+            const cs_real_t d_z = vect_s[2];
+
+            ctx.parallel_for(n_i_faces, [=] CS_F_HOST_DEVICE
+                             (cs_lnum_t face_id) {
+              const cs_nreal_t *n = i_face_u_normal[face_id];
+              const cs_real_t sn
+                = (d_x*n[0] + d_y*n[1] + d_z*n[2]) * i_face_surf[face_id];
+              const cs_lnum_t c_id = (sn > 0.) ?
+                i_face_cells[face_id][0] : i_face_cells[face_id][1];
+              i_rad_flux[face_id] += w_dir * sn * _radiance[c_id];
+            });
+
+            ctx.parallel_for(n_b_faces, [=] CS_F_HOST_DEVICE
+                             (cs_lnum_t face_id) {
+              const cs_nreal_t *n = b_face_u_normal[face_id];
+              const cs_real_t sn
+                = (d_x*n[0] + d_y*n[1] + d_z*n[2]) * b_face_surf[face_id];
+              const cs_lnum_t c_id = b_face_cells[face_id];
+              const cs_real_t rad_f = (sn > 0.) ?
+                _radiance[c_id]
+                : coefa[face_id] + coefb[face_id]*_radiance[c_id];
+              b_rad_flux[face_id] += w_dir * sn * rad_f;
+            });
+
+            ctx.wait();
+          }
+
           /* Integration of fluxes and source terms
            * Increment absorption and emission for Atmo on the fly */
 
@@ -1253,7 +1301,6 @@ _rad_transfer_solve(int bc_type[])
 
   const cs_real_t *cell_vol = cs_glob_mesh_quantities->cell_vol;
   const cs_real_t *b_face_surf = cs_glob_mesh_quantities->b_face_surf;
-  const cs_nreal_3_t *b_face_u_normal = cs_glob_mesh_quantities->b_face_u_normal;
 
   /* Shorter notation */
   cs_rad_transfer_params_t *rt_params = cs_glob_rad_transfer_params;
@@ -1632,6 +1679,27 @@ _rad_transfer_solve(int bc_type[])
   /* Check for transparent case => no need to compute absorption or emission */
   int idiver = rt_params->idiver;
 
+  /* The conservative source term is the divergence of the upwind face
+     fluxes of the DOM; not available with the P-1 model */
+  if (rt_params->type == CS_RAD_TRANSFER_P1 && cs::any_eq(idiver, 1, 2)) {
+    if (verbosity > 0)
+      cs_log_printf(CS_LOG_DEFAULT,
+                    _("      Warning: conservative radiative source term "
+                      "(idiver=%d) not available with the P-1 model, "
+                      "put it to 0!\n"), idiver);
+    idiver = 0;
+  }
+
+  cs_array<cs_real_t> i_rad_flux;
+  cs_array<cs_real_t> b_rad_flux;
+  if (cs::any_eq(idiver, 1, 2)) {
+    i_rad_flux.reshape(n_i_faces);
+    b_rad_flux.reshape(n_b_faces);
+    cs_arrays_set_zero<cs_real_t, 1>(ctx, n_i_faces, i_rad_flux.data());
+    cs_arrays_set_zero<cs_real_t, 1>(ctx, n_b_faces, b_rad_flux.data());
+    ctx.wait();
+  }
+
   /* Solving the ETR.
      Loop over all gray gases. In case of the basic radiation models
      of code_saturne, nwsgg=1 */
@@ -1738,7 +1806,7 @@ _rad_transfer_solve(int bc_type[])
                       _(gg_id));
       }
 
-      if (idiver > 0) {
+      if (idiver == 2) {
         cs_log_printf
           (CS_LOG_DEFAULT,
            _("      Warning: Atmospheric radiative transfer with flux "
@@ -2055,7 +2123,12 @@ _rad_transfer_solve(int bc_type[])
                            int_rad_domega,
                            int_abso,
                            int_emi,
-                           int_rad_ist);
+                           int_rad_ist,
+                           wq_gg,
+                           (cs::any_eq(idiver, 1, 2)) ?
+                             i_rad_flux.data() : nullptr,
+                           (cs::any_eq(idiver, 1, 2)) ?
+                             b_rad_flux.data() : nullptr);
 
     }
 
@@ -2369,78 +2442,25 @@ _rad_transfer_solve(int bc_type[])
 
   ctx.wait();
 
-  /* Explicit conservative radiative source terms
-   * ---------------------------------------------*/
+  /* Explicit conservative radiative source terms:
+   * divergence of the upwind face fluxes of the DOM
+   * ------------------------------------------------*/
 
   if (cs::any_eq(idiver, 1, 2)) {
 
-    cs_halo_type_t halo_type = CS_HALO_STANDARD;
-    cs_gradient_type_t gradient_type = CS_GRADIENT_GREEN_ITER;
+    cs_array<cs_real_t> div_flux(n_cells_ext);
+    cs_divergence(cs_glob_mesh,
+                  1,  /* init */
+                  i_rad_flux.data(),
+                  b_rad_flux.data(),
+                  div_flux.data());
 
-    cs_gradient_type_by_imrgra(cs_glob_space_disc->imrgra,
-                               &gradient_type,
-                               &halo_type);
-
-    /* Allocate temporary arrays for gradient computation */
-
-    cs_field_bc_coeffs_t bc_coeffs_loc(3);
-
-    CS_MALLOC_HD(bc_coeffs_loc.val_f, 3*n_b_faces, cs_real_t, cs_alloc_mode);
-
-    cs_real_3_t  *val_f = (cs_real_3_t  *)bc_coeffs_loc.val_f;
-    const cs_real_t *fnet = f_fnet->val;
-
-    ctx.parallel_for(n_b_faces, [=] CS_F_HOST_DEVICE (cs_lnum_t ifac) {
-      auto fnet_f = fnet[ifac];
-      for (cs_lnum_t i = 0; i < 3; i++) {
-        val_f[ifac][i] = fnet_f * b_face_u_normal[ifac][i];
-      }
-    });
-    if (gradient_type == CS_GRADIENT_GREEN_ITER) {
-      bc_coeffs_loc.a = bc_coeffs_loc.val_f;
-      CS_MALLOC_HD(bc_coeffs_loc.b, 9*n_b_faces, cs_real_t, cs_alloc_mode);
-      cs_real_33_t *coefbq = (cs_real_33_t *)bc_coeffs_loc.b;
-      ctx.parallel_for(n_b_faces, [=] CS_F_HOST_DEVICE (cs_lnum_t ifac) {
-        for (cs_lnum_t i = 0; i < 3; i++) {
-          for (cs_lnum_t j = 0; j < 3; j++)
-            coefbq[ifac][i][j] = 0.;
-        }
-      });
-    }
-
-    cs_real_33_t *grad;
-    CS_MALLOC_HD(grad, n_cells_ext, cs_real_33_t, ctx.alloc_mode());
-
-    ctx.wait();
-
-    /* Data for computation of divergence */
-
-    cs_gradient_vector(CS_F_(rad_q)->name,
-                       gradient_type,
-                       halo_type,
-                       1,      /* inc */
-                       100,    /* n_r_sweeps, */
-                       verbosity,  /* iwarnp */
-                       CS_GRADIENT_LIMIT_NONE,     /* imligp */
-                       1e-8,   /* epsrgp */
-                       1.5,    /* climgp */
-                       &bc_coeffs_loc,
-                       cpro_q,
-                       nullptr, /* weighted gradient */
-                       nullptr, /* coupling */
-                       grad);
-
+    const cs_real_t *_div_flux = div_flux.data();
     ctx.parallel_for(n_cells, [=] CS_F_HOST_DEVICE (cs_lnum_t cell_id) {
-      rad_estm[cell_id] = - grad[cell_id][0][0]
-                          - grad[cell_id][1][1]
-                          - grad[cell_id][2][2];
+      rad_estm[cell_id] = - _div_flux[cell_id] / cell_vol[cell_id];
     });
-    ctx.wait();
 
-    /* Free memory */
-    CS_FREE(grad);
-    bc_coeffs_loc.a = nullptr;
-    cs_field_bc_coeffs_clear(&bc_coeffs_loc);
+    ctx.wait();
 
   } /* End of computation of divergence */
 
@@ -2806,7 +2826,10 @@ _rad_transfer_rcfsk_solve(int  bc_type[])
                          int_rad_domega,
                          int_abso,
                          int_emi,
-                         int_rad_ist);
+                         int_rad_ist,
+                         1.,
+                         nullptr,
+                         nullptr);
 
     /* Summing up the quantities of each grey gas    */
 

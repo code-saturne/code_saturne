@@ -126,9 +126,11 @@
         Indicates the method used to calculate the radiative source term:
         - -1: no renormalization
         - 0: semi-analytic calculation (compulsory with transparent media)
-        - 1: conservative calculation
+        - 1: conservative calculation (divergence of the upwind face fluxes
+        of the DOM; default for the atmospheric radiation)
         - 2: semi-analytic calculation corrected in order to be globally
-        conservative
+        conservative\n
+        Options 1 and 2 are not available with the P-1 model (reset to 0).
   \var  cs_rad_transfer_params_t::i_quadrature
         Index of the quadrature and number of directions for a single octant.\n
         Sn quadrature (n(n+2) directions)
