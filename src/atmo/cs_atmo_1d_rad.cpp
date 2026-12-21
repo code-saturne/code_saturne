@@ -1733,10 +1733,12 @@ cs_atmo_1d_rad_compute_solar(const int       ivertc,
     } // end loop 6.4
 
     //  summation over frequencies and estimation of absorption integrated
-    //  on the whole spectru
+    //  on the whole spectrum
+    //  n = 0 (pkn[0] = f_suv) is the visible band, absorbed in fabso3:
+    //  as for the fluxes, only n = 1..7 belong to the SIR band.
     for (int l = kmray; l >= k1; l--) {
       fabsh2o[l] = 0.;
-      for (int n = 0; n < 8; ++n) {
+      for (int n = 1; n < 8; ++n) {
         fabsh2o[l] += absn(l, n);
       }
 
