@@ -71,6 +71,7 @@
 #include "base/cs_time_step.h"
 #include "base/cs_timer_stats.h"
 #include "turb/cs_turbulence_model.h"
+#include "turb/cs_turbulence_rij_projection.h"
 #include "base/cs_velocity_pressure.h"
 
 #include "turb/cs_turbulence_rij.h"
@@ -472,7 +473,7 @@ _turb_flux_st(const char          *name,
        * zeroed here. */
       const bool prod_elsewhere =
         (   rij_scheme == CS_RIJ_SCHEME_GODUNOV
-         || rij_scheme == CS_RIJ_SCHEME_GODUNOV_PROJECTION);
+         || cs_turbulence_rij_projection_scalars());
       const cs_real_t mech_prod_vel =
         (prod_elsewhere) ? 0. : prod_by_vel_grad_i;
       const cs_real_t mech_prod_scal =
@@ -1297,25 +1298,63 @@ _solve_rit(const cs_field_t     *f,
     eqp_loc.iconv = 0;
   }
 
-  /* Godunov-type projection: the convection and the production of the
-     turbulent flux are replaced by the explicit increment from the
-     beginning of the time step to the projected turbulent flux */
+  /* Godunov-type projection: the production of the turbulent flux is the
+     increment from the beginning of the time step to the projected
+     turbulent flux, minus the material convection by the mass flux
+     (first-order upwind, as the frozen advection of the projection); the
+     equation keeps its standard convection, as for the Reynolds
+     stresses */
 
-  else if (rij_scheme == CS_RIJ_SCHEME_GODUNOV_PROJECTION) {
+  else if (cs_turbulence_rij_projection_scalars()) {
 
     const std::string p_name
       = std::string("algo:proj_") + f->name + "_turbulent_flux";
     const cs_real_3_t *p_ut
       = (const cs_real_3_t *)cs_field_by_name(p_name.c_str())->val;
 
+    const cs_lnum_2_t *i_face_cells = m->i_face_cells;
+    const cs_lnum_t *b_face_cells = m->b_face_cells;
+    const cs_real_3_t *coefa_q = (const cs_real_3_t *)f_ut->bc_coeffs->a;
+    const cs_real_33_t *coefb_q
+      = (const cs_real_33_t *)f_ut->bc_coeffs->b;
+
+    cs_array<cs_real_t> conv(3*n_cells_ext);
+    conv.zero();
+    for (cs_lnum_t f_id = 0; f_id < n_i_faces; f_id++) {
+      const cs_lnum_t i = i_face_cells[f_id][0];
+      const cs_lnum_t j = i_face_cells[f_id][1];
+      const cs_real_t q = imasfl[f_id];
+      for (int k = 0; k < 3; k++) {
+        const cs_real_t d = xuta[j][k] - xuta[i][k];
+        if (q > 0. && j < n_cells)
+          conv[3*j + k] -= q*d;
+        else if (q < 0. && i < n_cells)
+          conv[3*i + k] -= q*d;
+      }
+    }
+    for (cs_lnum_t f_id = 0; f_id < n_b_faces; f_id++) {
+      const cs_real_t q = bmasfl[f_id];
+      if (!(q < 0.))
+        continue;
+      const cs_lnum_t c_id = b_face_cells[f_id];
+      for (int k = 0; k < 3; k++) {
+        cs_real_t q_b = coefa_q[f_id][k];
+        for (int l = 0; l < 3; l++)
+          q_b += coefb_q[f_id][k][l]*xuta[c_id][l];
+        conv[3*c_id + k] -= q*(q_b - xuta[c_id][k]);
+      }
+    }
+
+    const cs_real_t *_conv = conv.data();
     ctx.parallel_for(n_cells, [=] CS_F_HOST_DEVICE (cs_lnum_t c_id) {
-      const cs_real_t rovsdt = crom[c_id]*cell_f_vol[c_id]/dt[c_id];
-      for (cs_lnum_t i = 0; i < 3; i++)
-        rhs_ut(c_id, i) += rovsdt*(p_ut[c_id][i] - xuta[c_id][i]);
+      const cs_real_t rv = crom[c_id]*cell_f_vol[c_id];
+      for (cs_lnum_t i = 0; i < 3; i++) {
+        const cs_real_t prod
+          = (p_ut[c_id][i] - xuta[c_id][i])/dt[c_id] - _conv[3*c_id + i]/rv;
+        rhs_ut(c_id, i) += rv*prod;
+      }
     });
     ctx.wait();
-
-    eqp_loc.iconv = 0;
   }
 
   cs_equation_iterative_solve_vector(cs_glob_time_step_options->idtvar,
@@ -1416,6 +1455,13 @@ cs_turbulence_rit_div(const int        field_id,
   if (bfh_wall_grad)
     cs_atmo_wall_gradient_correct(0, 3, gradv.data<cs_real_t>());
 
+  /* Godunov-type projection: wall-normal gradients of the log-law
+     reconstruction, as in the production of the Reynolds stresses */
+  cs_turbulence_rij_projection_wb_gradient(f_vel, 3, f_vel->val,
+                                           gradv.data<cs_real_t>());
+  cs_turbulence_rij_wall_cell_gradient(f_vel, 3, f_vel->val,
+                                       gradv.data<cs_real_t>());
+
   /* Compute scalar gradient */
 
   cs_array_2d<cs_real_t> gradt;
@@ -1436,6 +1482,10 @@ cs_turbulence_rit_div(const int        field_id,
                            gradt.data<cs_real_3_t>());
   if (bfh_wall_grad && f == cs_thermal_model_field())
     cs_atmo_wall_gradient_correct(1, 1, gradt.data<cs_real_t>());
+  cs_turbulence_rij_projection_wb_gradient(f, 1, f->val_pre,
+                                           gradt.data<cs_real_t>());
+  cs_turbulence_rij_wall_cell_gradient(f, 1, f->val_pre,
+                                       gradt.data<cs_real_t>());
 
 
   /* EB- AFM or EB-DFM: compute the gradient of alpha of the scalar */
@@ -1529,9 +1579,11 @@ cs_turbulence_rit_div(const int        field_id,
 
     cs_array_2d<cs_real_t> w1(n_cells_ext, 3, cs_alloc_mode);
 
+    /* rho u'T' at the faces, the divergence being multiplied by Cp in the
+       cells (the boundary coefficients are in u'T' units) */
     ctx.parallel_for(n_cells_ext, [=] CS_F_HOST_DEVICE (cs_lnum_t c_id) {
       for (cs_lnum_t ii = 0; ii < 3; ii ++)
-        w1(c_id, ii) = xcpp[c_id] * xut[c_id][ii];
+        w1(c_id, ii) = xut[c_id][ii];
     });
     ctx.wait();
 
@@ -1569,6 +1621,72 @@ cs_turbulence_rit_div(const int        field_id,
     bc_coeffs.b = nullptr;
     cs_field_bc_coeffs_clear(&bc_coeffs);
 
+    /* Interpolated face fluxes do not see the odd-even mode of the scalar,
+       which is then only damped by the molecular diffusion; a wall cell
+       out of equilibrium turns it into an odd-even mode of the turbulent
+       flux. Well-balanced correction of the face flux, in the
+       Monin-Obukhov coordinate Psi_h (wall-law slope in the wall cells),
+       so that it vanishes for the equilibrium profile (dfm_wb_flux):
+       - 1 (default): difference between the compact slope and
+         the mean of the cell slopes, with the eddy diffusivity
+         nu_t / sigma_t;
+       - 2: theta part of the Godunov flux of the
+         (u, theta, R, u'theta') system, -sqrt(R_nn) (theta_R - theta_L)/2
+         with the face states reconstructed in Psi_h; without the
+         corresponding terms of the turbulent flux and variance equations
+         it is not stable;
+       - 0: no correction. */
+    const int dfm_wb = cs_glob_turb_rans_model->dfm_wb_flux;
+    cs_array<cs_real_t> psi_c(n_cells_ext), b_c(n_cells_ext);
+    cs_array<cs_real_t> psi_f(n_i_faces);
+    if (   turb_flux_model_type == 3
+        && !cs_turbulence_rij_projection_scalars()
+        && dfm_wb > 0
+        && cs_turbulence_rij_wb_psi_slopes(f, f->val, psi_c.data(),
+                                           b_c.data(), psi_f.data())) {
+      const cs_lnum_2_t *i_face_cells = m->i_face_cells;
+      const cs_nreal_3_t *i_face_u_normal = mq->i_face_u_normal;
+      const cs_real_t *i_face_surf = mq->i_face_surf;
+      const cs_real_t *i_dist = mq->i_dist;
+      const cs_real_t *weight = mq->weight;
+      const cs_real_6_t *rij = (const cs_real_6_t *)CS_F_(rij)->val;
+      const cs_real_t sig_t = f->get_key_double("turbulent_schmidt");
+      const cs_real_t *visct = CS_F_(mu_t)->val;
+      const cs_real_t *th = f->val;
+      const cs_real_t *_psi = psi_c.data(), *_b = b_c.data();
+      const cs_real_t *_psi_f = psi_f.data();
+      cs_real_t *_thflxf = thflxf.data();
+      ctx.parallel_for(n_i_faces, [=] CS_F_HOST_DEVICE (cs_lnum_t f_id) {
+        const cs_lnum_t i = i_face_cells[f_id][0];
+        const cs_lnum_t j = i_face_cells[f_id][1];
+        const cs_real_t w = weight[f_id];
+        if (dfm_wb == 2) {
+          const cs_real_t rho_f = w*crom[i] + (1. - w)*crom[j];
+          const cs_real_t n[3] = {i_face_u_normal[f_id][0],
+                                  i_face_u_normal[f_id][1],
+                                  i_face_u_normal[f_id][2]};
+          const cs_real_t r_nn
+            = 0.5*(  cs_math_3_sym_33_3_dot_product(n, rij[i], n)
+                   + cs_math_3_sym_33_3_dot_product(n, rij[j], n));
+          const cs_real_t t_l = th[i] + _b[i]*(_psi_f[f_id] - _psi[i]);
+          const cs_real_t t_r = th[j] + _b[j]*(_psi_f[f_id] - _psi[j]);
+          _thflxf[f_id] -=   rho_f*0.5*sqrt(cs::max(r_nn, 0.))*(t_r - t_l)
+                           * i_face_surf[f_id];
+        }
+        else {
+          const cs_real_t dp = _psi[j] - _psi[i];
+          if (!(cs::abs(dp) > 1.e-12))
+            return;
+          const cs_real_t mut_f = w*visct[i] + (1. - w)*visct[j];
+          const cs_real_t b_f = (th[j] - th[i])/dp;
+          const cs_real_t b_m = 0.5*(_b[i] + _b[j]);
+          _thflxf[f_id] -=   mut_f/sig_t*(b_f - b_m)*dp/i_dist[f_id]
+                           * i_face_surf[f_id];
+        }
+      });
+      ctx.wait();
+    }
+
   }
 
   /* Add the divergence of the thermal flux to the thermal transport equation
@@ -1578,8 +1696,7 @@ cs_turbulence_rit_div(const int        field_id,
      flux belongs to the projected scalar */
 
   const bool div_in_projection
-    = (   cs_glob_turb_rans_model->rij_discretization_scheme
-       == CS_RIJ_SCHEME_GODUNOV_PROJECTION)
+    =    cs_turbulence_rij_projection_scalars()
       && (turb_flux_model_type == 3);
 
   if (   (turb_flux_model == 11 || cs::any_eq(turb_flux_model_type, 2, 3))
@@ -1597,8 +1714,10 @@ cs_turbulence_rit_div(const int        field_id,
 
     cs_divergence(m, 1, thflxf, thflxb, divut);
 
+    /* DFM: the face fluxes are rho u'T', Cp multiplies the divergence */
+    const bool cp_div = (turb_flux_model_type == 3);
     ctx.parallel_for(n_cells_ext, [=] CS_F_HOST_DEVICE (cs_lnum_t c_id) {
-      rhs[c_id] -= divut[c_id];
+      rhs[c_id] -= (cp_div) ? xcpp[c_id]*divut[c_id] : divut[c_id];
     });
 
     /* For post-processing intensive quantities */

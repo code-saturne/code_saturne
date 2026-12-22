@@ -84,6 +84,7 @@
 #include "base/cs_turbomachinery.h"
 #include "turb/cs_turbulence_bc.h"
 #include "turb/cs_turbulence_model.h"
+#include "turb/cs_turbulence_rij_projection.h"
 #include "turb/cs_turbulence_rit.h"
 #include "base/cs_volume_mass_injection.h"
 #include "base/cs_velocity_pressure.h"
@@ -1597,11 +1598,6 @@ _pre_solve_lrr(const cs_field_t  *f_rij,
 
   const int coupled_components = cs_glob_turb_rans_model->irijco;
 
-  /* Godunov-type projection: the production by the mean velocity gradient
-     belongs to the projection, so that its implicit part is removed */
-  const cs_real_t c_prod
-    = (   cs_glob_turb_rans_model->rij_discretization_scheme
-       == CS_RIJ_SCHEME_GODUNOV_PROJECTION) ? 0. : 1.;
 
   cs_real_6_t *c_st_prv = nullptr;
   int kstprv = cs_field_key_id("source_term_prev_id");
@@ -1682,8 +1678,13 @@ _pre_solve_lrr(const cs_field_t  *f_rij,
 
     cs_real_t impl_drsm[6][6] = {0};
 
-    cs_real_t k_prod = 0.5 * cs_math_6_trace(prod[c_id]);
-    cs_real_t tke = 0.5 * cs_math_6_trace(cvara_var[c_id]);
+    /* Production (with the Godunov-type projection, rebuilt from it) */
+    cs_real_t p_ij[6];
+    for (cs_lnum_t ij = 0; ij < 6; ij++)
+      p_ij[ij] = prod[c_id][ij];
+
+    const cs_real_t k_prod = 0.5 * cs_math_6_trace(p_ij);
+    const cs_real_t tke = 0.5 * cs_math_6_trace(cvara_var[c_id]);
 
     /* Exact source step of the Rotta term
      *   - C_R eps/k (R - 2/3 k I) - 2/3 eps I,
@@ -1772,14 +1773,14 @@ _pre_solve_lrr(const cs_field_t  *f_rij,
       cs_real_t impl_id_cst = -d1s3 * crij2 * cs::min(k_prod, 0);
 
       /* Linear constant */
-      /* Production + Phi2 */
-      cs_real_t impl_lin_cst = c_prod * eigen_max * (1.0 - crij2);
+      /* Production (absent with the projection) + Phi2 */
+      cs_real_t impl_lin_cst = eigen_max * cs::abs(1.0 - crij2);
 
       cs_real_t implmat2add[3][3];
       for (cs_lnum_t i = 0; i < 3; i++) {
         for (cs_lnum_t j = 0; j < 3; j++) {
           cs_lnum_t ij = t2v[i][j];
-          implmat2add[i][j] =   c_prod * (1.0 - crij2) * gradv[c_id][i][j]
+          implmat2add[i][j] =   (1.0 - crij2) * gradv[c_id][i][j]
                                 - ccorio * matrot[i][j]
                                 + impl_lin_cst * st_deltaij[ij]
                                 + impl_id_cst * d1s2 * oo_matrn[ij]
@@ -1797,7 +1798,7 @@ _pre_solve_lrr(const cs_field_t  *f_rij,
       cs_lnum_t j = jv2t[ij];
 
       /* Explicit terms */
-      cs_real_t pij = (1.-crij2) * prod[c_id][t2v[j][i]];
+      cs_real_t pij = (1.0 - crij2) * p_ij[ij];
 
       /* Rotta term and dissipation, in the source step if active */
       cs_real_t phiij1, epsij;
@@ -2064,11 +2065,6 @@ _pre_solve_ssg(const cs_field_t  *f_rij,
 
   const int coupled_components = cs_glob_turb_rans_model->irijco;
 
-  /* Godunov-type projection: the production by the mean velocity gradient
-     belongs to the projection, so that its implicit part is removed */
-  const cs_real_t c_prod
-    = (   cs_glob_turb_rans_model->rij_discretization_scheme
-       == CS_RIJ_SCHEME_GODUNOV_PROJECTION) ? 0. : 1.;
 
   cs_real_6_t *c_st_prv = nullptr;
   int st_prv_id = f_rij->get_key_int("source_term_prev_id");
@@ -2329,13 +2325,13 @@ _pre_solve_ssg(const cs_field_t  *f_rij,
                       + d2s3 * tke * cssgr4 * cs::max(aklskl, 0);
 
         /* Linear constant */
-        impl_lin_cst = eigen_max * (c_prod + cssgr4 + cssgr5);
+        impl_lin_cst = eigen_max * (1.0 + cssgr4 + cssgr5);
 
         cs_real_t implmat2add[3][3];
         for (cs_lnum_t i = 0; i < 3; i++) {
           for (cs_lnum_t j = 0; j < 3; j++) {
             const cs_lnum_t _ij = t2v[i][j];
-            implmat2add[i][j] =   c_prod * gradv[c_id][i][j]
+            implmat2add[i][j] =   gradv[c_id][i][j]
                                 - ccorio * matrot[i][j]
                                 + impl_lin_cst * st_deltaij[_ij]
                                 + impl_id_cst * d1s2 * oo_matrn[_ij]
@@ -2366,13 +2362,13 @@ _pre_solve_ssg(const cs_field_t  *f_rij,
 
         /* Linear constant, of type -R^(n+1)/tau */
         impl_lin_cst
-          = eigen_max * (c_prod + cebmr4*alpha3 + cebmr5*alpha3);
+          = eigen_max * (1.0 + cebmr4*alpha3 + cebmr5*alpha3);
 
         cs_real_t implmat2add[3][3];
         for (cs_lnum_t i = 0; i < 3; i++) {
           for (cs_lnum_t j = 0; j < 3; j++) {
             const cs_lnum_t _ij = t2v[i][j];
-            implmat2add[i][j] =   c_prod * gradv[c_id][i][j]
+            implmat2add[i][j] =   gradv[c_id][i][j]
                                 - ccorio * matrot[i][j]
             /* time stepping of version 9 and before*/
 #if 1
@@ -2709,11 +2705,6 @@ _pre_solve_rij_omega(const cs_field_t  *f_rij,
 
   const int coupled_components = cs_glob_turb_rans_model->irijco;
 
-  /* Godunov-type projection: the production by the mean velocity gradient
-     belongs to the projection, so that its implicit part is removed */
-  const cs_real_t c_prod
-    = (   cs_glob_turb_rans_model->rij_discretization_scheme
-       == CS_RIJ_SCHEME_GODUNOV_PROJECTION) ? 0. : 1.;
   const int st_scheme = cs_glob_turb_rans_model->source_time_stepping;
 
   cs_real_6_t *c_st_prv = nullptr;
@@ -2900,13 +2891,13 @@ _pre_solve_rij_omega(const cs_field_t  *f_rij,
                               + ccorio * cs::max(k_prod, 0.);
 
       /* Linear constant */
-      cs_real_t impl_lin_cst = c_prod * eigen_max * (1.0 - crij2);
+      cs_real_t impl_lin_cst = eigen_max * (1.0 - crij2);
 
       cs_real_t implmat2add[3][3];
       for (cs_lnum_t i = 0; i < 3; i++) {
         for (cs_lnum_t j = 0; j < 3; j++) {
           cs_lnum_t _ij = t2v[i][j];
-          implmat2add[i][j] = c_prod * (1.0 - crij2) * gradv[c_id][i][j]
+          implmat2add[i][j] = (1.0 - crij2) * gradv[c_id][i][j]
                               - ccorio * matrot[i][j]
                               + impl_lin_cst * st_deltaij[_ij]
                               + impl_id_cst * d1s2 * oo_matrn[_ij]
@@ -3099,11 +3090,6 @@ _pre_solve_bfh(const cs_field_t  *f_rij,
 
   const int coupled_components = cs_glob_turb_rans_model->irijco;
 
-  /* Godunov-type projection: the production by the mean velocity gradient
-     belongs to the projection, so that its implicit part is removed */
-  const cs_real_t c_prod
-    = (   cs_glob_turb_rans_model->rij_discretization_scheme
-       == CS_RIJ_SCHEME_GODUNOV_PROJECTION) ? 0. : 1.;
 
   cs_real_6_t *c_st_prv = nullptr;
   int st_prv_id = f_rij->get_key_int("source_term_prev_id");
@@ -3758,7 +3744,7 @@ _pre_solve_bfh(const cs_field_t  *f_rij,
       /* Linear constant */
       /* Production (absent with the projection) + Phi2: shift of
          G - 2 beta2 S */
-      cs_real_t impl_lin_cst = eigen_max * cs::abs(c_prod - 2. * beta2);
+      cs_real_t impl_lin_cst = eigen_max * cs::abs(1.0 - 2. * beta2);
 
 
       cs_real_t implmat2add[3][3] = {0., 0., 0.,
@@ -3783,7 +3769,7 @@ _pre_solve_bfh(const cs_field_t  *f_rij,
            * implicitating it as an isotropic sink 5/2 delta_ij adds a
            * spurious damping of order 2 nu / y^2 on the tangential
            * components, with no counterpart in the right-hand side. */
-          implmat2add[i][j] =   c_prod * gradv[c_id][i][j]
+          implmat2add[i][j] =   gradv[c_id][i][j]
                            - ccorio * matrot[i][j]
                            // 2 beta2 (S R + R S)
                            - 2. * beta2 * st_sij[ij]
@@ -5241,22 +5227,9 @@ _solve_epsilon(int              phase_id,
     ctx.wait();
   }
 
-  /* Godunov-type projection: the convection and the production of epsilon
-     are replaced by the explicit increment from the beginning of the time
-     step to the projected epsilon (prod is zero) */
-
-  const bool is_projection
-    = (   cs_glob_turb_rans_model->rij_discretization_scheme
-       == CS_RIJ_SCHEME_GODUNOV_PROJECTION);
-
-  if (is_projection) {
-    const cs_real_t *p_eps = cs_field_by_name("algo:proj_epsilon")->val;
-    ctx.parallel_for(n_cells, [=] CS_F_HOST_DEVICE (cs_lnum_t c_id) {
-      rhs[c_id] +=   crom[c_id]*cell_f_vol[c_id]/dt[c_id]
-                   * (p_eps[c_id] - cvara_ep[c_id]);
-    });
-    ctx.wait();
-  }
+  /* Godunov-type projection: prod holds the production rebuilt from the
+     projected Reynolds stresses, so that epsilon keeps its standard
+     production and convection terms */
 
   cs_solid_zone_set_zero_on_cells(1, rhs);
 
@@ -5272,9 +5245,6 @@ _solve_epsilon(int              phase_id,
   eqp_loc.iwgrec = 0;     /* Warning, may be overwritten if a field */
   eqp_loc.theta = thetv;
   eqp_loc.blend_st = 0;   /* Warning, may be overwritten if a field */
-
-  if (is_projection)
-    eqp_loc.iconv = 0;
 
   cs_array<cs_real_t> dpvar(n_cells_ext, cs_alloc_mode);
 
@@ -5747,6 +5717,11 @@ cs_turbulence_rij(int phase_id)
     if (   cs_glob_turb_model->model == CS_TURB_RIJ_EPSILON_BFH
         && cs_glob_turb_rans_model->bfh_wall_grad == 1)
       cs_atmo_wall_gradient_correct(0, 3, gradv.data<cs_real_t>());
+    /* Godunov-type projection: the gradient of the other terms (rapid
+       pressure-strain D_ij, ...) is that of the log-law reconstruction,
+       as the production (proj_wb_gradient) */
+    cs_turbulence_rij_projection_wb_gradient(f_vel, 3, f_vel->val_pre,
+                                             gradv.data<cs_real_t>());
   }
 
   /* Compute the production term for Rij
@@ -5775,23 +5750,85 @@ cs_turbulence_rij(int phase_id)
     ctx.wait();
   }
 
-  /* Godunov-type projection: the convection and the production of Rij are
-     replaced by the explicit increment from the beginning of the time step
-     to the projected Reynolds stresses; the production is zero for the
-     other terms of the model (pressure-strain, epsilon) */
+  /* Godunov-type projection: exact production of the projection, sum
+     over the faces of the waves of their Riemann problems,
+       -(1/|K|) sum_f |f| sum_w (Rbar_w n) (x) du_w + du_w (x) (Rbar_w n),
+     plus the in-cell term of the second-order reconstruction (computed by
+     cs_turbulence_rij_projection). It is used through prod as with the
+     other schemes (Rij and epsilon or tau equations), the Rij equation
+     keeping its standard convection; realizability is left to the exact
+     source step. proj_exact_production = 0 rebuilds it from the
+     increment to the projected Reynolds stresses minus the upwind
+     material convection. */
+
+  else if (   rij_scheme == CS_RIJ_SCHEME_GODUNOV_PROJECTION
+           && cs_glob_turb_rans_model->proj_exact_production == 1) {
+
+    const cs_real_6_t *p_ex = (const cs_real_6_t *)
+      cs_field_by_name("algo:proj_rij_production")->val;
+    cs_real_6_t *_prod = prod.data<cs_real_6_t>();
+    cs_array_real_fill_zero(6*n_cells_ext, (cs_real_t *)_prod);
+    ctx.parallel_for(n_cells, [=] CS_F_HOST_DEVICE (cs_lnum_t c_id) {
+      for (cs_lnum_t ij = 0; ij < 6; ij++)
+        _prod[c_id][ij] = p_ex[c_id][ij];
+    });
+    ctx.wait();
+  }
+
+  /* Godunov-type projection, previous form: the production is rebuilt from
+     the increment from the beginning of the time step to the projected
+     Reynolds stresses, minus the material convection by the mass flux
+     (first-order upwind, as the frozen advection of the projection) */
 
   else if (rij_scheme == CS_RIJ_SCHEME_GODUNOV_PROJECTION) {
-
-    cs_array_real_fill_zero(6*n_cells_ext,
-                            (cs_real_t *)prod.data<cs_real_6_t>());
 
     const cs_real_6_t *p_rij
       = (const cs_real_6_t *)cs_field_by_name("algo:proj_rij")->val;
 
+    cs_real_6_t *_prod = prod.data<cs_real_6_t>();
+    cs_array_real_fill_zero(6*n_cells_ext, (cs_real_t *)_prod);
+
+    /* Material convection rho V dR/dt (upwind), accumulated in _prod */
+    {
+      const cs_lnum_2_t *i_face_cells = m->i_face_cells;
+      const cs_lnum_t *b_face_cells = m->b_face_cells;
+      const cs_real_6_t *coefa_r = (const cs_real_6_t *)f_rij->bc_coeffs->a;
+      const cs_real_66_t *coefb_r
+        = (const cs_real_66_t *)f_rij->bc_coeffs->b;
+
+      for (cs_lnum_t f_id = 0; f_id < n_i_faces; f_id++) {
+        const cs_lnum_t i = i_face_cells[f_id][0];
+        const cs_lnum_t j = i_face_cells[f_id][1];
+        const cs_real_t q = imasfl[f_id];
+        for (cs_lnum_t ij = 0; ij < 6; ij++) {
+          const cs_real_t d = cvara_rij[j][ij] - cvara_rij[i][ij];
+          if (q > 0. && j < n_cells)       /* from i into j */
+            _prod[j][ij] -= q*d;
+          else if (q < 0. && i < n_cells)  /* from j into i */
+            _prod[i][ij] -= q*d;
+        }
+      }
+      for (cs_lnum_t f_id = 0; f_id < n_b_faces; f_id++) {
+        const cs_real_t q = bmasfl[f_id];
+        if (!(q < 0.))
+          continue;
+        const cs_lnum_t c_id = b_face_cells[f_id];
+        for (cs_lnum_t ij = 0; ij < 6; ij++) {
+          cs_real_t r_b = coefa_r[f_id][ij];
+          for (cs_lnum_t kl = 0; kl < 6; kl++)
+            r_b += coefb_r[f_id][ij][kl]*cvara_rij[c_id][kl];
+          _prod[c_id][ij] -= q*(r_b - cvara_rij[c_id][ij]);
+        }
+      }
+    }
+
     ctx.parallel_for(n_cells, [=] CS_F_HOST_DEVICE (cs_lnum_t c_id) {
-      const cs_real_t rovsdt = crom[c_id]*cell_f_vol[c_id]/dt[c_id];
-      for (cs_lnum_t ij = 0; ij < 6; ij++)
-        rhs(c_id, ij) += rovsdt*(p_rij[c_id][ij] - cvara_rij[c_id][ij]);
+      const cs_real_t rv = crom[c_id]*cell_f_vol[c_id];
+      for (cs_lnum_t ij = 0; ij < 6; ij++) {
+        const cs_real_t inc = p_rij[c_id][ij] - cvara_rij[c_id][ij];
+        /* production = increment / dt - material convection */
+        _prod[c_id][ij] = inc/dt[c_id] - _prod[c_id][ij]/rv;
+      }
     });
     ctx.wait();
   }
@@ -6168,8 +6205,7 @@ cs_turbulence_rij(int phase_id)
    * here) -- this exact double-counting was the cause of a real
    * regression (reduced mixing-layer growth rate) in a previous
    * iteration of this scheme. */
-  if (   rij_scheme == CS_RIJ_SCHEME_GODUNOV
-      || rij_scheme == CS_RIJ_SCHEME_GODUNOV_PROJECTION)
+  if (rij_scheme == CS_RIJ_SCHEME_GODUNOV)
     eqp_loc.iconv = 0;
 
   cs_equation_iterative_solve_tensor(cs_glob_time_step_options->idtvar,

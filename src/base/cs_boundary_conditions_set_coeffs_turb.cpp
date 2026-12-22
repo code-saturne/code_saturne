@@ -71,6 +71,7 @@
 #include "base/cs_turbomachinery.h"
 #include "turb/cs_turbulence_bc.h"
 #include "turb/cs_turbulence_model.h"
+#include "turb/cs_turbulence_rij_projection.h"
 #include "base/cs_wall_functions.h"
 
 /*----------------------------------------------------------------------------
@@ -223,6 +224,12 @@ _cs_boundary_conditions_set_coeffs_turb_scalar
 
   const int turb_flux_model = f_sc->get_key_int(kturt);
   const int turb_flux_model_type = turb_flux_model / 10;
+
+  /* Godunov-type projection of the DFM scalars: the wall flux at rough
+     walls is carried by the projection (ghost state of the turbulent
+     flux), not by the diffusive flux of the scalar */
+  const bool proj_scal_wall
+    = (turb_flux_model_type == 3 && cs_turbulence_rij_projection_scalars());
 
   cs_real_6_t *visten = nullptr;
 
@@ -783,6 +790,10 @@ _cs_boundary_conditions_set_coeffs_turb_scalar
       /* Flux BCs */
       cofaf_sc[f_id] = - heq * pimp;
       cofbf_sc[f_id] =   heq;
+      if (proj_scal_wall && is_wall_scalar_rough_legacy) {
+        cofaf_sc[f_id] = 0.;
+        cofbf_sc[f_id] = 0.;
+      }
 
       /* Storage of the thermal exchange coefficient
          (conversion in case of energy or enthalpy)
@@ -869,7 +880,9 @@ _cs_boundary_conditions_set_coeffs_turb_scalar
           phit = 0.0;
       }
       else if (icodcl_vel[f_id] == CS_BC_ROUGH_WALL_MODELLED)
-        phit = cofaf_sc[f_id] + cofbf_sc[f_id] * val_s[c_id];
+        phit = (proj_scal_wall) ?
+          heq * (val_s[c_id] - pimp) :
+          cofaf_sc[f_id] + cofbf_sc[f_id] * val_s[c_id];
 
       hintt[0] =   0.5*(visclc+rkl)/distbf
                  + visten[c_id][0]*ctheta/distbf/cs_turb_csrij;
@@ -1513,6 +1526,12 @@ cs_boundary_conditions_set_coeffs_turb(int        isvhb,
     bpro_uk = _buk;
   }
 
+  /* Godunov-type projection: turbulent part of the wall shear stress,
+     imposed through the projection rather than the viscous flux */
+  cs_field_t *f_proj_shear = cs_field_by_name_try("algo:proj_b_wall_shear");
+  cs_real_3_t *proj_shear = (f_proj_shear != nullptr) ?
+    (cs_real_3_t *)f_proj_shear->val : nullptr;
+
   /* Pointers to y+ if saved */
   cs_field_t *f_yplus = cs_field_by_name_try("yplus");
   cs_real_t *yplbr = nullptr;
@@ -2114,6 +2133,29 @@ cs_boundary_conditions_set_coeffs_turb(int        isvhb,
 
     /* Save fluid exchange coefficient */
     h_int_tot[f_id] = hflui;
+
+    /* Godunov-type projection: the part of the wall shear stress carried
+       by the Reynolds stresses at the wall (see the Rij conditions below)
+       is imposed through the projection, the viscous flux keeps the
+       rest */
+    if (proj_shear != nullptr) {
+      const bool rij_wall_f
+        =    (   iuntur == 1
+              && (   model == CS_TURB_RIJ_EPSILON_LRR
+                  || model == CS_TURB_RIJ_EPSILON_SSG
+                  || model == CS_TURB_RIJ_EPSILON_BFH
+                  || model == CS_TURB_RIJ_OMEGA))
+          || (   model == CS_TURB_RIJ_EPSILON_EBRSM
+              && cs_glob_wall_functions->iwallf != CS_WALL_F_DISABLED
+              && yplus > cs_math_epzero)
+          || icodcl_vel[f_id] == CS_BC_ROUGH_WALL_MODELLED;
+      const cs_real_t bld = (!rij_wall_f) ? 0.
+        : (icodcl_vel[f_id] == CS_BC_WALL_MODELLED) ?
+          visctc / (visclc + visctc) : 1.0;
+      for (int i = 0; i < 3; i++)
+        proj_shear[f_id][i] = bld * uet * uk * txyz[i];
+      hflui *= (1. - bld);
+    }
 
     const cs_real_t hintv = (order == CS_TURB_SECOND_ORDER) ?
                             visclc / distbf:

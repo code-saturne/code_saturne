@@ -85,6 +85,7 @@
 #include "base/cs_time_step.h"
 #include "base/cs_timer_stats.h"
 #include "turb/cs_turbulence_model.h"
+#include "turb/cs_turbulence_rij_projection.h"
 #include "turb/cs_turbulence_rij.h"
 #include "turb/cs_turbulence_rit.h"
 #include "base/cs_velocity_pressure.h"
@@ -307,6 +308,10 @@ _production_and_dissipation_terms(const cs_field_t  *f,
       && cs_glob_turb_rans_model->bfh_wall_grad == 1
       && f_fm == cs_thermal_model_field())
     cs_atmo_wall_gradient_correct(1, 1, (cs_real_t *)grad);
+  cs_turbulence_rij_projection_wb_gradient(f_fm, 1, cvara_var_fm,
+                                           (cs_real_t *)grad);
+  cs_turbulence_rij_wall_cell_gradient(f_fm, 1, cvara_var_fm,
+                                       (cs_real_t *)grad);
 
   coefa_p = nullptr;
   coefb_p = nullptr;
@@ -433,7 +438,7 @@ _production_and_dissipation_terms(const cs_field_t  *f,
 
   /* Godunov-type projection: the production of the variance by the mean
      gradient belongs to the projection */
-  else if (   rij_scheme == CS_RIJ_SCHEME_GODUNOV_PROJECTION
+  else if (   cs_turbulence_rij_projection_scalars()
            && variance_turb_flux_model_type == 3) {
     CS_MALLOC_HD(prod_godunov, n_cells_ext, cs_real_t, cs_alloc_mode);
     cs_arrays_set_value<cs_real_t, 1>(n_cells_ext, 0., prod_godunov);
@@ -1980,12 +1985,10 @@ cs_solve_equation_scalar(cs_field_t        *f,
      of the time step to the projected value */
 
   const bool use_projection
-    = (rij_sch == CS_RIJ_SCHEME_GODUNOV_PROJECTION) && is_dfm;
+    = cs_turbulence_rij_projection_scalars() && is_dfm;
 
-  if (use_projection) {
+  if (use_projection && !is_variance) {
     std::string p_name = std::string("algo:proj_") + f_primary->name;
-    if (is_variance)
-      p_name += "_variance";
     const cs_real_t *p_var = cs_field_by_name(p_name.c_str())->val;
 
     ctx.parallel_for(n_cells, [=] CS_F_HOST_DEVICE (cs_lnum_t c_id) {
@@ -1995,6 +1998,52 @@ cs_solve_equation_scalar(cs_field_t        *f,
     ctx.wait();
 
     eqp->iconv = 0;
+  }
+
+  /* Variance: production from the increment to the projected variance,
+     minus the material convection by the mass flux (first-order upwind,
+     as the frozen advection of the projection); the equation keeps its
+     standard convection, as the turbulent flux and the Reynolds
+     stresses */
+  else if (use_projection) {
+    std::string p_name
+      = std::string("algo:proj_") + f_primary->name + "_variance";
+    const cs_real_t *p_var = cs_field_by_name(p_name.c_str())->val;
+
+    const cs_lnum_2_t *i_face_cells = m->i_face_cells;
+    const cs_lnum_t *b_face_cells = m->b_face_cells;
+    const cs_real_t *coefa_v = f->bc_coeffs->a;
+    const cs_real_t *coefb_v = f->bc_coeffs->b;
+
+    cs_array<cs_real_t> conv(n_cells_ext);
+    conv.zero();
+    for (cs_lnum_t f_id = 0; f_id < m->n_i_faces; f_id++) {
+      const cs_lnum_t i = i_face_cells[f_id][0];
+      const cs_lnum_t j = i_face_cells[f_id][1];
+      const cs_real_t q = imasfl[f_id];
+      const cs_real_t d = cvara_var[j] - cvara_var[i];
+      if (q > 0. && j < n_cells)
+        conv[j] -= q*d;
+      else if (q < 0. && i < n_cells)
+        conv[i] -= q*d;
+    }
+    for (cs_lnum_t f_id = 0; f_id < m->n_b_faces; f_id++) {
+      const cs_real_t q = bmasfl[f_id];
+      if (!(q < 0.))
+        continue;
+      const cs_lnum_t c_id = b_face_cells[f_id];
+      const cs_real_t v_b = coefa_v[f_id] + coefb_v[f_id]*cvara_var[c_id];
+      conv[c_id] -= q*(v_b - cvara_var[c_id]);
+    }
+
+    const cs_real_t *_conv = conv.data();
+    ctx.parallel_for(n_cells, [=] CS_F_HOST_DEVICE (cs_lnum_t c_id) {
+      const cs_real_t rv = pcrom[c_id]*cell_f_vol[c_id];
+      const cs_real_t prod =   (p_var[c_id] - cvara_var[c_id])/dt[c_id]
+                             - _conv[c_id]/rv;
+      rhs[c_id] += xcpp[c_id]*rv*prod;
+    });
+    ctx.wait();
   }
 
   if (iscdri > 0)

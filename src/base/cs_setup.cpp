@@ -3439,6 +3439,37 @@ _additional_fields_stage_3(void)
                     1,
                     false);
 
+    /* Exact production of the projection (waves of the faces and in-cell
+       term), used as the production of the Reynolds stresses */
+    cs_field_create("algo:proj_rij_production",
+                    CS_FIELD_INTENSIVE,
+                    CS_MESH_LOCATION_CELLS,
+                    6,
+                    false);
+
+    cs_field_create("algo:proj_b_wall_shear",
+                    CS_FIELD_INTENSIVE,
+                    CS_MESH_LOCATION_BOUNDARY_FACES,
+                    3,
+                    false);
+
+    /* Wall heat flux of the projected thermal scalar (u'theta'.n, n
+       outward) */
+    cs_field_create("algo:proj_b_wall_heat_flux",
+                    CS_FIELD_INTENSIVE,
+                    CS_MESH_LOCATION_BOUNDARY_FACES,
+                    1,
+                    false);
+
+    /* Wall friction velocity, for the wall production of the projection
+       (unless a field of that name is already defined) */
+    if (cs_field_by_name_try("boundary_ustar") == nullptr)
+      cs_field_create("boundary_ustar",
+                      CS_FIELD_INTENSIVE | CS_FIELD_PROPERTY,
+                      CS_MESH_LOCATION_BOUNDARY_FACES,
+                      1,
+                      false);
+
     /* Scalar with a DFM turbulent flux model, its variance and its
        turbulent flux */
     const int n_fields = cs_field_n_fields();

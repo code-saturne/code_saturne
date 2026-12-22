@@ -1757,6 +1757,34 @@ cs_turb_model_log_setup(void)
     }
 
     const cs_turb_rans_model_t *rm = cs_glob_turb_rans_model;
+    if (rm->rij_discretization_scheme == CS_RIJ_SCHEME_GODUNOV_PROJECTION)
+      cs_log_printf
+        (CS_LOG_SETUP,
+         _("    Godunov-type projection:\n"
+           "      proj_order:             %4d (1: first order, 2: MUSCL)\n"
+           "      proj_limiter:           %4d (0: minmod, 1: van Leer)\n"
+           "      proj_log_reconstruction:%4d (reconstruction in Psi)\n"
+           "      proj_wb_gradient:       %4d (gradients of the"
+                                           " reconstruction)\n"
+           "      proj_frozen_rate:       %4d (in-cell rate with R^n)\n"
+           "      proj_exact_production:  %4d (exact wave production)\n"
+           "      proj_scalars:           %4d (projected scalars)\n"
+           "      proj_tnti:              %4d (edge of the turbulent"
+                                           " regions)\n"
+           "      proj_wall_balance:      %4d (well-balanced wall"
+                                           " cells)\n"),
+         rm->proj_order, rm->proj_limiter, rm->proj_log_reconstruction,
+         rm->proj_wb_gradient, rm->proj_frozen_rate,
+         rm->proj_exact_production, rm->proj_scalars, rm->proj_tnti,
+         rm->proj_wall_balance);
+    else
+      cs_log_printf
+        (CS_LOG_SETUP,
+         _("    wall_cell_grad:   %14d (0: discrete, 1: wall-law slope"
+                                       " in wall cells, 2: all cells)\n"
+           "    dfm_wb_flux:      %14d (0: interpolated, 1: Rhie-Chow"
+                                       " in Psi_h, 2: Godunov)\n"),
+         rm->wall_cell_grad, rm->dfm_wb_flux);
     cs_log_printf(CS_LOG_SETUP,
                   _("    rij_wall_rnt_zero_grad:%9d (0: algebraic, 1: cell"
                                                 " shear stress ratio)\n"),

@@ -582,6 +582,88 @@ typedef struct cs_turb_rans_model_t {
    */
   int    bfh_wall_grad {0};
 
+  /*! Godunov-type projection, order of the reconstruction of the velocity:
+   *  1: first order
+   *  2: second order (MUSCL, default)
+   */
+  int    proj_order {2};
+
+  /*! Godunov-type projection, slope limiter:
+   *  0: minmod (default)
+   *  1: van Leer
+   */
+  int    proj_limiter {0};
+
+  /*! Godunov-type projection, reconstruction in the log-law coordinate Psi
+   * near rough walls (second order only):
+   *  0: off
+   *  1: on (default)
+   */
+  int    proj_log_reconstruction {1};
+
+  /*! Godunov-type projection, gradients of the velocity and scalars used by
+   * the other terms (rapid pressure-strain, turbulent fluxes, variances):
+   *  0: discrete gradients
+   *  1: gradients of the log-law reconstruction, as the production (default)
+   */
+  int    proj_wb_gradient {1};
+
+  /*! Godunov-type projection, rate of the in-cell congruence over the
+   * sub-steps:
+   *  0: congruence of the evolving stresses
+   *  1: frozen rate -(G R^n + R^n G^t) (default)
+   */
+  int    proj_frozen_rate {1};
+
+  /*! Godunov-type projection, production:
+   *  0: increment to the projected stresses minus the upwind convection
+   *  1: exact production of the waves (default)
+   */
+  int    proj_exact_production {1};
+
+  /*! Godunov-type projection of the scalars with a transported turbulent
+   * flux:
+   *  0: off
+   *  1: on (default)
+   */
+  int    proj_scalars {1};
+
+  /*! Godunov-type projection, edge of the turbulent regions:
+   *  0: Riemann problem at every face (default)
+   *  1: no exchange through the faces between a turbulent and a
+   *     non-turbulent cell (ratio of R_nn below 1e-6)
+   *  2: wave speed of every face limited so that its numerical viscosity
+   *     does not exceed the turbulent (Daly-Harlow) one of the less
+   *     turbulent side, where k is below half of its maximum (weight
+   *     1 - k_min / (k_max / 2))
+   */
+  int    proj_tnti {0};
+
+  /*! Godunov-type projection, wall cells near rough Monin-Obukhov walls:
+   *  0: production from the log-law gradient, exterior stresses equal to
+   *     the cell ones
+   *  1: well balanced: production carried by the wall face with the
+   *     amplitude giving P_k + B_k = eps, exterior stresses scaled to the
+   *     wall shear stress
+   */
+  int    proj_wall_balance {0};
+
+  /*! Classical schemes, gradients of the velocity and scalars near rough
+   * Monin-Obukhov walls:
+   *  0: discrete gradients
+   *  1: wall-law slope in the wall cells (default)
+   *  2: slope in Psi in all cells
+   */
+  int    wall_cell_grad {1};
+
+  /*! Classical schemes, face turbulent flux of a scalar with a transported
+   * turbulent flux:
+   *  0: interpolated flux
+   *  1: Rhie-Chow correction written in Psi_h (default)
+   *  2: Godunov partial flux
+   */
+  int    dfm_wb_flux {1};
+
   /*! Rough Monin-Obukhov walls, shear stress ratio of the wall face:
    *  0: algebraic ratio
    *  1: ratio of the cell (default)

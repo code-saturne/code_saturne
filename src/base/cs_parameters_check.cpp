@@ -2381,8 +2381,8 @@ cs_parameters_check(void)
   }
 
   /* Godunov-type projection of the convective subsystem: Rij-epsilon
-     models, constant density, uniform time step, and scalars with a
-     turbulent flux model using the DFM with a variance */
+     models, constant density (or Boussinesq), uniform time step, and
+     scalars with a turbulent flux model using the DFM with a variance */
 
   if (   cs_glob_turb_rans_model->rij_discretization_scheme
       == CS_RIJ_SCHEME_GODUNOV_PROJECTION) {
@@ -2396,12 +2396,15 @@ cs_parameters_check(void)
          _("rij_discretization_scheme = CS_RIJ_SCHEME_GODUNOV_PROJECTION\n"
            "requires a Rij-epsilon model.\n"));
 
-    if (cs_glob_fluid_properties->irovar != 0)
+    /* Variable density only through the Boussinesq (or anelastic)
+       approximation, with a density constant in time */
+    if (   cs_glob_fluid_properties->irovar != 0
+        && cs_glob_velocity_pressure_model->idilat != 0)
       cs_parameters_error
         (CS_ABORT_DELAYED,
          _("while reading input data"),
          _("rij_discretization_scheme = CS_RIJ_SCHEME_GODUNOV_PROJECTION\n"
-           "requires a constant density.\n"));
+           "requires a constant density or the Boussinesq approximation.\n"));
 
     if (   cs_glob_time_step_options->idtvar != CS_TIME_STEP_CONSTANT
         && cs_glob_time_step_options->idtvar != CS_TIME_STEP_ADAPTIVE)
