@@ -3171,6 +3171,12 @@ cs_atmo_compute_meteo_profiles(void)
   if (f_met_rij != nullptr)
     cpro_met_rij = (cs_real_6_t *) (f_met_rij->val);
 
+  /* Turbulent heat flux of the surface layer (used at inlets) */
+  cs_real_3_t *cpro_met_ut = nullptr;
+  cs_field_t *f_met_ut = cs_field_try("meteo_temperature_turbulent_flux");
+  if (f_met_ut != nullptr)
+    cpro_met_ut = (cs_real_3_t *)(f_met_ut->val);
+
   if (dlmo > 0)
     ri_max = 0.75; // Value chosen to limit buoyancy vs shear production
 
@@ -3219,6 +3225,13 @@ cs_atmo_compute_meteo_profiles(void)
       cpro_met_rij[cell_id][3] = 0.; // Rxy
       cpro_met_rij[cell_id][4] = axz * k_in * vel_dir[1]; // Ryz
       cpro_met_rij[cell_id][5] = axz * k_in * vel_dir[0]; // Rxz
+    }
+
+    /* Constant flux layer: w'theta' = - u* theta* */
+    if (cpro_met_ut != nullptr) {
+      cpro_met_ut[cell_id][0] = 0.;
+      cpro_met_ut[cell_id][1] = 0.;
+      cpro_met_ut[cell_id][2] = - ustar0 * tstar;
     }
 
     /* epsilon profile */
