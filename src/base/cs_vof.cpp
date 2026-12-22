@@ -271,18 +271,24 @@ template <cs_vof_contact_angle_t choice>
 static void
 _contact_angle_correction
 (
+  cs_dispatch_context        &ctx,       /*!<[in] dispatch context */
   const cs_mesh_t            *m,         /*!<[in] pointer to mesh structure */
   const cs_mesh_quantities_t *mq,        /*!<[in] pointer to mesh quantities */
-  cs_dispatch_context        &ctx,       /*!<[in] reference to dispatch context */
-  cs_real_3_t                *surf_norm  /*!<[in,out] Corrected norm of grad(alpha_diffu) */
+  cs_real_3_t                *surf_norm,  /*!<[in,out] Corrected norm of
+                                            grad(alpha_diffu) */
+  int                        *face_flag  /*!<[in, out] face correction flag */
 )
 {
   /* Sanity check */
   if (choice < CS_VOF_CONTACT_ANGLE_STATIC)
     return;
 
+  const cs_mesh_adjacencies_t *ma = cs_glob_mesh_adjacencies;
+  const cs_lnum_t *restrict c2b_idx = ma->cell_b_faces_idx;
+  const cs_lnum_t *restrict c2b = ma->cell_b_faces;
+
   /* Get values or local pointers */
-  const cs_lnum_t *b_face_cells = m->b_face_cells;
+  const cs_lnum_t *restrict b_cells = m->b_cells;
   cs_nreal_3_t *b_face_u_normal = mq->b_face_u_normal;
   cs_real_t *restrict volume = mq->cell_vol;
 
@@ -297,7 +303,6 @@ _contact_angle_correction
   constexpr cs_real_t slip_length = 1.e-9;
   constexpr cs_real_t angle = 60.;
 
-  const cs_real_t pi_inv = 180. / cs_math_pi;
   const cs_real_t theta_micro = cs_math_pi * angle / 180.;
 
   /* Static contact angle only depends on theta_micro, hence we compute it
@@ -310,30 +315,40 @@ _contact_angle_correction
 
   const int *bc_type = cs_glob_bc_type;
 
-  /* Dispatch class */
-  cs_dispatch_sum_type_t b_sum_type = ctx.get_parallel_for_b_faces_sum_type(m);
+  /* Loop on boundary cells */
 
+  ctx.parallel_for(m->n_b_cells, [=] CS_F_HOST_DEVICE (cs_lnum_t idx) {
 
-  ctx.parallel_for_b_faces(m, [=] CS_F_HOST_DEVICE (cs_lnum_t face_id) {
+    cs_lnum_t cell_id = b_cells[idx];
 
-    if (   bc_type[face_id] == CS_SMOOTHWALL
-        || bc_type[face_id] == CS_ROUGHWALL)
-    {
-      cs_lnum_t cell_id = b_face_cells[face_id];
+    cs_lnum_t s_id = c2b_idx[cell_id];
+    cs_lnum_t e_id = c2b_idx[cell_id+1];
+
+    cs_real_t c_surf_norm[3] = {0, 0, 0};
+    cs_real_t c_surf_d = 0;
+
+    for (cs_lnum_t i = s_id; i < e_id; i++) { /* loop on boundary faces */
+      cs_lnum_t face_id = c2b[i];
+
+      if (   bc_type[face_id] != CS_SMOOTHWALL
+          && bc_type[face_id] != CS_ROUGHWALL) {
+        continue;
+      }
 
       if ((1. - alpha_g[cell_id]) * alpha_g[cell_id] > 0.01) {
-
-        // Tangential velocity (tangential projection to the wall)
-        cs_real_3_t nt;
-        cs_math_3_orthogonal_projection(b_face_u_normal[face_id],
-                                        vel[cell_id],
-                                        nt);
 
         /* Compute theta depending on the chosen model. */
         cs_real_t theta = theta_micro;
 
+        // Tangential velocity (tangential projection to the wall)
+        cs_real_t n_t[3];
+
         if (choice == CS_VOF_CONTACT_ANGLE_DYN) {
-          cs_real_t utau = cs_math_3_norm(nt);
+          cs_math_3_orthogonal_projection(b_face_u_normal[face_id],
+                                          vel[cell_id],
+                                          n_t);
+
+          cs_real_t utau = cs_math_3_norm(n_t);
 
           cs_real_t capillary_number = mu1 * utau / cpro_surftens;
 
@@ -346,18 +361,36 @@ _contact_angle_correction
           theta = (  cbrt(9.0 * theta_macro)
                    + 0.0727387 * theta_macro
                    - 0.0515388 * cs_math_pow2(theta_macro)
-                   + 0.00341336 * cs_math_pow3(theta_macro)) * pi_inv;
+                   + 0.00341336 * cs_math_pow3(theta_macro));
         }
 
-        cs_math_3_normalize(nt, nt);
+        cs_math_3_orthogonal_projection(b_face_u_normal[face_id],
+                                        surf_norm[cell_id],
+                                        n_t);
+
+        const cs_real_t n_t_norm = cs_math_3_norm(n_t);
+        if (n_t_norm < 1.e-14)
+          continue;
+
+        for (int l = 0; l < 3; l++)
+          n_t[l] /= n_t_norm;
 
         cs_real_t ctheta = cos(theta);
         cs_real_t stheta = sin(theta);
-        for (int i = 0; i < 3; i++)
-          cs_dispatch_sum(&surf_norm[cell_id][i],
-                          - b_face_u_normal[face_id][i] * ctheta + nt[i] * stheta,
-                          b_sum_type);
+
+        for (int l = 0; l < 3; l++)
+          c_surf_norm[l] = - b_face_u_normal[face_id][l] * ctheta
+                           + n_t[l] * stheta;
+        c_surf_d += 1;
+
+        face_flag[face_id] = 1;
       }
+    }
+
+    if (c_surf_d > 1) {
+      cs_real_t d_mult = 1./c_surf_d;
+      for (cs_lnum_t i = 0; i < 3; i++)
+        surf_norm[cell_id][i] = c_surf_norm[i] * d_mult;
     }
   });
 
@@ -817,7 +850,7 @@ cs_vof_log_mass_budget(const cs_mesh_t             *m,
                              i_face_cog[f_id],
                              vr1);
 
-        cs_rotation_velocity(r + rot_ce_i,
+        cs_rotation_velocity(r + rot_ce_j,
                              i_face_cog[f_id],
                              vr2);
 
@@ -926,11 +959,15 @@ cs_vof_surface_tension(const cs_mesh_t             *m,
   const cs_lnum_t *c2c_idx = ma->cell_cells_idx;
   const short int *c2f_sgn = ma->cell_i_faces_sgn;
   const cs_lnum_t *cell_i_faces = ma->cell_i_faces;
+  const cs_lnum_t *restrict c2b_idx = ma->cell_b_faces_idx;
+  const cs_lnum_t *restrict c2b = ma->cell_b_faces;
 
-  const cs_real_t *restrict pond = mq->weight;
+  const cs_real_t *restrict weight = mq->weight;
   const cs_nreal_3_t *restrict i_face_u_normal = mq->i_face_u_normal;
+  const cs_nreal_3_t *restrict b_face_u_normal = mq->b_face_u_normal;
   const cs_real_3_t *restrict dofij = mq->dofij;
   const cs_real_t *restrict i_face_surf = mq->i_face_surf;
+  const cs_real_t *restrict b_face_surf = mq->b_face_surf;
 
   const cs_equation_param_t *eqp_volf
     = cs_field_get_equation_param_const(CS_F_(void_f));
@@ -938,6 +975,7 @@ cs_vof_surface_tension(const cs_mesh_t             *m,
   const cs_real_t cpro_surftens = _vof_parameters.sigma_s;
 
   cs_array<cs_real_t> pvar(n_cells_ext, cs_alloc_mode);
+  cs_array<int> ca_corr_flag(n_b_faces, cs_alloc_mode);
 
   /* Boundary condition */
 
@@ -966,6 +1004,8 @@ cs_vof_surface_tension(const cs_mesh_t             *m,
         coefb_vec[face_id][i][j] = 0.;
       coefb_vec[face_id][i][i] = 1.;
     }
+
+    ca_corr_flag[face_id] = 0;
   });
 
   cs_real_t *cvar_voidf = CS_F_(void_f)->val;
@@ -1045,17 +1085,19 @@ cs_vof_surface_tension(const cs_mesh_t             *m,
   /* Correction of surfxyz_norm at walls (Contact angle) */
   if (_contact_angle_choice == CS_VOF_CONTACT_ANGLE_STATIC) {
     _contact_angle_correction<CS_VOF_CONTACT_ANGLE_STATIC>
-      (m,
+      (ctx,
+       m,
        mq,
-       ctx,
-       surfxyz_norm.data<cs_real_3_t>());
+       surfxyz_norm.data<cs_real_3_t>(),
+       ca_corr_flag.data<int>());
   }
   else if (_contact_angle_choice == CS_VOF_CONTACT_ANGLE_DYN) {
     _contact_angle_correction<CS_VOF_CONTACT_ANGLE_DYN>
-      (m,
+      (ctx,
+       m,
        mq,
-       ctx,
-       surfxyz_norm.data<cs_real_3_t>());
+       surfxyz_norm.data<cs_real_3_t>(),
+       ca_corr_flag.data<int>());
   }
 
   /* Curvature Computation */
@@ -1090,11 +1132,12 @@ cs_vof_surface_tension(const cs_mesh_t             *m,
       const cs_lnum_t face_id = cell_i_faces[cidx];
       const cs_lnum_t c_id_adj = c2c[cidx];
       const short int f_sgn = c2f_sgn[cidx];
+      const cs_real_t w = (f_sgn > 0) ? weight[face_id] : (1. - weight[face_id]);
       cs_real_t gradf[3];
 
       for (cs_lnum_t k = 0; k < 3; k++) {
-        gradf[k] =         pond[face_id]  * surfxyz_norm(c_id, k)
-                   + (1. - pond[face_id]) * surfxyz_norm(c_id_adj, k);
+        gradf[k] =         w  * surfxyz_norm(c_id, k)
+                   + (1. - w) * surfxyz_norm(c_id_adj, k);
 
         for (cs_lnum_t l = 0; l < 3; l++)
           gradf[k] +=   0.5 * dofij[face_id][l]
@@ -1105,6 +1148,22 @@ cs_vof_surface_tension(const cs_mesh_t             *m,
                        * cs_math_3_dot_product(gradf, i_face_u_normal[face_id]);
 
       curv += flux;
+    }
+
+    /* Loop on boundary faces */
+    const cs_lnum_t s_id_b = c2b_idx[c_id];
+    const cs_lnum_t e_id_b = c2b_idx[c_id + 1];
+
+    for (cs_lnum_t fidx = s_id_b; fidx < e_id_b; fidx++) {
+      cs_lnum_t face_id = c2b[fidx];
+
+      if (ca_corr_flag[face_id]) {
+        cs_real_t flux = 0;
+        for (cs_lnum_t l = 0; l < 3; l++)
+          flux += surfxyz_norm(c_id, l) * b_face_u_normal[face_id][l];
+
+        curv += flux * b_face_surf[face_id];
+      }
     }
 
     /* Compute volumic surface tension */
@@ -1317,8 +1376,6 @@ cs_vof_drift_term(int                        imrgra,
       cs_halo_sync_var(m->halo, halo_type, pvar);
     }
   }
-  else if (pvara == nullptr)
-    pvara = (const cs_real_t *)pvar;
 
   const cs_real_t  *restrict _pvar = (pvar != nullptr) ? pvar : pvara;
 
@@ -1329,7 +1386,7 @@ cs_vof_drift_term(int                        imrgra,
   cs_field_t *vr = cs_field_by_name_try("drift_velocity");
   cs_field_t *idriftflux = cs_field_by_name_try("inner_drift_velocity_flux");
   cs_field_t *bdriftflux = cs_field_by_name_try("boundary_drift_velocity_flux");
-  cs_real_t *ipro_idriftf = idriftflux->val;
+  cs_real_t *ipro_idriftf = (idriftflux != nullptr) ? idriftflux->val : nullptr;
 
   if (_vof_parameters.idrift == 1) {
 
@@ -1342,8 +1399,10 @@ cs_vof_drift_term(int                        imrgra,
     const cs_lnum_t n_b_faces = cs_glob_mesh->n_b_faces;
 
     /* Check if field exist */
-    if (idriftflux == nullptr)
+    if (vr == nullptr || idriftflux == nullptr)
       bft_error(__FILE__, __LINE__, 0,_("error drift velocity not defined\n"));
+
+    assert(bdriftflux != nullptr);  // Existence aligned with idriftflux.
 
     cs_real_3_t *cpro_vr = (cs_real_3_t *)vr->val;
     cs_real_t *cpro_bdriftf = bdriftflux->val;
@@ -1413,7 +1472,7 @@ cs_vof_drift_term(int                        imrgra,
     cs_lnum_t c_id2 = i_face_cells[face_id][1];
 
     cs_real_t irvf = 0.;
-    if (idriftflux != nullptr)
+    if (ipro_idriftf != nullptr)
       irvf = ipro_idriftf[face_id];
 
     cs_real_t fluxij[2] = {0., 0.};
@@ -1610,25 +1669,30 @@ cs_vof_solve_void_fraction(int  iterns)
   /* Compute the limiting time step to satisfy min/max principle.
      Only if a source term is accounted for. */
 
-  cs_real_t dtmaxg = HUGE_VAL;
+  bool clip_void_fraction = false;
 
   if (i_vof_mass_transfer != 0) {
 
-    for (cs_lnum_t c_id = 0; c_id < n_cells; c_id++) {
+    struct cs_data_double_n<2> rd;
+    struct cs_reduce_min_nr<2> reducer;
 
+    ctx.parallel_for_reduce(n_cells, rd, reducer, CS_LAMBDA
+                            (cs_lnum_t c_id, cs_data_double_n<2> &res)
+    {
       cs_real_t dtmaxl;
       if (gamcav[c_id] < 0.0)
         dtmaxl = - rho2 * cvara_voidf[c_id] / gamcav[c_id];
-      else
+      else if (gamcav[c_id] > 0.0)
         dtmaxl = rho1 * (1.0 - cvara_voidf[c_id]) / gamcav[c_id];
 
-      dtmaxg = cs::min(dtmaxl, dtmaxg);
+      res.r[0] = dtmaxl;
+      res.r[1] = dtmaxl / dt[c_id];
+    });
+    ctx.wait();
 
-    }
+    cs_parall_min(2, CS_DOUBLE, rd.r);
 
-    cs_parall_min(1, CS_REAL_TYPE, &dtmaxg);
-
-    if (dt[0] > dtmaxg) {
+    if (rd.r[1] < 1) {
 
       cs_log_printf
         (CS_LOG_DEFAULT,
@@ -1638,13 +1702,15 @@ cs_vof_solve_void_fraction(int  iterns)
            "@  The current time step is too large to ensure the min/max\n"
            "@     principle on void fraction.\n"
            "@\n"
-           "@  The current time step is %13.5e while\n"
-           "@     the maximum admissible value is %13.5e\n"
+           "@  The smallest admissible time step is is %g.\n"
+           "@  The smallest admissible to actual time step ratio is %g.\n"
            "@\n"
            "@  Clipping on void fraction should occur and\n"
            "@     mass conservation is lost.\n"
            "@\n"),
-         dt[0], dtmaxg);
+         rd.r[0], rd.r[1]);
+
+      clip_void_fraction = true;
     }
 
   }
@@ -1776,7 +1842,7 @@ cs_vof_solve_void_fraction(int  iterns)
   /* Clipping: only if min/max principle is not satisfied for cavitation
      ------------------------------------------------------------------- */
 
-  if (  (i_vof_mass_transfer != 0 && dt[0] > dtmaxg)
+  if (  (i_vof_mass_transfer != 0 && clip_void_fraction)
       || i_vof_mass_transfer == 0) {
 
     /* Compute min and max */
@@ -1979,7 +2045,7 @@ cs_vof_smoothe(const cs_mesh_t              *m,
     cs_real_t distxyz[3];
     for (cs_lnum_t i = 0; i < 3; i++) {
       distxyz[i] =   dist[f_id] * i_face_u_normal[f_id][i]
-                   + diipf[f_id][i] + djjpf[f_id][i];
+                   + diipf[f_id][i] - djjpf[f_id][i];
     }
 
     cs_real_t visc_f = visco * i_face_surf[f_id] / cs_math_3_norm(distxyz);
@@ -2045,7 +2111,7 @@ cs_vof_smoothe(const cs_mesh_t              *m,
     }
 
     dam[c_id] = dam_c;
-    sum += smbdp[c_id];
+    sum += cs::pow2(smbdp[c_id]);
   });
 
   ctx.wait();

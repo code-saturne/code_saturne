@@ -2852,6 +2852,7 @@ _velocity_prediction(const cs_mesh_t             *m,
   /* Surface tension is added */
 
   if (vp_param->iphydr != 1 && cs_glob_vof_parameters->sigma_s > 0) {
+    assert(cs_glob_vof_parameters->vof_model > 0);
 
     /* If source terms are time-extrapolated, they are stored in fields */
     if (cs_glob_time_scheme->isno2t > 0) {

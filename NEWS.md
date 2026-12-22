@@ -136,6 +136,9 @@
 
 ### Bug fixes:
 
+- Various fixes in VoF module, based in part on bug report, relative
+  to contact angle, curvature/surface tension, and smoothing.
+
 - Rotating frame of reference (global rotation, `icorio = 1`): the Coriolis
   terms of the Reynolds-stress equations were ignored by all Rij models
   since version 5.2 (2018), as they read rotation entry 1, which no longer
