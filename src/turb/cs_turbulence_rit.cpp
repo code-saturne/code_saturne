@@ -1094,7 +1094,7 @@ _solve_rit(const cs_field_t     *f,
     ctx.parallel_for(n_cells, [=] CS_F_HOST_DEVICE (cs_lnum_t c_id) {
       for (cs_lnum_t i = 0; i < 3; i++) {
         for (cs_lnum_t j = 0; j < 3; j++) {
-          rhs_ut(c_id, i) = fimp(c_id, i, j)*xuta[c_id][j];
+          rhs_ut(c_id, i) += fimp(c_id, i, j)*xuta[c_id][j];
           fimp(c_id, i, j) = -thetv*fimp(c_id, i, j);
         }
       }
@@ -1109,10 +1109,11 @@ _solve_rit(const cs_field_t     *f,
         for (cs_lnum_t j = 0; j < 3; j++) {
           /* User source term */
           rhs_ut(c_id, i) += fimp(c_id, i, j)*xuta[c_id][j];
+          // Read Norddine Ferrand Benhamadouche 2022 to know
+          // which part can be implicit. We take what is given by the user
+          // without check.
+          fimp(c_id, i, j) = -fimp(c_id, i, j);
         }
-        /* Diagonal */
-        fimp(c_id, i, i) = cs::max(-fimp(c_id, i, i),
-                                   zero_threshold);
       }
     });
   }
