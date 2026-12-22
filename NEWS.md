@@ -3,6 +3,17 @@
 
 ### User changes:
 
+- Add a plotting button for time tables in the GUI, thus allowing to view the
+  variables which are available in the file directly from the GUI.
+
+- Add an integrated viewer based on PyVista to the GUI which allows:
+  - Viewing mesh and mesh groups/zones after mesh import and preprocessing.
+  - Viewing of stl based objects (IBM) with respect to the mesh
+  - Viewing probes with respect to the mesh. The user can directly add or
+    modify probes in the viewer.
+  - Viewing profiles with respect to the mesh, either in continuous line or
+    discrete points based on the profile definition.
+
 - For `code_saturne run` and |submit` commands, replace `-n` option with
   `--mpi` to avoid name collision with `code_saturne smgr` option, and also
   replace `--nt` with `--threads` to avoid confusion with time step limit.
