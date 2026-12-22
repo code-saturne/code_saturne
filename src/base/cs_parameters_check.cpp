@@ -75,6 +75,7 @@
 #include "base/cs_time_step.h"
 #include "base/cs_turbomachinery.h"
 #include "turb/cs_turbulence_model.h"
+#include "turb/cs_turbulence_rij.h"
 #include "base/cs_syr_coupling.h"
 #include "base/cs_wall_functions.h"
 #include "alge/cs_convection_diffusion.h"
@@ -2335,21 +2336,48 @@ cs_parameters_check(void)
 
   }
 
-  /* source_time_stepping check */
-  if (   cs_glob_turb_rans_model->source_time_stepping
-         != CS_TURB_RIJ_SOURCE_TS_IMEX
-      && fabs(cs_turb_crij2) > 1e-300) {
-    bft_error(__FILE__, __LINE__, 0,
-              "%s: source_time_stepping != 0 requires pure Rotta closure\n"
-              "(cs_turb_crij2 == 0).", __func__);
-  }
+  /* Exact source step: Rotta slow term (LRR, BFH with the Rotta slow
+     model), thermal scalar (if any) with a DFM turbulent flux model */
 
-  if (   cs_glob_turb_rans_model->source_time_stepping
-         == CS_TURB_RIJ_SOURCE_TS_VAR_TAU
-      && fabs(cs_turb_ce4) > 1e-300) {
-    bft_error(__FILE__, __LINE__, 0,
-              "%s: source_time_stepping == CS_TURB_RIJ_SOURCE_TS_VAR_TAU\n"
-              "requires cs_turb_ce4 == 0.", __func__);
+  {
+    const int st_scheme = cs_glob_turb_rans_model->source_time_stepping;
+    const int t_model = cs_glob_turb_model->model;
+
+    if (st_scheme == CS_TURB_RIJ_SOURCE_TS_VAR_TAU)
+      cs_parameters_error
+        (CS_ABORT_DELAYED,
+         _("while reading input data"),
+         _("source_time_stepping = CS_TURB_RIJ_SOURCE_TS_VAR_TAU\n"
+           "is not available.\n"));
+
+    if (st_scheme == CS_TURB_RIJ_SOURCE_TS_EXPONENTIAL) {
+      const bool is_lrr = (t_model == CS_TURB_RIJ_EPSILON_LRR);
+      const bool is_bfh_rotta
+        = (   t_model == CS_TURB_RIJ_EPSILON_BFH
+           && cs_glob_turb_rans_model->bfh_slow_model
+              == CS_TURB_BFH_SLOW_ROTTA);
+      if (!is_lrr && !is_bfh_rotta)
+        cs_parameters_error
+          (CS_ABORT_DELAYED,
+           _("while reading input data"),
+           _("source_time_stepping = CS_TURB_RIJ_SOURCE_TS_EXPONENTIAL\n"
+             "requires the LRR model or the BFH model with the Rotta\n"
+             "slow term.\n"));
+
+      const cs_field_t *f_t = cs_thermal_model_field();
+      if (   f_t != nullptr
+          && cs_field_by_composite_name_try(f_t->name, "turbulent_flux")
+             != nullptr) {
+        if (   f_t->get_key_int("turbulent_flux_model") != 30
+            || cs_field_get_variance(f_t) == nullptr)
+          cs_parameters_error
+            (CS_ABORT_DELAYED,
+             _("while reading input data"),
+             _("source_time_stepping = CS_TURB_RIJ_SOURCE_TS_EXPONENTIAL\n"
+               "requires the DFM turbulent flux model (30) with a\n"
+               "variance for the thermal scalar.\n"));
+      }
+    }
   }
 
   /* Godunov-type projection of the convective subsystem: Rij-epsilon

@@ -303,6 +303,11 @@ _production_and_dissipation_terms(const cs_field_t  *f,
                                  cvara_var_fm,
                                  grad);
 
+  if (   cs_glob_turb_model->model == CS_TURB_RIJ_EPSILON_BFH
+      && cs_glob_turb_rans_model->bfh_wall_grad == 1
+      && f_fm == cs_thermal_model_field())
+    cs_atmo_wall_gradient_correct(1, 1, (cs_real_t *)grad);
+
   coefa_p = nullptr;
   coefb_p = nullptr;
   cs_field_bc_coeffs_clear(&bc_coeffs_loc);;
@@ -554,155 +559,58 @@ _production_and_dissipation_terms(const cs_field_t  *f,
     cvara_omg = CS_F_(omg)->val_pre;
   }
 
-  /* source_time_stepping: gather pointers needed for the exact frozen-tau
-   * source-step integration of theta2 (f is the variance field itself
-   * here; f_fm is the associated scalar, i.e. temperature). Requires
-   * f_fm to be the thermal model field, its DFM turbulent-flux field
-   * to exist, and pure Rotta closure (crij2 == 0) -- see the identical
-   * requirement/error in _pre_solve_lrr and _turb_flux_st. */
-  const int st_scheme = cs_glob_turb_rans_model->source_time_stepping;
-  const bool source_time_stepping_active_pdt =
-    (st_scheme != CS_TURB_RIJ_SOURCE_TS_IMEX);
-  const bool use_source_stepping =
-       source_time_stepping_active_pdt
-    && (f_fm == cs_thermal_model_field())
-    && fabs(cs_turb_crij2) < 1e-300;
+  /* Exact source step of the Reynolds stress model */
+  const cs_field_t *f_tv_ss
+    = cs_field_by_double_composite_name_try("algo:", f->name, "_source_step");
+  const cs_real_t *tv_inc = (f_tv_ss != nullptr) ? f_tv_ss->val : nullptr;
 
-  const cs_field_t *f_qtheta_pdt = nullptr;
-  const cs_real_3_t *c_qtheta_pdt = nullptr;
-  const cs_real_t *cpro_beta_pdt = nullptr;
-  const cs_real_t *grav_pdt = nullptr;
-  const cs_real_t *dt_pdt = nullptr;
+  ctx.parallel_for(n_cells, [=] CS_F_HOST_DEVICE (cs_lnum_t c_id) {
 
-  if (use_source_stepping) {
-    f_qtheta_pdt =
-      cs_field_by_composite_name_try(f_fm->name, "turbulent_flux");
-    if (f_qtheta_pdt == nullptr)
-      bft_error(__FILE__, __LINE__, 0,
-                "%s: source_time_stepping != 0 requires a DFM\n"
-                "turbulent-flux field for temperature.", __func__);
-    c_qtheta_pdt = (const cs_real_3_t *) f_qtheta_pdt->val_pre;
+    cs_real_t xe = 0., xk = 0., alpha_theta = 1.;
 
-    const cs_field_t *f_beta_pdt = cs_field_try("thermal_expansion");
-    if (f_beta_pdt != nullptr)
-      cpro_beta_pdt = f_beta_pdt->val;
-
-    grav_pdt = cs_glob_physical_constants->gravity;
-    dt_pdt = CS_F_(dt)->val;
-  }
-
-  if (use_source_stepping) {
-    const cs_real_t crij1 = cs_turb_crij1;
-    const cs_real_t ce2   = cs_turb_ce2;
-    const cs_real_t ce3   = cs_turb_ce3;
-
-    ctx.parallel_for(n_cells, [=] CS_F_HOST_DEVICE (cs_lnum_t c_id) {
-
-      cs_real_t xe = 0., xk = 0., alpha_theta = 1.;
-
-      if (is_k_eps_v2f) {
-        xk = cvara_k[c_id];
-        xe = cvara_ep[c_id];
-      }
-      else if (is_drsm) {
-        xk = 0.5 * (cvara_rij[c_id][0] + cvara_rij[c_id][1]
-                    + cvara_rij[c_id][2]);
-        if (model_turb == CS_TURB_RIJ_OMEGA)
-          xe = cmu*xk*cvara_omg[c_id];
-        else
-          xe = cvara_ep[c_id];
-      }
-      else if (model_turb == CS_TURB_K_OMEGA) {
-        xk = cvara_k[c_id];
+    if (is_k_eps_v2f) {
+      xk = cvara_k[c_id];
+      xe = cvara_ep[c_id];
+    }
+    else if (is_drsm) {
+      xk = 0.5 * (cvara_rij[c_id][0] + cvara_rij[c_id][1]
+                  + cvara_rij[c_id][2]);
+      if (model_turb == CS_TURB_RIJ_OMEGA)
         xe = cmu*xk*cvara_omg[c_id];
-      }
-
-      if (cvar_al != nullptr)
-        alpha_theta = cvar_al[c_id];
-
-      cs_real_t prdtl = viscl[c_id] * xcpp[c_id];
-      if (ifcvsl > -1)
-        prdtl /= cpro_viscls[c_id];
       else
-        prdtl /= visls_0;
-
-      const cs_real_t xr = (1.0 - alpha_theta)*prdtl + alpha_theta*rvarfl;
-      const cs_real_t cprovol = xcpp[c_id] * crom[c_id] * cell_f_vol[c_id];
-      const cs_real_t dissip_freq = xe / (xk * xr);
-      const cs_real_t dissip = dissip_freq * cvara_var[c_id];
-      if (f_dissip != nullptr)
-        cvar_dissip[c_id] = dissip;
-
-      /* source_time_stepping: inject the exact source-step increment for
-       * theta2, in the SAME rate-times-cprovol form as the standard
-       * dissipation term below -- crucially INCLUDING the xcpp (Cp)
-       * factor via cprovol, since this equation is treated as an
-       * energy equation (exactly matching "dissip*cprovol" just
-       * above; omitting Cp here would be a severe, easy-to-miss
-       * magnitude error). C_theta = 1/rvarfl, consistent with
-       * dissip_freq above (same rvarfl, same homogeneous assumption). */
-      const cs_real_t beta_c = (cpro_beta_pdt != nullptr) ?
-        cpro_beta_pdt[c_id] : 0.;
-      cs_real_6_t r1_pdt;
-      cs_real_3_t qtheta1_pdt;
-      cs_real_t theta2_1_pdt, eps1_pdt;
-      if (st_scheme == CS_TURB_RIJ_SOURCE_TS_VAR_TAU)
-        cs_turbulence_rit_source_step_variable_tau(
-          crij1, 1./rvarfl, ce2, ce3, beta_c,
-          grav_pdt, dt_pdt[c_id], cvara_rij[c_id], c_qtheta_pdt[c_id],
-          cvara_var[c_id], xe, r1_pdt, qtheta1_pdt, &theta2_1_pdt, &eps1_pdt);
-      else
-        cs_turbulence_rit_source_step_frozen_tau(
-          crij1, 1./rvarfl, ce2, beta_c, grav_pdt,
-          dt_pdt[c_id], cvara_rij[c_id], c_qtheta_pdt[c_id], cvara_var[c_id],
-          xe, r1_pdt, qtheta1_pdt, &theta2_1_pdt, &eps1_pdt);
-      rhs[c_id] += cprovol/dt_pdt[c_id] * (theta2_1_pdt - cvara_var[c_id]);
-    });
-  }
-  else {
-    ctx.parallel_for(n_cells, [=] CS_F_HOST_DEVICE (cs_lnum_t c_id) {
-
-      cs_real_t xe = 0., xk = 0., alpha_theta = 1.;
-
-      if (is_k_eps_v2f) {
-        xk = cvara_k[c_id];
         xe = cvara_ep[c_id];
-      }
-      else if (is_drsm) {
-        xk = 0.5 * (cvara_rij[c_id][0] + cvara_rij[c_id][1]
-                    + cvara_rij[c_id][2]);
-        if (model_turb == CS_TURB_RIJ_OMEGA)
-          xe = cmu*xk*cvara_omg[c_id];
-        else
-          xe = cvara_ep[c_id];
-      }
-      else if (model_turb == CS_TURB_K_OMEGA) {
-        xk = cvara_k[c_id];
-        xe = cmu*xk*cvara_omg[c_id];
-      }
+    }
+    else if (model_turb == CS_TURB_K_OMEGA) {
+      xk = cvara_k[c_id];
+      xe = cmu*xk*cvara_omg[c_id];
+    }
 
-      if (cvar_al != nullptr)
-        alpha_theta = cvar_al[c_id];
+    if (cvar_al != nullptr)
+      alpha_theta = cvar_al[c_id];
 
-      cs_real_t prdtl = viscl[c_id] * xcpp[c_id];
-      if (ifcvsl > -1)
-        prdtl /= cpro_viscls[c_id];
-      else
-        prdtl /= visls_0;
+    cs_real_t prdtl = viscl[c_id] * xcpp[c_id];
+    if (ifcvsl > -1)
+      prdtl /= cpro_viscls[c_id];
+    else
+      prdtl /= visls_0;
 
-      const cs_real_t xr = (1.0 - alpha_theta)*prdtl + alpha_theta*rvarfl;
-      const cs_real_t cprovol = xcpp[c_id] * crom[c_id] * cell_f_vol[c_id];
-      const cs_real_t dissip_freq = xe / (xk * xr);
-      const cs_real_t dissip = dissip_freq * cvara_var[c_id];
-      if (f_dissip != nullptr)
-        cvar_dissip[c_id] = dissip;
+    const cs_real_t xr = (1.0 - alpha_theta)*prdtl + alpha_theta*rvarfl;
+    const cs_real_t cprovol = xcpp[c_id] * crom[c_id] * cell_f_vol[c_id];
+    const cs_real_t dissip_freq = xe / (xk * xr);
+    const cs_real_t dissip = dissip_freq * cvara_var[c_id];
+    if (f_dissip != nullptr)
+      cvar_dissip[c_id] = dissip;
 
-      /* The diagonal receives eps/Rk, (*theta possibly) */
+    /* The diagonal receives eps/Rk, (*theta possibly); in the source step
+       of the Reynolds stress model if active */
+    if (tv_inc != nullptr)
+      rhs[c_id] += tv_inc[c_id] * cprovol;
+    else {
       fimp[c_id] += dissip_freq * cprovol * thetap;
       /* The right hand side receives the dissipation */
       rhs[c_id] -= dissip * cprovol;
-    });
-  }
+    }
+  });
 
   ctx.wait();
 

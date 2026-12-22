@@ -785,6 +785,22 @@ cs_atmo_set_univ_fn_user(int              n,
 
 /*----------------------------------------------------------------------------*/
 /*!
+ * \brief Rescale the wall-normal component of a cell gradient so that it
+ *        matches the Monin-Obukhov profile at the discrete level.
+ *
+ * \param[in]       kind  0: momentum (psi_m), 1: heat (psi_h)
+ * \param[in]       dim   number of field components
+ * \param[in, out]  grad  cell gradient (size: n_cells_ext * dim * 3)
+ */
+/*----------------------------------------------------------------------------*/
+
+void
+cs_atmo_wall_gradient_correct(int        kind,
+                              int        dim,
+                              cs_real_t  grad[]);
+
+/*----------------------------------------------------------------------------*/
+/*!
  * \brief Compute LMO, friction velocity ustar, friction temperature
  *        tstar from a thermal difference using Monin Obukhov
  *

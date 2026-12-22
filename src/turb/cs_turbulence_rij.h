@@ -161,6 +161,93 @@ cs_turb_bfh_get_c2_prime_inf(void);
 
 /*----------------------------------------------------------------------------*/
 /*!
+ * \brief Rapid coefficient beta2 of BFH in isotropic turbulence
+ *        (lambda_min = 2/3 k): C_2 / 2 for form 0, c / 2 for forms 1 and 2.
+ *
+ * \return beta2 in isotropic turbulence
+ */
+/*----------------------------------------------------------------------------*/
+
+cs_real_t
+cs_turb_bfh_get_beta2_iso(void);
+
+/*----------------------------------------------------------------------------*/
+/*!
+ * \brief Algebraic equilibrium of the BFH closure in a stationary,
+ *        horizontally homogeneous and stably stratified surface layer.
+ *
+ * \param[in]   rif  flux Richardson number (>= 0)
+ * \param[out]  st   beta2, r_s, r_t, r_z, r_sz (< 0), Pr_t
+ *
+ * \return  true if a realizable solution exists
+ */
+/*----------------------------------------------------------------------------*/
+
+bool
+cs_turbulence_rij_bfh_equilibrium(cs_real_t  rif,
+                                  cs_real_t  st[6]);
+
+/*----------------------------------------------------------------------------*/
+/*!
+ * \brief Algebraic equilibrium of the LRR closure with a simple gradient
+ *        (SGDH) heat flux in a stationary, horizontally homogeneous and
+ *        stratified surface layer.
+ *
+ * \param[in]   rif  flux Richardson number (< 1)
+ * \param[out]  st   0, r_s, r_t, r_z, r_sz (< 0), Pr_t
+ *
+ * \return  true if a realizable solution exists
+ */
+/*----------------------------------------------------------------------------*/
+
+bool
+cs_turbulence_rij_lrr_equilibrium(cs_real_t  rif,
+                                  cs_real_t  st[6]);
+
+/*----------------------------------------------------------------------------*/
+/*!
+ * \brief Algebraic equilibrium of the BFH closure with frame rotation.
+ *
+ * \param[in]   rif  flux Richardson number (>= 0)
+ * \param[in]   w    rotation vector times k / P in the (s, t, z) frame
+ * \param[out]  st   beta2, r_s, r_t, r_z, r_sz (< 0), Pr_t
+ * \param[out]  r    r_ss, r_tt, r_zz, r_st, r_tz, r_sz
+ * \param[out]  ut   u_s'theta' / w'theta', u_t'theta' / w'theta'
+ *
+ * \return  true if a realizable solution exists
+ */
+/*----------------------------------------------------------------------------*/
+
+bool
+cs_turbulence_rij_bfh_equilibrium_rot(cs_real_t        rif,
+                                      const cs_real_t  w[3],
+                                      cs_real_t        st[6],
+                                      cs_real_t        r[6],
+                                      cs_real_t        ut[2]);
+
+/*----------------------------------------------------------------------------*/
+/*!
+ * \brief Set the stable Monin-Obukhov universal functions consistent with
+ *        the BFH closure, or the LRR closure with a SGDH heat flux for the
+ *        other Rij models (CS_ATMO_UNIV_FN_USER): phi_h = Pr_t(Ri_f) phi_m,
+ *        phi_m = 1 + zeta / Ri_f_cr (mode 0) or from the stationary epsilon
+ *        equation with Shir diffusion (mode 1, Balvet et al.).
+ *
+ * \param[in]  mode      0: linear, 1: Balvet et al.
+ * \param[in]  n         number of points (cells) in zeta
+ * \param[in]  zeta_min  lower bound in zeta (neutral limit)
+ * \param[in]  zeta_max  upper bound in zeta (z-less limit)
+ */
+/*----------------------------------------------------------------------------*/
+
+void
+cs_turbulence_rij_bfh_set_univ_fn(int        mode,
+                                  int        n,
+                                  cs_real_t  zeta_min,
+                                  cs_real_t  zeta_max);
+
+/*----------------------------------------------------------------------------*/
+/*!
  * \brief Set the Aw constant in the Lai & So wall damping function
  *        fw = 1 - exp(-(Ret / Aw)^2).
  *

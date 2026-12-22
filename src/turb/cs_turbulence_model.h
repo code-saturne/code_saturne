@@ -547,6 +547,47 @@ typedef struct cs_turb_rans_model_t {
    */
   double bfh_wall_stab {-1.0};
 
+  /*! Buoyancy redistribution coefficient C_B of BFH, also used for C_theta3
+   * of the turbulent heat flux:
+   *  0: constant, C_B = crij3 (default)
+   *  1: state dependent, C_B = crij3 beta2 / beta2_iso, beta2_iso = 3/10
+   *     being the isotropic value of beta2. crij3 is then C_B in isotropic
+   *     turbulence, and C_B vanishes with beta2 in the two-component limit;
+   *     crij3 = 1 gives C_B = 3 lambda_min / tr(R), within [0, 1]
+   */
+  int    bfh_cb_model {0};
+
+  /*! Turbulent viscosity of BFH (used in the diffusion of epsilon and wall
+   * laws):
+   *  0: C_mu(beta2) k^2 / eps with the equilibrium relation
+   *     C_mu = (2 beta2 / C2) C0 (1 - 2 beta2) / (CR - 2 beta2)^2 (default)
+   *  1: cs_turb_cmu k^2 / eps
+   */
+  int    bfh_visct_model {0};
+
+  /*! Dissipation equation of BFH or LRR:
+   *  0: epsilon (default)
+   *  1: turbulent time scale tau = k / eps, epsilon = k / tau being stored;
+   *     tau is linear in a log layer, so that its equilibrium is exact on
+   *     coarse wall cells (scalar diffusivity of epsilon only)
+   */
+  int    bfh_tau_eq {0};
+
+  /*! Near-wall gradients of BFH:
+   *  0: discrete gradients (default)
+   *  1: normal component of the velocity and thermal gradients rescaled by
+   *     the ratio between the exact and discrete derivatives of the
+   *     Monin-Obukhov profiles, so that productions match the wall law
+   *     beyond the wall cell
+   */
+  int    bfh_wall_grad {0};
+
+  /*! Rough Monin-Obukhov walls, shear stress ratio of the wall face:
+   *  0: algebraic ratio
+   *  1: ratio of the cell (default)
+   */
+  int    rij_wall_rnt_zero_grad {1};
+
   /*! \cond DOXYGEN_SHOULD_SKIP_THIS */
   DISABLE_WARNING_PUSH
   DISABLE_WARNING(-Wdeprecated-declarations)

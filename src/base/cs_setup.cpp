@@ -3468,6 +3468,36 @@ _additional_fields_stage_3(void)
 
   }
 
+  /* Exact source step of the Reynolds stress models: rates of the
+     increments over the time step of Rij, epsilon and, for the thermal
+     scalar, of its turbulent flux and its variance */
+
+  if (   cs_glob_turb_rans_model->source_time_stepping
+         == CS_TURB_RIJ_SOURCE_TS_EXPONENTIAL
+      && CS_F_(rij) != nullptr) {
+
+    const cs_field_t *f_ss[4] = {CS_F_(rij), CS_F_(eps), nullptr, nullptr};
+    const cs_field_t *f_t = cs_thermal_model_field();
+    if (f_t != nullptr) {
+      f_ss[2] = cs_field_by_composite_name_try(f_t->name, "turbulent_flux");
+      f_ss[3] = cs_field_get_variance(f_t);
+    }
+
+    for (int i = 0; i < 4; i++) {
+      if (f_ss[i] == nullptr)
+        continue;
+      const std::string name
+        = std::string("algo:") + f_ss[i]->name + "_source_step";
+      cs_field_t *f = cs_field_create(name.c_str(),
+                                      CS_FIELD_INTENSIVE,
+                                      CS_MESH_LOCATION_CELLS,
+                                      f_ss[i]->dim,
+                                      false);
+      f->set_key_int(k_log, 0);
+    }
+
+  }
+
   /* Boundary mass flux field */
 
   previous_val = false;

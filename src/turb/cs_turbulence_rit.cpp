@@ -56,6 +56,7 @@
 #include "base/cs_field_default.h"
 #include "base/cs_field_operator.h"
 #include "base/cs_field_pointer.h"
+#include "atmo/cs_atmo.h"
 #include "base/cs_log_iteration.h"
 #include "base/cs_math.h"
 #include "base/cs_mem.h"
@@ -100,40 +101,6 @@
  * Private function definitions
  *============================================================================*/
 
-/*----------------------------------------------------------------------------
- * source_time_stepping -- exact exponential integration of the frozen-tau
- * Rotta-Monin/buoyancy source subsystem (thesis Chapter 6, Section
- * "Exact solution of the frozen-time-scale source subsystem").
- *
- * Restricted to pure Rotta closure (crij2 == 0): the "rapid" pressure-
- * strain contribution is not part of this source step and is left to
- * the standard treatment (identically zero for crij2 == 0 anyway).
- *
- * See the engine definition further below for the actual resonance
- * handling (built from a single J(dt;rate) primitive, robust through
- * every resonance without a separate branch for each one).
- *----------------------------------------------------------------------------*/
-
-/*----------------------------------------------------------------------------*/
-/*!
- * \brief Overflow-safe exp(): clamps its argument to [-700, 700] before
- *        calling the standard exp().
- *
- * All the closed-form kernels below assume tau = k/eps > 0 and CR > 1,
- * as required for a physically well-posed Rotta-Monin source step. A
- * transient, purely numerical excursion of R or epsilon outside their
- * realizable range elsewhere in the solve (e.g. a momentarily negative
- * k or eps before the next clipping pass) can make tau non-positive or
- * near-zero, which turns one of the many rate*dt exponents below into
- * a large positive value and makes the plain exp() overflow to inf,
- * raising SIGFPE (observed in practice after ~900 time steps of an
- * otherwise-converged run). Clamping the exponent is a deliberately
- * blunt safeguard -- it does not attempt to fix the underlying
- * transient realizability excursion, only to prevent it from crashing
- * the whole run; exp(700) ~ 1e304 is already far outside any physical
- * source-step magnitude, so the clamp has no effect in the normal,
- * well-posed regime.
- */
 /*----------------------------------------------------------------------------*/
 /*!
  * \brief Compute the turbulent flux source terms
@@ -185,55 +152,17 @@ _turb_flux_st(const char          *name,
   if (f_beta != nullptr)
     cpro_beta = f_beta->val;
 
-  /* source_time_stepping: R and epsilon AT THE START OF THE TIME STEP
-   * (val_pre), consistent with q_theta_pre/theta2_pre (xuta/cvara_tt
-   * above) -- NOT cvar_rij/cvar_ep (->val) just above, which already
-   * hold this time step's updated values (R and epsilon are solved
-   * before q_theta in the standard segregated order). The exact
-   * source-step integration requires all four quantities to start
-   * from the SAME state N. */
-  const int st_scheme = cs_glob_turb_rans_model->source_time_stepping;
-  const cs_real_t ce2   = cs_turb_ce2;
-  const cs_real_t ce3   = cs_turb_ce3;
+  /* Exact source step: the relaxation (Rotta and variance dissipation)
+     and the buoyancy terms are replaced by the increment of the source
+     step, computed with the Reynolds stresses */
+  const cs_field_t *f_ut_ss
+    = cs_field_by_double_composite_name_try("algo:", f_ut->name,
+                                            "_source_step");
+  const cs_real_3_t *ut_inc = (f_ut_ss != nullptr) ?
+    (const cs_real_3_t *)f_ut_ss->val : nullptr;
+  const bool is_source_step = (ut_inc != nullptr);
+  const cs_real_t c_imp = (is_source_step) ? 0. : 1.;
   const int rij_scheme = cs_glob_turb_rans_model->rij_discretization_scheme;
-  const bool source_time_stepping_active =
-    (st_scheme != CS_TURB_RIJ_SOURCE_TS_IMEX);
-  const cs_real_6_t *cvara_rij = source_time_stepping_active ?
-    (const cs_real_6_t *)CS_F_(rij)->val_pre : nullptr;
-  const cs_real_t *cvara_ep = source_time_stepping_active ?
-    CS_F_(eps)->val_pre : nullptr;
-  const cs_real_t *dt = source_time_stepping_active ?
-    CS_F_(dt)->val : nullptr;
-
-  if (source_time_stepping_active) {
-    assert(f_tv != nullptr);
-  }
-
-  const int krvarfl = cs_field_key_id("variance_dissipation");
-  const cs_real_t ctheta = source_time_stepping_active ?
-    1. / f_tv->get_key_double(krvarfl) : 1.;
-
-  /* source_time_stepping: C_theta is derived exclusively from rvarfl (the
-   * SAME relation used for theta2's own dissipation rate just above,
-   * epsilon_theta = epsilon/(k*rvarfl)*theta2 => tau_theta = rvarfl*tau
-   * => C_theta = tau/tau_theta = 1/rvarfl, exact for the homogeneous
-   * case alpha_theta == 1, i.e. non-EBRSM).
-   *
-   * IMPORTANT: this deliberately does NOT involve c1trit (the model
-   * constant otherwise used for q_theta's own relaxation rate,
-   * c1trit/xttdrbt below). The exact source-step trajectory computed
-   * by cs_turbulence_rit_source_step_frozen_tau internally uses the
-   * document's own consistent relaxation rate (CR+Ctheta)/(2*tau),
-   * derived from crij1 and this same Ctheta -- it does NOT blend with
-   * or partially reuse c1trit. c1trit is therefore left UNUSED for
-   * the relaxation term when source_time_stepping != 0 (the whole phiit_relax
-   * term is replaced, not adjusted): whatever value c1trit is set to
-   * in the case setup has no effect on the source step in that
-   * configuration. If c1trit differs substantially from
-   * (crij1+1/rvarfl)/2, this reflects a genuine modeling choice
-   * difference between code_saturne's general DFM closure and the
-   * pure Rotta-Monin theory source_time_stepping implements -- not a bug to be
-   * silently reconciled. */
 
   const cs_real_t *cvar_tt = nullptr, *cvara_tt = nullptr, *cvar_al = nullptr;
 
@@ -304,12 +233,15 @@ _turb_flux_st(const char          *name,
     v_beta2 = f_beta2->val;
 
   const cs_real_t c1trit = cs_turb_c1trit;
-  const cs_real_t crij1  = cs_turb_crij1;
   const cs_real_t c2trit = cs_turb_c2trit;
   const cs_real_t c3trit = cs_turb_c3trit;
   const cs_real_t c4trit = cs_turb_c4trit;
+  const cs_real_t crij3  = cs_turb_crij3;
 
   const int has_buoyant_term = rans_mdl->has_buoyant_term;
+  const int bfh_cb_model = rans_mdl->bfh_cb_model;
+  const cs_real_t oo_beta2_iso
+    = (bfh_cb_model == 1) ? 1. / cs_turb_bfh_get_beta2_iso() : 0.;
 
   cs_real_t _visls_0 = -1;
   if (viscls == nullptr)
@@ -329,30 +261,6 @@ _turb_flux_st(const char          *name,
     xrij[2][0] = cvar_rij[c_id][5];
     xrij[2][1] = cvar_rij[c_id][4];
     xrij[2][2] = cvar_rij[c_id][2];
-
-    /* source_time_stepping: exact frozen-tau source-step integration,
-     * computed once per cell (all four quantities together, from the
-     * SAME state-N inputs cvara_rij/xuta/cvara_tt/cvara_ep), and
-     * reused below for phiit_relax (relaxation+buoyancy combined --
-     * buoyancy_i is left at 0 for source_time_stepping != 0, its
-     * contribution is already folded in here). */
-    cs_real_3_t qtheta1 = {0., 0., 0.};
-    if (source_time_stepping_active && cvara_tt != nullptr) {
-      const cs_real_t beta_c = (cpro_beta != nullptr) ? cpro_beta[c_id] : 0.;
-      cs_real_6_t r1;
-      cs_real_t theta2_1, eps1;
-      if (st_scheme == CS_TURB_RIJ_SOURCE_TS_VAR_TAU)
-        cs_turbulence_rit_source_step_variable_tau(
-          crij1, ctheta, ce2, ce3, beta_c,
-          grav, dt[c_id],
-          cvara_rij[c_id], xuta[c_id], cvara_tt[c_id], cvara_ep[c_id],
-          r1, qtheta1, &theta2_1, &eps1);
-      else
-        cs_turbulence_rit_source_step_frozen_tau(
-          crij1, ctheta, ce2, beta_c, grav, dt[c_id],
-          cvara_rij[c_id], xuta[c_id], cvara_tt[c_id], cvara_ep[c_id],
-          r1, qtheta1, &theta2_1, &eps1);
-    }
 
     cs_real_t prdtl = viscl[c_id]*xcpp[c_id];
     if (viscls != nullptr)
@@ -425,14 +333,29 @@ _turb_flux_st(const char          *name,
       if (v_beta2 != nullptr)
         beta2 = v_beta2[c_id];
 
+      /* State-dependent C_B and C_theta3 = crij3, c3trit times
+         beta2 / beta2_iso */
+      const cs_real_t cb_fac
+        = (bfh_cb_model == 1 && v_beta2 != nullptr) ? beta2 * oo_beta2_iso : 1.;
+      const cs_real_t c_b = crij3 * cb_fac;
+      const cs_real_t c_t3 = c3trit * cb_fac;
+
+      /* Buoyant production of TKE, B_k = - beta g.u'theta' */
+      cs_real_t bk = 0.;
+      if (cpro_beta != nullptr && has_buoyant_term == 1)
+        bk = - cpro_beta[c_id] * cs_math_3_dot_product(xuta[c_id], grav);
+
       for (cs_lnum_t i = 0; i < 3; i++) {
-        /* Pressure-scrambling and dissipation term (Pope 1994, Ferrand et al. 2027 Eq. 35):
-         *   Pi_theta_i - eps_theta_i = - 0.5 * (C_theta / T_t + C_R / T_d) * u_i'theta'
+        /* Pressure-scrambling and dissipation term:
+         *   Pi_theta_i - eps_theta_i = - C_theta1 / T * u_i'theta'
          *                            + 2 beta2 * S_ik * u_k'theta'
          *                            + beta2 * (Pk / k) * u_i'theta'
+         *                            + C_B / 2 * (B_k / k) * u_i'theta'
          *                            - C_B * B_theta_i
-         */
-        const cs_real_t factor = 0.5 * (c1trit / xttdrbt + crij1 / xttke)
+         * with C_theta1 = (C_R + 1/R) / 2 (c1trit). The relaxation and
+         * buoyancy terms are in the source step if active. */
+        const cs_real_t factor =   c_imp * (  c1trit / xttdrbt
+                                            - 0.5 * c_b * bk / tke)
                                  - beta2 * pk / tke;
 
         phiit[i] = - factor * xuta[c_id][i];
@@ -442,7 +365,8 @@ _turb_flux_st(const char          *name,
 
         if ((cvar_tt != nullptr) && (cpro_beta != nullptr)
             && has_buoyant_term == 1)
-          phiit[i] += c3trit * (cpro_beta[c_id] * grav[i] * cvar_tt[c_id]);
+          phiit[i] += c_imp * c_t3
+                      * (cpro_beta[c_id] * grav[i] * cvar_tt[c_id]);
 
         if (f_phi_ut != nullptr) /* Save it if needed */
           phi_ut[c_id][i] = phiit[i];
@@ -456,19 +380,9 @@ _turb_flux_st(const char          *name,
     /* Phi_T for other models */
     else {
       for (cs_lnum_t i = 0; i < 3; i++) {
-        /* source_time_stepping: the Monin relaxation piece
-         * (-c1trit/xttdrbt * xuta[i], matching the document's
-         * -(CR+Ctheta)/(2tau) * theta'u' term) is isolated here so it
-         * can be neutralized under source_time_stepping != 0 (handled instead
-         * by the exact/quadrature source-step integration in this file)
-         * without touching the rapid-redistribution pieces below
-         * (c2trit, c4trit), which are a separate closure mechanism,
-         * unrelated to the frozen/variable-tau source step, and are
-         * therefore left untouched regardless of source_time_stepping. */
-        const cs_real_t phiit_relax =
-          (st_scheme == CS_TURB_RIJ_SOURCE_TS_IMEX) ?
-          - c1trit / xttdrbt * xuta[c_id][i] :
-          (qtheta1[i] - xuta[c_id][i]) / dt[c_id];
+        /* Relaxation, in the source step if active */
+        const cs_real_t phiit_relax = - c_imp * c1trit / xttdrbt
+                                      * xuta[c_id][i];
 
         phiith[i] = phiit_relax
                     + c2trit * cs_math_3_dot_product( gradv[c_id][i], xuta[c_id])
@@ -478,7 +392,8 @@ _turb_flux_st(const char          *name,
 
          if ((cvar_tt != nullptr) && (cpro_beta != nullptr)
              && has_buoyant_term == 1)
-           phiith[i] += c3trit*(cpro_beta[c_id] * grav[i] * cvar_tt[c_id]);
+           phiith[i] += c_imp * c3trit
+                        * (cpro_beta[c_id] * grav[i] * cvar_tt[c_id]);
 
          phiitw[i] =   -1. / xttdrbw *xxc1   /* FIXME full implicit */
                      * (  xuta[c_id][0]*xnal[0]*xnal[i]
@@ -489,11 +404,7 @@ _turb_flux_st(const char          *name,
          if (f_phi_ut != nullptr) /* Save it if needed */
            phi_ut[c_id][i] = phiit[i];
 
-         /* source_time_stepping: drop the c1trit/xttdrbt implicit
-          * stabilization when the corresponding explicit relaxation
-          * term (phiit_relax above) has itself been dropped. */
-         const cs_real_t c1_impl_term =
-           (st_scheme == 0) ? c1trit/xttdrbt : 0.;
+         const cs_real_t c1_impl_term = c_imp * c1trit / xttdrbt;
 
          cs_real_t imp_term
            =   cell_f_vol[c_id] * crom[c_id]
@@ -523,15 +434,11 @@ _turb_flux_st(const char          *name,
       if (prod_by_scal_grad_ut != nullptr) /* Save it if needed */
         prod_by_scal_grad_ut[c_id][i] = prod_by_scal_grad_i;
 
-      /* Production term due to the gravity */
-      /* source_time_stepping: this is the primary buoyancy mechanism for
-       * q_theta (matches the document's -beta_theta*theta2*g term
-       * exactly); handled by the source-step integration instead when
-       * source_time_stepping != 0. */
+      /* Production term due to the gravity (in the source step if active) */
       cs_real_t buoyancy_i = 0.;
       if ((cvar_tt != nullptr) && (cpro_beta != nullptr)
           && has_buoyant_term == 1
-          && st_scheme == 0)
+          && !is_source_step)
         buoyancy_i = -grav[i] * cpro_beta[c_id] * cvara_tt[c_id];
 
       if (buo_ut != nullptr) /* Save it if needed */
@@ -575,6 +482,9 @@ _turb_flux_st(const char          *name,
                           + buoyancy_i + phiit[i] - dissip_i)
                         * cell_f_vol[c_id]*crom[c_id];
 
+      if (is_source_step)
+        rhs_ut[c_id][i] += ut_inc[c_id][i] * cell_f_vol[c_id]*crom[c_id];
+
       /* TODO we can implicit more terms */
       cs_real_t imp_term =   cell_f_vol[c_id] * crom[c_id]
                  * (1.-alpha)/xttdrbw * (xxc2+xxc3*xnal[i]*xnal[i]);
@@ -582,7 +492,7 @@ _turb_flux_st(const char          *name,
       fimp[c_id][i][i] += cs::max(imp_term, 0);
 
       if ((cvar_tt != nullptr) && (cpro_beta != nullptr)
-          && has_buoyant_term == 1) {
+          && has_buoyant_term == 1 && !is_source_step) {
 
         /* Stable if negative w'T' */
         cs_real_t mez[3];
@@ -1500,6 +1410,12 @@ cs_turbulence_rit_div(const int        field_id,
 
   cs_field_gradient_vector(f_vel, false, 1, gradv.data<cs_real_33_t>());
 
+  const bool bfh_wall_grad
+    =    cs_glob_turb_model->model == CS_TURB_RIJ_EPSILON_BFH
+      && cs_glob_turb_rans_model->bfh_wall_grad == 1;
+  if (bfh_wall_grad)
+    cs_atmo_wall_gradient_correct(0, 3, gradv.data<cs_real_t>());
+
   /* Compute scalar gradient */
 
   cs_array_2d<cs_real_t> gradt;
@@ -1518,6 +1434,8 @@ cs_turbulence_rit_div(const int        field_id,
                            true,     /* use previous t   */
                            1,        /* not on increment */
                            gradt.data<cs_real_3_t>());
+  if (bfh_wall_grad && f == cs_thermal_model_field())
+    cs_atmo_wall_gradient_correct(1, 1, gradt.data<cs_real_t>());
 
 
   /* EB- AFM or EB-DFM: compute the gradient of alpha of the scalar */

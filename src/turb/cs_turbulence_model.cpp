@@ -1749,6 +1749,48 @@ cs_turb_model_log_setup(void)
       cs_log_printf(CS_LOG_SETUP,
                     _("    irijec:           %d (Wall echo terms)\n"),
                     cs_glob_turb_rans_model->irijec);
+      cs_log_printf(CS_LOG_SETUP,
+                    _("    bfh_tau_eq:  %14d (%s)\n"),
+                    cs_glob_turb_rans_model->bfh_tau_eq,
+                    (cs_glob_turb_rans_model->bfh_tau_eq == 1) ?
+                    "tau = k / eps equation" : "epsilon equation");
+    }
+
+    const cs_turb_rans_model_t *rm = cs_glob_turb_rans_model;
+    cs_log_printf(CS_LOG_SETUP,
+                  _("    rij_wall_rnt_zero_grad:%9d (0: algebraic, 1: cell"
+                                                " shear stress ratio)\n"),
+                  rm->rij_wall_rnt_zero_grad);
+
+    if (turb_model->model == CS_TURB_RIJ_EPSILON_BFH) {
+      const char *s_cb_model[2]
+        = {"constant C_B = crij3",
+           "C_B = crij3 beta2 / beta2_iso"};
+      const int cb_model = (cs_glob_turb_rans_model->bfh_cb_model == 1);
+      cs_log_printf(CS_LOG_SETUP,
+                    _("    bfh_cb_model:%14d (%s)\n"),
+                    cs_glob_turb_rans_model->bfh_cb_model,
+                    s_cb_model[cb_model]);
+      const char *s_visct_model[2]
+        = {"nu_t = C_mu(beta2) k^2 / eps",
+           "nu_t = cmu k^2 / eps"};
+      const int visct_model
+        = (cs_glob_turb_rans_model->bfh_visct_model == 1);
+      cs_log_printf(CS_LOG_SETUP,
+                    _("    bfh_visct_model:%11d (%s)\n"),
+                    cs_glob_turb_rans_model->bfh_visct_model,
+                    s_visct_model[visct_model]);
+      cs_log_printf(CS_LOG_SETUP,
+                    _("    bfh_tau_eq:  %14d (%s)\n"),
+                    cs_glob_turb_rans_model->bfh_tau_eq,
+                    (cs_glob_turb_rans_model->bfh_tau_eq == 1) ?
+                    "tau = k / eps equation" : "epsilon equation");
+      cs_log_printf(CS_LOG_SETUP,
+                    _("    bfh_wall_grad:%13d (%s)\n"),
+                    cs_glob_turb_rans_model->bfh_wall_grad,
+                    (cs_glob_turb_rans_model->bfh_wall_grad == 1) ?
+                    "Monin-Obukhov consistent near-wall gradients" :
+                    "discrete gradients");
     }
 
   }

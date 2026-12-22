@@ -56,6 +56,7 @@
 #include "mesh/cs_mesh.h"
 #include "mesh/cs_mesh_quantities.h"
 #include "turb/cs_turbulence_model.h"
+#include "turb/cs_turbulence_rij.h"
 #include "cdo/cs_domain.h"
 #include "base/cs_field.h"
 #include "base/cs_field_operator.h"
@@ -1289,7 +1290,15 @@ cs_wall_functions_velocity(cs_wall_f_type_t   iwallf,
 
     if (one_minus_ri > 0) {
       /* Warning: overwritting uk, yplus should be recomputed */
-      *uk = *uk / pow(one_minus_ri, 0.25);
+      cs_real_t st[6];
+      if (   cs_glob_turb_model->model == CS_TURB_RIJ_EPSILON_BFH
+          && *dlmo >= 0.
+          && cs_turbulence_rij_bfh_equilibrium(1. - one_minus_ri, st))
+        /* BFH equilibrium: uk^2 = |R_sz| = k |r_sz(Ri_f)| instead of
+           sqrt(C_mu) k */
+        *uk = *uk * sqrt(-st[4] / sqrt(cs_turb_cmu));
+      else
+        *uk = *uk / pow(one_minus_ri, 0.25);
       *yplus = y * (*uk) / l_visc;
 
       /* Epsilon should be modified as well to get
@@ -1308,6 +1317,13 @@ cs_wall_functions_velocity(cs_wall_f_type_t   iwallf,
     cs_real_t rcprod =   2*y*sqrt(  xkappa*(*uk)*coef_mom/t_visc
                                 / (y+z0))
                      - coef_momm / (2.0 + z0 / y);
+
+    /* BFH: the production -R_nt dU/dn uses the Reynolds stresses, so the
+       cell gradient is set to the Monin-Obukhov value
+       uet phi_m / (kappa z) rather than sqrt(P / nu_t) */
+    if (   cs_glob_turb_model->model == CS_TURB_RIJ_EPSILON_BFH
+        && *dlmo >= 0.)
+      rcprod = 2*y*coef_mom/(y+z0) - coef_momm / (2.0 + z0 / y);
 
     *iuntur = 1;
     const cs_real_t _uplus = vel / *ustar;

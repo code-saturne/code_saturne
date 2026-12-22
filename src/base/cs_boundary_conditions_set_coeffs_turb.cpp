@@ -53,6 +53,7 @@
 #include "atmo/cs_air_props.h"
 #include "base/cs_ale.h"
 #include "atmo/cs_atmo.h"
+#include "turb/cs_turbulence_rij.h"
 #include "base/cs_boundary_conditions_set_coeffs.h"
 #include "base/cs_dispatch.h"
 #include "base/cs_field_default.h"
@@ -751,9 +752,21 @@ _cs_boundary_conditions_set_coeffs_turb_scalar
           const cs_real_t coef_mohh
             = cs_mo_phih (2.0 * distbf + rough_t, bdlmo[f_id], turb_schmidt);
 
-          const cs_real_t rcprod
+          cs_real_t rcprod
             =   2.0 * romc / visctc * distbf * uk * tplus / coef_mom
               - coef_mohh / (2.0 + rough_t / distbf);
+
+          /* BFH (transported turbulent fluxes): the production of the
+             heat flux uses R and the temperature gradient, so the cell
+             gradient is set to the Monin-Obukhov value
+             theta* phi_h / (kappa z) rather than derived from mu_t */
+          if (   cs_glob_turb_model->model == CS_TURB_RIJ_EPSILON_BFH
+              && bdlmo[f_id] >= 0.) {
+            const cs_real_t coef_moh
+              = cs_mo_phih(distbf + rough_t, bdlmo[f_id], turb_schmidt);
+            rcprod =   2.0 * distbf * coef_moh / (distbf + rough_t)
+                     - coef_mohh / (2.0 + rough_t / distbf);
+          }
 
           cofimp = 1.0 - rcprod / (xkappa * tplus);
         }
@@ -877,7 +890,16 @@ _cs_boundary_conditions_set_coeffs_turb_scalar
       /* Add rho*uk*Tet to T'v' in High Reynolds */
 
       cs_real_t pimpv[3];
-      if (yplus >= ypth || icodcl_vel[f_id] == CS_BC_ROUGH_WALL_MODELLED) {
+      if (icodcl_vel[f_id] == CS_BC_ROUGH_WALL_MODELLED) {
+        /* Rough wall: the normal component is the wall flux, the
+           tangential components keep the cell value (constant-flux layer
+           equilibrium, as the Reynolds stresses at the wall) */
+        const cs_real_t *q_c = f_tf->val + 3*c_id;
+        const cs_real_t q_n = cs_math_3_dot_product(q_c, n);
+        for (int i = 0; i < 3; i++)
+          pimpv[i] = n[i] * phit / (cpp * romc) + (q_c[i] - q_n*n[i]);
+      }
+      else if (yplus >= ypth) {
         for (int i = 0; i < 3; i++)
           pimpv[i] = n[i] * phit / (cpp * romc);
       }
@@ -1985,6 +2007,47 @@ cs_boundary_conditions_set_coeffs_turb(int        isvhb,
       }
     }
 
+    /* BFH with the Monin-Obukhov wall law in stable conditions: the wall
+       conditions follow the algebraic equilibrium of the surface layer at
+       the local flux Richardson number.
+       - R_nt = - alpha sqrt(R_nn R_tt), alpha = |r_sz| / sqrt(r_z r_s);
+       - eps = (1 - Ri_f) P with P = uk^2 uet phi_m / (kappa z), whose
+         gradient at ydep gives the factor phi_m - zeta phi_m'. */
+    cs_real_t alpha_rnn_f = alpha_rnn;
+    cs_real_t eps_fac_bfh = -1.;  /* < 0: not used */
+    if (   model == CS_TURB_RIJ_EPSILON_BFH
+        && iwalfs == CS_WALL_F_S_MONIN_OBUKHOV
+        && dlmo >= 0.) {
+      const cs_real_t z_w = distbf + rough_d;
+      const cs_real_t rif = z_w * dlmo / cs_mo_phim(z_w, dlmo);
+      cs_real_t st_bfh[6];
+      if (cs_turbulence_rij_bfh_equilibrium(rif, st_bfh)) {
+        alpha_rnn_f = -st_bfh[4] / sqrt(st_bfh[1] * st_bfh[3]);
+        const cs_real_t y_e = 0.5 * distbf + rough_d;
+        const cs_real_t h = 1.e-3;
+        const cs_real_t zeta_dphim
+          = (  cs_mo_phim(y_e * (1. + h), dlmo)
+             - cs_mo_phim(y_e * (1. - h), dlmo)) / (2. * h);
+        eps_fac_bfh = cs_mo_phim(y_e, dlmo) - zeta_dphim;
+      }
+    }
+
+    /* Rough Monin-Obukhov wall: the shear stress ratio of the face is that
+       of the cell (zero gradient of R_nt in the constant-flux layer), so
+       that the equilibrium state is not diffused through the wall
+       (rij_wall_rnt_zero_grad) */
+    {
+      if (   cs_glob_turb_rans_model->rij_wall_rnt_zero_grad == 1
+          && iwalfs == CS_WALL_F_S_MONIN_OBUKHOV
+          && icodcl_vel[f_id] == CS_BC_ROUGH_WALL_MODELLED
+          && turb_model->order == CS_TURB_SECOND_ORDER
+          && rnnb*rttb > 0.) {
+        const cs_real_t rnt
+          = cs_math_3_sym_33_3_dot_product(n, cvar_rij[c_id], txyz);
+        alpha_rnn_f = cs::abs(rnt) / sqrt(rnnb*rttb);
+      }
+    }
+
     /* Dimensionless velocity, recomputed and therefore may
        take stability into account */
 
@@ -2560,7 +2623,7 @@ cs_boundary_conditions_set_coeffs_turb(int        isvhb,
 
             coefa_rij[f_id][ij] = - (  eloglo[0][i]*eloglo[1][j]
                                      + eloglo[1][i]*eloglo[0][j])
-                                  * alpha_rnn * sqrt(rnnb * rttb) * cfnnk;
+                                  * alpha_rnn_f * sqrt(rnnb * rttb) * cfnnk;
 
             cofaf_rij[f_id][ij] = - hint * coefa_rij[f_id][ij];
             cofad_rij[f_id][ij] = 0.0;
@@ -2778,7 +2841,11 @@ cs_boundary_conditions_set_coeffs_turb(int        isvhb,
             cs_real_t qimp = - pimp * hint;
 
             if (icodcl_vel[f_id] == CS_BC_ROUGH_WALL_MODELLED) {
-              pimp = cs_math_pow3(uk)/(xkappa*ydep*ydep)*distbf*cfnne;
+              if (eps_fac_bfh >= 0.)
+                pimp =   uk*uk*uet / (xkappa*ydep*ydep) * distbf
+                       * eps_fac_bfh;
+              else
+                pimp = cs_math_pow3(uk)/(xkappa*ydep*ydep)*distbf*cfnne;
 
               /* TODO transform it to use d eps / d y directly */
               qimp = - pimp * hint;

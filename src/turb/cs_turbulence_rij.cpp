@@ -60,6 +60,7 @@
 #include "base/cs_field_default.h"
 #include "base/cs_field_operator.h"
 #include "base/cs_field_pointer.h"
+#include "atmo/cs_atmo.h"
 #include "alge/cs_gradient.h"
 #include "lagr/cs_lagr.h"
 #include "base/cs_log_iteration.h"
@@ -115,6 +116,29 @@
  * Local Structure Definitions
  *============================================================================*/
 
+/* Exact source step: start state (projected state with the Godunov-type
+   projection, state at the beginning of the time step otherwise) and rates
+   of the increments over the time step */
+
+typedef struct {
+
+  const cs_real_6_t  *rij;      /* Reynolds stresses */
+  const cs_real_t    *eps;      /* dissipation */
+  const cs_real_3_t  *ut;       /* thermal turbulent flux, or nullptr */
+  const cs_real_t    *tv;       /* thermal variance, or nullptr */
+  const cs_real_t    *beta;     /* thermal expansion, or nullptr */
+  const cs_real_t    *dt;       /* time step */
+
+  cs_real_6_t        *rij_inc;  /* (R(dt) - R) / dt */
+  cs_real_t          *eps_inc;  /* (eps(dt) - eps) / dt */
+  cs_real_3_t        *ut_inc;   /* (u'T'(dt) - u'T') / dt, or nullptr */
+  cs_real_t          *tv_inc;   /* (T'^2(dt) - T'^2) / dt, or nullptr */
+
+  cs_real_t           inv_r;    /* inverse of the time scale ratio of the
+                                   variance dissipation */
+
+} _source_step_t;
+
 /*============================================================================
  * Static global variables
  *============================================================================*/
@@ -145,6 +169,227 @@ cs_real_t
 cs_turb_bfh_get_c2_prime_inf(void)
 {
   return cs_glob_turb_rans_model->bfh_c2_prime_inf;
+}
+
+cs_real_t
+cs_turb_bfh_get_beta2_iso(void)
+{
+  const cs_turb_rans_model_t *rans_mdl = cs_glob_turb_rans_model;
+  if (rans_mdl->bfh_beta2_form == 1 || rans_mdl->bfh_beta2_form == 2)
+    return 0.5 * rans_mdl->bfh_beta2_coef;
+  return 0.5 * cs_turb_crij2;
+}
+
+/*----------------------------------------------------------------------------*/
+/*!
+ * \brief Algebraic equilibrium of the BFH closure in a stationary,
+ *        horizontally homogeneous and stably stratified surface layer.
+ *
+ * Weak equilibrium and P + B = eps give, in the local shear frame (s, t, z),
+ * the normalized stresses r_s, r_t, r_z, the closed form of r_sz^2 and
+ * Pr_t as functions of beta2. beta2 = 3/4 C_2 lambda_min(R/k) (C_2 = crij2,
+ * beta2 = 0 without rapid term) is the root of
+ * g(beta2) = 3/4 C_2 min(r_t, lambda_-) - beta2, sought by bisection on the
+ * realizable values of beta2 (a relaxed fixed point may start from a
+ * non-realizable state and miss the solution, e.g. for low C_R); the
+ * smallest root is retained.
+ * C_B follows bfh_cb_model, and the thermal closure uses
+ * C_theta1 = c1trit and the time-scale ratio R of the thermal variance
+ * (0.5 if there is none).
+ *
+ * \param[in]   rif  flux Richardson number (>= 0)
+ * \param[out]  st   beta2, r_s, r_t, r_z, r_sz (< 0), Pr_t
+ *
+ * \return  true if a realizable solution exists
+ */
+/*----------------------------------------------------------------------------*/
+
+bool
+cs_turbulence_rij_bfh_equilibrium(cs_real_t  rif,
+                                  cs_real_t  st[6])
+{
+  const cs_real_t c_r = cs_turb_crij1;
+  const cs_real_t c_b_ref = cs_turb_crij3;
+  const int cb_model = cs_glob_turb_rans_model->bfh_cb_model;
+  const cs_real_t c_t1 = cs_turb_c1trit;
+
+  cs_real_t r = 0.5;
+  const cs_field_t *f_th = cs_thermal_model_field();
+  if (f_th != nullptr) {
+    const cs_field_t *f_tv
+      = cs_field_by_composite_name_try(f_th->name, "variance");
+    if (f_tv != nullptr)
+      r = f_tv->get_key_double("variance_dissipation");
+  }
+
+  const cs_real_t om = 1. - rif;
+  const cs_real_t c_l = 0.75 * cs_turb_crij2;
+  /* beta2 of form 0 here, so that its isotropic value is C_2 / 2 */
+  const cs_real_t beta2_iso = 0.5 * cs_turb_crij2;
+
+  /* State for a given beta2 and g(beta2); false if not realizable */
+  auto state = [&](cs_real_t  beta2,
+                   cs_real_t  s_b[6],
+                   cs_real_t &g) -> bool
+  {
+    const cs_real_t c_b
+      = (cb_model == 1) ? c_b_ref * beta2 / beta2_iso : c_b_ref;
+    const cs_real_t a_r = c_r*om - 2.*beta2 + c_b*rif;
+    const cs_real_t iso = 2./3.*(c_r - 1.)*om;
+    if (a_r <= 0.)
+      return false;
+    const cs_real_t r_s = (iso + 2.*(1. - beta2)) / a_r;
+    const cs_real_t r_t = iso / a_r;
+    const cs_real_t r_z = (iso - 2.*beta2 - 2.*(1. - c_b)*rif) / a_r;
+
+    const cs_real_t a_t = c_t1*om - beta2 + 0.5*c_b*rif;
+    const cs_real_t d_z = r_z - 2.*r*(1. - c_b)*rif/om;
+    const cs_real_t m_r = r_z - beta2*(r_s + r_z);
+    const cs_real_t b_t = (1. - c_b)*rif / a_t;
+    const cs_real_t k_0 = m_r - b_t*(1. - beta2);
+    const cs_real_t e = a_t*d_z - beta2;
+    const cs_real_t den = a_r*e + b_t*a_t*a_t;
+    if (r_z <= 0. || e <= 0. || !(cs::abs(den) > 0.))
+      return false;
+
+    const cs_real_t r_sz2 = (k_0*e - b_t*beta2*(1. - beta2)) / den;
+    if (!(r_sz2 > 0.))
+      return false;
+
+    const cs_real_t lambda_m
+      = 0.5*(r_s + r_z - sqrt(cs_math_pow2(r_s - r_z) + 4.*r_sz2));
+    g = c_l*cs::min(r_t, lambda_m) - beta2;
+
+    s_b[0] = beta2;
+    s_b[1] = r_s;
+    s_b[2] = r_t;
+    s_b[3] = r_z;
+    s_b[4] = -sqrt(r_sz2);
+    s_b[5] = (a_t*a_t*r_sz2 + beta2*(1. - beta2)) / e;
+    return true;
+  };
+
+  cs_real_t g = 0.;
+
+  /* No rapid term */
+  if (!(c_l > 0.))
+    return state(0., st, g);
+
+  /* Bracketing on [0, C_2 / 2] (lambda_min(R/k) <= 2/3), then bisection */
+  const int n_samples = 200;
+  const cs_real_t beta2_max = 0.5 * cs_turb_crij2;
+  int n_roots = 0;
+  cs_real_t b_lo = -1., b_hi = -1.;
+  cs_real_t s_p[6], g_p = 0.;
+  bool ok_p = state(0., s_p, g_p);
+  for (int j = 1; j <= n_samples; j++) {
+    const cs_real_t beta2 = beta2_max * j / n_samples;
+    cs_real_t s_j[6], g_j = 0.;
+    const bool ok_j = state(beta2, s_j, g_j);
+    if (ok_p && ok_j && g_p*g_j <= 0.) {
+      if (n_roots == 0) {
+        b_lo = beta2 - beta2_max / n_samples;
+        b_hi = beta2;
+      }
+      n_roots++;
+    }
+    ok_p = ok_j;
+    g_p = g_j;
+  }
+
+  const int verbosity
+    = cs_field_get_equation_param_const(CS_F_(rij))->verbosity;
+
+  if (n_roots == 0) {
+    if (verbosity >= 2)
+      bft_printf(_(" %s: no realizable solution (Ri_f = %g)\n"),
+                 __func__, rif);
+    return false;
+  }
+  if (n_roots > 1 && verbosity >= 2)
+    bft_printf(_(" %s: %d roots for beta2 (Ri_f = %g), the smallest is"
+                 " retained\n"), __func__, n_roots, rif);
+
+  cs_real_t g_lo = 0.;
+  state(b_lo, st, g_lo);
+  for (int it = 0; it < 60; it++) {
+    const cs_real_t b_mid = 0.5*(b_lo + b_hi);
+    cs_real_t s_m[6], g_m = 0.;
+    if (!state(b_mid, s_m, g_m))
+      break;
+    if (g_lo*g_m <= 0.)
+      b_hi = b_mid;
+    else {
+      b_lo = b_mid;
+      g_lo = g_m;
+    }
+  }
+
+  return state(0.5*(b_lo + b_hi), st, g);
+}
+
+/*----------------------------------------------------------------------------*/
+/*!
+ * \brief Algebraic equilibrium of the LRR closure with a simple gradient
+ *        (SGDH) heat flux in a stationary, horizontally homogeneous and
+ *        stratified surface layer.
+ *
+ * Weak equilibrium and P + B = eps, with
+ * Phi = -C_1 eps (r - 2/3 I) - C_2 (P - 2/3 P_k I) - C_3 (G - 2/3 G_k I)
+ * (C_1 = crij1, C_2 = crij2, C_3 = crij3); the horizontal heat flux is zero
+ * with SGDH. With p = P_k / eps = 1 / (1 - Ri_f), q = p - 1:
+ *   r_z = 2/3 + (2/3 C_2 p - 2 (1 - 2/3 C_3) q - 2/3) / C_1,
+ *   r_sz^2 = (1 - C_2) r_z p / C_1,
+ * and Pr_t = sigma_t |r_sz| / (C_mu sigma), sigma = S k / eps = p / |r_sz|,
+ * sigma_t being the turbulent Schmidt number of the thermal scalar.
+ *
+ * \param[in]   rif  flux Richardson number (< 1)
+ * \param[out]  st   0, r_s, r_t, r_z, r_sz (< 0), Pr_t
+ *
+ * \return  true if a realizable solution exists
+ */
+/*----------------------------------------------------------------------------*/
+
+bool
+cs_turbulence_rij_lrr_equilibrium(cs_real_t  rif,
+                                  cs_real_t  st[6])
+{
+  const cs_real_t c_1 = cs_turb_crij1;
+  const cs_real_t c_2 = cs_turb_crij2;
+  const cs_real_t c_3 = cs_turb_crij3;
+
+  cs_real_t sig_t = 1.;
+  const cs_field_t *f_th = cs_thermal_model_field();
+  if (f_th != nullptr)
+    sig_t = f_th->get_key_double("turbulent_schmidt");
+
+  if (!(rif < 1.))
+    return false;
+
+  const cs_real_t p = 1. / (1. - rif);
+  const cs_real_t q = p - 1.;
+  const cs_real_t c23 = 2./3.;
+
+  const cs_real_t r_z = c23 + (c23*c_2*p - 2.*(1. - c23*c_3)*q - c23) / c_1;
+  const cs_real_t r_s
+    = c23 + (2.*(1. - c_2)*p + c23*c_2*p - c23*c_3*q - c23) / c_1;
+  const cs_real_t r_t = c23 + (c23*c_2*p - c23*c_3*q - c23) / c_1;
+  const cs_real_t r_sz2 = (1. - c_2)*r_z*p / c_1;
+
+  if (!(r_z > 0.) || !(r_t > 0.) || !(r_sz2 > 0.) || !(r_s*r_z > r_sz2))
+    return false;
+
+  const cs_real_t r_sz = sqrt(r_sz2);
+  const cs_real_t sigma = p / r_sz;
+
+  st[0] = 0.;
+  st[1] = r_s;
+  st[2] = r_t;
+  st[3] = r_z;
+  st[4] = -r_sz;
+  st[5] = sig_t * r_sz / (cs_turb_cmu * sigma);
+
+  return true;
 }
 
 void
@@ -348,6 +593,129 @@ _clip_alpha(cs_dispatch_context  &ctx,
                                   iclpmn[0], iclpmx[0],
                                   vmin, vmax,
                                   iclpmn, iclpmx);
+}
+
+/*----------------------------------------------------------------------------*/
+/*!
+ * \brief Arrays of the exact source step (see _source_step_t).
+ *
+ * \param[in]  f_rij  Reynolds stress field
+ * \param[in]  f_eps  dissipation field
+ *
+ * \return  start state and increment arrays
+ */
+/*----------------------------------------------------------------------------*/
+
+static _source_step_t
+_source_step_arrays(const cs_field_t  *f_rij,
+                    const cs_field_t  *f_eps)
+{
+  _source_step_t ss = {nullptr, nullptr, nullptr, nullptr, nullptr, nullptr,
+                       nullptr, nullptr, nullptr, nullptr, 0.};
+
+  const cs_field_t *f_t = cs_thermal_model_field();
+  const cs_field_t *f_ut = nullptr, *f_tv = nullptr;
+  if (f_t != nullptr) {
+    f_ut = cs_field_by_composite_name_try(f_t->name, "turbulent_flux");
+    f_tv = cs_field_get_variance(f_t);
+  }
+  if (f_ut == nullptr || f_tv == nullptr)
+    f_ut = f_tv = nullptr;
+
+  const cs_field_t *f_ss[4] = {f_rij, f_eps, f_ut, f_tv};
+  cs_real_t *s_val[4] = {nullptr, nullptr, nullptr, nullptr};
+  cs_real_t *i_val[4] = {nullptr, nullptr, nullptr, nullptr};
+
+  for (int i = 0; i < 4; i++) {
+    if (f_ss[i] == nullptr)
+      continue;
+    /* With the projection, the second moments, epsilon and the DFM
+       scalars all follow their equations from the beginning of the time
+       step (the projection only gives their production) */
+    s_val[i] = f_ss[i]->val_pre;
+    i_val[i] = cs_field_by_double_composite_name_try("algo:", f_ss[i]->name,
+                                                     "_source_step")->val;
+  }
+
+  ss.rij = (const cs_real_6_t *)s_val[0];
+  ss.eps = s_val[1];
+  ss.ut = (const cs_real_3_t *)s_val[2];
+  ss.tv = s_val[3];
+  ss.rij_inc = (cs_real_6_t *)i_val[0];
+  ss.eps_inc = i_val[1];
+  ss.ut_inc = (cs_real_3_t *)i_val[2];
+  ss.tv_inc = i_val[3];
+
+  const cs_field_t *f_beta = cs_field_try("thermal_expansion");
+  if (   f_beta != nullptr && f_ut != nullptr
+      && cs_glob_turb_rans_model->has_buoyant_term == 1)
+    ss.beta = f_beta->val;
+
+  if (f_tv != nullptr)
+    ss.inv_r = 1. / f_tv->get_key_double("variance_dissipation");
+
+  ss.dt = CS_F_(dt)->val;
+
+  return ss;
+}
+
+/*----------------------------------------------------------------------------*/
+/*!
+ * \brief Exact source step in a cell: relaxation, dissipation and buoyancy
+ *        of Rij, epsilon, the thermal turbulent flux and variance, with
+ *        rates frozen over the time step.
+ *
+ * The rates are the given coefficients times eps / k of the start state.
+ *
+ * \param[in]  ss      source step arrays
+ * \param[in]  c_id    cell id
+ * \param[in]  a_o     damping rate of R, in units of eps / k
+ * \param[in]  a_s     isotropic source rate of R (2/3 sigma k I), in units
+ *                     of eps / k
+ * \param[in]  a_e     destruction rate of epsilon, in units of eps / k
+ * \param[in]  ce3     buoyancy constant of epsilon
+ * \param[in]  c_b     buoyancy redistribution constant
+ * \param[in]  grav    gravity
+ */
+/*----------------------------------------------------------------------------*/
+
+static inline CS_F_HOST_DEVICE void
+_source_step_cell(const _source_step_t  &ss,
+                  cs_lnum_t              c_id,
+                  cs_real_t              a_o,
+                  cs_real_t              a_s,
+                  cs_real_t              a_e,
+                  cs_real_t              ce3,
+                  cs_real_t              c_b,
+                  const cs_real_t        grav[3])
+{
+  const cs_real_t dt = ss.dt[c_id];
+  const cs_real_t q0[3]
+    = {(ss.ut != nullptr) ? ss.ut[c_id][0] : 0.,
+       (ss.ut != nullptr) ? ss.ut[c_id][1] : 0.,
+       (ss.ut != nullptr) ? ss.ut[c_id][2] : 0.};
+  const cs_real_t v0 = (ss.tv != nullptr) ? ss.tv[c_id] : 0.;
+  const cs_real_t beta = (ss.beta != nullptr) ? ss.beta[c_id] : 0.;
+
+  const cs_real_t *r0 = ss.rij[c_id];
+  const cs_real_t k0 = 0.5*(r0[0] + r0[1] + r0[2]);
+  const cs_real_t inv_tau = (k0 > 0.) ? ss.eps[c_id] / k0 : 0.;
+
+  cs_real_t r1[6], q1[3], v1, e1;
+  cs_turbulence_rit_source_step(a_o*inv_tau, a_s*inv_tau, ss.inv_r*inv_tau,
+                                a_e*inv_tau, ce3, c_b,
+                                beta, grav, dt,
+                                ss.rij[c_id], q0, v0, ss.eps[c_id],
+                                r1, q1, &v1, &e1);
+
+  for (int ij = 0; ij < 6; ij++)
+    ss.rij_inc[c_id][ij] = (r1[ij] - ss.rij[c_id][ij]) / dt;
+  ss.eps_inc[c_id] = (e1 - ss.eps[c_id]) / dt;
+  if (ss.ut_inc != nullptr) {
+    for (int i = 0; i < 3; i++)
+      ss.ut_inc[c_id][i] = (q1[i] - q0[i]) / dt;
+    ss.tv_inc[c_id] = (v1 - v0) / dt;
+  }
 }
 
 /*----------------------------------------------------------------------------*/
@@ -806,7 +1174,21 @@ _gravity_st_rij(const cs_field_t  *f_rij,
   const cs_real_t o_m_crij3 = (1. - cs_turb_crij3);
   const cs_real_t crij3 = cs_turb_crij3;
 
+  /* BFH: redistribution - C_B (G_ij - G_k R_ij / k), G_k = tr(G) / 2;
+     other models: - C_3 (G_ij - 2/3 G_k delta_ij) */
+  const bool is_bfh = (cs_glob_turb_model->model == CS_TURB_RIJ_EPSILON_BFH);
+  const cs_real_6_t *cvara_rij = (const cs_real_6_t *)f_rij->val_pre;
+
+  /* BFH state-dependent C_B = crij3 beta2 / beta2_iso */
+  const cs_real_t *cpro_beta2 = nullptr;
+  if (is_bfh && cs_glob_turb_rans_model->bfh_cb_model == 1)
+    cpro_beta2 = cs_field("algo:rij_beta2")->val;
+  const cs_real_t oo_beta2_iso
+    = (cpro_beta2 != nullptr) ? 1. / cs_turb_bfh_get_beta2_iso() : 0.;
+
   const int t2v[3][3] = _T2V;
+  const int iv2t[6] = _IV2T;
+  const int jv2t[6] = _JV2T;
 
   cs_field_t *f_buo = cs_field_try("algo:rij_buoyancy");
   cs_array_2d<cs_real_t> cpro_buoyancy;
@@ -830,12 +1212,26 @@ _gravity_st_rij(const cs_field_t  *f_rij,
 
      const cs_real_t gkks3 = cs_math_33_trace(gij) / 3.;
 
-     cpro_buoyancy(c_id, 0) = gij[0][0] * o_m_crij3 + crij3*gkks3;
-     cpro_buoyancy(c_id, 1) = gij[1][1] * o_m_crij3 + crij3*gkks3;
-     cpro_buoyancy(c_id, 2) = gij[2][2] * o_m_crij3 + crij3*gkks3;
-     cpro_buoyancy(c_id, 3) = gij[0][1] * o_m_crij3;
-     cpro_buoyancy(c_id, 4) = gij[1][2] * o_m_crij3;
-     cpro_buoyancy(c_id, 5) = gij[0][2] * o_m_crij3;
+     if (is_bfh) {
+       const cs_real_t tke = 0.5 * cs_math_6_trace(cvara_rij[c_id]);
+       const cs_real_t gk_ov_k = 0.5 * cs_math_33_trace(gij) / tke;
+       const cs_real_t c_b = (cpro_beta2 != nullptr) ?
+         crij3 * cpro_beta2[c_id] * oo_beta2_iso : crij3;
+       for (cs_lnum_t ij = 0; ij < 6; ij++) {
+         const cs_lnum_t i = iv2t[ij];
+         const cs_lnum_t j = jv2t[ij];
+         cpro_buoyancy(c_id, ij) =   gij[i][j] * (1. - c_b)
+                                   + c_b * gk_ov_k * cvara_rij[c_id][ij];
+       }
+     }
+     else {
+       cpro_buoyancy(c_id, 0) = gij[0][0] * o_m_crij3 + crij3*gkks3;
+       cpro_buoyancy(c_id, 1) = gij[1][1] * o_m_crij3 + crij3*gkks3;
+       cpro_buoyancy(c_id, 2) = gij[2][2] * o_m_crij3 + crij3*gkks3;
+       cpro_buoyancy(c_id, 3) = gij[0][1] * o_m_crij3;
+       cpro_buoyancy(c_id, 4) = gij[1][2] * o_m_crij3;
+       cpro_buoyancy(c_id, 5) = gij[0][2] * o_m_crij3;
+     }
 
      /* If we extrapolate the source terms: previous ST */
      if (st_prv_id > -1) {
@@ -849,6 +1245,22 @@ _gravity_st_rij(const cs_field_t  *f_rij,
      }
 
   });
+
+  /* BFH: the sink part of C_B G_k R_ij / k (G_k < 0) is implicited
+     exactly, with the same value on the six components */
+
+  if (is_bfh) {
+    ctx.parallel_for(n_cells, [=] CS_F_HOST_DEVICE (cs_lnum_t c_id) {
+      const cs_real_t tke = 0.5 * cs_math_6_trace(cvara_rij[c_id]);
+      const cs_real_t gk = cs_math_3_dot_product(up_rhop[c_id], grav);
+      const cs_real_t c_b = (cpro_beta2 != nullptr) ?
+        crij3 * cpro_beta2[c_id] * oo_beta2_iso : crij3;
+      const cs_real_t imp = - c_b * cs::min(gk, 0.) / tke;
+      for (cs_lnum_t ij = 0; ij < 6; ij++)
+        fimp[c_id][ij][ij] += cell_f_vol[c_id] * imp;
+    });
+    ctx.wait();
+  }
 
   /* Partial implicitation in case of coupled component solver */
 
@@ -892,7 +1304,7 @@ _gravity_st_rij(const cs_field_t  *f_rij,
       for (int ij = 0; ij < 6; ij++)
         oo_matrn[ij] /= tke;
 
-      if (gkks3 <= 0) {
+      if (gkks3 <= 0 && !is_bfh) {
         /* Term "C3 tr(G) Id"
            Compute inverse matrix of R^n
            (scaling by tr(R) for numerical stability) */
@@ -911,6 +1323,11 @@ _gravity_st_rij(const cs_field_t  *f_rij,
        */
       cs_real_t impl_id_cst =   g * cs_math_3_norm(up_rhop[c_id])
                               - cs_math_3_dot_product(grav, up_rhop[c_id]);
+      if (is_bfh) {
+        const cs_real_t c_b = (cpro_beta2 != nullptr) ?
+          crij3 * cpro_beta2[c_id] * oo_beta2_iso : crij3;
+        impl_id_cst *= cs::abs(1. - c_b);
+      }
 
       for (cs_lnum_t i = 0; i < 3; i++) {
         for (cs_lnum_t j = 0; j < 3; j++) {
@@ -1236,48 +1653,20 @@ _pre_solve_lrr(const cs_field_t  *f_rij,
 
   const int *c_is_solid = cs_solid_zone_flag(cs_glob_mesh);
 
-  /* source_time_stepping: gather the pointers needed for the exact
-   * frozen-tau source-step integration (Rotta + Monin + buoyancy),
-   * restricted to CS_F_(t) + its DFM turbulent-flux field both
-   * existing. Left nullptr/inert (source_time_stepping forced to 0 in effect)
-   * if either is missing, or if crij2 != 0 (SSG/LRR rapid term active
-   * -- source_time_stepping currently only supports pure Rotta). */
+  /* Exact source step of the Rotta, dissipation and buoyancy terms */
+
   const int st_scheme = cs_glob_turb_rans_model->source_time_stepping;
-  const bool source_time_stepping_active =
-    (st_scheme != CS_TURB_RIJ_SOURCE_TS_IMEX);
-  const cs_field_t *f_temp = source_time_stepping_active ?
-    CS_F_(t) : nullptr;
-  const cs_field_t *f_qtheta = (f_temp != nullptr) ?
-    cs_field_by_composite_name_try(f_temp->name, "turbulent_flux") : nullptr;
-  const cs_field_t *f_var = (f_temp != nullptr) ?
-    cs_field_get_variance(f_temp) : nullptr;
+  const bool is_source_step
+    = (st_scheme == CS_TURB_RIJ_SOURCE_TS_EXPONENTIAL);
 
-  if (source_time_stepping_active) {
-    assert(f_temp != nullptr);
-    assert(f_qtheta != nullptr);
-    assert(f_var != nullptr);
-  }
+  _source_step_t ss = {nullptr, nullptr, nullptr, nullptr, nullptr, nullptr,
+                       nullptr, nullptr, nullptr, nullptr, 0.};
+  if (is_source_step)
+    ss = _source_step_arrays(f_rij, f_eps);
 
-  const int krvarfl = cs_field_key_id("variance_dissipation");
-  const cs_real_t ctheta = source_time_stepping_active ?
-    1. / f_var->get_key_double(krvarfl) : 1.;
-
-  const cs_real_3_t *c_qtheta = nullptr;
-  const cs_real_t   *c_theta2 = nullptr;
-  const cs_real_t   *cpro_beta = nullptr;
-  const cs_real_t ceps2 = cs_turb_ce2;
-  const cs_real_t *dt = nullptr;
-
-  if (source_time_stepping_active) {
-    c_qtheta = (const cs_real_3_t *) f_qtheta->val_pre;
-    c_theta2 = f_var->val_pre;
-
-    const cs_field_t *f_beta = cs_field_try("thermal_expansion");
-    if (f_beta != nullptr)
-      cpro_beta = f_beta->val;
-
-    dt = CS_F_(dt)->val;
-  }
+  const cs_real_t ce2 = cs_turb_ce2;
+  const cs_real_t crij3 = cs_turb_crij3;
+  const cs_real_t g3[3] = {grav[0], grav[1], grav[2]};
 
   /* Production, Pressure-Strain correlation, dissipation
    * ---------------------------------------------------- */
@@ -1296,37 +1685,12 @@ _pre_solve_lrr(const cs_field_t  *f_rij,
     cs_real_t k_prod = 0.5 * cs_math_6_trace(prod[c_id]);
     cs_real_t tke = 0.5 * cs_math_6_trace(cvara_var[c_id]);
 
-    /* source_time_stepping: exact frozen-tau integration of the Rotta +
-     * Monin + buoyancy source subsystem for this cell, computed once
-     * and reused for all six ij components below. r_source[ij] holds
-     * the resulting (phiij1+epsij) EXPLICIT rhs contribution, i.e.
-     * (R_exact(dt)[ij] - R_pre[ij]) / dt, matching exactly the units
-     * and role of the standard phiij1+epsij it replaces -- see the
-     * corresponding integration notes on why this form (rather than a
-     * literal two-step field update) fits the existing single-solve
-     * architecture without touching val/val_pre. */
-    cs_real_t r_source[6] = {0., 0., 0., 0., 0., 0.};
-    if (source_time_stepping_active) {
-      const cs_real_t beta_c = (cpro_beta != nullptr) ?
-        cpro_beta[c_id] : 0.;
-      cs_real_6_t r1;
-      cs_real_3_t qtheta1;
-      cs_real_t theta2_1, eps1;
-      if (st_scheme == CS_TURB_RIJ_SOURCE_TS_VAR_TAU)
-        cs_turbulence_rit_source_step_variable_tau(
-          crij1, ctheta, ceps2, ce3, beta_c, grav,
-          dt[c_id], cvara_var[c_id], c_qtheta[c_id],
-          c_theta2[c_id], cvara_ep[c_id],
-          r1, qtheta1, &theta2_1, &eps1);
-      else
-        cs_turbulence_rit_source_step_frozen_tau(
-          crij1, ctheta, ceps2, beta_c, grav, dt[c_id],
-          cvara_var[c_id], c_qtheta[c_id], c_theta2[c_id],
-          cvara_ep[c_id],
-          r1, qtheta1, &theta2_1, &eps1);
-      for (cs_lnum_t ij = 0; ij < 6; ij++)
-        r_source[ij] = (r1[ij] - cvara_var[c_id][ij]) / dt[c_id];
-    }
+    /* Exact source step of the Rotta term
+     *   - C_R eps/k (R - 2/3 k I) - 2/3 eps I,
+     * of the dissipation of epsilon and of the buoyancy terms */
+    if (is_source_step)
+      _source_step_cell(ss, c_id, crij1, crij1 - crijeps, ce2,
+                        ce3, crij3, g3);
 
     cs_real_t m_aij[3][3], m_sij[3][3], m_omij[3][3];
 
@@ -1400,8 +1764,9 @@ _pre_solve_lrr(const cs_field_t  *f_rij,
         eigen_max = cs::max(cs::abs(eigen_max),
                             cs::abs(eigen_vals[i]));
 
-      /* Constant for the dissipation */
-      cs_real_t ceps_impl = d1s3 * crijeps * cvara_ep[c_id];
+      /* Constant for the dissipation (in the source step otherwise) */
+      cs_real_t ceps_impl
+        = (is_source_step) ? 0. : d1s3 * crijeps * cvara_ep[c_id];
 
       /* Identity constant */
       cs_real_t impl_id_cst = -d1s3 * crij2 * cs::min(k_prod, 0);
@@ -1434,27 +1799,15 @@ _pre_solve_lrr(const cs_field_t  *f_rij,
       /* Explicit terms */
       cs_real_t pij = (1.-crij2) * prod[c_id][t2v[j][i]];
 
-      /* source_time_stepping: for source_time_stepping != 0, the full Rotta
-       * source term (return-to-isotropy phiij1 together with the isotropic
-       * dissipation epsij -- together they exactly reconstruct
-       * -CR/tau*R + 2(CR-1)/(3tau)*k*I, restricted to crij2==0/pure
-       * Rotta) is integrated exactly (source_time_stepping==1) or via Gauss
-       * quadrature (source_time_stepping==2) in cs_turbulence_rit.cpp instead,
-       * and must not be assembled here as well. phiij2 (rapid part)
-       * is left untouched -- it is identically zero for crij2==0
-       * anyway, the only case currently supported with
-       * source_time_stepping != 0. pij (production) is unaffected by
-       * source_time_stepping: it is part of the convective substep (already
-       * Godunov-consistent via prod[], see GODUNOV scheme notes), not the
-       * source substep. */
+      /* Rotta term and dissipation, in the source step if active */
       cs_real_t phiij1, epsij;
-      if (st_scheme == CS_TURB_RIJ_SOURCE_TS_IMEX) {
-        phiij1 = -cvara_ep[c_id]*crij1*m_aij[j][i];
-        epsij = -d2s3*crijeps*cvara_ep[c_id]*st_deltaij[ij];
+      if (is_source_step) {
+        phiij1 = ss.rij_inc[c_id][ij];
+        epsij = 0.;
       }
       else {
-        phiij1 = r_source[ij];
-        epsij = 0.;
+        phiij1 = -cvara_ep[c_id]*crij1*m_aij[j][i];
+        epsij = -d2s3*crijeps*cvara_ep[c_id]*st_deltaij[ij];
       }
       cs_real_t phiij2 = d2s3*crij2*k_prod*st_deltaij[ij];
 
@@ -1476,8 +1829,9 @@ _pre_solve_lrr(const cs_field_t  *f_rij,
                          * (pij + phiij1 + phiij2 + epsij);
 
         /* Implicit terms */
-        fimp[c_id][ij][ij] +=   crom[c_id] * cell_f_vol[c_id] / tke
-                              * (crij1 * cvara_ep[c_id]);
+        if (!is_source_step)
+          fimp[c_id][ij][ij] +=   crom[c_id] * cell_f_vol[c_id] / tke
+                                * (crij1 * cvara_ep[c_id]);
 
         if (coupled_components != 0)
           for (cs_lnum_t kl = 0; kl < 6; kl++)
@@ -1567,14 +1921,8 @@ _pre_solve_lrr(const cs_field_t  *f_rij,
   /* Buoyancy source term
    * -------------------- */
 
-  /* source_time_stepping: for source_time_stepping != 0, the buoyancy coupling
-   * term in R's equation (-beta_theta*(g⊗q_theta + q_theta⊗g)) is handled
-   * by the source-step integration in cs_turbulence_rit.cpp instead,
-   * to avoid double-counting. Restricted to _pre_solve_lrr (Rotta) --
-   * source_time_stepping is not currently supported with SSG/EBRSM. */
-  if (   cs_glob_turb_rans_model->has_buoyant_term == 1
-      && cs_glob_turb_rans_model->source_time_stepping
-         == CS_TURB_RIJ_SOURCE_TS_IMEX)
+  /* In the source step if active */
+  if (cs_glob_turb_rans_model->has_buoyant_term == 1 && !is_source_step)
     _gravity_st_rij(f_rij, up_rhop, grav, st_prv_id, c_st_prv, fimp, rhs);
 
   /* Diffusion term (Daly Harlow: generalized gradient hypothesis method)
@@ -2620,9 +2968,7 @@ _pre_solve_rij_omega(const cs_field_t  *f_rij,
   /* Buoyancy source term
    * -------------------- */
 
-  if (   cs_glob_turb_rans_model->has_buoyant_term == 1
-      && cs_glob_turb_rans_model->source_time_stepping
-         == CS_TURB_RIJ_SOURCE_TS_IMEX)
+  if (cs_glob_turb_rans_model->has_buoyant_term == 1)
     _gravity_st_rij(f_rij, up_rhop, grav, st_prv_id, c_st_prv, fimp, rhs);
 
   CS_FREE(c_is_solid_zone_flag);
@@ -2873,6 +3219,23 @@ _pre_solve_bfh(const cs_field_t  *f_rij,
     c_is_solid = c_is_solid_ref;
 
   const cs_rotation_t *rotation = cs_glob_rotation;
+
+  /* Exact source step of the Rotta, dissipation and buoyancy terms */
+
+  const bool is_source_step
+    = (   rans_mdl->source_time_stepping == CS_TURB_RIJ_SOURCE_TS_EXPONENTIAL
+       && slow_model == CS_TURB_BFH_SLOW_ROTTA);
+
+  _source_step_t ss = {nullptr, nullptr, nullptr, nullptr, nullptr, nullptr,
+                       nullptr, nullptr, nullptr, nullptr, 0.};
+  if (is_source_step)
+    ss = _source_step_arrays(f_rij, f_eps);
+
+  const cs_real_t ce2 = cs_turb_ce2;
+  const cs_real_t ce3 = cs_turb_ce3;
+  const cs_real_t crij3 = cs_turb_crij3;
+  const cs_real_t xct = cs_turb_xct;
+  const cs_real_t g3[3] = {grav[0], grav[1], grav[2]};
 
   /* cs_math_33_eig_val_vec is not ported to device, and it is not sure
    * that it can be simply done. Hence we use a host context here.
@@ -3351,6 +3714,35 @@ _pre_solve_bfh(const cs_field_t  *f_rij,
     if (a3 != nullptr)
       a3[c_id] = f_w;
 
+    /* Time scales of the Rotta term and of the dissipation. The dissipation
+       is R / T, so that the slow coefficient is C_R - 1 for both time
+       scales (C_R: Rotta constant with an isotropic dissipation) */
+    const cs_real_t c_slow = crij1 - 1.0;
+    const cs_real_t inv_t_rotta = (use_drb_time != 0) ? inv_tdrb : inv_twall;
+    const cs_real_t inv_t_eps
+      = (use_drb_time != 0) ? (1.0 / xttke) : inv_twall;
+
+    /* Exact source step of the Rotta term and of the dissipation
+     *   - c_slow f_w / T_2 (R - 2/3 k I) - C_eps R / T,
+     * of the dissipation of epsilon and of the buoyancy terms. The wall
+     * term stays in the semi-implicit balance. The rates are scaled by
+     * eps / k of the start state of the step, the ratios of the time
+     * scales being taken at the beginning of the time step. */
+    if (is_source_step) {
+      const cs_real_t a_s = c_slow * inv_t_rotta * f_w * xttke;
+      const cs_real_t xttdrb
+        = cs::max(xttke,
+                  xct * sqrt(viscl[c_id] / crom[c_id] / cvara_ep[c_id]));
+      _source_step_cell(ss, c_id,
+                        a_s + crijeps * inv_t_eps * fact_trace * xttke,
+                        a_s,
+                        ce2 * xttke / xttdrb,
+                        ce3,
+                        (rans_mdl->bfh_cb_model == 1) ?
+                          crij3 * beta2 / cs_turb_bfh_get_beta2_iso() : crij3,
+                        g3);
+    }
+
     // Implicitation
     if (coupled_components != 0) {
 
@@ -3468,18 +3860,15 @@ _pre_solve_bfh(const cs_field_t  *f_rij,
       if (slow_model == CS_TURB_BFH_SLOW_ROTTA) {
         /* Dual time scale decomposition:
          *   R_ij / T + (C_R - 1) / T_2 * (R_ij - (2/3)*k*delta_ij)
-         * with T = k/eps (exact trace 2*eps) and T_2 = T_drb.
-         * With the two-scale time, c_slow = C_R - 1.0 reduces the
-         * near-wall parasitic source by 56% without locking 2D turbulence
-         * in free flows. */
-        const cs_real_t c_slow
-          = (use_drb_time != 0) ? (crij1 - 1.0) : crij1;
-        const cs_real_t inv_t_rotta
-          = (use_drb_time != 0) ? inv_tdrb : inv_twall;
-
-        phiij1 = - (c_slow * inv_t_rotta) * f_w
-                 * (m_rij[i][j] - d2s3 * st_deltaij[ij] * tke)
-                 - phiijw * imp_phiw;
+         * with T = k/eps (exact trace 2*eps) and T_2 = T_drb (T_2 = T
+         * otherwise); far from walls, the sum is the classical Rotta term
+         * with the constant C_R and an isotropic dissipation. */
+        if (is_source_step)
+          phiij1 = ss.rij_inc[c_id][ij] - phiijw * imp_phiw;
+        else
+          phiij1 = - (c_slow * inv_t_rotta) * f_w
+                   * (m_rij[i][j] - d2s3 * st_deltaij[ij] * tke)
+                   - phiijw * imp_phiw;
 
         /* Near-wall transfer t -> s on the complementary activation, and
          * anisotropic target of the return on tau_red, with
@@ -3548,14 +3937,11 @@ _pre_solve_bfh(const cs_field_t  *f_rij,
 
       cs_real_t phiij2 = 2.0 * beta2 * (riksjk + k_prod * m_rij[i][j] / tke);
 
-      /* Dissipation term:
+      /* Dissipation term (in the source step if active):
        * - If use_drb_time != 0: dissipation retains T_eps = k/eps (1.0 / xttke)
        * - Otherwise: classical inv_twall with wall viscous time scale */
-      const cs_real_t inv_t_rotta
-        = (use_drb_time != 0) ? inv_tdrb : inv_twall;
-      const cs_real_t inv_t_eps
-        = (use_drb_time != 0) ? (1.0 / xttke) : inv_twall;
-      const cs_real_t epsij = - crijeps * m_rij[i][j] * inv_t_eps * fact_trace;
+      const cs_real_t epsij = (is_source_step) ? 0.
+        : - crijeps * m_rij[i][j] * inv_t_eps * fact_trace;
 
       w1[c_id] =   cromo[c_id] * cell_f_vol[c_id]
                    * (pij + omij + phiij1 + phiij2 + epsij);
@@ -3569,10 +3955,9 @@ _pre_solve_bfh(const cs_field_t  *f_rij,
       else {
         rhs[c_id][ij] += w1[c_id];
 
-        const cs_real_t c_slow
-          = (use_drb_time != 0) ? (crij1 - 1.0) : crij1;
         const cs_real_t imp_slow
-          = (slow_model == CS_TURB_BFH_SLOW_ROTTA)
+          = (is_source_step) ? 0.
+          : (slow_model == CS_TURB_BFH_SLOW_ROTTA)
           ? (c_slow * inv_t_rotta * f_w + crijeps * inv_t_eps * fact_trace)
           : (slow_model == CS_TURB_BFH_SLOW_UNIVERSAL_2C3C)
           ? ( (coupled_components == 0 ? 2.0 * q_mat[i][i] : 0.0)
@@ -3606,10 +3991,10 @@ _pre_solve_bfh(const cs_field_t  *f_rij,
   }); /* end loop on cells */
   h_ctx.wait();
 
-  /* buoyancy source term
+  /* buoyancy source term (in the source step if active)
    * -------------------- */
 
-  if (cs_glob_turb_rans_model->has_buoyant_term == 1)
+  if (cs_glob_turb_rans_model->has_buoyant_term == 1 && !is_source_step)
     _gravity_st_rij(f_rij, up_rhop, grav, st_prv_id, c_st_prv, fimp, rhs);
 
   CS_FREE(c_is_solid_zone_flag);
@@ -4033,6 +4418,324 @@ _solve_omega(int              phase_id,
 
 /*----------------------------------------------------------------------------*/
 /*!
+ * \brief Solve the dissipation of BFH or LRR through the turbulent time scale
+ *        tau = k / eps (bfh_tau_eq = 1), epsilon = k / tau being stored.
+ *
+ * With nu_e the diffusivity of epsilon, the epsilon and k equations give
+ *   D tau / Dt = (1 - C_e1) tau P / k + tau (B - C_e3 B+) / k + (C_e2 - 1)
+ *              + div(nu_e grad tau) - 2 nu_e |grad tau|^2 / tau
+ *              + 2 nu_e grad k . grad tau / k,
+ * the term (tau / k) div((nu_k - nu_e) grad k), which vanishes for a
+ * uniform k, being neglected. tau is linear in a log layer, so its
+ * equilibrium is exact on coarse wall cells. At walls, tau is extrapolated
+ * linearly in y = z + z0 (tau_F = tau_I z0 / (d + z0)) with the face
+ * diffusivity scaled likewise; elsewhere, tau = k / eps where epsilon has
+ * a Dirichlet condition, zero gradient otherwise.
+ *
+ * \param[in]   phase_id  turbulent phase id (-1 for single phase flow)
+ * \param[in]   prod      production (without rho volume)
+ * \param[in]   up_rhop   work array for \f$ \vect{u}'\rho' \f$
+ * \param[in]   grav      gravity
+ * \param[out]  viscf     visc*surface/dist at internal faces
+ * \param[out]  viscb     visc*surface/dist at boundary faces
+ */
+/*----------------------------------------------------------------------------*/
+
+static void
+_solve_tau(int              phase_id,
+           const cs_real_t  prod[][6],
+           const cs_real_t  up_rhop[][3],
+           const cs_real_t  grav[],
+           cs_real_t        viscf[],
+           cs_real_t        viscb[])
+{
+  const cs_mesh_t *m = cs_glob_mesh;
+  const cs_mesh_quantities_t *fvq = cs_glob_mesh_quantities;
+
+  const cs_lnum_t n_cells = m->n_cells;
+  const cs_lnum_t n_b_faces = m->n_b_faces;
+  const cs_lnum_t n_cells_ext = m->n_cells_with_ghosts;
+  const cs_lnum_t *b_face_cells = m->b_face_cells;
+  const cs_real_t *cell_f_vol = fvq->cell_vol;
+  const cs_real_t *b_dist = fvq->b_dist;
+
+  cs_field_t *f_rij = CS_F_(rij);
+  cs_field_t *f_eps = CS_F_(eps);
+  cs_field_t *f_vel = CS_F_(vel);
+  cs_field_t *f_rho = CS_F_(rho);
+  cs_field_t *f_mu = CS_F_(mu);
+  cs_field_t *f_mut = CS_F_(mu_t);
+  if (phase_id >= 0) {
+    f_rij = CS_FI_(rij, phase_id);
+    f_eps = CS_FI_(eps, phase_id);
+    f_vel = CS_FI_(vel, phase_id);
+    f_rho = CS_FI_(rho, phase_id);
+    f_mu = CS_FI_(mu, phase_id);
+    f_mut = CS_FI_(mu_t, phase_id);
+  }
+
+  const cs_real_t *dt = CS_F_(dt)->val;
+  const cs_real_t *crom = f_rho->val;
+  const cs_real_t *viscl = f_mu->val;
+  const cs_real_t *visct = f_mut->val;
+  const cs_real_t *cvara_ep = f_eps->val_pre;
+  cs_real_t *cvar_ep = f_eps->val;
+  const cs_real_6_t *cvara_rij = (const cs_real_6_t *)f_rij->val_pre;
+  const cs_real_6_t *cvar_rij = (const cs_real_6_t *)f_rij->val;
+
+  const int kimasf = cs_field_key_id("inner_mass_flux_id");
+  const int kbmasf = cs_field_key_id("boundary_mass_flux_id");
+  const cs_real_t *imasfl = cs_field(f_vel->get_key_int(kimasf))->val;
+  const cs_real_t *bmasfl = cs_field(f_vel->get_key_int(kbmasf))->val;
+
+  const cs_real_t sigmae = f_eps->get_key_double("turbulent_schmidt");
+  cs_equation_param_t *eqp = cs_field_get_equation_param(f_eps);
+
+  if (eqp->idften & CS_ANISOTROPIC_DIFFUSION)
+    bft_error(__FILE__, __LINE__, 0,
+              _("BFH tau equation (bfh_tau_eq = 1) requires the scalar\n"
+                "diffusivity of epsilon (idirsm = 0)."));
+
+  const cs_real_t ce1 = cs_turb_ce1;
+  const cs_real_t ce2 = cs_turb_ce2;
+  const cs_real_t ce3 = cs_turb_ce3;
+  const int dissip_buo_mdl = cs_glob_turb_rans_model->dissip_buo_mdl;
+  const int has_buoyant_term = cs_glob_turb_rans_model->has_buoyant_term;
+
+  if (eqp->verbosity >= 1)
+    bft_printf(" Solving %s through tau = k / eps\n",
+               cs_field_get_label(f_eps));
+
+  /* tau and k at the beginning of the time step */
+
+  cs_real_t *tau_a, *tau, *dpvar, *k_a, *rhs, *fimp, *w1;
+  CS_MALLOC_HD(tau_a, n_cells_ext, cs_real_t, cs_alloc_mode);
+  CS_MALLOC_HD(tau, n_cells_ext, cs_real_t, cs_alloc_mode);
+  CS_MALLOC_HD(dpvar, n_cells_ext, cs_real_t, cs_alloc_mode);
+  CS_MALLOC_HD(k_a, n_cells_ext, cs_real_t, cs_alloc_mode);
+  CS_MALLOC_HD(rhs, n_cells_ext, cs_real_t, cs_alloc_mode);
+  CS_MALLOC_HD(fimp, n_cells_ext, cs_real_t, cs_alloc_mode);
+  CS_MALLOC_HD(w1, n_cells_ext, cs_real_t, cs_alloc_mode);
+
+  const cs_real_t tau_min = 1.e-12;
+
+  /* Turbulent diffusivity of epsilon, if its turbulent diffusion is on */
+  const cs_real_t c_e = (eqp->idifft == 0) ? 0. : 1. / sigmae;
+
+  /* Exact source step: its dissipation and buoyancy terms are replaced by
+     the increment of tau = k / eps over the step */
+  const cs_field_t *f_eps_ss
+    = cs_field_by_double_composite_name_try("algo:", f_eps->name,
+                                            "_source_step");
+  const cs_field_t *f_rij_ss
+    = cs_field_by_double_composite_name_try("algo:", f_rij->name,
+                                            "_source_step");
+  const bool is_source_step = (f_eps_ss != nullptr && f_rij_ss != nullptr);
+  const cs_real_6_t *p_rij = cvara_rij;
+  const cs_real_t *p_eps = cvara_ep;
+  const cs_real_6_t *rij_inc = (is_source_step) ?
+    (const cs_real_6_t *)f_rij_ss->val : nullptr;
+  const cs_real_t *eps_inc = (is_source_step) ? f_eps_ss->val : nullptr;
+
+  for (cs_lnum_t c_id = 0; c_id < n_cells; c_id++) {
+    k_a[c_id] = cs::max(0.5 * cs_math_6_trace(cvara_rij[c_id]), 1.e-30);
+    tau_a[c_id] = cs::max(k_a[c_id] / cs::max(cvara_ep[c_id], 1.e-30),
+                          tau_min);
+    tau[c_id] = tau_a[c_id];
+    w1[c_id] = viscl[c_id] + visct[c_id] * c_e;
+  }
+  if (m->halo != nullptr) {
+    cs_halo_sync_var(m->halo, CS_HALO_STANDARD, tau_a);
+    cs_halo_sync_var(m->halo, CS_HALO_STANDARD, tau);
+    cs_halo_sync_var(m->halo, CS_HALO_STANDARD, k_a);
+  }
+
+  /* Face diffusivity of epsilon */
+
+  cs_face_viscosity(m, fvq, eqp->imvisf, w1, viscf, viscb);
+
+  /* Boundary conditions on tau */
+
+  const cs_field_bc_coeffs_t *bc_eps = f_eps->bc_coeffs;
+  const int *bc_type = cs_glob_bc_type;
+  const cs_field_t *f_rough = cs_field_by_name_try("boundary_roughness");
+
+  cs_field_bc_coeffs_t bc_tau;
+  cs_field_bc_coeffs_init(&bc_tau);
+  CS_MALLOC_HD(bc_tau.a, n_b_faces, cs_real_t, cs_alloc_mode);
+  CS_MALLOC_HD(bc_tau.b, n_b_faces, cs_real_t, cs_alloc_mode);
+  CS_MALLOC_HD(bc_tau.af, n_b_faces, cs_real_t, cs_alloc_mode);
+  CS_MALLOC_HD(bc_tau.bf, n_b_faces, cs_real_t, cs_alloc_mode);
+  CS_MALLOC_HD(bc_tau.val_f, n_b_faces, cs_real_t, cs_alloc_mode);
+  CS_MALLOC_HD(bc_tau.flux_diff, n_b_faces, cs_real_t, cs_alloc_mode);
+
+  for (cs_lnum_t f_id = 0; f_id < n_b_faces; f_id++) {
+    const cs_lnum_t c_id = b_face_cells[f_id];
+    const cs_real_t d = b_dist[f_id];
+    const bool is_wall =    bc_type != nullptr
+                         && (   bc_type[f_id] == CS_SMOOTHWALL
+                             || bc_type[f_id] == CS_ROUGHWALL);
+    if (is_wall) {
+      const cs_real_t z0
+        = (f_rough != nullptr) ? cs::max(f_rough->val[f_id], 0.) : 0.;
+      const cs_real_t r = z0 / (d + z0);
+      const cs_real_t hint = (viscl[c_id] + visct[c_id] * c_e * r) / d;
+      bc_tau.a[f_id] = 0.;
+      bc_tau.b[f_id] = r;
+      bc_tau.af[f_id] = 0.;
+      bc_tau.bf[f_id] = hint * (1. - r);
+    }
+    else if (cs::abs(bc_eps->b[f_id]) < 1.e-12 && bc_eps->a[f_id] > 0.) {
+      const cs_real_t hint = w1[c_id] / d;
+      const cs_real_t tau_f = cs::max(k_a[c_id] / bc_eps->a[f_id], tau_min);
+      bc_tau.a[f_id] = tau_f;
+      bc_tau.b[f_id] = 0.;
+      bc_tau.af[f_id] = -hint * tau_f;
+      bc_tau.bf[f_id] = hint;
+    }
+    else {
+      bc_tau.a[f_id] = 0.;
+      bc_tau.b[f_id] = 1.;
+      bc_tau.af[f_id] = 0.;
+      bc_tau.bf[f_id] = 0.;
+    }
+    bc_tau.val_f[f_id] = bc_tau.a[f_id] + bc_tau.b[f_id] * tau_a[c_id];
+    bc_tau.flux_diff[f_id]
+      = bc_tau.af[f_id] + bc_tau.bf[f_id] * tau_a[c_id];
+  }
+
+  /* Gradients of tau and k */
+
+  cs_halo_type_t halo_type = CS_HALO_STANDARD;
+  cs_gradient_type_t gradient_type = CS_GRADIENT_GREEN_ITER;
+  cs_gradient_type_by_imrgra(eqp->imrgra, &gradient_type, &halo_type);
+
+  cs_real_3_t *grad_tau, *grad_k;
+  CS_MALLOC_HD(grad_tau, n_cells_ext, cs_real_3_t, cs_alloc_mode);
+  CS_MALLOC_HD(grad_k, n_cells_ext, cs_real_3_t, cs_alloc_mode);
+
+  cs_gradient_scalar("tau", gradient_type, halo_type, 1,
+                     eqp->nswrgr, 0, 1, eqp->verbosity,
+                     static_cast<cs_gradient_limit_t>(eqp->imligr),
+                     eqp->epsrgr, eqp->climgr, nullptr,
+                     &bc_tau, tau_a, nullptr, nullptr, grad_tau);
+  cs_gradient_scalar("tke", gradient_type, halo_type, 1,
+                     eqp->nswrgr, 0, 1, eqp->verbosity,
+                     static_cast<cs_gradient_limit_t>(eqp->imligr),
+                     eqp->epsrgr, eqp->climgr, nullptr,
+                     nullptr, k_a, nullptr, nullptr, grad_k);
+
+  /* Source terms (rho volume), sinks implicit */
+
+  for (cs_lnum_t c_id = 0; c_id < n_cells; c_id++) {
+    const cs_real_t rv = crom[c_id] * cell_f_vol[c_id];
+    const cs_real_t k = k_a[c_id];
+    const cs_real_t t = tau_a[c_id];
+    const cs_real_t pk = 0.5 * cs_math_6_trace(prod[c_id]);
+
+    cs_real_t bk = 0.;
+    if (has_buoyant_term == 1 && !is_source_step) {
+      bk = cs_math_3_dot_product(grav, up_rhop[c_id]) / crom[c_id];
+      bk -= (dissip_buo_mdl == 1) ? ce3 * bk : ce3 * cs::max(bk, 0.);
+    }
+
+    /* linear in tau: (1 - C_e1) P / k + B / k */
+    const cs_real_t c_lin = ((1. - ce1) * pk + bk) / k;
+    const cs_real_t mu_e = visct[c_id] * c_e;
+    const cs_real_t g2 = cs_math_3_square_norm(grad_tau[c_id]);
+    const cs_real_t gkt = cs_math_3_dot_product(grad_k[c_id], grad_tau[c_id]);
+
+    rhs[c_id] =   rv * c_lin * t
+                + cell_f_vol[c_id] * 2. * mu_e * (gkt / k - g2 / t);
+    if (!is_source_step)
+      rhs[c_id] += rv * (ce2 - 1.);
+
+    /* Source step: increment of tau = k / eps over the step, from the
+       state it starts from (projected state with the projection) */
+    if (is_source_step) {
+      const cs_real_t k_p = 0.5 * cs_math_6_trace(p_rij[c_id]);
+      const cs_real_t e_p = p_eps[c_id];
+      const cs_real_t k_s = k_p + dt[c_id]*0.5*cs_math_6_trace(rij_inc[c_id]);
+      const cs_real_t e_s = e_p + dt[c_id]*eps_inc[c_id];
+      const cs_real_t t_p = cs::max(k_p, 0.) / cs::max(e_p, 1.e-30);
+      const cs_real_t t_s = cs::max(k_s, 0.) / cs::max(e_s, 1.e-30);
+      rhs[c_id] += rv / dt[c_id] * (t_s - t_p);
+    }
+
+    /* Sinks linear in tau are implicit to keep tau positive */
+    fimp[c_id] =   rv / dt[c_id] + cs::max(-c_lin * rv, 0.)
+                 + cell_f_vol[c_id] * 2. * mu_e
+                   * (g2 / (t * t) + cs::max(-gkt / (k * t), 0.));
+  }
+
+  cs_solid_zone_set_zero_on_cells(1, rhs);
+
+  /* Solve */
+
+  cs_equation_param_t eqp_loc = *eqp;
+  eqp_loc.istat  = -1;
+  eqp_loc.icoupl = -1;
+  eqp_loc.idifft = -1;
+  eqp_loc.iwgrec = 0;
+  eqp_loc.blend_st = 0;
+  /* Limiters need a field: fall back to the slope test */
+  if (eqp_loc.isstpc > 1)
+    eqp_loc.isstpc = 0;
+
+  cs_equation_iterative_solve_scalar(cs_glob_time_step_options->idtvar,
+                                     1,   /* init */
+                                     -1,  /* f_id */
+                                     "tau",
+                                     0,   /* iescap */
+                                     0,   /* imucpp */
+                                     -1,  /* normp  */
+                                     &eqp_loc,
+                                     tau_a,
+                                     tau_a,
+                                     &bc_tau,
+                                     imasfl,
+                                     bmasfl,
+                                     viscf,
+                                     viscb,
+                                     viscf,
+                                     viscb,
+                                     nullptr,
+                                     nullptr,
+                                     nullptr,
+                                     nullptr, /* icvfli */
+                                     fimp,
+                                     rhs,
+                                     tau,
+                                     dpvar,
+                                     nullptr,
+                                     nullptr);
+
+  /* epsilon = k / tau with k at the end of the time step */
+
+  for (cs_lnum_t c_id = 0; c_id < n_cells; c_id++) {
+    const cs_real_t k = 0.5 * cs_math_6_trace(cvar_rij[c_id]);
+    cvar_ep[c_id] = cs::max(k, 0.) / cs::max(tau[c_id], tau_min);
+  }
+
+  CS_FREE(tau_a);
+  CS_FREE(tau);
+  CS_FREE(dpvar);
+  CS_FREE(k_a);
+  CS_FREE(rhs);
+  CS_FREE(fimp);
+  CS_FREE(w1);
+  CS_FREE(grad_tau);
+  CS_FREE(grad_k);
+  CS_FREE(bc_tau.a);
+  CS_FREE(bc_tau.b);
+  CS_FREE(bc_tau.af);
+  CS_FREE(bc_tau.bf);
+  CS_FREE(bc_tau.val_f);
+  CS_FREE(bc_tau.flux_diff);
+}
+
+/*----------------------------------------------------------------------------*/
+/*!
  * \brief Solve epsilon for the \f$ R_{ij} - \varepsilon \f$ RANS
  *        turbulence model.
  *
@@ -4059,6 +4762,14 @@ _solve_epsilon(int              phase_id,
                cs_real_t        rhs[],
                cs_real_t        fimp[])
 {
+  /* BFH or LRR: dissipation solved through tau = k / eps */
+  if (   (   cs_glob_turb_model->model == CS_TURB_RIJ_EPSILON_BFH
+          || cs_glob_turb_model->model == CS_TURB_RIJ_EPSILON_LRR)
+      && cs_glob_turb_rans_model->bfh_tau_eq == 1) {
+    _solve_tau(phase_id, prod, up_rhop, grav, viscf, viscb);
+    return;
+  }
+
   const cs_mesh_t *m = cs_glob_mesh;
   const cs_mesh_quantities_t *fvq = cs_glob_mesh_quantities;
 
@@ -4102,42 +4813,12 @@ _solve_epsilon(int              phase_id,
 
   cs_real_t *cvar_ep = f_eps->val;
 
-  /* source_time_stepping: same gathering as in _pre_solve_lrr -- see the
-   * corresponding comment there for the exact rationale/requirements. */
-  const int st_scheme = cs_glob_turb_rans_model->source_time_stepping;
-  const cs_real_t crij1 = cs_turb_crij1;
-  const cs_real_t ce3   = cs_turb_ce3;
-  const bool source_time_stepping_active =
-    (st_scheme != CS_TURB_RIJ_SOURCE_TS_IMEX);
-  const cs_field_t *f_temp = source_time_stepping_active ?
-    CS_F_(t) : nullptr;
-  const cs_field_t *f_qtheta = (f_temp != nullptr) ?
-    cs_field_by_composite_name_try(f_temp->name, "turbulent_flux") : nullptr;
-  const cs_field_t *f_var = (f_temp != nullptr) ?
-    cs_field_get_variance(f_temp) : nullptr;
-
-  if (source_time_stepping_active) {
-    assert(f_temp != nullptr);
-    assert(f_qtheta != nullptr);
-    assert(f_var != nullptr);
-  }
-
-  const int krvarfl = cs_field_key_id("variance_dissipation");
-  const cs_real_t ctheta = source_time_stepping_active ?
-    1. / f_var->get_key_double(krvarfl) : 1.;
-
-  const cs_real_3_t *c_qtheta = nullptr;
-  const cs_real_t   *c_theta2 = nullptr;
-  const cs_real_t   *cpro_beta = nullptr;
-
-  if (source_time_stepping_active) {
-    c_qtheta = (const cs_real_3_t *) f_qtheta->val_pre;
-    c_theta2 = f_var->val_pre;
-
-    const cs_field_t *f_beta = cs_field_try("thermal_expansion");
-    if (f_beta != nullptr)
-      cpro_beta = f_beta->val;
-  }
+  /* Exact source step of the dissipation and buoyancy terms */
+  const cs_field_t *f_eps_ss
+    = cs_field_by_double_composite_name_try("algo:", f_eps->name,
+                                            "_source_step");
+  const cs_real_t *eps_inc = (f_eps_ss != nullptr) ? f_eps_ss->val : nullptr;
+  const bool is_source_step = (eps_inc != nullptr);
 
   const int kimasf = cs_field_key_id("inner_mass_flux_id");
   const int kbmasf = cs_field_key_id("boundary_mass_flux_id");
@@ -4406,8 +5087,9 @@ _solve_epsilon(int              phase_id,
       fimp[c_id] += cs::max(-_rhs / cvara_ep[c_id], 0.0);
       w1[c_id] = _rhs;
 
-      /* Dissipation (implicit), with the low-Reynolds-number reduction of
-         C_eps2 towards the final period of decay if requested */
+      /* Dissipation (implicit, in the source step if active), with the
+         low-Reynolds-number reduction of C_eps2 towards the final
+         period of decay if requested */
       cs_real_t _ce2 = ceps2;
       if (ceps2_low_re == 1)
         _ce2 *= 1. - 0.3 * exp(- ret_c * ret_c);
@@ -4415,11 +5097,15 @@ _solve_epsilon(int              phase_id,
         _ce2 *= 1. - 2. / 9. * exp(- cs_math_pow2(ret_c / 6.));
 
       const cs_real_t crom_vol = crom[c_id] * cell_f_vol[c_id];
-      rhs[c_id]  -= crom_vol * _ce2 * cvara_ep[c_id] / xttdrb;
       if (cpro_de != nullptr)
         cpro_de[c_id] = -_ce2 / xttdrb * cvara_ep[c_id];
 
-      fimp[c_id] += _ce2 * crom_vol / xttdrb;
+      if (is_source_step)
+        rhs[c_id] += crom_vol * eps_inc[c_id];
+      else {
+        rhs[c_id]  -= crom_vol * _ce2 * cvara_ep[c_id] / xttdrb;
+        fimp[c_id] += _ce2 * crom_vol / xttdrb;
+      }
     });
 
   }
@@ -4444,40 +5130,12 @@ _solve_epsilon(int              phase_id,
       if (w1[c_id] < 0.)
         fimp[c_id] -= w1[c_id] / cvara_ep[c_id];
 
-      /* Dissipation (implicit)
-       *
-       * source_time_stepping: for source_time_stepping != 0, the destruction
-       * term (and, since eps1_is below is computed by the same call that
-       * already accounts for the general source subsystem, the buoyancy
-       * contribution too -- pure destruction only for
-       * source_time_stepping==1, per the Ceps3=Ceps4=0 restriction) is
-       * injected as an explicit rhs contribution
-       * (crom_vol/dt*(eps_exact(dt)-eps_pre)), exactly mirroring how R's
-       * Rotta source is injected in _pre_solve_lrr -- see the corresponding
-       * integration notes. */
-      if (st_scheme == CS_TURB_RIJ_SOURCE_TS_IMEX) {
+      /* Dissipation (implicit, in the source step if active) */
+      if (is_source_step)
+        rhs[c_id] += crom_vol * eps_inc[c_id];
+      else {
         rhs[c_id]  -= crom_vol * ceps2 * cs_math_pow2(cvara_ep[c_id]) / tke;
         fimp[c_id] += ceps2 * crom_vol / xttke * thetap;
-      }
-      else if (source_time_stepping_active && c_theta2 != nullptr) {
-        const cs_real_t beta_c = (cpro_beta != nullptr) ?
-          cpro_beta[c_id] : 0.;
-        cs_real_6_t r1;
-        cs_real_3_t qtheta1;
-        cs_real_t theta2_1, eps1;
-        if (st_scheme == CS_TURB_RIJ_SOURCE_TS_VAR_TAU)
-          cs_turbulence_rit_source_step_variable_tau(
-            crij1, ctheta, ceps2, ce3, beta_c, grav,
-            dt[c_id], cvara_rij[c_id], c_qtheta[c_id], c_theta2[c_id],
-            cvara_ep[c_id],
-            r1, qtheta1, &theta2_1, &eps1);
-        else
-          cs_turbulence_rit_source_step_frozen_tau(
-            crij1, ctheta, ceps2, beta_c, grav, dt[c_id],
-            cvara_rij[c_id], c_qtheta[c_id], c_theta2[c_id],
-            cvara_ep[c_id],
-            r1, qtheta1, &theta2_1, &eps1);
-        rhs[c_id] += crom_vol/dt[c_id] * (eps1 - cvara_ep[c_id]);
       }
     });
 
@@ -4501,13 +5159,8 @@ _solve_epsilon(int              phase_id,
    * ------------- */
 
   /* FIXME use beta ... WARNING */
-  /* source_time_stepping: for source_time_stepping != 0, the buoyancy
-   * contribution to epsilon (Ceps3/Ceps4 closure) is handled by the
-   * source-step integration in cs_turbulence_rit.cpp instead of the standard
-   * model below, to avoid double-counting. */
-  if (   cs_glob_turb_rans_model->has_buoyant_term == 1
-      && cs_glob_turb_rans_model->source_time_stepping
-         == CS_TURB_RIJ_SOURCE_TS_IMEX) {
+  /* In the source step if active */
+  if (cs_glob_turb_rans_model->has_buoyant_term == 1 && !is_source_step) {
 
     /* Extrapolation of source terms (2nd order in time) */
     if (st_prv_id > -1)
@@ -5089,8 +5742,12 @@ cs_turbulence_rij(int phase_id)
 
   /* Compute the velocity gradient */
 
-  if (f_vel->grad == nullptr)
+  if (f_vel->grad == nullptr) {
     cs_field_gradient_vector(f_vel, true, 1, gradv.data<cs_real_33_t>());
+    if (   cs_glob_turb_model->model == CS_TURB_RIJ_EPSILON_BFH
+        && cs_glob_turb_rans_model->bfh_wall_grad == 1)
+      cs_atmo_wall_gradient_correct(0, 3, gradv.data<cs_real_t>());
+  }
 
   /* Compute the production term for Rij
    * ----------------------------------- */
@@ -6501,16 +7158,19 @@ cs_turbulence_rij_mu_t(int  phase_id)
     const cs_real_t c1_ref = cs_turb_crij1;
     const cs_real_t c0_ref = (2.0 / 3.0) * (c1_ref - 1.0);
     const cs_real_t c2_ref = cs_turb_crij2;
+    const cs_real_t cmu_ref = cs_turb_cmu;
+    const bool cmu_const = (cs_glob_turb_rans_model->bfh_visct_model == 1);
 
     ctx.parallel_for(n_cells, [=] CS_F_HOST_DEVICE (cs_lnum_t c_id) {
 
       const cs_real_t beta2 = cpro_beta2[c_id];
 
       /* BFH equilibrium relation:
-       *   Cmu = (2 beta2 / C2) C0 (1 - 2 beta2) / (CR - 2 beta2)^2 */
-      const cs_real_t cmu = (beta2 * 2.0 / c2_ref)
-        * c0_ref * (1.0 - 2.0 * beta2)
-        / cs_math_pow2(c1_ref - 2.0 * beta2);
+       *   Cmu = (2 beta2 / C2) C0 (1 - 2 beta2) / (CR - 2 beta2)^2,
+       * C_mu reference value if selected or until beta2 is computed */
+      const cs_real_t cmu = (beta2 > 0. && !cmu_const) ?
+          (beta2 * 2.0 / c2_ref) * c0_ref * (1.0 - 2.0 * beta2)
+        / cs_math_pow2(c1_ref - 2.0 * beta2) : cmu_ref;
 
       cpro_cmu[c_id] = cmu;
 
@@ -8113,4 +8773,452 @@ cs_turbulence_rij_godunov_div_rij_flux(const cs_real_t  crom[],
   });
 
   ctx.wait();
+}
+
+/*----------------------------------------------------------------------------*/
+/*!
+ * \brief Algebraic equilibrium of the BFH closure with frame rotation.
+ *
+ * Same assumptions as \ref cs_turbulence_rij_bfh_equilibrium, with the
+ * Coriolis terms C_ij = -2 Omega_k (eps_ikl R_lj + eps_jkl R_li) and
+ * C_theta_i = -2 eps_ijk Omega_j u_k'theta' added to the second-moment
+ * equations. In the local shear frame (s, t, z), with dU_s/dz > 0 and
+ * equations normalized by k and P, the 6 stresses r_ij = R_ij / k and the
+ * 3 heat fluxes (for dtheta/dz = 1) are solved by Newton iterations from
+ * the non-rotating solution; beta2 = 3/4 C_2 lambda_min(r) by fixed point.
+ *
+ * \param[in]   rif  flux Richardson number (>= 0)
+ * \param[in]   w    rotation vector times k / P in the (s, t, z) frame
+ * \param[out]  st   beta2, r_s, r_t, r_z, r_sz (< 0), Pr_t
+ * \param[out]  r    r_ss, r_tt, r_zz, r_st, r_tz, r_sz
+ * \param[out]  ut   u_s'theta' / w'theta', u_t'theta' / w'theta'
+ *
+ * \return  true if a realizable solution exists
+ */
+/*----------------------------------------------------------------------------*/
+
+bool
+cs_turbulence_rij_bfh_equilibrium_rot(cs_real_t        rif,
+                                      const cs_real_t  w[3],
+                                      cs_real_t        st[6],
+                                      cs_real_t        r[6],
+                                      cs_real_t        ut[2])
+{
+  cs_real_t st0[6];
+  if (!cs_turbulence_rij_bfh_equilibrium(rif, st0))
+    return false;
+
+  const cs_real_t c_r = cs_turb_crij1;
+  const cs_real_t c_b_ref = cs_turb_crij3;
+  const cs_real_t c_t3_ref = cs_turb_c3trit;
+  const int cb_model = cs_glob_turb_rans_model->bfh_cb_model;
+  /* beta2 of cs_turbulence_rij_bfh_equilibrium (form 0) */
+  const cs_real_t beta2_iso = 0.5 * cs_turb_crij2;
+  const cs_real_t c_t1 = cs_turb_c1trit;
+
+  cs_real_t r_th = 0.5;
+  const cs_field_t *f_th = cs_thermal_model_field();
+  if (f_th != nullptr) {
+    const cs_field_t *f_tv
+      = cs_field_by_composite_name_try(f_th->name, "variance");
+    if (f_tv != nullptr)
+      r_th = f_tv->get_key_double("variance_dissipation");
+  }
+
+  const cs_real_t om = 1. - rif;
+
+  /* Unknowns: r_ss, r_tt, r_zz, r_st, r_tz, r_sz, f_s, f_t, f_z, beta g.
+     Non-rotating guess: f_z = -kappa_t = -r_sz^2 / Pr_t (N = 1),
+     f_s from the closed form, beta g = -rif / f_z. */
+  cs_real_t x[10];
+  {
+    const cs_real_t beta2 = st0[0];
+    const cs_real_t c_b
+      = (cb_model == 1) ? c_b_ref*beta2/beta2_iso : c_b_ref;
+    const cs_real_t a_t = c_t1*om - beta2 + 0.5*c_b*rif;
+    x[0] = st0[1]; x[1] = st0[2]; x[2] = st0[3];
+    x[3] = 0.; x[4] = 0.; x[5] = st0[4];
+    x[8] = -st0[4]*st0[4] / st0[5];
+    x[6] = (st0[5] + 1. - beta2) / (a_t*st0[4]) * x[8];
+    x[7] = 0.;
+    x[9] = -rif / x[8];
+  }
+
+  /* index (i, j) -> symmetric storage (s, t, z) */
+  const int sym[3][3] = {{0, 3, 5}, {3, 1, 4}, {5, 4, 2}};
+
+  /* Levi-Civita symbol */
+  auto lc = [](int i, int j, int k) -> cs_real_t {
+    return 0.5 * (i - j) * (j - k) * (k - i);
+  };
+
+  auto residual = [&](const cs_real_t y[10], cs_real_t beta2, cs_real_t res[10])
+  {
+    const cs_real_t c_b
+      = (cb_model == 1) ? c_b_ref*beta2/beta2_iso : c_b_ref;
+    const cs_real_t c_t3
+      = (cb_model == 1) ? c_t3_ref*beta2/beta2_iso : c_t3_ref;
+    cs_real_t rr[3][3], f[3];
+    for (int i = 0; i < 3; i++) {
+      f[i] = y[6+i];
+      for (int j = 0; j < 3; j++)
+        rr[i][j] = y[sym[i][j]];
+    }
+    const cs_real_t s = -1. / y[5];          /* dU_s/dz, P = 1 */
+    const cs_real_t bg = y[9];
+    const cs_real_t g_k = bg * f[2];         /* B_k / P */
+    const cs_real_t t2 = -2. * r_th * f[2] / om;  /* theta'^2, N = 1 */
+
+    /* Stresses: s s, t t, s t, t z, s z equations */
+    const int eqs[5][2] = {{0, 0}, {1, 1}, {0, 1}, {1, 2}, {0, 2}};
+    for (int e = 0; e < 5; e++) {
+      const int i = eqs[e][0], j = eqs[e][1];
+      const cs_real_t d_ij = (i == j) ? 1. : 0.;
+      const cs_real_t p_ij = -s * (rr[i][2]*(j == 0) + rr[j][2]*(i == 0));
+      const cs_real_t dd_ij = -s * (rr[i][0]*(j == 2) + rr[j][0]*(i == 2));
+      const cs_real_t g_ij = bg * ((i == 2)*f[j] + (j == 2)*f[i]);
+      cs_real_t c_ij = 0.;
+      for (int k = 0; k < 3; k++)
+        for (int l = 0; l < 3; l++) {
+          const cs_real_t e_ikl = lc(i, k, l);
+          const cs_real_t e_jkl = lc(j, k, l);
+          c_ij -= 2. * w[k] * (e_ikl*rr[l][j] + e_jkl*rr[l][i]);
+        }
+      res[e] =   p_ij + g_ij - c_r*om*(rr[i][j] - 2./3.*d_ij)
+               - 2./3.*om*d_ij - beta2*(p_ij + dd_ij - 2.*rr[i][j])
+               - c_b*(g_ij - rr[i][j]*g_k) + c_ij;
+    }
+    res[5] = rr[0][0] + rr[1][1] + rr[2][2] - 2.;
+
+    /* Heat fluxes */
+    for (int i = 0; i < 3; i++) {
+      cs_real_t c_i = 0.;
+      for (int j = 0; j < 3; j++)
+        for (int k = 0; k < 3; k++)
+          c_i -= 2. * lc(i, j, k) * w[j] * f[k];
+      cs_real_t sf = 0.;           /* 2 S_ij f_j */
+      if (i == 0) sf = s * f[2];
+      if (i == 2) sf = s * f[0];
+      res[6+i] =   -rr[i][2] - (i == 0)*s*f[2]
+                 + (i == 2)*(1. - c_t3)*bg*t2
+                 - c_t1*om*f[i] + beta2*sf + beta2*f[i]
+                 + 0.5*c_b*g_k*f[i] + c_i;
+    }
+    res[9] = g_k + rif;
+  };
+
+  cs_real_t beta2 = st0[0];
+  bool converged = false;
+
+  for (int outer = 0; outer < 200 && !converged; outer++) {
+
+    /* Newton with finite-difference Jacobian */
+    for (int it = 0; it < 50; it++) {
+      cs_real_t f0[10], jac[10][11];
+      residual(x, beta2, f0);
+      cs_real_t nrm = 0.;
+      for (int i = 0; i < 10; i++)
+        nrm = cs::max(nrm, cs::abs(f0[i]));
+      if (nrm < 1.e-13)
+        break;
+      for (int j = 0; j < 10; j++) {
+        cs_real_t xp[10], fp[10];
+        for (int i = 0; i < 10; i++)
+          xp[i] = x[i];
+        const cs_real_t h = 1.e-7 * cs::max(cs::abs(x[j]), 1.e-3);
+        xp[j] += h;
+        residual(xp, beta2, fp);
+        for (int i = 0; i < 10; i++)
+          jac[i][j] = (fp[i] - f0[i]) / h;
+      }
+      for (int i = 0; i < 10; i++)
+        jac[i][10] = -f0[i];
+      /* Gaussian elimination with partial pivoting */
+      for (int c = 0; c < 10; c++) {
+        int p = c;
+        for (int i = c+1; i < 10; i++)
+          if (cs::abs(jac[i][c]) > cs::abs(jac[p][c]))
+            p = i;
+        if (cs::abs(jac[p][c]) < 1.e-30)
+          return false;
+        if (p != c)
+          for (int j = 0; j < 11; j++) {
+            const cs_real_t tmp = jac[c][j];
+            jac[c][j] = jac[p][j];
+            jac[p][j] = tmp;
+          }
+        for (int i = c+1; i < 10; i++) {
+          const cs_real_t fac = jac[i][c] / jac[c][c];
+          for (int j = c; j < 11; j++)
+            jac[i][j] -= fac * jac[c][j];
+        }
+      }
+      cs_real_t dx[10];
+      for (int i = 9; i >= 0; i--) {
+        cs_real_t sum = jac[i][10];
+        for (int j = i+1; j < 10; j++)
+          sum -= jac[i][j] * dx[j];
+        dx[i] = sum / jac[i][i];
+      }
+      for (int i = 0; i < 10; i++)
+        x[i] += dx[i];
+    }
+
+    const cs_real_t rm[6] = {x[0], x[1], x[2], x[3], x[4], x[5]};
+    cs_real_t eig[3];
+    _sym_33_eigen(rm, eig);
+    const cs_real_t lambda_m = cs::min(eig[0], cs::min(eig[1], eig[2]));
+    const cs_real_t beta2_n = 0.75 * cs_turb_crij2 * lambda_m;
+    if (cs::abs(beta2_n - beta2) < 1.e-12)
+      converged = true;
+    else
+      beta2 = 0.5*(beta2 + beta2_n);
+  }
+
+  if (!converged || !(x[5] < 0.) || !(x[8] < 0.) || !(x[2] > 0.))
+    return false;
+
+  for (int i = 0; i < 6; i++)
+    r[i] = x[i];
+  ut[0] = x[6] / x[8];
+  ut[1] = x[7] / x[8];
+
+  st[0] = beta2;
+  st[1] = x[0];
+  st[2] = x[1];
+  st[3] = x[2];
+  st[4] = x[5];
+  st[5] = x[5]*x[5] / (-x[8]);   /* Pr_t = (r_sz^2 / s') / (-f_z), N = 1 */
+
+  return true;
+}
+
+/*----------------------------------------------------------------------------*/
+/*!
+ * \brief Set the stable Monin-Obukhov universal functions consistent with
+ *        the BFH closure, or the LRR closure with a SGDH heat flux for the
+ *        other Rij models (CS_ATMO_UNIV_FN_USER).
+ *
+ * phi_h = Pr_t(Ri_f) phi_m, with Pr_t and phi_k = k / u*^2 = -1 / r_sz from
+ * \ref cs_turbulence_rij_bfh_equilibrium or
+ * \ref cs_turbulence_rij_lrr_equilibrium, and the critical flux Richardson
+ * number Ri_f_cr = (C_e2 - C_e1) / (C_e2 - C_e3) of the epsilon equation
+ * (C_e3 = 0 unless dissip_buo_mdl = 1). phi_m is given by:
+ * - mode 0: phi_m = 1 + zeta / Ri_f_cr (exact z-less asymptote);
+ * - mode 1: the stationary epsilon equation with Shir diffusion coupled to
+ *   the algebraic state (Balvet et al.), in e = (1 - Ri_f) / Ri_f:
+ *     d/dzeta [ (C_mu / sigma_eps) phi_k^2 d(ln e)/dzeta ]
+ *       + e^2 / (kappa^2 phi_k) [ (C_e1 - C_e3 Ri_f) / (1 - Ri_f) - C_e2 ]
+ *       = 0,
+ *   with e = 1 / zeta_min at the bottom and no flux at the top, solved by
+ *   Newton iterations on a geometric grid; phi_m = zeta (1 + e).
+ * The turbulence constants (C_e1, C_e2, C_mu, sigma_eps of epsilon, BFH
+ * constants) must be set before the call.
+ *
+ * \param[in]  mode      0: linear, 1: Balvet et al.
+ * \param[in]  n         number of points (cells) in zeta
+ * \param[in]  zeta_min  lower bound in zeta (neutral limit)
+ * \param[in]  zeta_max  upper bound in zeta (z-less limit)
+ */
+/*----------------------------------------------------------------------------*/
+
+void
+cs_turbulence_rij_bfh_set_univ_fn(int        mode,
+                                  int        n,
+                                  cs_real_t  zeta_min,
+                                  cs_real_t  zeta_max)
+{
+  const cs_real_t ce1 = cs_turb_ce1, ce2 = cs_turb_ce2;
+  const cs_real_t ce3_s
+    = (cs_glob_turb_rans_model->dissip_buo_mdl == 1) ? cs_turb_ce3 : 0.;
+  const cs_real_t kappa = cs_turb_xkappa;
+  const cs_real_t rif_cr = (ce2 - ce1) / (ce2 - ce3_s);
+  const bool is_bfh = (cs_glob_turb_model->model == CS_TURB_RIJ_EPSILON_BFH);
+
+  /* Table of the algebraic state on [0, Ri_f_cr]: phi_k, Pr_t */
+  const int n_t = 2001;
+  cs_real_t *t_phik, *t_prt;
+  CS_MALLOC(t_phik, n_t, cs_real_t);
+  CS_MALLOC(t_prt, n_t, cs_real_t);
+  for (int i = 0; i < n_t; i++) {
+    cs_real_t st[6];
+    const cs_real_t rif = rif_cr * i / (n_t - 1);
+    const bool ok = (is_bfh) ?
+      cs_turbulence_rij_bfh_equilibrium(rif, st) :
+      cs_turbulence_rij_lrr_equilibrium(rif, st);
+    if (!ok)
+      bft_error(__FILE__, __LINE__, 0,
+                _("%s algebraic state: no solution for Ri_f = %g\n"
+                  "(Ri_f_cr = %g from the epsilon constants)."),
+                (is_bfh) ? "BFH" : "LRR", rif, rif_cr);
+    t_phik[i] = -1. / st[4];
+    t_prt[i] = st[5];
+  }
+  auto state = [&](cs_real_t rif, cs_real_t *phik, cs_real_t *prt) {
+    const cs_real_t x = cs::min(cs::max(rif, 0.), rif_cr) / rif_cr * (n_t - 1);
+    const int i = cs::min(static_cast<int>(x), n_t - 2);
+    const cs_real_t f = x - i;
+    *phik = t_phik[i] + f*(t_phik[i+1] - t_phik[i]);
+    *prt = t_prt[i] + f*(t_prt[i+1] - t_prt[i]);
+  };
+
+  cs_real_t *zf, *zc, *u;
+  CS_MALLOC(zf, n+1, cs_real_t);
+  CS_MALLOC(zc, n, cs_real_t);
+  CS_MALLOC(u, n, cs_real_t);
+
+  const cs_real_t lr = log(zeta_max / zeta_min);
+  for (int j = 0; j <= n; j++)
+    zf[j] = zeta_min * exp(lr * j / n);
+  for (int i = 0; i < n; i++)
+    zc[i] = sqrt(zf[i] * zf[i+1]);
+
+  /* u = ln e, e = phi_m / zeta - 1; linear guess */
+  const cs_real_t u_min = log((1. - rif_cr) / rif_cr) + 1.e-10;
+  for (int i = 0; i < n; i++)
+    u[i] = cs::max(log(1. / zc[i] + 1. / rif_cr - 1.), u_min);
+
+  int it = 0;
+  cs_real_t du_max = 0.;
+
+  if (mode == 1) {
+
+    const cs_real_t sig_e = CS_F_(eps)->get_key_double("turbulent_schmidt");
+    const cs_real_t cmu_ov_sig = cs_turb_cmu / sig_e;
+    const cs_real_t u_b = log(1. / zeta_min);
+
+    cs_real_t *du, *res, *res_p, *a, *s, *jl, *jd, *ju;
+    CS_MALLOC(du, n, cs_real_t);
+    CS_MALLOC(res, n, cs_real_t);
+    CS_MALLOC(res_p, n, cs_real_t);
+    CS_MALLOC(a, n, cs_real_t);
+    CS_MALLOC(s, n, cs_real_t);
+    CS_MALLOC(jl, n, cs_real_t);
+    CS_MALLOC(jd, n, cs_real_t);
+    CS_MALLOC(ju, n, cs_real_t);
+
+    auto terms = [&](cs_real_t uu, cs_real_t *diff, cs_real_t *src) {
+      const cs_real_t e = exp(uu);
+      const cs_real_t rif = 1. / (1. + e);
+      cs_real_t phik, prt;
+      state(rif, &phik, &prt);
+      const cs_real_t g = (ce1 - ce3_s * rif) / (1. - rif) - ce2;
+      *diff = cmu_ov_sig * phik * phik;
+      *src = e * e * g / (kappa * kappa * phik);
+    };
+
+    auto residual = [&](const cs_real_t uu[], cs_real_t r[]) {
+      for (int i = 0; i < n; i++)
+        terms(uu[i], a + i, s + i);
+      cs_real_t a_b, s_b;
+      terms(u_b, &a_b, &s_b);
+      for (int i = 0; i < n; i++) {
+        const cs_real_t f_m = (i == 0) ?
+            0.5*(a_b + a[0]) * (uu[0] - u_b) / (zc[0] - zf[0])
+          : 0.5*(a[i-1] + a[i]) * (uu[i] - uu[i-1]) / (zc[i] - zc[i-1]);
+        const cs_real_t f_p = (i == n-1) ?
+          0. : 0.5*(a[i] + a[i+1]) * (uu[i+1] - uu[i]) / (zc[i+1] - zc[i]);
+        r[i] = f_p - f_m + s[i] * (zf[i+1] - zf[i]);
+      }
+    };
+
+    residual(u, res);
+    for (it = 0; it < 200; it++) {
+
+      /* Tridiagonal Jacobian, three colors of perturbation */
+      const cs_real_t h = 1.e-7;
+      for (int color = 0; color < 3; color++) {
+        for (int i = color; i < n; i += 3)
+          u[i] += h;
+        residual(u, res_p);
+        for (int i = color; i < n; i += 3) {
+          u[i] -= h;
+          jd[i] = (res_p[i] - res[i]) / h;
+          if (i > 0)
+            ju[i-1] = (res_p[i-1] - res[i-1]) / h;
+          if (i < n-1)
+            jl[i+1] = (res_p[i+1] - res[i+1]) / h;
+        }
+      }
+
+      /* Thomas algorithm */
+      for (int i = 0; i < n; i++)
+        du[i] = -res[i];
+      for (int i = 1; i < n; i++) {
+        const cs_real_t m = jl[i] / jd[i-1];
+        jd[i] -= m * ju[i-1];
+        du[i] -= m * du[i-1];
+      }
+      du[n-1] /= jd[n-1];
+      for (int i = n-2; i >= 0; i--)
+        du[i] = (du[i] - ju[i] * du[i+1]) / jd[i];
+
+      /* Damped update with Ri_f <= Ri_f_cr */
+      cs_real_t r0 = 0.;
+      for (int i = 0; i < n; i++)
+        r0 = cs::max(r0, cs::abs(res[i]));
+      cs_real_t lambda = 1.;
+      for (int ls = 0; ls < 20; ls++) {
+        for (int i = 0; i < n; i++)
+          res_p[i] = cs::max(u[i] + lambda * du[i], u_min);
+        residual(res_p, jl);
+        cs_real_t r1 = 0.;
+        for (int i = 0; i < n; i++)
+          r1 = cs::max(r1, cs::abs(jl[i]));
+        if (r1 < r0 || ls == 19)
+          break;
+        lambda *= 0.5;
+      }
+      du_max = 0.;
+      for (int i = 0; i < n; i++) {
+        du_max = cs::max(du_max, cs::abs(res_p[i] - u[i]));
+        u[i] = res_p[i];
+      }
+      residual(u, res);
+      if (du_max < 1.e-11)
+        break;
+    }
+
+    CS_FREE(du);
+    CS_FREE(res);
+    CS_FREE(res_p);
+    CS_FREE(a);
+    CS_FREE(s);
+    CS_FREE(jl);
+    CS_FREE(jd);
+    CS_FREE(ju);
+  }
+
+  /* Register phi_m = zeta (1 + e), phi_h = Pr_t phi_m */
+  cs_real_t *phim_t, *phih_t;
+  CS_MALLOC(phim_t, n, cs_real_t);
+  CS_MALLOC(phih_t, n, cs_real_t);
+  for (int i = 0; i < n; i++) {
+    const cs_real_t e = exp(u[i]);
+    cs_real_t phik, prt;
+    state(1. / (1. + e), &phik, &prt);
+    phim_t[i] = zc[i] * (1. + e);
+    phih_t[i] = prt * phim_t[i];
+  }
+  cs_atmo_set_univ_fn_user(n, zc, phim_t, phih_t);
+  cs_atmo_option_t *aopt = cs_glob_atmo_option;
+  aopt->meteo_phim_s = CS_ATMO_UNIV_FN_USER;
+  aopt->meteo_phih_s = CS_ATMO_UNIV_FN_USER;
+
+  bft_printf(_("%s stable universal functions (%s): Ri_f_cr = %g,"
+               " %d points, zeta in [%g, %g]"),
+             (is_bfh) ? "BFH" : "LRR",
+             (mode == 1) ? "Balvet et al." : "1 + zeta / Ri_f_cr",
+             rif_cr, n, zeta_min, zeta_max);
+  if (mode == 1)
+    bft_printf(_(", %d Newton iterations, max |d ln e| = %e"), it, du_max);
+  bft_printf("\n");
+
+  CS_FREE(phim_t);
+  CS_FREE(phih_t);
+  CS_FREE(zf);
+  CS_FREE(zc);
+  CS_FREE(u);
+  CS_FREE(t_phik);
+  CS_FREE(t_prt);
 }

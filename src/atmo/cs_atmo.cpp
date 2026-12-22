@@ -62,6 +62,8 @@
 #include "base/cs_field.h"
 #include "base/cs_field_default.h"
 #include "base/cs_field_pointer.h"
+#include "alge/cs_gradient.h"
+#include "base/cs_field_operator.h"
 #include "base/cs_halo.h"
 #include "base/cs_log.h"
 #include "base/cs_math.h"
@@ -149,6 +151,10 @@ typedef struct {
 
 static _univ_fn_table_t _univ_fn_user_m = {0, nullptr, nullptr, nullptr, 1.};
 static _univ_fn_table_t _univ_fn_user_h = {0, nullptr, nullptr, nullptr, 1.};
+
+/* Monin-Obukhov near-wall gradient ratios (momentum, heat) and normals */
+static cs_real_t   *_wall_grad_r = nullptr;
+static cs_real_3_t *_wall_grad_n = nullptr;
 
 /* global atmo constants structure */
 static cs_atmo_constants_t _atmo_constants = {
@@ -1453,6 +1459,197 @@ cs_atmo_set_univ_fn_user(int              n,
     _univ_fn_table_set(&_univ_fn_user_m, n, zeta, phim);
   if (phih != nullptr)
     _univ_fn_table_set(&_univ_fn_user_h, n, zeta, phih);
+}
+
+/*----------------------------------------------------------------------------*/
+/*!
+ * \brief Rescale the wall-normal component of a cell gradient so that it
+ *        matches the Monin-Obukhov profile at the discrete level.
+ *
+ * For a cell at wall distance y, the ratio
+ *   r = (phi(y + z0) / (y + z0)) / (G[psi] . n)
+ * compares the exact derivative of the Monin-Obukhov profile psi with its
+ * discrete gradient G (same operator as the velocity), n being the wall
+ * normal. Cells adjacent to a wall are left unchanged, their gradient
+ * being set by the wall function. The ratios are computed once.
+ *
+ * \param[in]       kind  0: momentum (psi_m), 1: heat (psi_h)
+ * \param[in]       dim   number of field components
+ * \param[in, out]  grad  cell gradient (size: n_cells_ext * dim * 3)
+ */
+/*----------------------------------------------------------------------------*/
+
+void
+cs_atmo_wall_gradient_correct(int        kind,
+                              int        dim,
+                              cs_real_t  grad[])
+{
+  const cs_mesh_t *m = cs_glob_mesh;
+  const cs_mesh_quantities_t *mq = cs_glob_mesh_quantities;
+  const cs_lnum_t n_cells = m->n_cells;
+  const cs_lnum_t n_cells_ext = m->n_cells_with_ghosts;
+  const cs_lnum_t n_b_faces = m->n_b_faces;
+  const cs_lnum_t *b_face_cells = m->b_face_cells;
+  const cs_real_3_t *cell_cen = mq->cell_cen;
+  const cs_real_3_t *b_face_cog = mq->b_face_cog;
+
+  if (_wall_grad_r == nullptr) {
+
+    CS_MALLOC(_wall_grad_r, 2*n_cells, cs_real_t);
+    CS_MALLOC(_wall_grad_n, n_cells, cs_real_3_t);
+    cs_arrays_set_value<cs_real_t, 1>(2*n_cells, 1., _wall_grad_r);
+
+    cs_field_t *f_y = cs_field_by_name_try("wall_distance");
+    const int *bc_type = cs_glob_bc_type;
+
+    /* Roughness: mean over wall faces */
+    cs_real_t z0_s[2] = {0., 0.};
+    const cs_field_t *f_rough = cs_field_by_name_try("boundary_roughness");
+    for (cs_lnum_t f_id = 0; f_id < n_b_faces; f_id++) {
+      if (bc_type[f_id] == CS_ROUGHWALL && f_rough != nullptr) {
+        z0_s[0] += f_rough->val[f_id];
+        z0_s[1] += 1.;
+      }
+    }
+    cs_parall_sum(2, CS_REAL_TYPE, z0_s);
+    const cs_real_t z0 = (z0_s[1] > 0.) ?
+      z0_s[0] / z0_s[1] : _atmo_option.meteo_z0;
+
+    if (f_y == nullptr || z0 <= 0.) {
+      cs_arrays_set_value<cs_real_t, 1>(3*n_cells, 0.,
+                                        (cs_real_t *)_wall_grad_n);
+      bft_printf(_("Monin-Obukhov wall gradients: no wall distance or "
+                   "roughness, not applied\n"));
+    }
+    else {
+      const cs_real_t dlmo = _atmo_option.meteo_dlmo;
+      const cs_field_t *f_th = cs_thermal_model_field();
+      const cs_real_t prt = (f_th != nullptr) ?
+        f_th->get_key_double("turbulent_schmidt") : 1.;
+      const cs_real_t *y = f_y->val;
+
+      cs_real_3_t *grad_y, *grad_psi;
+      CS_MALLOC(grad_y, n_cells_ext, cs_real_3_t);
+      CS_MALLOC(grad_psi, n_cells_ext, cs_real_3_t);
+      cs_field_gradient_scalar(f_y, false, 1, grad_y);
+      for (cs_lnum_t c_id = 0; c_id < n_cells; c_id++) {
+        const cs_real_t nrm = cs_math_3_norm(grad_y[c_id]);
+        for (int i = 0; i < 3; i++)
+          _wall_grad_n[c_id][i] = (nrm > 0.) ? grad_y[c_id][i] / nrm : 0.;
+      }
+
+      bool *is_wall_cell;
+      CS_MALLOC(is_wall_cell, n_cells, bool);
+      for (cs_lnum_t c_id = 0; c_id < n_cells; c_id++)
+        is_wall_cell[c_id] = false;
+      for (cs_lnum_t f_id = 0; f_id < n_b_faces; f_id++)
+        if (bc_type[f_id] == CS_ROUGHWALL || bc_type[f_id] == CS_SMOOTHWALL)
+          is_wall_cell[b_face_cells[f_id]] = true;
+
+      cs_halo_type_t halo_type = CS_HALO_STANDARD;
+      cs_gradient_type_t gradient_type = CS_GRADIENT_GREEN_ITER;
+      const cs_equation_param_t *eqp_u
+        = cs_field_get_equation_param_const(CS_F_(vel));
+      cs_gradient_type_by_imrgra(eqp_u->imrgra, &gradient_type, &halo_type);
+
+      cs_real_t *psi;
+      CS_MALLOC(psi, n_cells_ext, cs_real_t);
+      cs_field_bc_coeffs_t bc_psi;
+      cs_field_bc_coeffs_init(&bc_psi);
+      CS_MALLOC(bc_psi.a, n_b_faces, cs_real_t);
+      CS_MALLOC(bc_psi.b, n_b_faces, cs_real_t);
+      CS_MALLOC(bc_psi.af, n_b_faces, cs_real_t);
+      CS_MALLOC(bc_psi.bf, n_b_faces, cs_real_t);
+      CS_MALLOC(bc_psi.val_f, n_b_faces, cs_real_t);
+      CS_MALLOC(bc_psi.flux_diff, n_b_faces, cs_real_t);
+
+      for (int k = 0; k < 2; k++) {
+
+        auto psi_f = [&](cs_real_t z) {
+          return (k == 0) ? cs_mo_psim(z, z0, dlmo)
+                          : cs_mo_psih(z, z0, dlmo, prt);
+        };
+
+        for (cs_lnum_t c_id = 0; c_id < n_cells; c_id++)
+          psi[c_id] = psi_f(y[c_id] + z0);
+        if (m->halo != nullptr)
+          cs_halo_sync_var(m->halo, halo_type, psi);
+
+        /* Dirichlet on all faces with the profile value */
+        for (cs_lnum_t f_id = 0; f_id < n_b_faces; f_id++) {
+          const cs_lnum_t c_id = b_face_cells[f_id];
+          cs_real_t y_f = 0.;
+          if (bc_type[f_id] != CS_ROUGHWALL && bc_type[f_id] != CS_SMOOTHWALL) {
+            const cs_real_t d[3] = {b_face_cog[f_id][0] - cell_cen[c_id][0],
+                                    b_face_cog[f_id][1] - cell_cen[c_id][1],
+                                    b_face_cog[f_id][2] - cell_cen[c_id][2]};
+            y_f = cs::max(  y[c_id]
+                          + cs_math_3_dot_product(d, _wall_grad_n[c_id]),
+                          0.);
+          }
+          bc_psi.a[f_id] = psi_f(y_f + z0);
+          bc_psi.b[f_id] = 0.;
+          bc_psi.af[f_id] = 0.;
+          bc_psi.bf[f_id] = 0.;
+          bc_psi.val_f[f_id] = bc_psi.a[f_id];
+          bc_psi.flux_diff[f_id] = 0.;
+        }
+
+        cs_gradient_scalar("psi_mo", gradient_type, halo_type, 1,
+                           eqp_u->nswrgr, 0, 1, 0,
+                           static_cast<cs_gradient_limit_t>(eqp_u->imligr),
+                           eqp_u->epsrgr, eqp_u->climgr, nullptr,
+                           &bc_psi, psi, nullptr, nullptr, grad_psi);
+
+        cs_real_t r_min = 1., r_max = 1.;
+        for (cs_lnum_t c_id = 0; c_id < n_cells; c_id++) {
+          if (is_wall_cell[c_id])
+            continue;
+          const cs_real_t z = y[c_id] + z0;
+          const cs_real_t phi = (k == 0) ? cs_mo_phim(z, dlmo)
+                                         : cs_mo_phih(z, dlmo, prt);
+          const cs_real_t g_n = cs_math_3_dot_product(grad_psi[c_id],
+                                                      _wall_grad_n[c_id]);
+          if (g_n > 0.) {
+            const cs_real_t r = cs::min(cs::max(phi / z / g_n, 0.5), 1.5);
+            _wall_grad_r[2*c_id + k] = r;
+            r_min = cs::min(r_min, r);
+            r_max = cs::max(r_max, r);
+          }
+        }
+        cs_parall_min(1, CS_REAL_TYPE, &r_min);
+        cs_parall_max(1, CS_REAL_TYPE, &r_max);
+        bft_printf(_("Monin-Obukhov wall gradients (%s): z0 = %g, "
+                     "ratio in [%g, %g]\n"),
+                   (k == 0) ? "momentum" : "heat", z0, r_min, r_max);
+      }
+
+      CS_FREE(psi);
+      CS_FREE(bc_psi.a);
+      CS_FREE(bc_psi.b);
+      CS_FREE(bc_psi.af);
+      CS_FREE(bc_psi.bf);
+      CS_FREE(bc_psi.val_f);
+      CS_FREE(bc_psi.flux_diff);
+      CS_FREE(is_wall_cell);
+      CS_FREE(grad_y);
+      CS_FREE(grad_psi);
+    }
+  }
+
+  /* grad_n <- r grad_n for each component */
+  for (cs_lnum_t c_id = 0; c_id < n_cells; c_id++) {
+    const cs_real_t r = _wall_grad_r[2*c_id + kind];
+    if (!(cs::abs(r - 1.) > 0.))
+      continue;
+    const cs_real_t *n = _wall_grad_n[c_id];
+    for (int i = 0; i < dim; i++) {
+      cs_real_t *g = grad + 3*(dim*c_id + i);
+      const cs_real_t g_n = cs_math_3_dot_product(g, n);
+      for (int j = 0; j < 3; j++)
+        g[j] += (r - 1.) * g_n * n[j];
+    }
+  }
 }
 
 /*----------------------------------------------------------------------------*/
@@ -4860,6 +5057,8 @@ cs_atmo_finalize(void)
 {
   _univ_fn_table_free(&_univ_fn_user_m);
   _univ_fn_table_free(&_univ_fn_user_h);
+  CS_FREE(_wall_grad_r);
+  CS_FREE(_wall_grad_n);
 
   if (cs_glob_physical_model_flag[CS_ATMOSPHERIC] < 0)
     return;
