@@ -1,6 +1,9 @@
 ﻿Master (not on release branches yet)
 ------------------------------------
 
+Release 9.3.0 (unreleased)
+--------------------------
+
 ### User changes:
 
 - Add a plotting button for time tables in the GUI, thus allowing to view the
