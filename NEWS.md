@@ -136,6 +136,16 @@
 
 ### Bug fixes:
 
+- Rotating frame of reference (global rotation, `icorio = 1`): the Coriolis
+  terms of the Reynolds-stress equations were ignored by all Rij models
+  since version 5.2 (2018), as they read rotation entry 1, which no longer
+  held a copy of the global rotation (entry 0) used by the momentum
+  equation. Once present, these terms also had the wrong sign, as had the
+  absolute rotation used by the models, and the implicit part of the
+  Coriolis term of the momentum equation had the wrong sign, which made it
+  amplifying instead of damping.
+  The Coriolis term of the BFH model is now fully implicit.
+
 - Fix rarely encountered crash in matrix assembler, when some local assigned
   range sets are empty due to a small number of DoFs per MPI ranks is small.
   This probably matches an issue first reported in 2017, which was

@@ -2669,14 +2669,15 @@ _velocity_prediction(const cs_mesh_t             *m,
   if (   iappel == 1
       && (   cs_glob_physical_constants->icorio == 1
           || iturbo == CS_TURBOMACHINERY_FROZEN)) {
-    /* The theta-scheme for the Coriolis term is the same as the other terms */
+    /* The theta-scheme for the Coriolis term is the same as the other terms;
+       fimp = - d(source)/du, the explicit source being - rho Om x u */
     const cs_real_t thetap = eqp_u->theta;
 
     /* Reference frame + turbomachinery frozen rotors rotation */
     if (iturbo == CS_TURBOMACHINERY_FROZEN) {
 #     pragma omp parallel for if (n_cells > CS_THR_MIN)
       for (cs_lnum_t c_id = 0; c_id < n_cells; c_id++) {
-        const cs_real_t romvom = -crom[c_id] * cell_f_vol[c_id] * thetap;
+        const cs_real_t romvom = crom[c_id] * cell_f_vol[c_id] * thetap;
         cs_rotation_add_coriolis_t(cs_glob_rotation, 2*romvom, fimp[c_id]);
         if (irotce[c_id] > 0) {
           cs_rotation_add_coriolis_t(cs_glob_rotation + irotce[c_id],
@@ -2689,7 +2690,7 @@ _velocity_prediction(const cs_mesh_t             *m,
     else {
 #     pragma omp parallel for if (n_cells > CS_THR_MIN)
       for (cs_lnum_t c_id = 0; c_id < n_cells; c_id++) {
-        const cs_real_t romvom = -2 * crom[c_id] * cell_f_vol[c_id] * thetap;
+        const cs_real_t romvom = 2 * crom[c_id] * cell_f_vol[c_id] * thetap;
         cs_rotation_add_coriolis_t(cs_glob_rotation, romvom, fimp[c_id]);
       }
     }

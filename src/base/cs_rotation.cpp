@@ -346,9 +346,9 @@ cs_rotation_update_coords(cs_lnum_t    n_coords,
 
   double   matrix[3][4];
 
-  cs_rotation_matrix((cs_glob_rotation + 1)->omega * t_rot,
-                     (cs_glob_rotation + 1)->axis,
-                     (cs_glob_rotation + 1)->invariant,
+  cs_rotation_matrix(cs_glob_rotation->omega * t_rot,
+                     cs_glob_rotation->axis,
+                     cs_glob_rotation->invariant,
                      matrix);
 
 # pragma omp parallel for  if (n_coords > CS_THR_MIN)

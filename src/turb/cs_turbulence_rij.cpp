@@ -1371,11 +1371,12 @@ _pre_solve_lrr(const cs_field_t  *f_rij,
     cs_real_t matrot[3][3] = {0.};
     /* Rotating frame of reference => "absolute" vorticity */
     if (icorio == 1) {
-      const cs_rotation_t *r = rotation + 1;
+      /* global rotation: entry 0, as for the momentum equation */
+      const cs_rotation_t *r = rotation;
       cs_rotation_add_coriolis_t(r, 1., matrot);
       for (cs_lnum_t i = 0; i < 3; i++) {
         for (cs_lnum_t j = 0; j < 3; j++)
-          m_omij[i][j] -= matrot[i][j];
+          m_omij[i][j] += matrot[i][j];
       }
     }
 
@@ -1499,7 +1500,8 @@ _pre_solve_lrr(const cs_field_t  *f_rij,
 
     ctx.parallel_for(n_cells, [=] CS_F_HOST_DEVICE (cs_lnum_t c_id) {
 
-      int rot_id = icorio;
+      /* global rotation: entry 0, as for the momentum equation */
+      int rot_id = 0;
       if (tm_model == CS_TURBOMACHINERY_FROZEN) {
         rot_id = irotce[c_id];
         if (rot_id < 1)
@@ -1517,7 +1519,7 @@ _pre_solve_lrr(const cs_field_t  *f_rij,
 
         w2(c_id, ij) = 0.;
         for (cs_lnum_t k = 0; k < 3; k++)
-          w2(c_id, ij) -=   ccorio
+          w2(c_id, ij) +=   ccorio
                            * (  matrot[k][i] * cvara_var[c_id][t2v[k][j]]
                               + matrot[k][j] * cvara_var[c_id][t2v[k][i]]);
       }
@@ -1894,20 +1896,21 @@ _pre_solve_ssg(const cs_field_t  *f_rij,
     m_omij[2][1] = -m_omij[1][2];
     m_omij[2][2] = 0;
 
-    int rot_id = icorio;
+    /* global rotation: entry 0, as for the momentum equation */
+    int rot_id = (icorio == 1) ? 0 : -1;
     if (tm_model == CS_TURBOMACHINERY_FROZEN)
-      rot_id = irotce[c_id];
+      rot_id = (irotce[c_id] >= 1) ? irotce[c_id] : -1;
 
     /* Rotating frame of reference => "absolute" vorticity */
 
-    if (rot_id >= 1) {
+    if (rot_id >= 0) {
       const cs_rotation_t *r = rotation + rot_id;
 
       cs_rotation_coriolis_t(r, 1., matrot);
       for (cs_lnum_t i = 0; i < 3; i++) {
         for (cs_lnum_t j = i; j < 3; j++) {
           for (cs_lnum_t k = 0; k < 3; k++)
-              xprod[j][i] -= ccorio * (  matrot[k][i] * m_rij[k][j]
+              xprod[j][i] += ccorio * (  matrot[k][i] * m_rij[k][j]
                                        + matrot[k][j] * m_rij[k][i]);
         }
       }
@@ -2473,20 +2476,21 @@ _pre_solve_rij_omega(const cs_field_t  *f_rij,
     m_sij[2][1] = m_sij[1][2];
     m_sij[2][2] = gradv[c_id][2][2];
 
-    int rot_id = icorio;
+    /* global rotation: entry 0, as for the momentum equation */
+    int rot_id = (icorio == 1) ? 0 : -1;
     if (tm_model == CS_TURBOMACHINERY_FROZEN)
-      rot_id = irotce[c_id];
+      rot_id = (irotce[c_id] >= 1) ? irotce[c_id] : -1;
 
     /* Rotating frame of reference => "absolute" vorticity */
 
-    if (rot_id >= 1) {
+    if (rot_id >= 0) {
       const cs_rotation_t *r = rotation + rot_id;
 
       cs_rotation_coriolis_t(r, 1., matrot);
       for (cs_lnum_t i = 0; i < 3; i++) {
         for (cs_lnum_t j = i; j < 3; j++) {
           for (cs_lnum_t k = 0; k < 3; k++)
-            xprod[j][i] -= ccorio * (  matrot[k][i] * m_rij[k][j]
+            xprod[j][i] += ccorio * (  matrot[k][i] * m_rij[k][j]
                                      + matrot[k][j] * m_rij[k][i]);
         }
       }
@@ -2885,8 +2889,13 @@ _pre_solve_bfh(const cs_field_t  *f_rij,
     cs_real_t matrot[3][3] = {{0., 0., 0.}, {0., 0., 0.}, {0., 0., 0.}};
     cs_real_t impl_drsm[6][6];
 
-    /* Coriolis term stored as a symmetric tensor */
+    /* Coriolis term stored as a symmetric tensor, and its Jacobian
+       (implicit part, Lyapunov form M R + R M^T with M = c Om) */
     cs_real_6_t st_corio = {0., 0., 0., 0., 0., 0.};
+    cs_real_t jac_corio[6][6];
+    for (int ij = 0; ij < 6; ij++)
+      for (int kl = 0; kl < 6; kl++)
+        jac_corio[ij][kl] = 0.;
     cs_real_t m_rij[3][3];
     cs_real_t m_sij[3][3], m_omij[3][3];
 
@@ -2944,14 +2953,19 @@ _pre_solve_bfh(const cs_field_t  *f_rij,
     m_omij[2][1] = -m_omij[1][2];
     m_omij[2][2] = 0;
 
-    int rot_id = icorio;
+    /* global rotation: entry 0, as for the momentum equation */
+    int rot_id = (icorio == 1) ? 0 : -1;
     if (tm_model == CS_TURBOMACHINERY_FROZEN)
-      rot_id = irotce[c_id];
+      rot_id = (irotce[c_id] >= 1) ? irotce[c_id] : -1;
 
     /* rotating frame of reference => "absolute" vorticity */
 
-    /* Coriolis term is  2 (Om_ik Rkj + Om_jk Rki) */
-    if (rot_id >= 1) {
+    /* Coriolis term of the fluctuations, du'/dt = - c Om x u' (c = ccorio):
+       dR/dt = - c (Om R + R Om^T), Om_ik u_k = (Om x u)_i. Fully implicit,
+       increment form: explicit value at R^n in the right-hand side and
+       Jacobian c (Om E + E Om^T) in the implicit matrix, a Lyapunov form
+       M R + R M^T with M = c Om (decomposition theorem) */
+    if (rot_id >= 0) {
       const cs_rotation_t *r = rotation + rot_id;
 
       cs_rotation_coriolis_t(r, 1., matrot);
@@ -2959,8 +2973,21 @@ _pre_solve_bfh(const cs_field_t  *f_rij,
         cs_lnum_t i = iv2t[ij];
         cs_lnum_t j = jv2t[ij];
         for (cs_lnum_t k = 0; k < 3; k++)
-          st_corio[ij] += ccorio * (  matrot[i][k] * m_rij[k][j]
+          st_corio[ij] -= ccorio * (  matrot[i][k] * m_rij[k][j]
                                     + matrot[j][k] * m_rij[k][i]);
+      }
+      for (cs_lnum_t kl = 0; kl < 6; kl++) {
+        cs_real_t e[3][3] = {{0., 0., 0.}, {0., 0., 0.}, {0., 0., 0.}};
+        e[iv2t[kl]][jv2t[kl]] = 1.;
+        e[jv2t[kl]][iv2t[kl]] = 1.;
+        for (cs_lnum_t ij = 0; ij < 6; ij++) {
+          cs_lnum_t i = iv2t[ij];
+          cs_lnum_t j = jv2t[ij];
+          cs_real_t s = 0.;
+          for (cs_lnum_t k = 0; k < 3; k++)
+            s += matrot[i][k] * e[k][j] + matrot[j][k] * e[k][i];
+          jac_corio[ij][kl] = ccorio * s;
+        }
       }
     }
 
@@ -3568,6 +3595,11 @@ _pre_solve_bfh(const cs_field_t  *f_rij,
             fimp[c_id][ij][kl] +=   crom[c_id] * cell_f_vol[c_id]
                                     * impl_drsm[ij][kl];
         }
+
+        /* Coriolis term, fully implicit */
+        for (cs_lnum_t kl = 0; kl < 6; kl++)
+          fimp[c_id][ij][kl] +=   crom[c_id] * cell_f_vol[c_id]
+                                  * jac_corio[ij][kl];
       }
     } /* end of loop on ij */
 
