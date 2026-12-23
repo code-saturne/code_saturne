@@ -2110,8 +2110,6 @@ ecs_loc_pre_gmsh__lit_elements_v4(ecs_maillage_t  *maillage,
        elt_val_som_ent[ient]);
   }
 
-  ECS_FREE(*som_val_label);
-
   /* Transfert des valeurs lues dans les structures d'entités de maillage */
   /*======================================================================*/
 
@@ -2124,6 +2122,363 @@ ecs_loc_pre_gmsh__lit_elements_v4(ecs_maillage_t  *maillage,
                              NULL,
                              NULL,
                              NULL);
+}
+
+/*----------------------------------------------------------------------------
+ *  Read size_t values in ASCII mode
+ *----------------------------------------------------------------------------*/
+
+static void
+_read_size_t_values_ascii(ecs_file_t  *file,
+                          int         *line_num,
+                          size_t       n_vals,
+                          size_t      *vals)
+{
+  char line[ECS_LOC_LNG_MAX_CHAINE_GMSH];
+  size_t count = 0;
+
+  while (count < n_vals) {
+    if (ecs_file_gets_try(line, ECS_LOC_LNG_MAX_CHAINE_GMSH,
+                          file, line_num) == NULL)
+      break;
+
+    char *token = strtok(line, " \t\r\n");
+    while (token != NULL && count < n_vals) {
+      vals[count++] = (size_t)strtoull(token, NULL, 10);
+      token = strtok(NULL, " \t\r\n");
+    }
+  }
+}
+
+/*----------------------------------------------------------------------------
+ * Lecture de la table des polytopes (polygones et polyèdres)
+ *
+ * Précisions sur le format GMSH (en Anglais, en attendant la traduction
+ * complète de ce module) :
+ *
+  - Gmsh stores polygons (elementType 34) and polyhedra (elementType 35)
+    in the $Polytopes section because their number of nodes varies per element.
+      - Each block provides numPolytopesInBlock + 1 offsets (elementOffset)
+        defining the exact record boundaries, followed by the records
+        themselves.
+      - Polygons (elementType 34, entityDim 2):
+        Format: elementTag numNodes nodeTag... numTriangles [triNodeTags...]
+        - Mapped to code_saturne's boundary face polygon (`ECS_ENTMAIL_FAC`,
+          `ECS_ELT_TYP_FAC_POLY`).
+        - Vertices nodeTag[0 .. numNodes - 1] are extracted, and optional
+          sub-triangulation nodes are skipped.
+      - Polyhedra (elementType 35, entityDim 3):
+        Format: elementTag numFaces (numNodes nodeTag... for each face)
+        numTetrahedra [tetNodeTags...]
+        - Mapped to code_saturne's cell polyhedron (`ECS_ENTMAIL_CEL`,
+          `ECS_ELT_TYP_CEL_POLY`).
+        - Each face is written into elt_val_som_ent and closed by repeating
+          its first vertex (nodeTag[0]), adhering to code_saturne's
+          standard closed-envelope face loop convention.
+          Optional sub-tetrahedralization simplices are skipped.
+ *
+ *----------------------------------------------------------------------------*/
+
+static void
+ecs_loc_pre_gmsh__lit_polytopes_v4(ecs_maillage_t  *maillage,
+                                   ecs_file_t      *fic_maillage,
+                                   int              version_fmt_gmsh,
+                                   int              type_fmt_gmsh,
+                                   int             *num_ligne,
+                                   ecs_int_t        nbr_som,
+                                   int              fam_shift[ECS_N_ENTMAIL],
+                                   ecs_int_t      **som_val_label)
+{
+  char           chaine[ECS_LOC_LNG_MAX_CHAINE_GMSH];
+  int            retour;
+  unsigned long  n_ent_blocks = 0;
+  unsigned long  nbr_polytopes = 0;
+
+  size_t         cpt_elt_ent[ECS_N_ENTMAIL];
+  size_t         cpt_val_ent[ECS_N_ENTMAIL];
+  size_t         max_val_ent[ECS_N_ENTMAIL];
+  ecs_size_t    *elt_pos_som_ent[ECS_N_ENTMAIL];
+  ecs_int_t     *elt_val_som_ent[ECS_N_ENTMAIL];
+  int           *elt_val_fam_ent[ECS_N_ENTMAIL];
+
+  (void)version_fmt_gmsh;
+
+  /*xxxxxxxxxxxxxxxxxxxxxxxxxxx Instructions xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx*/
+
+  for (int ient = 0; ient < ECS_N_ENTMAIL; ient++) {
+    cpt_elt_ent[ient] = 0;
+    cpt_val_ent[ient] = 0;
+    max_val_ent[ient] = 0;
+    elt_pos_som_ent[ient] = NULL;
+    elt_val_som_ent[ient] = NULL;
+    elt_val_fam_ent[ient] = NULL;
+  }
+
+  /* Décodage de la première ligne */
+
+  if (type_fmt_gmsh == 0) {
+
+    ecs_file_gets(chaine, ECS_LOC_LNG_MAX_CHAINE_GMSH,
+                  fic_maillage, num_ligne);
+
+    retour = sscanf(chaine, "%lu %lu", &n_ent_blocks, &nbr_polytopes);
+
+    if (retour < 2)
+      ecs_error(__FILE__, __LINE__, 0,
+                _("Error decoding line %ld of file\n\"%s\" :\n"
+                  "The information on polytope counts was expected in the form "
+                  "\"numEntityBlocks numPolytopes\"."),
+                (long)(*num_ligne), ecs_file_get_name(fic_maillage));
+
+  }
+  else {
+
+    size_t buf[4];
+    ecs_file_read(buf, sizeof(size_t), 4, fic_maillage);
+
+    n_ent_blocks = buf[0];
+    nbr_polytopes = buf[1];
+
+  }
+
+  for (int ient = ECS_ENTMAIL_FAC; ient < ECS_N_ENTMAIL; ient++) {
+    ECS_MALLOC(elt_pos_som_ent[ient], nbr_polytopes + 1, ecs_size_t);
+    elt_pos_som_ent[ient][0] = 1;
+
+    size_t init_val_cap = nbr_polytopes * 16 + 1;
+    ECS_MALLOC(elt_val_som_ent[ient], init_val_cap, ecs_int_t);
+    ECS_MALLOC(elt_val_fam_ent[ient], nbr_polytopes, int);
+    max_val_ent[ient] = init_val_cap;
+  }
+
+  for (unsigned long eb = 0; eb < n_ent_blocks; eb++) {
+
+    int dim_ent = -1;
+    int tag_ent = -1;
+    int elt_type = -1;
+    unsigned long n_block_polytopes = 0;
+
+    if (type_fmt_gmsh == 0) {
+
+      ecs_file_gets(chaine, ECS_LOC_LNG_MAX_CHAINE_GMSH,
+                    fic_maillage, num_ligne);
+
+      retour = sscanf(chaine, "%d %d %d %lu",
+                      &dim_ent, &tag_ent, &elt_type, &n_block_polytopes);
+
+      if (retour != 4)
+        ecs_error(__FILE__, __LINE__, 0,
+                  _("Error decoding line %ld of file\n\"%s\" :\n"
+                    "The description of polytope block header was expected "
+                    "in the form \"entityDim entityTag elementType "
+                    "numPolytopesInBlock\"."),
+                  (long)(*num_ligne), ecs_file_get_name(fic_maillage));
+
+    }
+    else {
+
+      int buf_i[3];
+      ecs_file_read(buf_i, sizeof(int), 3, fic_maillage);
+      dim_ent = buf_i[0];
+      tag_ent = buf_i[1];
+      elt_type = buf_i[2];
+
+      size_t _n_block_polytopes;
+      ecs_file_read(&_n_block_polytopes, sizeof(size_t), 1, fic_maillage);
+      n_block_polytopes = _n_block_polytopes;
+
+    }
+
+    if (elt_type != 34 && elt_type != 35)
+      ecs_error(__FILE__, __LINE__, 0,
+                _("Error reading a Gmsh mesh file:\n"
+                  "at line %ld of file \"%s\".\n"
+                  "Type identifier <%d> for polytope block <%ld> "
+                  "is not recognized."),
+                (long)(*num_ligne), ecs_file_get_name(fic_maillage),
+                elt_type, (long)eb);
+
+    int ent_num = (elt_type == 34) ? ECS_ENTMAIL_FAC : ECS_ENTMAIL_CEL;
+
+    /* Lecture des offsets */
+
+    size_t *offsets;
+    ECS_MALLOC(offsets, n_block_polytopes + 1, size_t);
+
+    if (type_fmt_gmsh == 0)
+      _read_size_t_values_ascii(fic_maillage, num_ligne,
+                                n_block_polytopes + 1, offsets);
+    else
+      ecs_file_read(offsets, sizeof(size_t),
+                    n_block_polytopes + 1, fic_maillage);
+
+    size_t total_vals = offsets[n_block_polytopes];
+    size_t *record_data = NULL;
+
+    if (total_vals > 0) {
+      ECS_MALLOC(record_data, total_vals, size_t);
+      if (type_fmt_gmsh == 0)
+        _read_size_t_values_ascii(fic_maillage, num_ligne,
+                                  total_vals, record_data);
+      else
+        ecs_file_read(record_data, sizeof(size_t),
+                      total_vals, fic_maillage);
+    }
+
+    for (size_t p = 0; p < n_block_polytopes; p++) {
+
+      const size_t *rec = record_data + offsets[p];
+
+      if (elt_type == 34) { /* Polygone */
+
+        size_t num_nodes = rec[1];
+        const size_t *nodes = &rec[2];
+
+        if (cpt_val_ent[ent_num] + num_nodes > max_val_ent[ent_num]) {
+          max_val_ent[ent_num] = (max_val_ent[ent_num] + num_nodes) * 2;
+          ECS_REALLOC(elt_val_som_ent[ent_num],
+                      max_val_ent[ent_num], ecs_int_t);
+        }
+
+        for (size_t n = 0; n < num_nodes; n++)
+          elt_val_som_ent[ent_num][cpt_val_ent[ent_num] + n]
+            = (ecs_int_t)nodes[n];
+
+        cpt_val_ent[ent_num] += num_nodes;
+
+        elt_pos_som_ent[ent_num][cpt_elt_ent[ent_num] + 1]
+          = cpt_val_ent[ent_num] + 1;
+        elt_val_fam_ent[ent_num][cpt_elt_ent[ent_num]]
+          = tag_ent + fam_shift[ent_num];
+
+        cpt_elt_ent[ent_num]++;
+
+      }
+      else { /* Polyèdre */
+
+        size_t num_faces = rec[1];
+        size_t cur = 2;
+
+        for (size_t f = 0; f < num_faces; f++) {
+
+          size_t n_face_nodes = rec[cur++];
+          const size_t *fnodes = &rec[cur];
+          cur += n_face_nodes;
+
+          if (cpt_val_ent[ent_num] + n_face_nodes + 1 > max_val_ent[ent_num]) {
+            max_val_ent[ent_num]
+              = (max_val_ent[ent_num] + n_face_nodes + 1) * 2;
+            ECS_REALLOC(elt_val_som_ent[ent_num],
+                        max_val_ent[ent_num], ecs_int_t);
+          }
+
+          for (size_t n = 0; n < n_face_nodes; n++)
+            elt_val_som_ent[ent_num][cpt_val_ent[ent_num] + n]
+              = (ecs_int_t)fnodes[n];
+
+          /* Fermeture de la face par répétition du premier sommet */
+
+          elt_val_som_ent[ent_num][cpt_val_ent[ent_num] + n_face_nodes]
+            = (ecs_int_t)fnodes[0];
+
+          cpt_val_ent[ent_num] += n_face_nodes + 1;
+
+        }
+
+        elt_pos_som_ent[ent_num][cpt_elt_ent[ent_num] + 1]
+          = cpt_val_ent[ent_num] + 1;
+        elt_val_fam_ent[ent_num][cpt_elt_ent[ent_num]]
+          = tag_ent + fam_shift[ent_num];
+
+        cpt_elt_ent[ent_num]++;
+
+      }
+
+    }
+
+    ECS_FREE(offsets);
+    if (record_data != NULL)
+      ECS_FREE(record_data);
+
+  }
+
+  if (type_fmt_gmsh == 1) {
+    ecs_file_set_type(fic_maillage, ECS_FILE_TYPE_TEXT);
+    ecs_file_gets(chaine, 2, fic_maillage, num_ligne);
+  }
+
+  /* Ligne de fin de rubrique */
+
+  ecs_file_gets(chaine, ECS_LOC_LNG_MAX_CHAINE_GMSH,
+                fic_maillage, num_ligne);
+
+  if (strncmp(chaine, "$EndPolytopes", strlen("$EndPolytopes")) != 0)
+    ecs_error(__FILE__, __LINE__, 0,
+              _("The end of the polytopes list specification of file\n"
+                "\"%s\" is not present at the expected place.)"),
+              ecs_file_get_name(fic_maillage));
+
+  /* Mise à jour des références et transfert */
+
+  for (int ient = ECS_ENTMAIL_FAC; ient < ECS_N_ENTMAIL; ient++) {
+
+    if (cpt_elt_ent[ient] != 0) {
+
+      ECS_REALLOC(elt_pos_som_ent[ient], cpt_elt_ent[ient] + 1, ecs_size_t);
+      ECS_REALLOC(elt_val_som_ent[ient], cpt_val_ent[ient], ecs_int_t);
+      ECS_REALLOC(elt_val_fam_ent[ient], cpt_elt_ent[ient], int);
+
+      ecs_maillage_pre__label_en_indice
+        (nbr_som,
+         cpt_val_ent[ient],
+         *som_val_label,
+         elt_val_som_ent[ient]);
+
+      if (maillage->table_def[ient] == NULL) {
+
+        maillage->table_def[ient]
+          = ecs_table__cree(cpt_elt_ent[ient],
+                            ECS_PAS_NUL,
+                            elt_pos_som_ent[ient],
+                            elt_val_som_ent[ient],
+                            NULL);
+
+        maillage->elt_fam[ient] = elt_val_fam_ent[ient];
+
+      }
+      else {
+
+        ecs_table_t *table_poly
+          = ecs_table__cree(cpt_elt_ent[ient],
+                            ECS_PAS_NUL,
+                            elt_pos_som_ent[ient],
+                            elt_val_som_ent[ient],
+                            NULL);
+
+        size_t n1 = ecs_table__ret_elt_nbr(maillage->table_def[ient]);
+        size_t n2 = cpt_elt_ent[ient];
+
+        ecs_table__concatene(&maillage->table_def[ient], &table_poly, n1, n2);
+
+        ECS_REALLOC(maillage->elt_fam[ient], n1 + n2, int);
+        memcpy(maillage->elt_fam[ient] + n1,
+               elt_val_fam_ent[ient],
+               n2 * sizeof(int));
+
+        ECS_FREE(elt_val_fam_ent[ient]);
+
+      }
+
+    }
+    else {
+
+      ECS_FREE(elt_pos_som_ent[ient]);
+      ECS_FREE(elt_val_som_ent[ient]);
+      ECS_FREE(elt_val_fam_ent[ient]);
+
+    }
+
+  }
 }
 
 /*============================================================================
@@ -2146,6 +2501,7 @@ ecs_pre_gmsh__lit_maillage(const char  *nom_fic_maillage,
   int           type_fmt_gmsh;
   ecs_int_t    *som_val_label;
   bool          bool_elements = false;
+  bool          bool_polytopes = false;
   bool          bool_noeuds = false;
 
   int           n_phys_names = 0;
@@ -2298,6 +2654,21 @@ ecs_pre_gmsh__lit_maillage(const char  *nom_fic_maillage,
       bool_elements = true;
 
     }
+
+    else if (strncmp(chaine, "$Polytopes", strlen("$Polytopes")) == 0) {
+
+      ecs_loc_pre_gmsh__lit_polytopes_v4(maillage,
+                                         fic_maillage,
+                                         version_fmt_gmsh,
+                                         type_fmt_gmsh,
+                                         &num_ligne,
+                                         maillage->n_vertices,
+                                         fam_shift,
+                                         &som_val_label);
+
+      bool_polytopes = true;
+
+    }
   }
 
   if (ecs_file_eof(fic_maillage) == 0)
@@ -2317,7 +2688,7 @@ ecs_pre_gmsh__lit_maillage(const char  *nom_fic_maillage,
                 "The points definition was not found."),
               (long)num_ligne, ecs_file_get_name(fic_maillage));
 
-  if (bool_elements == false)
+  if (bool_elements == false && bool_polytopes == false)
     ecs_error(__FILE__, __LINE__, 0,
               _("Error reading a Gmsh mesh file:\n"
                 "at line %ld of file \"%s\".\n"
@@ -2342,6 +2713,9 @@ ecs_pre_gmsh__lit_maillage(const char  *nom_fic_maillage,
   ECS_FREE(phys_name);
   for (int d = 0; d < 4; d++)
     ECS_FREE(phys_name_id[d]);
+
+  if (som_val_label != NULL)
+    ECS_FREE(som_val_label);
 
   /* Retour */
   /*========*/

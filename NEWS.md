@@ -3,9 +3,12 @@
 
 ### User changes:
 
-- GMSH reader: when physical entity names are specified, do not add
-  coincident automatic group names unless the `--all-auto_groups`
-  backwards compatibility command-line option is used.
+- GMSH reader:
+  - When physical entity names are specified, do not add
+    coincident automatic group names unless the `--all-auto_groups`
+    backwards compatibility command-line option is used.
+  - Add handling of polygons and polyhedra
+    (based on documentation, pending availability of actual testing data).
 
 Release 9.3.0 (unreleased)
 --------------------------
