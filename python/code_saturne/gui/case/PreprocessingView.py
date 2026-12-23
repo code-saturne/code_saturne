@@ -500,6 +500,20 @@ class StandardItemModelPrepro(QStandardItemModel):
 _PIPELINE_MIME = "application/x-code-saturne-prepro-op"
 
 
+def _opIcon(op_type):
+    """
+    Return the icon of a preprocessing operation type, or an empty icon.
+    """
+    icon = QIcon()
+    if op_type:
+        name = 'prepro-' + str(op_type).replace('_', '-')
+        for size in (22, 32):
+            path = ':/data/icons/%dx%d/%s.png' % (size, size, name)
+            if QFile.exists(path):
+                icon.addFile(path, QSize(size, size))
+    return icon
+
+
 def _blendColor(c1, c2, t):
     """
     Return the color c1 * (1 - t) + c2 * t.
@@ -522,7 +536,8 @@ class PipelineBlock(QWidget):
         doubleClicked = pyqtSignal(int)
         contextMenuRequested = pyqtSignal(int, QPoint)
 
-    def __init__(self, parent, row, title, name, details="", terminal=False):
+    def __init__(self, parent, row, title, name, details="", terminal=False,
+                 icon=None):
         QWidget.__init__(self, parent)
         self.row = row
         self.terminal = terminal
@@ -533,16 +548,25 @@ class PipelineBlock(QWidget):
         layout.setContentsMargins(10, 8, 10, 8)
         layout.setSpacing(2)
 
+        title_layout = QHBoxLayout()
+        title_layout.setContentsMargins(0, 0, 0, 0)
+        title_layout.setSpacing(6)
+        self.labelIcon = QLabel(self)
+        self.labelIcon.setFixedSize(22, 22)
+        title_layout.addWidget(self.labelIcon)
         self.labelTitle = QLabel(self)
+        title_layout.addWidget(self.labelTitle, 1)
+
         self.labelName = QLabel(self)
         font = self.labelName.font()
         font.setBold(True)
         self.labelName.setFont(font)
         self.labelDetails = QLabel(self)
-        layout.addWidget(self.labelTitle)
+        layout.addLayout(title_layout)
         layout.addWidget(self.labelName)
         layout.addWidget(self.labelDetails)
         self.setTexts(title, name, details)
+        self.setIcon(icon)
 
         self.setFixedWidth(150)
         if not terminal:
@@ -553,6 +577,14 @@ class PipelineBlock(QWidget):
         self.labelTitle.setText(title)
         self.labelName.setText(name)
         self.labelDetails.setText(details)
+
+
+    def setIcon(self, icon):
+        if icon is None or icon.isNull():
+            self.labelIcon.hide()
+        else:
+            self.labelIcon.setPixmap(icon.pixmap(22, 22))
+            self.labelIcon.show()
 
 
     def setSelected(self, selected):
@@ -782,7 +814,7 @@ class PreproPipelineView(QWidget):
         menu = QMenu(self)
         op_descr = self.view.op_descr
         for k in op_descr:
-            menu.addAction(str(op_descr[k]),
+            menu.addAction(_opIcon(k), str(op_descr[k]),
                            lambda key=k, pos=position: self.view.insertOp(pos, key))
         return menu
 
@@ -811,6 +843,7 @@ class PreproPipelineView(QWidget):
         if self.scrollArea.widget() is not None and len(ops) == len(self.blocks):
             for block, op in zip(self.blocks, ops):
                 block.setTexts(*self._blockTexts(op))
+                block.setIcon(_opIcon(op.get('op_type')))
                 block.setToolTip(self._blockToolTip(op))
         else:
             self._rebuild(ops)
@@ -831,7 +864,8 @@ class PreproPipelineView(QWidget):
         for i, op in enumerate(ops):
             hbox.addWidget(PipelineLink(container, self._insertMenu(i),
                                         self.tr("Insert an operation here")))
-            block = PipelineBlock(container, i, *self._blockTexts(op))
+            block = PipelineBlock(container, i, *self._blockTexts(op),
+                                  icon=_opIcon(op.get('op_type')))
             block.setToolTip(self._blockToolTip(op))
             block.clicked.connect(self.slotBlockClicked)
             block.doubleClicked.connect(self.view.editOpName)

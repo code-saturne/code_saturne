@@ -15,5 +15,25 @@
     <file>../../data/icons/32x32/go-next.png</file>
     <file>../../data/icons/32x32/go-previous.png</file>
     <file>../../data/icons/welcome.png</file>
+    <file>../../data/icons/22x22/prepro-face-joining.png</file>
+    <file>../../data/icons/32x32/prepro-face-joining.png</file>
+    <file>../../data/icons/22x22/prepro-periodicity.png</file>
+    <file>../../data/icons/32x32/prepro-periodicity.png</file>
+    <file>../../data/icons/22x22/prepro-extrude.png</file>
+    <file>../../data/icons/32x32/prepro-extrude.png</file>
+    <file>../../data/icons/22x22/prepro-boundary-insert.png</file>
+    <file>../../data/icons/32x32/prepro-boundary-insert.png</file>
+    <file>../../data/icons/22x22/prepro-boundary-layer.png</file>
+    <file>../../data/icons/32x32/prepro-boundary-layer.png</file>
+    <file>../../data/icons/22x22/prepro-smoothe.png</file>
+    <file>../../data/icons/32x32/prepro-smoothe.png</file>
+    <file>../../data/icons/22x22/prepro-subdivide-warped.png</file>
+    <file>../../data/icons/32x32/prepro-subdivide-warped.png</file>
+    <file>../../data/icons/22x22/prepro-remove-cells.png</file>
+    <file>../../data/icons/32x32/prepro-remove-cells.png</file>
+    <file>../../data/icons/22x22/prepro-refine.png</file>
+    <file>../../data/icons/32x32/prepro-refine.png</file>
+    <file>../../data/icons/22x22/prepro-user-defined.png</file>
+    <file>../../data/icons/32x32/prepro-user-defined.png</file>
   </qresource>
 </RCC>
