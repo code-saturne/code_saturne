@@ -548,27 +548,36 @@ class PipelineBlock(QWidget):
         layout.setContentsMargins(10, 8, 10, 8)
         layout.setSpacing(2)
 
-        title_layout = QHBoxLayout()
-        title_layout.setContentsMargins(0, 0, 0, 0)
-        title_layout.setSpacing(6)
         self.labelIcon = QLabel(self)
         self.labelIcon.setFixedSize(22, 22)
-        title_layout.addWidget(self.labelIcon)
         self.labelTitle = QLabel(self)
-        title_layout.addWidget(self.labelTitle, 1)
-
         self.labelName = QLabel(self)
         font = self.labelName.font()
         font.setBold(True)
         self.labelName.setFont(font)
         self.labelDetails = QLabel(self)
-        layout.addLayout(title_layout)
-        layout.addWidget(self.labelName)
-        layout.addWidget(self.labelDetails)
+
+        if terminal:
+            # Input and output: title above the name
+            self.labelIcon.hide()
+            layout.addWidget(self.labelTitle)
+            layout.addWidget(self.labelName)
+            self.setFixedWidth(150)
+        else:
+            # Operation: icon and name; type and levels in the tooltip
+            name_layout = QHBoxLayout()
+            name_layout.setContentsMargins(0, 0, 0, 0)
+            name_layout.setSpacing(6)
+            name_layout.addWidget(self.labelIcon)
+            name_layout.addWidget(self.labelName, 1)
+            layout.addLayout(name_layout)
+            self.labelTitle.hide()
+            self.setFixedWidth(140)
+        self.labelDetails.hide()
+
         self.setTexts(title, name, details)
         self.setIcon(icon)
 
-        self.setFixedWidth(150)
         if not terminal:
             self.setCursor(Qt.CursorShape.PointingHandCursor)
 
@@ -580,6 +589,8 @@ class PipelineBlock(QWidget):
 
 
     def setIcon(self, icon):
+        if self.terminal:
+            return
         if icon is None or icon.isNull():
             self.labelIcon.hide()
         else:
@@ -828,7 +839,10 @@ class PreproPipelineView(QWidget):
 
 
     def _blockToolTip(self, op):
-        tip = self.tr("Source: %s") % (op.get('source') or 'input')
+        title = self._blockTexts(op)[0]
+        tip = title + "\n" + self.tr("Source: %s") % (op.get('source') or 'input')
+        tip += "\n" + self.tr("Verbosity %s, visualization %s") \
+            % (op.get('verbosity', ''), op.get('visualization', ''))
         if op.get('notes'):
             tip += "\n" + str(op.get('notes'))
         return tip
@@ -1023,7 +1037,10 @@ class PreprocessingView(QWidget, Ui_PreprocessingForm):
         self._updating_view = False
 
         self.pipelineView = PreproPipelineView(self.widgetPipeline, self)
-        self.widgetPipeline.layout().addWidget(self.pipelineView)
+        self.widgetPipeline.layout().insertWidget(0, self.pipelineView)
+        status = self.pipelineView.labelStatus
+        self.pipelineView.layout().removeWidget(status)
+        self.horizontalLayoutOpButtons.insertWidget(0, status, 1)
 
         # Selected operation
         rx = "[_a-zA-Z][_A-Za-z0-9]{0," + str(LABEL_LENGTH_MAX-1) + "}"
@@ -1033,8 +1050,6 @@ class PreprocessingView(QWidget, Ui_PreprocessingForm):
         self.spinBoxVerbosity.valueChanged[int].connect(self.slotOpVerbosity)
         self.spinBoxVisualization.valueChanged[int].connect(self.slotOpVisualization)
         self.lineEditNotes.textChanged[str].connect(self.slotOpNotes)
-        for spin in (self.spinBoxVerbosity, self.spinBoxVisualization):
-            spin.setMaximumWidth(80)
         self.gridLayoutOperation.setColumnStretch(1, 1)
 
         # Connections
@@ -1345,6 +1360,8 @@ class PreprocessingView(QWidget, Ui_PreprocessingForm):
             self.lineEditName.setText(str(op.get('name', '')))
             self.labelTypeValue.setText(
                 str(self.op_descr.get(op.get('op_type'), op.get('op_type', ''))))
+            self.labelTypeIcon.setPixmap(
+                _opIcon(op.get('op_type')).pixmap(22, 22))
             for spin, key in ((self.spinBoxVerbosity, 'verbosity'),
                               (self.spinBoxVisualization, 'visualization')):
                 try:

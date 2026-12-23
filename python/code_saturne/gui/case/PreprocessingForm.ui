@@ -904,116 +904,8 @@
          <property name="bottomMargin">
           <number>0</number>
          </property>
-        </layout>
-       </widget>
-      </item>
-      <item row="1" column="0">
-       <widget class="QGroupBox" name="groupBoxOperation">
-        <property name="title">
-         <string>Selected operation</string>
-        </property>
-        <layout class="QGridLayout" name="gridLayoutOperation">
-        <item row="0" column="0">
-         <widget class="QLabel" name="labelName">
-          <property name="text">
-           <string>Name</string>
-          </property>
-         </widget>
-        </item>
-        <item row="0" column="1">
-         <widget class="QLineEdit" name="lineEditName">
-          <property name="toolTip">
-           <string>Operation name, also used in cs_user_mesh_modify for user-defined operations.</string>
-          </property>
-         </widget>
-        </item>
-        <item row="0" column="2">
-         <widget class="QLabel" name="labelType">
-          <property name="text">
-           <string>Type</string>
-          </property>
-         </widget>
-        </item>
-        <item row="0" column="3">
-         <widget class="QLabel" name="labelTypeValue">
-          <property name="text">
-           <string></string>
-          </property>
-         </widget>
-        </item>
-        <item row="1" column="0">
-         <widget class="QLabel" name="labelVerbosity">
-          <property name="text">
-           <string>Verbosity</string>
-          </property>
-         </widget>
-        </item>
-        <item row="1" column="1">
-         <widget class="QSpinBox" name="spinBoxVerbosity">
-          <property name="toolTip">
-           <string>Verbosity level</string>
-          </property>
-          <property name="maximum">
-           <number>100</number>
-          </property>
-         </widget>
-        </item>
-        <item row="1" column="2">
-         <widget class="QLabel" name="labelVisualization">
-          <property name="text">
-           <string>Visualization</string>
-          </property>
-         </widget>
-        </item>
-        <item row="1" column="3">
-         <widget class="QSpinBox" name="spinBoxVisualization">
-          <property name="toolTip">
-           <string>Visualization output level (0 for none)</string>
-          </property>
-          <property name="maximum">
-           <number>100</number>
-          </property>
-         </widget>
-        </item>
-        <item row="2" column="0">
-         <widget class="QLabel" name="labelNotes">
-          <property name="text">
-           <string>Remarks</string>
-          </property>
-         </widget>
-        </item>
-        <item row="2" column="1" colspan="3">
-         <widget class="QLineEdit" name="lineEditNotes">
-          <property name="toolTip">
-           <string>Optional description or remarks</string>
-          </property>
-         </widget>
-        </item>
-        <item row="3" column="0" colspan="4">
-         <widget class="QLabel" name="labelUserHint">
-          <property name="wordWrap">
-           <bool>true</bool>
-          </property>
-          <property name="textInteractionFlags">
-           <set>Qt::TextSelectableByMouse</set>
-          </property>
-         </widget>
-        </item>
-        <item row="4" column="0" colspan="4">
-         <layout class="QHBoxLayout" name="horizontalLayoutOpButtons">
-          <item>
-           <spacer name="horizontalSpacerOpButtons">
-            <property name="orientation">
-             <enum>Qt::Horizontal</enum>
-            </property>
-            <property name="sizeHint" stdset="0">
-             <size>
-              <width>40</width>
-              <height>20</height>
-             </size>
-            </property>
-           </spacer>
-          </item>
+         <item>
+          <layout class="QHBoxLayout" name="horizontalLayoutOpButtons">
          <item>
           <widget class="QPushButton" name="pushButtonUp">
            <property name="toolTip">
@@ -1024,7 +916,7 @@
            </property>
            <property name="icon">
             <iconset>
-             <normaloff>:data/icons/22x22/go-up.png</normaloff>:data/icons/22x22/go-up.png</iconset>
+             <normaloff>:data/icons/32x32/go-previous.png</normaloff>:data/icons/32x32/go-previous.png</iconset>
            </property>
           </widget>
          </item>
@@ -1038,7 +930,7 @@
            </property>
            <property name="icon">
             <iconset>
-             <normaloff>:data/icons/22x22/go-down.png</normaloff>:data/icons/22x22/go-down.png</iconset>
+             <normaloff>:data/icons/32x32/go-next.png</normaloff>:data/icons/32x32/go-next.png</iconset>
            </property>
           </widget>
          </item>
@@ -1056,11 +948,165 @@
            </property>
           </widget>
          </item>
-         </layout>
-        </item>
-       </layout>
-      </widget>
-     </item>
+          </layout>
+         </item>
+        </layout>
+       </widget>
+      </item>
+      <item row="1" column="0">
+       <widget class="QGroupBox" name="groupBoxOperation">
+        <property name="title">
+         <string>Selected operation</string>
+        </property>
+        <layout class="QGridLayout" name="gridLayoutOperation">
+         <item row="0" column="0">
+          <widget class="QLabel" name="labelType">
+           <property name="text">
+            <string>Type</string>
+           </property>
+          </widget>
+         </item>
+         <item row="0" column="1">
+          <layout class="QHBoxLayout" name="horizontalLayoutType">
+           <item>
+            <widget class="QLabel" name="labelTypeIcon"/>
+           </item>
+           <item>
+            <widget class="QLabel" name="labelTypeValue">
+             <property name="text">
+              <string/>
+             </property>
+            </widget>
+           </item>
+           <item>
+            <spacer name="horizontalSpacerType">
+             <property name="orientation">
+              <enum>Qt::Horizontal</enum>
+             </property>
+            </spacer>
+           </item>
+          </layout>
+         </item>
+         <item row="1" column="0">
+          <widget class="QLabel" name="labelName">
+           <property name="text">
+            <string>Name</string>
+           </property>
+          </widget>
+         </item>
+         <item row="1" column="1">
+          <widget class="QLineEdit" name="lineEditName">
+           <property name="maximumSize">
+            <size>
+             <width>360</width>
+             <height>16777215</height>
+            </size>
+           </property>
+           <property name="toolTip">
+            <string>Operation name, also used in cs_user_mesh_modify for user-defined operations.</string>
+           </property>
+          </widget>
+         </item>
+         <item row="2" column="0">
+          <widget class="QLabel" name="labelVerbosity">
+           <property name="text">
+            <string>Verbosity</string>
+           </property>
+          </widget>
+         </item>
+         <item row="2" column="1">
+          <layout class="QHBoxLayout" name="horizontalLayoutLevels">
+           <item>
+            <widget class="QSpinBox" name="spinBoxVerbosity">
+             <property name="toolTip">
+              <string>Verbosity level</string>
+             </property>
+             <property name="minimumSize">
+              <size>
+               <width>70</width>
+               <height>0</height>
+              </size>
+             </property>
+             <property name="maximum">
+              <number>100</number>
+             </property>
+            </widget>
+           </item>
+           <item>
+            <spacer name="horizontalSpacerLevels">
+             <property name="orientation">
+              <enum>Qt::Horizontal</enum>
+             </property>
+             <property name="sizeType">
+              <enum>QSizePolicy::Fixed</enum>
+             </property>
+             <property name="sizeHint" stdset="0">
+              <size>
+               <width>18</width>
+               <height>20</height>
+              </size>
+             </property>
+            </spacer>
+           </item>
+           <item>
+            <widget class="QLabel" name="labelVisualization">
+             <property name="text">
+              <string>Visualization</string>
+             </property>
+            </widget>
+           </item>
+           <item>
+            <widget class="QSpinBox" name="spinBoxVisualization">
+             <property name="toolTip">
+              <string>Visualization output level (0 for none)</string>
+             </property>
+             <property name="minimumSize">
+              <size>
+               <width>70</width>
+               <height>0</height>
+              </size>
+             </property>
+             <property name="maximum">
+              <number>100</number>
+             </property>
+            </widget>
+           </item>
+           <item>
+            <spacer name="horizontalSpacerLevels2">
+             <property name="orientation">
+              <enum>Qt::Horizontal</enum>
+             </property>
+            </spacer>
+           </item>
+          </layout>
+         </item>
+         <item row="3" column="0">
+          <widget class="QLabel" name="labelNotes">
+           <property name="text">
+            <string>Remarks</string>
+           </property>
+          </widget>
+         </item>
+         <item row="3" column="1">
+          <widget class="QLineEdit" name="lineEditNotes">
+           <property name="toolTip">
+            <string>Optional description or remarks</string>
+           </property>
+          </widget>
+         </item>
+         <item row="4" column="0" colspan="2">
+          <widget class="QLabel" name="labelUserHint">
+           <property name="wordWrap">
+            <bool>true</bool>
+           </property>
+           <property name="textInteractionFlags">
+            <set>Qt::TextSelectableByMouse</set>
+           </property>
+          </widget>
+         </item>
+        </layout>
+       </widget>
+      </item>
     </layout>
    </widget>
   </item>
