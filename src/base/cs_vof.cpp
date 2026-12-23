@@ -379,15 +379,15 @@ _contact_angle_correction
         cs_real_t stheta = sin(theta);
 
         for (int l = 0; l < 3; l++)
-          c_surf_norm[l] = - b_face_u_normal[face_id][l] * ctheta
-                           + n_t[l] * stheta;
+          c_surf_norm[l] += - b_face_u_normal[face_id][l] * ctheta
+                            + n_t[l] * stheta;
         c_surf_d += 1;
 
         face_flag[face_id] = 1;
       }
     }
 
-    if (c_surf_d > 1) {
+    if (c_surf_d > 0) {
       cs_real_t d_mult = 1./c_surf_d;
       for (cs_lnum_t i = 0; i < 3; i++)
         surf_norm[cell_id][i] = c_surf_norm[i] * d_mult;
@@ -1156,14 +1156,26 @@ cs_vof_surface_tension(const cs_mesh_t             *m,
 
     for (cs_lnum_t fidx = s_id_b; fidx < e_id_b; fidx++) {
       cs_lnum_t face_id = c2b[fidx];
+      cs_real_t flux = 0;
 
-      if (ca_corr_flag[face_id]) {
-        cs_real_t flux = 0;
+      /* FIXME: according to GitHub issue #180, we should include a face flux
+         for all boundary faces to close the Gauss divergence, while
+         in the previous case, we only added this for corrected faces.
+         The recommended logic seems sound, but this needs to be checked
+         by the VoF implementation maintainer to make sure the
+         test commented below should not be reinstated.
+
+         If the current logic is confirmed, we can remove the ca_corr_flag
+         array completely. */
+
+      // if (ca_corr_flag[face_id])
+      {
         for (cs_lnum_t l = 0; l < 3; l++)
           flux += surfxyz_norm(c_id, l) * b_face_u_normal[face_id][l];
 
         curv += flux * b_face_surf[face_id];
       }
+
     }
 
     /* Compute volumic surface tension */
@@ -1679,7 +1691,7 @@ cs_vof_solve_void_fraction(int  iterns)
     ctx.parallel_for_reduce(n_cells, rd, reducer, CS_LAMBDA
                             (cs_lnum_t c_id, cs_data_double_n<2> &res)
     {
-      cs_real_t dtmaxl;
+      cs_real_t dtmaxl = cs_math_infinite_r;
       if (gamcav[c_id] < 0.0)
         dtmaxl = - rho2 * cvara_voidf[c_id] / gamcav[c_id];
       else if (gamcav[c_id] > 0.0)
