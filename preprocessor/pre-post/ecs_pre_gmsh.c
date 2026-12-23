@@ -287,6 +287,12 @@ const ecs_gmsh_elt_t ecs_gmsh_elt_liste_c[ECS_GMSH_NBR_TYP_ELT] = {
     15,
     { 1, 2, 3 }
   },
+  {                               /* 25 */
+    GMSH_TRIA21,
+    ECS_ELT_TYP_FAC_TRIA,
+    21,
+    { 1, 2, 3 }
+  },
   {                               /* 26 */
     GMSH_SEG4,
     ECS_ELT_TYP_NUL,
@@ -341,14 +347,14 @@ ecs_loc_pre_gmsh__lit_vers_format(ecs_file_t     *fic_maillage,
 {
   char  chaine[ECS_LOC_LNG_MAX_CHAINE_GMSH];
   int   retour;
-  int   taille_coo;
+  int   data_size;
   float fversion;
 
   /* Décodage de la chaine de version */
 
   ecs_file_gets(chaine, ECS_LOC_LNG_MAX_CHAINE_GMSH, fic_maillage, num_ligne);
 
-  retour = sscanf(chaine,"%f %d %d", &fversion, type, &taille_coo);
+  retour = sscanf(chaine,"%f %d %d", &fversion, type, &data_size);
 
   if (retour != 3)
     ecs_error(__FILE__, __LINE__, 0,
@@ -362,10 +368,12 @@ ecs_loc_pre_gmsh__lit_vers_format(ecs_file_t     *fic_maillage,
                 "This case is currently not handled."));
 
   printf(_("  Gmsh format version:     %2.1f\n"
-           "  Size given for real numbers: %d\n\n"),
-         fversion, taille_coo);
+           "  Sizeof (size_t):         %d\n\n"),
+         fversion, data_size);
 
   *version = (int) (fversion*10 + 1e-3);
+
+  assert(data_size == sizeof(unsigned long long));
 
   if (*type == 1) {
 
@@ -521,8 +529,8 @@ static void
 _read_physical_names(ecs_file_t       *mesh_file,
                      int              *line_num,
                      int              *n_phys_names,
-                     int              *n_phys_names_max,
-                     int             **phys_name_id,
+                     int               n_phys_names_max[4],
+                     int              *phys_name_id[4],
                      char           ***phys_name)
 {
   char   line[ECS_LOC_LNG_MAX_CHAINE_GMSH];
@@ -530,17 +538,15 @@ _read_physical_names(ecs_file_t       *mesh_file,
   int    retval;
 
   int    cpt_phys_names = 0;
-  int    _n_phys_names_max = -1;
 
   int    _n_phys_names = 0;
-  int   *_phys_name_id = NULL;
   char **_phys_name = NULL;
 
   /*xxxxxxxxxxxxxxxxxxxxxxxxxxx Instructions xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx*/
 
   ecs_file_gets(line, ECS_LOC_LNG_MAX_CHAINE_GMSH, mesh_file, line_num);
 
-  retval = sscanf(line,"%d", &_n_phys_names);
+  retval = sscanf(line, "%d", &_n_phys_names);
 
   if (retval != 1)
     ecs_error(__FILE__, __LINE__, 0,
@@ -558,39 +564,45 @@ _read_physical_names(ecs_file_t       *mesh_file,
                   mesh_file,
                   line_num);
 
-    retval = sscanf(line, "%d %d %s",
-                    &dim_phys_name, &tag_phys_name, name);
+    retval = sscanf(line, "%d %d",
+                    &dim_phys_name, &tag_phys_name);
 
-    if (retval != 3)
+    if (retval != 2)
       ecs_error
         (__FILE__, __LINE__, 0,
          _("Error decoding line %ld of file\n\"%s\" :\n"
            "The description of entity <%d> physical group was expected in the form "
            "\"dimension tag names\"."),
-           (long)(*line_num), ecs_file_get_name(mesh_file));
+           (long)(*line_num), ecs_file_get_name(mesh_file), i);
 
-    if (dim_phys_name > 1) {
-      if (tag_phys_name > _n_phys_names_max) {
-        ECS_REALLOC(_phys_name_id, tag_phys_name + 1, int);
-        for (int j = _n_phys_names_max+1; j < tag_phys_name + 1; j++)
-          _phys_name_id[j] = -1;
-        _n_phys_names_max = tag_phys_name;
+    char *p_start = strchr(line, '"');
+    if (p_start != NULL) {
+      p_start++;
+      char *p_end = strrchr(p_start, '"');
+      if (p_end != NULL)
+        *p_end = '\0';
+      strncpy(name, p_start, sizeof(name) - 1);
+      name[sizeof(name) - 1] = '\0';
+    }
+    else {
+      if (sscanf(line, "%*d %*d %2047s", name) != 1)
+        name[0] = '\0';
+    }
+
+    if (dim_phys_name > 1 && dim_phys_name < 4) {
+      int d = dim_phys_name;
+      if (tag_phys_name > n_phys_names_max[d]) {
+        ECS_REALLOC(phys_name_id[d], tag_phys_name + 1, int);
+        for (int j = n_phys_names_max[d] + 1; j < tag_phys_name + 1; j++)
+          phys_name_id[d][j] = -1;
+        n_phys_names_max[d] = tag_phys_name;
       }
-      _phys_name_id[tag_phys_name] = cpt_phys_names;
+      phys_name_id[d][tag_phys_name] = cpt_phys_names;
 
-      /* Remove extra quotes */
-
-      size_t s_id = 0, e_id = strlen(name);
-      if (e_id > 2) {
-        if (name[0] == '"' && name[e_id-1] == '"') {
-          s_id += 1;
-          e_id -= 1;
-          name[e_id] = '\0';
-        }
-      }
-      ECS_REALLOC(_phys_name, cpt_phys_names+1, char *);
-      ECS_MALLOC(_phys_name[cpt_phys_names], e_id - s_id + 1, char);
-      strcpy(_phys_name[cpt_phys_names], name+s_id);
+      size_t len = strlen(name);
+      ECS_REALLOC(_phys_name, cpt_phys_names + 1, char *);
+      ECS_MALLOC(_phys_name[cpt_phys_names], len + 1, char);
+      strcpy(_phys_name[cpt_phys_names], name);
 
       cpt_phys_names += 1;
     }
@@ -610,8 +622,6 @@ _read_physical_names(ecs_file_t       *mesh_file,
   /* Return values */
 
   *n_phys_names = cpt_phys_names;
-  *n_phys_names_max = _n_phys_names_max;
-  *phys_name_id = _phys_name_id;
   *phys_name = _phys_name;
 }
 
@@ -620,8 +630,8 @@ _read_physical_names(ecs_file_t       *mesh_file,
  *----------------------------------------------------------------------------*/
 
 static void
-_read_entities(int                 n_phys_names_max,
-               const int           phys_name_id[],
+_read_entities(const int           n_phys_names_max[4],
+               const int          *phys_name_id[4],
                const char  *const *phys_name,
                ecs_file_t         *mesh_file,
                int                *line_num,
@@ -633,7 +643,7 @@ _read_entities(int                 n_phys_names_max,
   char   line[ECS_LOC_LNG_MAX_CHAINE_GMSH];
   int    retval;
 
-  unsigned long  _n_elts[4] = {0, 0, 0, 0};
+  size_t  _n_elts[4] = {0, 0, 0, 0};
 
   int  n_vtx_b_coo = (version_fmt_gmsh < 41) ? 6 : 3;
 
@@ -652,8 +662,13 @@ _read_entities(int                 n_phys_names_max,
 
     ecs_file_gets(line, ECS_LOC_LNG_MAX_CHAINE_GMSH, mesh_file, line_num);
 
+    unsigned long  n[4] = {0, 0, 0, 0};
+
     retval = sscanf(line,"%lu %lu %lu %lu",
-                    &(_n_elts[0]), &(_n_elts[1]), &(_n_elts[2]), &(_n_elts[3]));
+                    &(n[0]), &(n[1]), &(n[2]), &(n[3]));
+
+    for (int l = 0; l < 4; l++)
+      _n_elts[l] = n[l];
 
     if (retval != 4)
       ecs_error(__FILE__, __LINE__, 0,
@@ -667,7 +682,7 @@ _read_entities(int                 n_phys_names_max,
 
     ecs_file_set_type(mesh_file, ECS_FILE_TYPE_BINARY);
 
-    ecs_file_read(_n_elts, sizeof(unsigned long), 4, mesh_file);
+    ecs_file_read(_n_elts, sizeof(size_t), 4, mesh_file);
 
   }
 
@@ -741,8 +756,9 @@ _read_entities(int                 n_phys_names_max,
           if (ifam_ent > -1) {
             ecs_descr_t *descr = ecs_descr__cree(phys_tag, NULL);
             ecs_descr_chaine__ajoute(&descr_tete, descr);
-            if (phys_tag > -1 && phys_tag <= n_phys_names_max) {
-              int id = phys_name_id[phys_tag];
+            if (phys_tag > -1 && phys_tag <= n_phys_names_max[l]) {
+              int id = (phys_name_id[l] != NULL)
+                     ? phys_name_id[l][phys_tag] : -1;
               if (id > -1) {
                 const char *name = phys_name[id];
                 descr = ecs_descr__cree(ECS_DESCR_IDE_NUL, name);
@@ -806,8 +822,9 @@ _read_entities(int                 n_phys_names_max,
           if (ifam_ent > -1) {
             ecs_descr_t *descr = ecs_descr__cree(phys_tag, NULL);
             ecs_descr_chaine__ajoute(&descr_tete, descr);
-            if (phys_tag > -1 && phys_tag <= n_phys_names_max) {
-              int id = phys_name_id[phys_tag];
+            if (phys_tag > -1 && phys_tag <= n_phys_names_max[l]) {
+              int id = (phys_name_id[l] != NULL)
+                     ? phys_name_id[l][phys_tag] : -1;
               if (id > -1) {
                 const char *name = phys_name[id];
                 descr = ecs_descr__cree(ECS_DESCR_IDE_NUL, name);
@@ -822,7 +839,7 @@ _read_entities(int                 n_phys_names_max,
           ecs_famille_chaine__ajoute(&vect_famille_tete[ifam_ent], fml);
         }
 
-        if (l > 0) { /* bounding entities */
+        if (l > 0) { /* bounding and embedded entities */
 
           unsigned long n_bound = 0;
           ecs_file_read(&n_bound, sizeof(unsigned long), 1, mesh_file);
@@ -830,6 +847,19 @@ _read_entities(int                 n_phys_names_max,
           for (unsigned long m = 0; m < n_bound; m++) {
             int bound_tag;
             ecs_file_read(&bound_tag, sizeof(int), 1, mesh_file);
+          }
+
+          /* Ignore embedded entities for now */
+          if (version_fmt_gmsh >= 42) {
+
+            unsigned long n_embedded = 0;
+            ecs_file_read(&n_embedded, sizeof(unsigned long), 1, mesh_file);
+
+            for (unsigned long m = 0; m < n_embedded; m++) {
+              int dim_and_tag[2];
+              ecs_file_read(dim_and_tag, sizeof(int), 2, mesh_file);
+            }
+
           }
 
         }
@@ -934,7 +964,7 @@ ecs_loc_pre_gmsh__lit_nodes_v4(ecs_maillage_t   *maillage,
                     num_ligne);
 
       retour = sscanf(chaine,"%d %d %d %lu",
-                      &tag_ent, &dim_ent, &is_param, &n_ent_nodes);
+                      &dim_ent, &tag_ent, &is_param, &n_ent_nodes);
 
       if (retour != 4)
         ecs_error
@@ -1063,6 +1093,9 @@ ecs_loc_pre_gmsh__lit_nodes_v4(ecs_maillage_t   *maillage,
 
       ecs_file_read(buf_i, sizeof(int), 3, fic_maillage);
 
+      int dim_ent = (version_fmt_gmsh < 41) ? buf_i[1] : buf_i[0];
+      int is_param = buf_i[2];
+
       if (version_fmt_gmsh < 41) {
 
         unsigned long n_ent_nodes;
@@ -1079,6 +1112,11 @@ ecs_loc_pre_gmsh__lit_nodes_v4(ecs_maillage_t   *maillage,
           (*som_val_label)[ind_nod] = label;
           for (icoo = 0; icoo < 3; icoo++)
             som_val_coord[ind_nod * 3 + icoo] = xyz[icoo];
+
+          if (is_param && dim_ent > 0) {
+            double uvw[3];
+            ecs_file_read(uvw, sizeof(double), dim_ent, fic_maillage);
+          }
 
         }
 
@@ -1101,6 +1139,11 @@ ecs_loc_pre_gmsh__lit_nodes_v4(ecs_maillage_t   *maillage,
           ecs_file_read(&xyz, sizeof(double), 3, fic_maillage);
           for (icoo = 0; icoo < 3; icoo++)
             som_val_coord[ind_nod * 3 + icoo] = xyz[icoo];
+
+          if (is_param && dim_ent > 0) {
+            double uvw[3];
+            ecs_file_read(uvw, sizeof(double), dim_ent, fic_maillage);
+          }
         }
 
       }
@@ -1282,7 +1325,7 @@ ecs_loc_pre_gmsh__lit_elements(ecs_maillage_t  *maillage,
 
       type_gmsh = atoi(ssch);
 
-      if (type_gmsh < (int)GMSH_SEG2 || type_gmsh > (int) GMSH_POINT1)
+      if (type_gmsh < (int)GMSH_SEG2 || type_gmsh > (int) GMSH_TETRA56)
         ecs_error(__FILE__, __LINE__, 0,
                   _("Error reading a Gmsh mesh file:\n"
                     "at line %ld of file \"%s\".\n"
@@ -1299,7 +1342,7 @@ ecs_loc_pre_gmsh__lit_elements(ecs_maillage_t  *maillage,
         ligne_decodee = true;
         continue;
       }
-      else if (type_gmsh == GMSH_SEG2 || type_gmsh == GMSH_SEG3) {
+      else if (type_ecs == ECS_ELT_TYP_NUL) {
         cpt_are += 1;
         ligne_decodee = true;
         continue;
@@ -1459,7 +1502,7 @@ ecs_loc_pre_gmsh__lit_elements(ecs_maillage_t  *maillage,
       nbr_elt     = header[1];
       nbr_tag_elt = header[2];
 
-      if (type_gmsh < (int)GMSH_SEG2 || type_gmsh > (int) GMSH_POINT1)
+      if (type_gmsh < (int)GMSH_SEG2 || type_gmsh > (int) GMSH_TETRA56)
         ecs_error(__FILE__, __LINE__, 0,
                   _("Error reading a Gmsh mesh file:\n"
                     "Type identifier <%d> is not recognized."),
@@ -1478,7 +1521,7 @@ ecs_loc_pre_gmsh__lit_elements(ecs_maillage_t  *maillage,
           cpt_point += 1;
           continue;
         }
-        else if (type_gmsh == GMSH_SEG2 || type_gmsh == GMSH_SEG3) {
+        else if (type_ecs == ECS_ELT_TYP_NUL) {
           cpt_are += 1;
           continue;
         }
@@ -1777,7 +1820,7 @@ ecs_loc_pre_gmsh__lit_elements_v4(ecs_maillage_t  *maillage,
 
       type_gmsh = elt_type;
 
-      if (type_gmsh < (int)GMSH_SEG2 || type_gmsh > (int) GMSH_POINT1)
+      if (type_gmsh < (int)GMSH_SEG2 || type_gmsh > (int) GMSH_TETRA56)
         ecs_error(__FILE__, __LINE__, 0,
                   _("Error reading a Gmsh mesh file:\n"
                     "at line %ld of file \"%s\".\n"
@@ -1813,7 +1856,7 @@ ecs_loc_pre_gmsh__lit_elements_v4(ecs_maillage_t  *maillage,
           ligne_decodee = true;
           continue;
         }
-        else if (type_gmsh == GMSH_SEG2 || type_gmsh == GMSH_SEG3) {
+        else if (type_ecs == ECS_ELT_TYP_NUL) {
           cpt_are += 1;
           ligne_decodee = true;
           continue;
@@ -1914,7 +1957,7 @@ ecs_loc_pre_gmsh__lit_elements_v4(ecs_maillage_t  *maillage,
         n_ent_elt = _n_ent_elt;
       }
 
-      if (type_gmsh < (int)GMSH_SEG2 || type_gmsh > (int) GMSH_POINT1)
+      if (type_gmsh < (int)GMSH_SEG2 || type_gmsh > (int) GMSH_TETRA56)
         ecs_error(__FILE__, __LINE__, 0,
                   _("Error reading a Gmsh mesh file:\n"
                     "Type identifier <%d> is not recognized."),
@@ -1937,7 +1980,7 @@ ecs_loc_pre_gmsh__lit_elements_v4(ecs_maillage_t  *maillage,
             cpt_point += 1;
             continue;
           }
-          else if (type_gmsh == GMSH_SEG2 || type_gmsh == GMSH_SEG3) {
+          else if (type_ecs == ECS_ELT_TYP_NUL) {
             cpt_are += 1;
             continue;
           }
@@ -1959,7 +2002,7 @@ ecs_loc_pre_gmsh__lit_elements_v4(ecs_maillage_t  *maillage,
             cpt_point += 1;
             continue;
           }
-          else if (type_gmsh == GMSH_SEG2 || type_gmsh == GMSH_SEG3) {
+          else if (type_ecs == ECS_ELT_TYP_NUL) {
             cpt_are += 1;
             continue;
           }
@@ -2096,8 +2139,8 @@ ecs_pre_gmsh__lit_maillage(const char  *nom_fic_maillage)
   bool          bool_noeuds = false;
 
   int           n_phys_names = 0;
-  int           n_phys_names_max = 0;
-  int          *phys_name_id = NULL;
+  int           n_phys_names_max[4] = {-1, -1, -1, -1};
+  int          *phys_name_id[4] = {NULL, NULL, NULL, NULL};
   char        **phys_name = NULL;
 
   /* Création d'un maillage initialement vide (valeur de retour) */
@@ -2161,8 +2204,8 @@ ecs_pre_gmsh__lit_maillage(const char  *nom_fic_maillage)
       _read_physical_names(fic_maillage,
                            &num_ligne,
                            &n_phys_names,
-                           &n_phys_names_max,
-                           &phys_name_id,
+                           n_phys_names_max,
+                           phys_name_id,
                            &phys_name);
 
     else if (strncmp(chaine,
@@ -2171,7 +2214,7 @@ ecs_pre_gmsh__lit_maillage(const char  *nom_fic_maillage)
 
       ecs_famille_t  *vect_famille[ECS_N_ENTMAIL];
       _read_entities(n_phys_names_max,
-                     phys_name_id,
+                     (const int *const *)phys_name_id,
                      (const char *const *)phys_name,
                      fic_maillage,
                      &num_ligne,
@@ -2286,7 +2329,8 @@ ecs_pre_gmsh__lit_maillage(const char  *nom_fic_maillage)
     ECS_FREE(phys_name[i]);
 
   ECS_FREE(phys_name);
-  ECS_FREE(phys_name_id);
+  for (int d = 0; d < 4; d++)
+    ECS_FREE(phys_name_id[d]);
 
   /* Retour */
   /*========*/
