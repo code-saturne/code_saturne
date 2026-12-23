@@ -841,10 +841,6 @@ class PreproPipelineView(QWidget):
     def _blockToolTip(self, op):
         title = self._blockTexts(op)[0]
         tip = title + "\n" + self.tr("Source: %s") % (op.get('source') or 'input')
-        tip += "\n" + self.tr("Verbosity %s, visualization %s") \
-            % (op.get('verbosity', ''), op.get('visualization', ''))
-        if op.get('notes'):
-            tip += "\n" + str(op.get('notes'))
         return tip
 
 
@@ -1351,10 +1347,10 @@ class PreprocessingView(QWidget, Ui_PreprocessingForm):
 
         op = self.modelPipeline.getOp(idx) if idx >= 0 else None
         if op is None:
-            self.groupBoxOperation.hide()
+            self.frameOperation.hide()
             return
 
-        self.groupBoxOperation.show()
+        self.frameOperation.show()
         self._updating_view = True
         try:
             self.lineEditName.setText(str(op.get('name', '')))
@@ -1371,8 +1367,8 @@ class PreprocessingView(QWidget, Ui_PreprocessingForm):
             self.lineEditNotes.setText(str(op.get('notes') or ''))
             if op.get('op_type') in ('user_defined', 'user'):
                 self.labelUserHint.setText(
-                    self.tr("This operation calls cs_user_mesh_modify(mesh, op_name) "
-                            "with op_name = \"%s\" (SRC/cs_user_mesh.cpp).")
+                    self.tr("(calls cs_user_mesh_modify(mesh, op_name)"
+                            " with op_name = \"%s\").")
                     % op.get('name', ''))
                 self.labelUserHint.show()
             else:
