@@ -949,7 +949,7 @@ _read_auxiliary_checkpoint(cs_map_name_to_id_t *old_field_map)
                                   "boundary_mass_flux_id", nullptr);
 
     /* Initiliaze void fraction if needed */
-    if (cs_glob_vof_parameters->vof_model & CS_VOF_ENABLED && vof_aux_id < 0) {
+    if (cs_glob_vof_parameters->vof_model & CS_VOF_ENABLED && vof_aux_id <= 0) {
       const int kimasf = cs_field_key_id("inner_mass_flux_id");
 
       cs_field_t *mflux =

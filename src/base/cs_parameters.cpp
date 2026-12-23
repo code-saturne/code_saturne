@@ -2049,8 +2049,8 @@ cs_parameters_eqp_complete(void)
   if (cs_glob_vof_parameters->vof_model & CS_VOF_MERKLE_MASS_TRANSFER) {
     cs_field_t *f_void_f = CS_F_(void_f);
     cs_equation_param_t *eqp_void_f = cs_field_get_equation_param(f_void_f);
-    if (fabs(eqp_void_f->blencv + 1.) < cs_math_epzero) {
-      if (fabs(eqp_void_f->blencv + 1.) > cs_math_epzero) {
+    if (fabs(eqp_void_f->blencv) > cs_math_epzero) {
+      if (eqp_void_f->blencv > cs_math_epzero) {
         cs_parameters_error
           (CS_WARNING,
            _("in the data specification"),

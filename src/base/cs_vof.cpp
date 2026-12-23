@@ -1766,7 +1766,8 @@ cs_vof_solve_void_fraction(int  iterns)
     /* If source terms are extrapolated over time */
     if (isno2t > 0) {
       const cs_real_t tsexp = c_st_voidf[c_id];
-      c_st_voidf[c_id] = smbrs[c_id];
+      if (iterns == 1)
+        c_st_voidf[c_id] = smbrs[c_id];
       smbrs[c_id] = - thets * tsexp + (1.0 + thets) * smbrs[c_id];
     }
 
