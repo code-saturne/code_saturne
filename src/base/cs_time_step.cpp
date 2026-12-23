@@ -443,6 +443,22 @@ cs_time_step_define_prev(int     nt_prev,
 
 /*----------------------------------------------------------------------------*/
 /*!
+ * \brief Initialize dt[n], dt[n-1], dt[n-2] and dt_next members from dt_ref.
+ */
+/*----------------------------------------------------------------------------*/
+
+void
+cs_time_step_init_dt_from_ref(void)
+{
+  _time_step.dt[0] = _time_step.dt_ref;
+  _time_step.dt[1] = _time_step.dt_ref;
+  _time_step.dt[2] = _time_step.dt_ref;
+
+  _time_step.dt_next = _time_step.dt_ref;
+}
+
+/*----------------------------------------------------------------------------*/
+/*!
  * \brief Increment the global time step.
  *
  * \param[in]  dt  time step value to increment
