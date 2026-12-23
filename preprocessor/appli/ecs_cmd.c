@@ -418,6 +418,11 @@ _print_help(void)
   _fct_prt("", "",
            _("  (if the format allows it)"));
 
+  _fct_prt("--all-auto-groups", "",
+           _(": create all automatic groups, even when"));
+  _fct_prt("", "",
+           _("  named groups are present"));
+
   _fct_prt("--grp-cel", _("<keyword>"),
            _(": add groups of cells"));
   _fct_prt("", "", _("   * based on sections: keyword \"section\""));
@@ -605,6 +610,8 @@ _cmd_initialize(void)
   cmd->grp_cel_zone    = false;
   cmd->grp_fac_section = false;
   cmd->grp_fac_zone    = false;
+
+  cmd->all_auto_groups = false;
 
   for (i = 0; i < 8; i++) {
     cmd->post_err[i] = '\0';
@@ -1070,6 +1077,10 @@ ecs_cmd__lit_arg(int    argc,
       for (iarg_num  = 0; iarg_num < cmd->n_num_maillage; iarg_num++)
         cmd->num_maillage[iarg_num] = atoi(argv[++iarg]);
 
+    }
+
+    else if (!strcmp ("--all-auto-groups", argv[iarg])) {
+      cmd->all_auto_groups = true;
     }
 
     /* Sous-options de création de groupes de cellules */

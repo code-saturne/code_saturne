@@ -631,14 +631,15 @@ _read_physical_names(ecs_file_t       *mesh_file,
 
 static void
 _read_entities(const int           n_phys_names_max[4],
-               const int          *phys_name_id[4],
+               const int   *const  phys_name_id[4],
                const char  *const *phys_name,
                ecs_file_t         *mesh_file,
                int                *line_num,
                int                 version_fmt_gmsh,
                int                 type_fmt_gmsh,
                int                 fam_shift[ECS_N_ENTMAIL],
-               ecs_famille_t      *vect_famille_tete[ECS_N_ENTMAIL])
+               ecs_famille_t      *vect_famille_tete[ECS_N_ENTMAIL],
+               bool                all_auto_groups)
 {
   char   line[ECS_LOC_LNG_MAX_CHAINE_GMSH];
   int    retval;
@@ -754,16 +755,20 @@ _read_entities(const int           n_phys_names_max[4],
           }
           int phys_tag = atoi(ssch);
           if (ifam_ent > -1) {
-            ecs_descr_t *descr = ecs_descr__cree(phys_tag, NULL);
-            ecs_descr_chaine__ajoute(&descr_tete, descr);
+            const char *name = NULL;
             if (phys_tag > -1 && phys_tag <= n_phys_names_max[l]) {
               int id = (phys_name_id[l] != NULL)
                      ? phys_name_id[l][phys_tag] : -1;
-              if (id > -1) {
-                const char *name = phys_name[id];
-                descr = ecs_descr__cree(ECS_DESCR_IDE_NUL, name);
-                ecs_descr_chaine__ajoute(&descr_tete, descr);
-              }
+              if (id > -1)
+                name = phys_name[id];
+            }
+            if (all_auto_groups || name == NULL) {
+              ecs_descr_t *descr = ecs_descr__cree(phys_tag, NULL);
+              ecs_descr_chaine__ajoute(&descr_tete, descr);
+            }
+            if (name != NULL) {
+              ecs_descr_t *descr = ecs_descr__cree(ECS_DESCR_IDE_NUL, name);
+              ecs_descr_chaine__ajoute(&descr_tete, descr);
             }
           }
         }
@@ -820,16 +825,20 @@ _read_entities(const int           n_phys_names_max[4],
           int phys_tag = 0;
           ecs_file_read(&phys_tag, sizeof(int), 1, mesh_file);
           if (ifam_ent > -1) {
-            ecs_descr_t *descr = ecs_descr__cree(phys_tag, NULL);
-            ecs_descr_chaine__ajoute(&descr_tete, descr);
+            const char *name = NULL;
             if (phys_tag > -1 && phys_tag <= n_phys_names_max[l]) {
               int id = (phys_name_id[l] != NULL)
                      ? phys_name_id[l][phys_tag] : -1;
-              if (id > -1) {
-                const char *name = phys_name[id];
-                descr = ecs_descr__cree(ECS_DESCR_IDE_NUL, name);
-                ecs_descr_chaine__ajoute(&descr_tete, descr);
-              }
+              if (id > -1)
+                name = phys_name[id];
+            }
+            if (all_auto_groups || name == NULL) {
+              ecs_descr_t *descr = ecs_descr__cree(phys_tag, NULL);
+              ecs_descr_chaine__ajoute(&descr_tete, descr);
+            }
+            if (name != NULL) {
+              ecs_descr_t *descr = ecs_descr__cree(ECS_DESCR_IDE_NUL, name);
+              ecs_descr_chaine__ajoute(&descr_tete, descr);
             }
           }
         }
@@ -2127,7 +2136,8 @@ ecs_loc_pre_gmsh__lit_elements_v4(ecs_maillage_t  *maillage,
  *----------------------------------------------------------------------------*/
 
 ecs_maillage_t  *
-ecs_pre_gmsh__lit_maillage(const char  *nom_fic_maillage)
+ecs_pre_gmsh__lit_maillage(const char  *nom_fic_maillage,
+                           bool         all_auto_groups)
 {
   ecs_file_t   *fic_maillage;          /* Descripteur du fichier */
   char          chaine[ECS_LOC_LNG_MAX_CHAINE_GMSH]; /* Ligne lue  */
@@ -2221,7 +2231,8 @@ ecs_pre_gmsh__lit_maillage(const char  *nom_fic_maillage)
                      version_fmt_gmsh,
                      type_fmt_gmsh,
                      fam_shift,
-                     vect_famille);
+                     vect_famille,
+                     all_auto_groups);
 
       ecs_maillage__definit_famille(maillage, vect_famille);
     }

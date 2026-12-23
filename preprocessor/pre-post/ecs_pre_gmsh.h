@@ -60,7 +60,8 @@
  *----------------------------------------------------------------------------*/
 
 ecs_maillage_t  *
-ecs_pre_gmsh__lit_maillage(const char  *nom_fic_maillage);
+ecs_pre_gmsh__lit_maillage(const char  *nom_fic_maillage,
+                           bool         all_auto_groups);
 
 /*----------------------------------------------------------------------------*/
 

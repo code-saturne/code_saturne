@@ -60,6 +60,8 @@ typedef struct {
   bool                    grp_fac_section;
   bool                    grp_fac_zone;
 
+  bool                    all_auto_groups;
+
   bool                    discard_bad_cells;
   bool                    correct_orient;
 

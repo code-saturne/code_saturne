@@ -123,7 +123,8 @@ ecs_pre__lit_maillage(const char        *nom_fic,
                       bool               cree_grp_cel_section,
                       bool               cree_grp_cel_zone,
                       bool               cree_grp_fac_section,
-                      bool               cree_grp_fac_zone);
+                      bool               cree_grp_fac_zone,
+                      bool               all_auto_groups);
 
 /*----------------------------------------------------------------------------*/
 

@@ -180,7 +180,8 @@ _lit_maillage(const ecs_cmd_t *cmd)
                                         cmd->grp_cel_section,
                                         cmd->grp_cel_zone,
                                         cmd->grp_fac_section,
-                                        cmd->grp_fac_zone);
+                                        cmd->grp_fac_zone,
+                                        cmd->all_auto_groups);
 
     if (ific == 0)
       maillage = maillage_lu;

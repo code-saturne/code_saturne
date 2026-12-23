@@ -506,7 +506,8 @@ ecs_pre__lit_maillage(const char        *nom_fic,
                       bool               cree_grp_cel_section,
                       bool               cree_grp_cel_zone,
                       bool               cree_grp_fac_section,
-                      bool               cree_grp_fac_zone)
+                      bool               cree_grp_fac_zone,
+                      bool               all_auto_groups)
 {
   double           start_time[2], end_time[2];
   ecs_maillage_t  *maillage = NULL;
@@ -560,7 +561,7 @@ ecs_pre__lit_maillage(const char        *nom_fic,
     break;
 
   case ECS_PRE_FORMAT_GMSH:
-    maillage = ecs_pre_gmsh__lit_maillage(nom_fic);
+    maillage = ecs_pre_gmsh__lit_maillage(nom_fic, all_auto_groups);
     break;
 
   case ECS_PRE_FORMAT_IDEAS:

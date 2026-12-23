@@ -1,6 +1,12 @@
 ﻿Master (not on release branches yet)
 ------------------------------------
 
+### User changes:
+
+- GMSH reader: when physical entity names are specified, do not add
+  coincident automatic group names unless the `--all-auto_groups`
+  backwards compatibility command-line option is used.
+
 Release 9.3.0 (unreleased)
 --------------------------
 
