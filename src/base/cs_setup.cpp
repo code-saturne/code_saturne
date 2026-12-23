@@ -3948,6 +3948,7 @@ cs_setup(void)
   int is_restart = cs_restart_present();
   cs_real_t dtref = cs_glob_time_step->dt_ref;
   cs_time_scheme_t *time_scheme = cs_get_glob_time_scheme();
+  cs_time_step_init_dt_from_ref();
 
   cs_lagr_options_definition(is_restart,
                              have_thermal_model,

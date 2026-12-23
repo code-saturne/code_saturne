@@ -226,6 +226,15 @@ void
 cs_time_step_define_prev(int     nt_prev,
                          double  t_prev);
 
+/*----------------------------------------------------------------------------*/
+/*!
+ * \brief Initialize dt[n], dt[n-1], dt[n-2] and dt_next members from dt_ref.
+ */
+/*----------------------------------------------------------------------------*/
+
+void
+cs_time_step_init_dt_from_ref(void);
+
 /*----------------------------------------------------------------------------
  * Increment the global time step.
  *
