@@ -183,32 +183,52 @@ class XMLinitNeptune(BaseXmlInit):
         Change XML in order to ensure backward compatibility for old version
         there is nothing to do for 2.1 to 2.2
         """
-        if (from_vers <= "-1.0") or (from_vers[:3] < "3.0"):
+        from_v = None
+        if from_vers <= "-1.0":
+            from_v = (-1, 0)
+        else:
+            shift_x = 0
+            shift_y = 0
+            s1 = from_vers.split('-')
+            if len(s1) == 0:
+                if s1[1] in ("alpha", "beta"):
+                    shift_y= -1
+
+            try:
+                from_vers_s = s1[0].split('.')
+                if shift_y == -1 and int(from_s[1]) == 0:
+                    shift_y = 0
+                    shift_x = -1
+                from_v = (int(from_vers_s[0])+shift_x, int(from_vers_s[1])+shift_y, )
+            except Exception:
+                return
+
+        if from_v < (3, 0):
             self.__backwardCompatibilityFrom_2_0()
             self.__backwardCompatibilityFrom_2_2()
 
-        if from_vers[:3] < "5.0":
-            if from_vers[:3] < "4.3":
+        if from_v < (5, 0):
+            if from_v < (4, 3):
                 self.__backwardCompatibilityFrom_4_2()
-
             self.__backwardCompatibilityFrom_4_4()
 
-        if from_vers[:3] < "7.0":
-            if from_vers[:3] < "6.1":
+        if from_v < (7, 0):
+            if from_v < (6, 1):
                 self.__backwardCompatibilityFrom_6_0()
-            if from_vers[:3] < "6.2":
+            if from_v < (6, 2):
                 self.__backwardCompatibilityFrom_6_1()
-            if from_vers[:3] < "6.4":
+            if from_v < (6, 3):
                 self.__backwardCompatibilityFrom_6_3()
 
-        if from_vers[:3] < "8.0":
+        if from_v < (8, 0):
             self.__backwardCompatibilityTo_8_0()
 
-        if from_vers[:3] < "9.0":
+        if from_v < (9, 0):
             self.__backwardCompatibilityTo_9_0()
 
-        if from_vers[:3] < "9.2":
-            self.__backwardCompatibilityTo_9_2()
+        if from_v < (10, 0):
+            if from_v < (9, 2):
+                self.__backwardCompatibilityTo_9_2()
 
 
     def __backwardCompatibilityFrom_2_0(self):
