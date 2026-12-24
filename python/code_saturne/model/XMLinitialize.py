@@ -326,57 +326,74 @@ class XMLinit(BaseXmlInit):
         if from_vers <= "-1.0":
             self.__backwardCompatibilityBefore_3_0()
 
-        if from_vers[:3] < "4.0.0":
-            if from_vers[:3] < "3.1.0":
+        shift_x = 0
+        shift_y = 0
+        s1 = from_vers.split('-')
+        if len(s1) == 0:
+            if s1[1] in ("alpha", "beta"):
+                shift_y= -1
+
+        from_v = None
+        try:
+            from_vers_s = s1[0].split('.')
+            if shift_y == -1 and int(from_s[1]) == 0:
+                shift_y = 0
+                shift_x = -1
+            from_v = (int(from_vers_s[0])+shift_x, int(from_vers_s[1])+shift_y, )
+        except Exception:
+            return
+            
+        if from_v < (4, 0):
+            if from_v < (3, 1):
                 self.__backwardCompatibilityFrom_3_0()
-            if from_vers[:3] < "3.2.0":
+            if from_v < (3, 2):
                 self.__backwardCompatibilityFrom_3_1()
-            if from_vers[:3] < "3.3.0":
+            if from_v < (3, 3):
                 self.__backwardCompatibilityFrom_3_2()
             self.__backwardCompatibilityFrom_3_3()
 
-        if from_vers[:3] < "5.0.0":
-            if from_vers[:3] < "4.1.0":
+        if from_v < (5, 0):
+            if from_v < (4, 1):
                 self.__backwardCompatibilityFrom_4_0()
-            if from_vers[:3] < "4.2.0":
+            if from_v < (4, 2):
                 self.__backwardCompatibilityFrom_4_1()
-            if from_vers[:3] < "4.3.0":
+            if from_v < (4, 3):
                 self.__backwardCompatibilityFrom_4_2()
             self.__backwardCompatibilityFrom_4_3()
 
-        if from_vers[:3] < "6.0.0":
-            if from_vers[:3] < "5.1.0":
+        if from_v < (6, 0):
+            if from_v < (5, 1):
                 self.__backwardCompatibilityFrom_5_0()
-            if from_vers[:3] < "5.2.0":
+            if from_v < (5, 2):
                 self.__backwardCompatibilityFrom_5_1()
-            if from_vers[:3] < "5.3.0":
+            if from_v < (5, 3):
                 self.__backwardCompatibilityFrom_5_2()
             self.__backwardCompatibilityFrom_5_3()
 
-        if from_vers[:3] < "7.0.0":
-            if from_vers[:3] < "6.1.0":
+        if from_v < (7, 0):
+            if from_v < (6, 1):
                 self.__backwardCompatibilityFrom_6_0()
-            if from_vers[:3] < "6.2.0":
+            if from_v < (6, 2):
                 self.__backwardCompatibilityFrom_6_1()
-            if from_vers[:3] < "6.3.0":
+            if from_v < (6, 3):
                 self.__backwardCompatibilityFrom_6_2()
             self.__backwardCompatibilityFrom_6_3()
 
-        if from_vers[:3] < "8.0.0":
-            if from_vers[:3] < "7.1.0":
+        if from_v < (8, 0):
+            if from_v < (7, 1):
                 self.__backwardCompatibilityFrom_7_0()
-            if from_vers[:3] < "7.2.0":
+            if from_v < (7, 2):
                 self.__backwardCompatibilityFrom_7_1()
-            if from_vers[:3] < "7.3.0":
+            if from_v < (7, 3):
                 self.__backwardCompatibilityFrom_7_2()
             self.__backwardCompatibilityFrom_7_3()
 
-        if from_vers[:3] < "9.0.0":
-            if from_vers[:3] < "8.1.0":
+        if from_v < (9, 0):
+            if from_v < (8, 1):
                 self.__backwardCompatibilityFrom_8_0()
 
-        if from_vers[:3] < "10.0.0":
-            if from_vers[:3] < "9.1.0":
+        if from_v < (10, 0):
+            if from_v < (9, 1):
                 self.__backwardCompatibilityFrom_9_0()
 
     def __backwardCompatibilityBefore_3_0(self):
