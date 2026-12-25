@@ -7263,10 +7263,15 @@ cs_turbulence_rij_anisotropic_mu_t
  bool                         iebdfm
 )
 {
-  if (!(   (cs_glob_turb_rans_model->idirsm == 1)
-        && (   (idfm)
-            || (   cs_glob_turb_model->type == CS_TURB_RANS
-                && cs_glob_turb_model->order == CS_TURB_SECOND_ORDER))))
+  /* Shir diffusion of the second moments (idirsm = 0): the DFM fluxes
+     and variances still use this tensor, isotropic */
+  const bool shir_dfm = (cs_glob_turb_rans_model->idirsm == 0 && idfm);
+
+  if (!(   shir_dfm
+        || (   (cs_glob_turb_rans_model->idirsm == 1)
+            && (   (idfm)
+                || (   cs_glob_turb_model->type == CS_TURB_RANS
+                    && cs_glob_turb_model->order == CS_TURB_SECOND_ORDER)))))
     return;
 
   const cs_field_t *f_rij = CS_F_(rij);
@@ -7305,6 +7310,30 @@ cs_turbulence_rij_anisotropic_mu_t
 
   cs_real_t csrij = cs_turb_csrij;
   cs_real_t xct = cs_turb_xct;
+
+  /* Shir: rho C_s k T delta_ij, with the time scale of the Daly-Harlow
+     tensor below */
+  if (shir_dfm && cvar_ep != nullptr) {
+    ctx.parallel_for(n_cells, [=] CS_F_HOST_DEVICE (cs_lnum_t c_id) {
+      for (cs_lnum_t ii = 0; ii < 6; ii++)
+        visten[c_id][ii] = 0;
+      if (c_disable_flag != nullptr) {
+        if (c_disable_flag[c_id])
+          return; // return from lambda == continue loop
+      }
+      const cs_real_t tke = 0.5 * cs_math_6_trace(cvar_rij[c_id]);
+      if (!(tke > 0.) || !(cvar_ep[c_id] > 0.))
+        return;
+      const cs_real_t xttkmg
+        = xct*sqrt(viscl[c_id]/crom[c_id]/cvar_ep[c_id]);
+      const cs_real_t xttdrb = cs::max(tke/cvar_ep[c_id], xttkmg);
+      const cs_real_t v = csrij * crom[c_id] * xttdrb * tke;
+      for (cs_lnum_t ii = 0; ii < 3; ii++)
+        visten[c_id][ii] = v;
+    });
+    ctx.wait();
+    return;
+  }
 
   if (cs_glob_turb_model->model == CS_TURB_RIJ_EPSILON_EBRSM
      || cs_glob_turb_model->model == CS_TURB_RIJ_EPSILON_BFH) {

@@ -326,10 +326,11 @@ _compute_anisotropic_turbulent_viscosity
 
   }
 
-  if (!(   (cs_glob_turb_rans_model->idirsm == 1)
-        && (   (idfm)
-            || (   cs_glob_turb_model->type == CS_TURB_RANS
-                && cs_glob_turb_model->order == CS_TURB_SECOND_ORDER))))
+  if (!(   (cs_glob_turb_rans_model->idirsm == 0 && idfm)
+        || (   (cs_glob_turb_rans_model->idirsm == 1)
+            && (   (idfm)
+                || (   cs_glob_turb_model->type == CS_TURB_RANS
+                    && cs_glob_turb_model->order == CS_TURB_SECOND_ORDER)))))
     return;
 
   cs_real_6_t *visten
