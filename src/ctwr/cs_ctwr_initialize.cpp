@@ -177,12 +177,17 @@ cs_ctwr_fields_init0(void)
   }
 
   else {
-    /* TODO (from old ctiniv0 subroutine) Add restarts */
     const int kvisl0 = cs_field_key_id("diffusivity_ref");
 
     /* Diffusivities of the dry air and the injected liquid */
     ym_w->set_key_double(kvisl0, 1.e-12);
     y_l_p->set_key_double(kvisl0, 1.e-12);
+
+    if (air_prop->cp_l <= 0 || air_prop->lambda_l <= 0)
+      bft_error(__FILE__, __LINE__, 0, _("Negative lambda or cp for liquid"));
+    else
+      yh_l_p->set_key_double(kvisl0,
+                             air_prop->lambda_l / air_prop->cp_l);
 
     /* Restarts - recompute the required properties based on the saved solution
      * variables. For example : the humidity, liquid vertical velocity, etc. */
@@ -207,6 +212,7 @@ cs_ctwr_fields_init1(void)
     t_h = cs_field("temperature"); /* Humid air temp */
 
   cs_field_t *y_l_p = cs_field("y_l_packing");
+  cs_field_t *yh_l_p = cs_field("yh_l_packing");
   cs_field_t *ym_w  = cs_field("ym_water");
   cs_field_t *t_l_p = CS_F_(t_l_pack);
 
@@ -226,6 +232,7 @@ cs_ctwr_fields_init1(void)
     cs_halo_sync_var(halo, CS_HALO_STANDARD, ym_w->val);
     cs_halo_sync_var(halo, CS_HALO_STANDARD, t_l_p->val);
     cs_halo_sync_var(halo, CS_HALO_STANDARD, y_l_p->val);
+    cs_halo_sync_var(halo, CS_HALO_STANDARD, yh_l_p->val);
   }
 
   for (cs_lnum_t face_id = 0; face_id < cs_glob_mesh->n_b_faces; face_id++) {
