@@ -95,8 +95,14 @@ public:
   operator new
   (
     std::size_t  size,
-    const char  *file_name   = CS_CALLER_FILE(),
-    const int    line_number = CS_CALLER_LINE()
+#if    !defined(CS_AOCC_BUILTIN_WORKAROUND) \
+    && !defined(HAVE_AOCC_BUILTIN_WORKAROUND)
+    const char *file_name   = CS_CALLER_FILE(), /*!<[in] Caller file (for log) */
+    const int   line_number = CS_CALLER_LINE()  /*!<[in] Caller line (for log) */
+#else
+    const char *file_name   = __FILE__, /*!<[in] Caller file (for log) */
+    const int   line_number = __LINE__  /*!<[in] Caller line (for log) */
+#endif
   );
 
   void
