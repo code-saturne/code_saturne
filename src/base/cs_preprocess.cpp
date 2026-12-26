@@ -396,10 +396,9 @@ _preprocess_op_boundary_insert(cs_mesh_t        *m,
                               &n_selected_faces,
                               selected_faces);
 
-  if (n_selected_faces > 0)
-    cs_mesh_boundary_insert(m,
-                            n_selected_faces,
-                            selected_faces);
+  cs_mesh_boundary_insert(m,
+                          n_selected_faces,
+                          selected_faces);
 
   CS_FREE(selected_faces);
 }
@@ -437,13 +436,12 @@ _preprocess_extrude_zone(cs_mesh_extrude_face_info_t  *efi,
                               &n_selected_faces,
                               selected_faces);
 
-  if (n_selected_faces > 0)
-    cs_mesh_extrude_set_info_by_zone(efi,
-                                     n_layers,
-                                     thickness,
-                                     reason,
-                                     n_selected_faces,
-                                     selected_faces);
+  cs_mesh_extrude_set_info_by_zone(efi,
+                                   n_layers,
+                                   thickness,
+                                   reason,
+                                   n_selected_faces,
+                                   selected_faces);
 }
 
 /*----------------------------------------------------------------------------*/
@@ -864,6 +862,8 @@ _preprocess_pipeline_apply(cs_mesh_t  *m)
 
   _order_pipeline_ops(n_ops, ordered_ops, op_start);
 
+  bool join_prev = false;
+
   for (int op_id = 0; op_id < n_ops; op_id++) {
     cs_tree_node_t *tn = ordered_ops[op_id];
 
@@ -877,12 +877,18 @@ _preprocess_pipeline_apply(cs_mesh_t  *m)
                  " -----------------------------------------\n\n"),
                (op_name != nullptr) ? op_name : "",  op_type);
 
-    bool need_halo = (   strcmp(op_type, "face_joining")
-                      && strcmp(op_type, "periodicity")
+    bool join = (   strcmp(op_type, "face_joining")
+                 && strcmp(op_type, "periodicity"));
+
+    /* Need halo except for joining and boundary insertion. */
+    bool need_halo = (   join == false
                       && strcmp(op_type, "boundary_insert"));
 
     if (need_halo)
       _preprocess_mesh_ensure_halo(m, CS_HALO_STANDARD, -1);
+
+    if (join_prev && join == false)
+      cs_mesh_update_auxiliary(m);
 
     if (!strcmp(op_type, "face_joining"))
       _preprocess_op_face_joining(m, tn);
@@ -918,6 +924,8 @@ _preprocess_pipeline_apply(cs_mesh_t  *m)
       bft_printf(_(" Unknown preprocessing operation type \"%s\"; [ignored].\n"),
                  op_type);
     }
+
+    join_prev = join;
   }
 
   CS_FREE(ordered_ops);
