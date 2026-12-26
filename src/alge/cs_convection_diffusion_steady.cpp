@@ -1207,6 +1207,75 @@ cs_b_cd_steady_strided(cs_real_t         bldfrp,
                                    pipr);
 }
 
+/*----------------------------------------------------------------------------*/
+/*!
+ * \brief Add convective flux (substracting the mass accumulation from it) to
+ * flux at boundary face. The convective flux can be either an upwind flux or an
+ * imposed value.
+ *
+ * \param[in]     iconvp       convection flag
+ * \param[in]     thetap       weighting coefficient for the theta-scheme,
+ * \param[in]     imasac       take mass accumulation into account?
+ * \param[in]     inc          Not an increment flag
+ * \param[in]     bc_type      type of boundary face
+ * \param[in]     icvfli       imposed convective flux flag
+ * \param[in]     pi           value at cell i
+ * \param[in]     pir          relaxed value at cell i
+ * \param[in]     pipr         relaxed reconstructed value at cell i
+ * \param[in]     coface       explicit imposed convective flux value (0 otherwise).
+ * \param[in]     cofbce       implicit part of imp. conv. flux value
+ * \param[in]     b_massflux   mass flux at boundary face
+ * \param[in]     xcpp         specific heat value if the scalar is the temperature,
+ *                             1 otherwise
+ * \param[in]     val_f        value at boundary face for gradient
+ * \param[in,out] flux         flux at boundary face
+ */
+/*----------------------------------------------------------------------------*/
+
+CS_F_HOST_DEVICE inline static void
+cs_b_imposed_conv_flux(int         iconvp,
+                       cs_real_t   thetap,
+                       int         imasac,
+                       int         inc,
+                       int         bc_type,
+                       int         icvfli,
+                       cs_real_t   pi,
+                       cs_real_t   pir,
+                       cs_real_t   pipr,
+                       cs_real_t   coface,
+                       cs_real_t   cofbce,
+                       cs_real_t   b_massflux,
+                       cs_real_t   xcpp,
+                       cs_real_t   val_f,
+                       cs_real_t  *flux)
+{
+  cs_real_t flui, fluj, pfac;
+
+  /* Computed convective flux */
+
+  if (icvfli == 0) {
+
+    /* Remove decentering for coupled faces */
+    if (bc_type == CS_COUPLED_FD) {
+      flui = 0.0;
+      fluj = b_massflux;
+    } else {
+      flui = 0.5*(b_massflux +fabs(b_massflux));
+      fluj = 0.5*(b_massflux -fabs(b_massflux));
+    }
+
+    *flux += iconvp*xcpp*(thetap*(flui*pir + fluj*val_f) -imasac*( b_massflux*pi));
+
+  /* Imposed convective flux */
+
+  } else { // TODO: store val_c = inc*coface + cofbce*pipr
+
+    pfac = inc*coface + cofbce*pipr;
+    *flux += iconvp*xcpp*(-imasac*(b_massflux*pi) + thetap*(pfac));
+
+  }
+}
+
 /*----------------------------------------------------------------------------
  * Return the equivalent heat transfer coefficient. If both terms are
  * below a given tolerance, 0. is returned.
@@ -1231,6 +1300,10 @@ _calc_heq(cs_real_t h1,
 
   return heq;
 }
+
+/*============================================================================
+ * Semi-private function definitions.
+ *============================================================================*/
 
 /*----------------------------------------------------------------------------*/
 /*!
@@ -3263,21 +3336,21 @@ cs_convection_diffusion_steady_strided
       }
     }
 
-    cs_b_upwind_flux_strided<stride>(iconvp,
-                                     1., /* thetap */
-                                     1, /* imasac */
-                                     bc_type[face_id],
-                                     _pi,
-                                     pir,
-                                     b_massflux[face_id],
-                                     _val_f,
-                                     fluxi);
+    if (iconvp)
+      cs_b_upwind_flux_strided<stride>(1., /* thetap */
+                                       1,  /* imasac */
+                                       bc_type[face_id],
+                                       _pi,
+                                       pir,
+                                       b_massflux[face_id],
+                                       _val_f,
+                                       fluxi);
 
-    cs_b_diff_flux_strided<stride>(idiffp,
-                                   1., /* thetap */
-                                   b_visc[face_id],
-                                   _flux_d,
-                                   fluxi);
+    if (idiffp)
+      cs_b_diff_flux_strided<stride>(1., /* thetap */
+                                     b_visc[face_id],
+                                     _flux_d,
+                                     fluxi);
 
     for (cs_lnum_t isou = 0; isou < stride; isou++) {
       rhs[ii][isou] -= fluxi[isou];

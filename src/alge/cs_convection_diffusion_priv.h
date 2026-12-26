@@ -1987,79 +1987,9 @@ cs_b_relax_c_val_strided(const double     relaxp,
  * flux at boundary face. The convective flux can be either an upwind flux or an
  * imposed value.
  *
- * \param[in]     iconvp       convection flag
- * \param[in]     thetap       weighting coefficient for the theta-scheme,
- * \param[in]     imasac       take mass accumulation into account?
- * \param[in]     inc          Not an increment flag
- * \param[in]     bc_type      type of boundary face
- * \param[in]     icvfli       imposed convective flux flag
- * \param[in]     pi           value at cell i
- * \param[in]     pir          relaxed value at cell i
- * \param[in]     pipr         relaxed reconstructed value at cell i
- * \param[in]     coface       explicit imposed convective flux value (0 otherwise).
- * \param[in]     cofbce       implicit part of imp. conv. flux value
- * \param[in]     b_massflux   mass flux at boundary face
- * \param[in]     xcpp         specific heat value if the scalar is the temperature,
- *                             1 otherwise
- * \param[in]     val_f        value at boundary face for gradient
- * \param[in,out] flux         flux at boundary face
- */
-/*----------------------------------------------------------------------------*/
-
-CS_F_HOST_DEVICE inline static void
-cs_b_imposed_conv_flux(int         iconvp,
-                       cs_real_t   thetap,
-                       int         imasac,
-                       int         inc,
-                       int         bc_type,
-                       int         icvfli,
-                       cs_real_t   pi,
-                       cs_real_t   pir,
-                       cs_real_t   pipr,
-                       cs_real_t   coface,
-                       cs_real_t   cofbce,
-                       cs_real_t   b_massflux,
-                       cs_real_t   xcpp,
-                       cs_real_t   val_f,
-                       cs_real_t  *flux)
-{
-  cs_real_t flui, fluj, pfac;
-
-  /* Computed convective flux */
-
-  if (icvfli == 0) {
-
-    /* Remove decentering for coupled faces */
-    if (bc_type == CS_COUPLED_FD) {
-      flui = 0.0;
-      fluj = b_massflux;
-    } else {
-      flui = 0.5*(b_massflux +fabs(b_massflux));
-      fluj = 0.5*(b_massflux -fabs(b_massflux));
-    }
-
-    *flux += iconvp*xcpp*(thetap*(flui*pir + fluj*val_f) -imasac*( b_massflux*pi));
-
-  /* Imposed convective flux */
-
-  } else { // TODO: store val_c = inc*coface + cofbce*pipr
-
-    pfac = inc*coface + cofbce*pipr;
-    *flux += iconvp*xcpp*(-imasac*(b_massflux*pi) + thetap*(pfac));
-
-  }
-}
-
-/*----------------------------------------------------------------------------*/
-/*!
- * \brief Add convective flux (substracting the mass accumulation from it) to
- * flux at boundary face. The convective flux can be either an upwind flux or an
- * imposed value.
- *
  * template parameters:
  *   stride        1 for scalars, 3 for vectors, 6 for symmetric tensors
  *
- * \param[in]     iconvp       convection flag
  * \param[in]     thetap       weighting coefficient for the theta-scheme,
  * \param[in]     imasac       take mass accumulation into account?
  * \param[in]     inc          Not an increment flag
@@ -2078,8 +2008,7 @@ cs_b_imposed_conv_flux(int         iconvp,
 
 template <cs_lnum_t stride>
 CS_F_HOST_DEVICE inline static void
-cs_b_imposed_conv_flux_strided(int              iconvp,
-                               cs_real_t        thetap,
+cs_b_imposed_conv_flux_strided(cs_real_t        thetap,
                                int              imasac,
                                int              inc,
                                int              bc_type,
@@ -2110,8 +2039,8 @@ cs_b_imposed_conv_flux_strided(int              iconvp,
     }
 
     for (int isou = 0; isou < stride; isou++)
-      flux[isou] += iconvp*( thetap*(flui*pir[isou] + fluj*pfac[isou])
-                            - imasac*b_massflux*pi[isou]);
+      flux[isou] +=   thetap*(flui*pir[isou] + fluj*pfac[isou])
+                    - imasac*b_massflux*pi[isou];
 
   /* Imposed convective flux */
 
@@ -2123,8 +2052,8 @@ cs_b_imposed_conv_flux_strided(int              iconvp,
       for (int jsou = 0; jsou < stride; jsou++) {
         pfac[isou] += cofbce[isou][jsou]*pipr[jsou];
       }
-      flux[isou] += iconvp*(  thetap*pfac[isou]
-                            - imasac*b_massflux*pi[isou]);
+      flux[isou] +=   thetap*pfac[isou]
+                    - imasac*b_massflux*pi[isou];
     }
 
   }
@@ -2235,7 +2164,6 @@ cs_b_upwind_flux(const int        iconvp,
  * template parameters:
  *   stride        1 for scalars, 3 for vectors, 6 for symmetric tensors
  *
- * \param[in]     iconvp       convection flag
  * \param[in]     thetap       weighting coefficient for the theta-scheme,
  * \param[in]     imasac       take mass accumulation into account?
  * \param[in]     bc_type      type of boundary face
@@ -2249,8 +2177,7 @@ cs_b_upwind_flux(const int        iconvp,
 
 template <cs_lnum_t stride>
 CS_F_HOST_DEVICE inline static void
-cs_b_upwind_flux_strided(int              iconvp,
-                         cs_real_t        thetap,
+cs_b_upwind_flux_strided(cs_real_t        thetap,
                          int              imasac,
                          int              bc_type,
                          const cs_real_t  pi[stride],
@@ -2271,8 +2198,8 @@ cs_b_upwind_flux_strided(int              iconvp,
   }
 
   for (int isou = 0; isou < stride; isou++)
-    flux[isou] += iconvp*(  thetap*(flui*pir[isou] + fluj*pfac[isou])
-                          - imasac*b_massflux*pi[isou]);
+    flux[isou] +=   thetap*(flui*pir[isou] + fluj*pfac[isou])
+                  - imasac*b_massflux*pi[isou];
 }
 
 /*----------------------------------------------------------------------------*/
@@ -2333,7 +2260,6 @@ cs_b_diff_flux(const int        idiffp,
  * template parameters:
  *   stride        1 for scalars, 3 for vectors, 6 for symmetric tensors
  *
- * \param[in]     idiffp   diffusion flag
  * \param[in]     thetap   weighting coefficient for the theta-scheme,
  * \param[in]     b_visc   boundary face surface
  * \param[in]     pfacd    value at boundary face
@@ -2343,14 +2269,13 @@ cs_b_diff_flux(const int        idiffp,
 
 template <cs_lnum_t stride>
 CS_F_HOST_DEVICE inline static void
-cs_b_diff_flux_strided(int              idiffp,
-                       cs_real_t        thetap,
+cs_b_diff_flux_strided(cs_real_t        thetap,
                        cs_real_t        b_visc,
                        const cs_real_t  pfacd[stride],
                        cs_real_t        flux[stride])
 {
   for (int isou = 0; isou < stride; isou++)
-    flux[isou] += idiffp*thetap*b_visc*pfacd[isou];
+    flux[isou] += thetap*b_visc*pfacd[isou];
 }
 
 /*----------------------------------------------------------------------------*/

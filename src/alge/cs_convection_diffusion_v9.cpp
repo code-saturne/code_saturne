@@ -1745,15 +1745,15 @@ _convection_diffusion_unsteady_strided_v91
       cs_math_3_normal_scaling(n, b_f_face_factor[face_id], _pi);
     }
 
-    cs_b_upwind_flux_strided<stride>(iconvp,
-                                     thetap,
-                                     imasac,
-                                     bc_type[face_id],
-                                     _pi,
-                                     _pi, /* no relaxation */
-                                     b_massflux[face_id],
-                                     b_val_g,
-                                     fluxi);
+    if (iconvp)
+      cs_b_upwind_flux_strided<stride>(thetap,
+                                       imasac,
+                                       bc_type[face_id],
+                                       _pi,
+                                       _pi, /* no relaxation */
+                                       b_massflux[face_id],
+                                       b_val_g,
+                                       fluxi);
 
     /* Save values on boundary faces */
     if (b_pvar != nullptr) {
@@ -1768,11 +1768,11 @@ _convection_diffusion_unsteady_strided_v91
         }
     }
 
-    cs_b_diff_flux_strided<stride>(idiffp,
-                                   thetap,
-                                   b_visc[face_id],
-                                   b_val_d,
-                                   fluxi);
+    if (idiffp)
+      cs_b_diff_flux_strided<stride>(thetap,
+                                     b_visc[face_id],
+                                     b_val_d,
+                                     fluxi);
 
     for (cs_lnum_t isou = 0; isou < stride; isou++)
       fluxi[isou] *= -1;  /* For substraction in dispatch sum */
