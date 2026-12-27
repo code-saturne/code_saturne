@@ -877,8 +877,8 @@ _preprocess_pipeline_apply(cs_mesh_t  *m)
                  " -----------------------------------------\n\n"),
                (op_name != nullptr) ? op_name : "",  op_type);
 
-    bool join = (   strcmp(op_type, "face_joining")
-                 && strcmp(op_type, "periodicity"));
+    bool join = (   strcmp(op_type, "face_joining") == 0
+                 || strcmp(op_type, "periodicity") == 0);
 
     /* Need halo except for joining and boundary insertion. */
     bool need_halo = (   join == false
