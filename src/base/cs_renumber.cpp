@@ -87,7 +87,6 @@ extern "C" {
 #include "base/cs_array.h"
 #include "base/cs_defs.h"
 #include "base/cs_halo.h"
-#include "mesh/cs_join.h"
 #include "base/cs_mem.h"
 #include "mesh/cs_mesh.h"
 #include "mesh/cs_mesh_adjacencies.h"
@@ -189,6 +188,8 @@ static const char *_vertices_renum_name[]
 = {N_("adjacent cells"),
    N_("adjacent faces"),
    N_("no renumbering")};
+
+static cs_renumber_cell_classify_t  *_cell_classify = nullptr;
 
 /*============================================================================
  * Private function definitions
@@ -1223,19 +1224,8 @@ _classify_cells_by_neighbor(const cs_mesh_t  *mesh,
   for (cs_lnum_t i = 0; i < mesh->n_cells; i++)
     cell_class[i] = 0;
 
-  {
-    bool *b_select_flag;
-    CS_MALLOC(b_select_flag, mesh->n_b_faces, bool);
-
-    cs_join_mark_selected_faces(mesh, false, b_select_flag);
-
-    for (cs_lnum_t face_id = 0; face_id < mesh->n_b_faces; face_id++) {
-      if (b_select_flag[face_id] == true)
-        cell_class[mesh->b_face_cells[face_id]] = 1;
-    }
-
-    CS_FREE(b_select_flag);
-  }
+  if (_cell_classify)
+    _cell_classify(mesh, cell_class);
 
   if (mesh->halo != nullptr) {
 
@@ -5894,6 +5884,33 @@ cs_renumber_get_algorithm(bool                        *halo_adjacent_cells_last,
     *b_faces_numbering = _b_faces_algorithm;
   if (vertices_numbering != nullptr)
     *vertices_numbering = _vertices_algorithm;
+}
+
+/*----------------------------------------------------------------------------*/
+/*!
+ * \brief Register cell classification modifier function for renumbering.
+ *
+ * This is currently used by turbomachinery joining, for which cells
+ * adjacent to faces with delayed joining may need to be identified for
+ * certain algorithm settings.
+ *
+ * Currently, a single such function may be registered.
+ *
+ * \param[in, out]  func  pointer to cell classification modifier to register
+ */
+/*----------------------------------------------------------------------------*/
+
+void
+cs_renumber_set_cell_classify(cs_renumber_cell_classify_t  *func)
+{
+  if (_cell_classify == nullptr || func == nullptr)
+    _cell_classify = func;
+
+  else if (_cell_classify != func)
+    bft_error(__FILE__, __LINE__, 0,
+              _("%s. A different function has already been registered."),
+              __func__);
+
 }
 
 /*----------------------------------------------------------------------------*/

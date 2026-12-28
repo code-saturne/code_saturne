@@ -366,10 +366,6 @@ typedef struct {
  * Global variables
  *===========================================================================*/
 
-extern int  cs_glob_join_count;
-extern int  cs_glob_n_joinings;
-extern cs_join_t  **cs_glob_join_array;
-
 extern FILE  *cs_glob_join_log;
 
 /*! (DOXYGEN_SHOULD_SKIP_THIS) \endcond */
