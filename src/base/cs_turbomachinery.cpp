@@ -1324,6 +1324,85 @@ _relative_velocity_f(int               location_id,
   }
 }
 
+/*----------------------------------------------------------------------------
+ * Mark non-ghost cells adjacent to faces selected for joining.
+ *
+ * parameters:
+ *   mesh       <->- pointer to mesh structure
+ *   cell_class <-> resulting cell classification (0 in, 1 out at marked cells)
+ *----------------------------------------------------------------------------*/
+
+static void
+_mark_join_adjacent_cells(const cs_mesh_t  *mesh,
+                          int               cell_class[])
+{
+  const cs_lnum_t *b_face_cells = mesh->b_face_cells;
+
+  cs_real_3_t  *b_face_cog = nullptr;
+  cs_nreal_3_t *b_face_u_normal = nullptr;
+  CS_MALLOC_HD(b_face_cog, mesh->n_b_faces, cs_real_3_t, cs_alloc_mode);
+  CS_MALLOC_HD(b_face_u_normal, mesh->n_b_faces, cs_nreal_3_t, cs_alloc_mode);
+
+  cs_mesh_quantities_compute_face_cog_un
+    (mesh->n_b_faces,
+     reinterpret_cast<const cs_real_3_t *>(mesh->vtx_coord),
+     mesh->b_face_vtx_idx,
+     mesh->b_face_vtx_lst,
+     b_face_cog,
+     b_face_u_normal);
+
+  /* Build temporary selection structures */
+
+  const fvm_group_class_set_t *class_defs = mesh->class_defs;
+  fvm_group_class_set_t *_class_defs = nullptr;
+
+  if (class_defs == nullptr) {
+    _class_defs = fvm_group_class_set_create();
+    class_defs = _class_defs;
+  }
+
+  fvm_selector_t *select_b_faces = fvm_selector_create(mesh->dim,
+                                                       mesh->n_b_faces,
+                                                       class_defs,
+                                                       mesh->b_face_family,
+                                                       1,
+                                                       b_face_cog,
+                                                       b_face_u_normal);
+
+  /* Now loop on defined turbomachinery joinings */
+
+  cs_lnum_t *b_face_list;
+  CS_MALLOC(b_face_list, mesh->n_b_faces, cs_lnum_t);
+
+  for (int join_id = 0; join_id < _n_join; join_id++) {
+
+    cs_lnum_t n_b_faces = 0;
+    fvm_selector_get_list(select_b_faces,
+                          _join_params[join_id].sel_criteria,
+                          0,
+                          &n_b_faces,
+                          b_face_list);
+
+    for (cs_lnum_t i = 0; i < n_b_faces; i++) {
+      cs_lnum_t c_id = b_face_cells[b_face_list[i]];
+      cell_class[c_id] = 1;
+    }
+
+  }
+
+  CS_FREE(b_face_list);
+
+  /* Free arrays and structures needed for selection */
+
+  CS_FREE(b_face_cog);
+  CS_FREE(b_face_u_normal);
+
+  select_b_faces = fvm_selector_destroy(select_b_faces);
+
+  if (_class_defs != nullptr)
+    _class_defs = fvm_group_class_set_destroy(_class_defs);
+}
+
 /*! (DOXYGEN_SHOULD_SKIP_THIS) \endcond */
 
 /*============================================================================
@@ -1469,6 +1548,9 @@ cs_turbomachinery_join_add(const char  *sel_criteria,
       _turbomachinery->reference_mesh->time_dep = CS_MESH_TRANSIENT_CONNECT;
     }
   }
+
+  if (_n_join == 1)
+    cs_renumber_set_cell_classify(_mark_join_adjacent_cells);
 
   return _n_join;
 }

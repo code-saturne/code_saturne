@@ -967,15 +967,12 @@ cs_preprocess_mesh_define(void)
   cs_mesh_cartesian_finalize_definition();
 
   /* Define joining and periodicity parameters if requested
+     (legacy, replaced by preprocessing pipeline).
      Must be done before cs_setup() for the sake of verification */
 
-  cs_gui_mesh_define_joinings();
   cs_user_join();
-
-  cs_gui_mesh_define_periodicities();
   cs_user_periodicity();
 
-  cs_gui_mesh_warping();
   cs_user_mesh_warping();
 }
 

@@ -69,10 +69,6 @@
  * Static global variables
  *===========================================================================*/
 
-int  cs_glob_join_count = 0;
-int  cs_glob_n_joinings = 0;
-cs_join_t  **cs_glob_join_array = nullptr;
-
 FILE  *cs_glob_join_log = nullptr;
 
 /*============================================================================

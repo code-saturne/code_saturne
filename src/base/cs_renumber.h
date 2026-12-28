@@ -114,6 +114,28 @@ typedef enum {
                                  id first */
 } cs_renumber_ordering_t;
 
+/*----------------------------------------------------------------------------
+ * Function pointer to cell classification by neighbor domain modification.
+ *
+ * Cells are initially of class 0, and cells connected to a boundary face
+ * that will be later joined, should be assigned class 1.
+ *
+ * After calling this function, cells connected to one or more ghost cells
+ * will re-classified with a value will be based on the halo section
+ * (separated based on domain first, with a base class id of 2.
+ *
+ * The current use includes marking cells that will be joined in future
+ * operations, such as with turbomachinery.
+ *
+ * parameters:
+ *   mesh       <->- pointer to mesh structure
+ *   cell_class --> resulting cell classification
+ *----------------------------------------------------------------------------*/
+
+typedef void
+(cs_renumber_cell_classify_t)(const cs_mesh_t  *mesh,
+                              int               cell_class[]);
+
 /*=============================================================================
  * Public function prototypes
  *============================================================================*/
@@ -264,6 +286,23 @@ cs_renumber_get_algorithm(bool                        *halo_adjacent_cells_last,
                           cs_renumber_i_faces_type_t  *i_faces_numbering,
                           cs_renumber_b_faces_type_t  *b_faces_numbering,
                           cs_renumber_vertices_type_t *vertices_numbering);
+
+/*----------------------------------------------------------------------------*/
+/*!
+ * \brief Register cell classification modifier function for renumbering.
+ *
+ * This is currently used by turbomachinery joining, for which cells
+ * adjacent to faces with delayed joining may need to be identified for
+ * certain algorithm settings.
+ *
+ * Currently, a single such function may be registered.
+ *
+ * \param[in, out]  func  pointer to cell classification modifier to register
+ */
+/*----------------------------------------------------------------------------*/
+
+void
+cs_renumber_set_cell_classify(cs_renumber_cell_classify_t  *func);
 
 /*----------------------------------------------------------------------------
  * Renumber mesh elements for vectorization or threading depending on code

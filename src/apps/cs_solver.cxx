@@ -636,7 +636,6 @@ _run(void)
   /* Free turbomachinery related structures */
 
   cs_turbomachinery_finalize();
-  cs_join_finalize();
 
   /* Free post processing or logging related structures */
 
