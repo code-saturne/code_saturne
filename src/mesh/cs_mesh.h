@@ -423,20 +423,6 @@ cs_gnum_t
 cs_mesh_n_g_ghost_cells(cs_mesh_t  *mesh);
 
 /*----------------------------------------------------------------------------
- * Update a scalar array in case of parallelism and/or periodicity.
- *
- * Note: this function is only present so that a C equivalent to the
- *       Fortran wrappers is available. In C code, directly using
- *       cs_halo_sync_var() is preferred.
- *
- * parameters:
- *   var  <->  scalar array
- *----------------------------------------------------------------------------*/
-
-void
-cs_mesh_sync_var_scal(cs_real_t  *var);
-
-/*----------------------------------------------------------------------------
  * Order family numbers and remove duplicates
  *
  * parameters

@@ -393,10 +393,10 @@ cs_gradient_tensor_cell(const cs_mesh_t             *m,
                         cs_real_t                    grad[6][3]);
 
 /*----------------------------------------------------------------------------
- * Determine gradient type by Fortran "imrgra" value
+ * Determine gradient type by legacy "imrgra" value
  *
  * parameters:
- *   imrgra         <-- Fortran gradient option
+ *   imrgra         <-- Legacy gradient option
  *   gradient_type  --> gradient type
  *   halo_type      --> halo type
  *----------------------------------------------------------------------------*/

@@ -120,11 +120,6 @@ static int  _max_zone_class_id = -1;
 static int *_zone_class_id = nullptr;
 
 /*============================================================================
- * Prototypes for functions intended for use only by Fortran wrappers.
- * (descriptions follow, with function bodies).
- *============================================================================*/
-
-/*============================================================================
  * Private function definitions
  *============================================================================*/
 

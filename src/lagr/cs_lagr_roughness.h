@@ -56,8 +56,8 @@ typedef struct {
 
 extern cs_lagr_roughness_param_t  *cs_lagr_roughness_param;
 
-/*============================================================================
- * Public function definitions for Fortran API
+/*=============================================================================
+ * Pyblic function definitions
  *============================================================================*/
 
 /*----------------------------------------------------------------------------
@@ -67,23 +67,18 @@ extern cs_lagr_roughness_param_t  *cs_lagr_roughness_param;
  *----------------------------------------------------------------------------*/
 
 void
-roughness_init (const cs_real_t   *water_permit,
-                const cs_real_t   *ionic_strength,
-                const cs_real_t    temperature[],
-                const cs_real_t   *valen,
-                const cs_real_t   *phi_p,
-                const cs_real_t   *phi_s,
-                const cs_real_t   *cstham,
-                const cs_real_t   *lambda_vdw,
-                const cs_real_t   *espasg,
-                const cs_real_t   *denasp,
-                const cs_real_t   *rayasp,
-                const cs_real_t   *rayasg
-                );
-
-/*=============================================================================
- * Function definitions
- *============================================================================*/
+cs_lagr_roughness_init(const cs_real_t   *water_permit,
+                       const cs_real_t   *ionic_strength,
+                       const cs_real_t    temperature[],
+                       const cs_real_t   *valen,
+                       const cs_real_t   *phi_p,
+                       const cs_real_t   *phi_s,
+                       const cs_real_t   *cstham,
+                       const cs_real_t   *lambda_vdw,
+                       const cs_real_t   *espasg,
+                       const cs_real_t   *denasp,
+                       const cs_real_t   *rayasp,
+                       const cs_real_t   *rayasg);
 
 /*----------------------------------------------------------------------------
  * Deallocate the arrays storing temperature and Debye length.

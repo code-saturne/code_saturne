@@ -2357,18 +2357,18 @@ cs_lagr_solve_time_step(const int         itypfb[],
      ---------------------------------------------- */
 
   if (lagr_model->roughness == 1) {
-    roughness_init(&cs_glob_lagr_physico_chemical->epseau,
-                   &cs_glob_lagr_physico_chemical->fion,
-                   tempp,
-                   &cs_glob_lagr_physico_chemical->valen,
-                   &cs_glob_lagr_physico_chemical->phi_p,
-                   &cs_glob_lagr_physico_chemical->phi_s,
-                   &cs_glob_lagr_physico_chemical->cstham,
-                   &cs_glob_lagr_physico_chemical->lambda_vdw,
-                   &cs_glob_lagr_reentrained_model->espasg,
-                   &cs_glob_lagr_reentrained_model->denasp,
-                   &cs_glob_lagr_reentrained_model->rayasp,
-                   &cs_glob_lagr_reentrained_model->rayasg);
+    cs_lagr_roughness_init(&cs_glob_lagr_physico_chemical->epseau,
+                           &cs_glob_lagr_physico_chemical->fion,
+                           tempp,
+                           &cs_glob_lagr_physico_chemical->valen,
+                           &cs_glob_lagr_physico_chemical->phi_p,
+                           &cs_glob_lagr_physico_chemical->phi_s,
+                           &cs_glob_lagr_physico_chemical->cstham,
+                           &cs_glob_lagr_physico_chemical->lambda_vdw,
+                           &cs_glob_lagr_reentrained_model->espasg,
+                           &cs_glob_lagr_reentrained_model->denasp,
+                           &cs_glob_lagr_reentrained_model->rayasp,
+                           &cs_glob_lagr_reentrained_model->rayasg);
     if (cs_glob_lagr_clogging_model->scovapp <= 0.0)
       cs_glob_lagr_clogging_model->scovapp
         = cs_glob_lagr_reentrained_model->denasp

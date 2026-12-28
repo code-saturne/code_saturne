@@ -385,8 +385,6 @@ cs_turbulence_bc_set_hmg_neumann(cs_lnum_t   face_id);
  */
 /*----------------------------------------------------------------------------*/
 
-#ifdef __cplusplus
-
 CS_F_HOST_DEVICE inline void
 cs_turbulence_bc_rij_transform(int        is_sym,
                                cs_real_t  p_lg[3][3],
@@ -472,8 +470,6 @@ cs_turbulence_bc_rij_transform(int        is_sym,
     }
   }
 }
-
-#endif
 
 /*----------------------------------------------------------------------------*/
 

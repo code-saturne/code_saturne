@@ -952,16 +952,16 @@ cs_turbulence_bc_set_uninit_inlet_hyd_diam(cs_lnum_t   face_id,
   _set_uninit_inlet_bc(face_id, k, nullptr, eps, vel_dir, shear_dir);
 }
 
-/*----------------------------------------------------------------------------
- * Equivalent of cs_turbulence_bc_set_uninit_inlet_ke for Fortran calls
- * (using 1-based face number instead of id).
+/*----------------------------------------------------------------------------*/
+/*!
+ * \brief Set inlet boundary condition values for turbulence variables based
+ *        on given k and epsilon or Rij values.
  *
- * parameters:
- *   face_id     <-- face id
- *   k           <-- turbulent kinetic energy
- *   rij         <-- reynolds stress components
- *   eps         <-- turbulent dissipation
- *----------------------------------------------------------------------------*/
+ * \param[in]     face_id    boundary face id
+ * \param[in]     k          turbulent kinetic energy
+ * \param[in]     eps        turbulent dissipation
+ */
+/*----------------------------------------------------------------------------*/
 
 void
 cs_turbulence_bc_set_uninit_inlet(cs_lnum_t   face_id,

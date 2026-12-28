@@ -184,7 +184,7 @@ _align_extents(size_t  size)
  * Map particle event attributes for a given configuration.
  *
  * parameters:
- *   attr_keys   <-> keys to sort attributes by Fortran array and index
+ *   attr_keys   <-> keys to sort attributes by array and index
  *                   for each attribute: array, index in array, count
  *
  * returns:

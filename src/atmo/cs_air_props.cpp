@@ -87,27 +87,6 @@ static cs_air_fluid_props_t _props = {
 cs_air_fluid_props_t *cs_glob_air_props = &_props;
 
 /*============================================================================
- * Prototypes for functions intended for use only by Fortran wrappers.
- * (descriptions follow, with function bodies).
- *============================================================================*/
-
-extern "C" void
-cs_air_glob_properties_get_pointers(double  **cp_a,
-                                    double  **cp_v);
-
-/*============================================================================
- *  Public functions for Fortran API
- *============================================================================*/
-
-extern "C" void
-cs_air_glob_properties_get_pointers(double  **cp_a,
-                                    double  **cp_v)
-{
-  *cp_a         = &(_props.cp_a);
-  *cp_v         = &(_props.cp_v);
-}
-
-/*============================================================================
  * Public function definitions
  *============================================================================*/
 

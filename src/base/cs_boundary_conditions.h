@@ -74,13 +74,7 @@ extern const int  *cs_glob_bc_type;
 
 /*! Legacy physical model boundary conditions.
  *
- * \remark The amppings of member arrays of this structure are shifted
- * by 1 when mapped to Fortran, so that both in Fortran and C, we can use
- * the natural indexing (1-based and 0-based respectively) without needing
- * to shift the zone id/number.
- *
- * \deprecated This should be used for Fortran compatibilty and migration
- * to C only. In C, we should then move to high level boundary condition
+ * \deprecated We should move to high level boundary condition
  * definitions not requiring indexing by legacy zone numbers indexed by
  * \c cs_glob_bc_face_zone. */
 

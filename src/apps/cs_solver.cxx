@@ -328,7 +328,7 @@ _run(void)
   cs_user_syrthes_coupling();
   cs_user_saturne_coupling();
 
-  /* Initialize Fortran API and calculation setup */
+  /* Calculation setup */
 
   if ((opts.preprocess | opts.verif) == false && opts.benchmark <= 0) {
 

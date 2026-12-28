@@ -3030,7 +3030,7 @@ cs_parameters_check(void)
                                     0.);
   }
 
-  /* LES (check also in Fortran for now because constants are duplicated) */
+  /* LES */
   if (turb_model->type == CS_TURB_LES) {
     cs_parameters_is_greater_double(CS_ABORT_DELAYED,
                                     _("LES dynamic model constant"),

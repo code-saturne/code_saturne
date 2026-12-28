@@ -3158,26 +3158,6 @@ cs_mesh_update_selectors(cs_mesh_t  *mesh)
   cs_mesh_init_selectors();
 }
 
-/*----------------------------------------------------------------------------
- * Update a scalar array in case of parallelism and/or periodicity.
- *
- * Note: this function is only present so that a C equivalent to the
- *       Fortran wrappers is available. In C code, directly using the
- *       cs_halo_sync_var() is preferred.
- *
- * parameters:
- *   var  <->  scalar array
- *----------------------------------------------------------------------------*/
-
-void
-cs_mesh_sync_var_scal(cs_real_t  *var)
-{
-  const cs_halo_t  *halo = cs_glob_mesh->halo;
-
-  if (halo != nullptr)
-    cs_halo_sync_var(halo, CS_HALO_STANDARD, var);
-}
-
 /*----------------------------------------------------------------------------*/
 /*!
  * \brief Complete mesh numbering substructures.

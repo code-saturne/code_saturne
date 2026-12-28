@@ -328,24 +328,6 @@ cs_rad_transfer_params_t _rt_params = {
 cs_rad_transfer_params_t *cs_glob_rad_transfer_params = &_rt_params;
 
 /*============================================================================
- * Prototypes for functions intended for use only by Fortran wrappers.
- * (descriptions follow, with function bodies).
- *============================================================================*/
-
-extern "C" void
-cs_rad_transfer_get_pointers(int  **p_rad_atmo_model);
-
-/*============================================================================
- * Fortran wrapper function definitions
- *============================================================================*/
-
-extern "C" void
-cs_rad_transfer_get_pointers(int  **p_rad_atmo_model)
-{
-  *p_rad_atmo_model = &_rt_params.atmo_model;
-}
-
-/*============================================================================
  * Private function definitions
  *============================================================================*/
 
