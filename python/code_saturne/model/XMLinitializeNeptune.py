@@ -42,7 +42,7 @@ import sys, unittest, re
 # -------------------------------------------------------------------------------
 
 from code_saturne.model.Common import *
-from code_saturne.model.XMLinitialize import BaseXmlInit
+from code_saturne.model.XMLinitialize import BaseXmlInit, XMLinit
 from code_saturne.model.LocalizationModel import Zone, LocalizationModel
 from code_saturne.model.OutputControlModel import OutputControlModel
 from code_saturne.model.MainFieldsModel import MainFieldsModel
@@ -229,6 +229,7 @@ class XMLinitNeptune(BaseXmlInit):
         if from_v < (10, 0):
             if from_v < (9, 2):
                 self.__backwardCompatibilityTo_9_2()
+            XMLinit(self.case)._backwardCompatibilitySolutionDomain()
 
 
     def __backwardCompatibilityFrom_2_0(self):
@@ -1041,7 +1042,7 @@ class XMLinitNeptune(BaseXmlInit):
         Change XML in order to ensure backward compatibility.
         """
         self.__backwardCompatibilityTo_9_2()
-        return;
+        XMLinit(self.case)._backwardCompatibilitySolutionDomain()
 
 #-------------------------------------------------------------------------------
 # XMLinit test case
