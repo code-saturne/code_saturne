@@ -482,7 +482,7 @@ _copy_mesh(const cs_mesh_t  *mesh,
          mesh->vtx_coord,
          3*mesh->n_vertices*sizeof(cs_real_t));
 
-  if (cs_glob_n_joinings < 1)
+  if (_n_join < 1)
     return;
 
   CS_MALLOC(mesh_copy->i_face_cells, mesh->n_i_faces, cs_lnum_2_t);
@@ -929,7 +929,7 @@ _update_mesh(bool     restart_mode,
 
   /* In case of simple coupling, use simpler update */
 
-  if (cs_glob_n_joinings < 1) {
+  if (_n_join < 1) {
     _update_mesh_coupling(t_elapsed);
     return;
   }
@@ -1470,7 +1470,7 @@ cs_turbomachinery_join_add(const char  *sel_criteria,
     }
   }
 
-  return cs_glob_n_joinings;
+  return _n_join;
 }
 
 /*----------------------------------------------------------------------------*/
@@ -1624,7 +1624,7 @@ cs_turbomachinery_initialize(void)
      first remove the boundary face numbering, as it will need to be
      rebuilt after the first joining */
 
-  if (cs_glob_mesh->b_face_numbering != nullptr && cs_glob_n_joinings > 0)
+  if (cs_glob_mesh->b_face_numbering != nullptr && _n_join > 0)
     cs_numbering_destroy(&(cs_glob_mesh->b_face_numbering));
 
   _copy_mesh(cs_glob_mesh, tbm->reference_mesh);
@@ -1638,7 +1638,7 @@ cs_turbomachinery_initialize(void)
 
   /* Complete the mesh with rotor-stator joining */
 
-  if (cs_glob_n_joinings > 0) {
+  if (_n_join > 0) {
     cs_real_t t_elapsed;
     // Save modification status, as modification by an update
     // here should not count as a mesh modification as regards
