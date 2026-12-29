@@ -4477,10 +4477,14 @@ _solve_tau(int              phase_id,
   const cs_real_t sigmae = f_eps->get_key_double("turbulent_schmidt");
   cs_equation_param_t *eqp = cs_field_get_equation_param(f_eps);
 
-  if (eqp->idften & CS_ANISOTROPIC_DIFFUSION)
-    bft_error(__FILE__, __LINE__, 0,
-              _("BFH tau equation (bfh_tau_eq = 1) requires the scalar\n"
-                "diffusivity of epsilon (idirsm = 0)."));
+  /* Daly-Harlow diffusivity K = C_s rho (k / eps) R / sigma_eps of
+     epsilon (idirsm = 1): tensorial diffusion of tau and cross terms
+     2 (grad k . K grad tau / k - grad tau . K grad tau / tau) */
+  const bool is_dh = (eqp->idften & CS_ANISOTROPIC_DIFFUSION);
+  const cs_real_6_t *visten = (is_dh) ?
+    (const cs_real_6_t *)cs_field("anisotropic_turbulent_viscosity")->val
+    : nullptr;
+  const cs_nreal_3_t *b_face_u_normal = fvq->b_face_u_normal;
 
   const cs_real_t ce1 = cs_turb_ce1;
   const cs_real_t ce2 = cs_turb_ce2;
@@ -4536,9 +4540,37 @@ _solve_tau(int              phase_id,
     cs_halo_sync_var(m->halo, CS_HALO_STANDARD, k_a);
   }
 
-  /* Face diffusivity of epsilon */
+  /* Face diffusivity of epsilon (Daly-Harlow: tensorial) */
+  cs_real_6_t *viscce = nullptr;
+  cs_real_2_t *weighf = nullptr;
+  cs_real_t *weighb = nullptr;
+  if (is_dh) {
+    CS_MALLOC_HD(viscce, n_cells_ext, cs_real_6_t, cs_alloc_mode);
+    CS_MALLOC_HD(weighf, m->n_i_faces, cs_real_2_t, cs_alloc_mode);
+    CS_MALLOC_HD(weighb, n_b_faces, cs_real_t, cs_alloc_mode);
+    for (cs_lnum_t c_id = 0; c_id < n_cells; c_id++) {
+      for (int i = 0; i < 3; i++)
+        viscce[c_id][i] = viscl[c_id] + visten[c_id][i]*c_e;
+      for (int i = 3; i < 6; i++)
+        viscce[c_id][i] = visten[c_id][i]*c_e;
+    }
+    if (m->halo != nullptr)
+      cs_halo_sync_r(m->halo, CS_HALO_STANDARD, false, viscce);
+    cs_face_anisotropic_viscosity_scalar(m, fvq, viscce, eqp->verbosity,
+                                         weighf, weighb, viscf, viscb);
+  }
+  else
+    cs_face_viscosity(m, fvq, eqp->imvisf, w1, viscf, viscb);
 
-  cs_face_viscosity(m, fvq, eqp->imvisf, w1, viscf, viscb);
+  /* Normal turbulent diffusivity of the boundary cells */
+  auto mu_t_n = [&](cs_lnum_t f_id, cs_lnum_t c_id) {
+    if (!is_dh)
+      return visct[c_id] * c_e;
+    const cs_nreal_t *n = b_face_u_normal[f_id];
+    const cs_real_t *v = visten[c_id];
+    return c_e * (  v[0]*n[0]*n[0] + v[1]*n[1]*n[1] + v[2]*n[2]*n[2]
+                  + 2.*(v[3]*n[0]*n[1] + v[4]*n[1]*n[2] + v[5]*n[0]*n[2]));
+  };
 
   /* Boundary conditions on tau */
 
@@ -4565,14 +4597,14 @@ _solve_tau(int              phase_id,
       const cs_real_t z0
         = (f_rough != nullptr) ? cs::max(f_rough->val[f_id], 0.) : 0.;
       const cs_real_t r = z0 / (d + z0);
-      const cs_real_t hint = (viscl[c_id] + visct[c_id] * c_e * r) / d;
+      const cs_real_t hint = (viscl[c_id] + mu_t_n(f_id, c_id) * r) / d;
       bc_tau.a[f_id] = 0.;
       bc_tau.b[f_id] = r;
       bc_tau.af[f_id] = 0.;
       bc_tau.bf[f_id] = hint * (1. - r);
     }
     else if (cs::abs(bc_eps->b[f_id]) < 1.e-12 && bc_eps->a[f_id] > 0.) {
-      const cs_real_t hint = w1[c_id] / d;
+      const cs_real_t hint = (viscl[c_id] + mu_t_n(f_id, c_id)) / d;
       const cs_real_t tau_f = cs::max(k_a[c_id] / bc_eps->a[f_id], tau_min);
       bc_tau.a[f_id] = tau_f;
       bc_tau.b[f_id] = 0.;
@@ -4627,9 +4659,16 @@ _solve_tau(int              phase_id,
 
     /* linear in tau: (1 - C_e1) P / k + B / k */
     const cs_real_t c_lin = ((1. - ce1) * pk + bk) / k;
-    const cs_real_t mu_e = visct[c_id] * c_e;
-    const cs_real_t g2 = cs_math_3_square_norm(grad_tau[c_id]);
-    const cs_real_t gkt = cs_math_3_dot_product(grad_k[c_id], grad_tau[c_id]);
+    /* mu_e g2 = grad tau . K grad tau, mu_e gkt = grad k . K grad tau */
+    const cs_real_t mu_e = (is_dh) ? 1. : visct[c_id] * c_e;
+    cs_real_t g2 = cs_math_3_square_norm(grad_tau[c_id]);
+    cs_real_t gkt = cs_math_3_dot_product(grad_k[c_id], grad_tau[c_id]);
+    if (is_dh) {
+      cs_real_t kg[3];
+      cs_math_sym_33_3_product(visten[c_id], grad_tau[c_id], kg);
+      g2 = c_e*cs_math_3_dot_product(grad_tau[c_id], kg);
+      gkt = c_e*cs_math_3_dot_product(grad_k[c_id], kg);
+    }
 
     rhs[c_id] =   rv * c_lin * t
                 + cell_f_vol[c_id] * 2. * mu_e * (gkt / k - g2 / t);
@@ -4685,9 +4724,9 @@ _solve_tau(int              phase_id,
                                      viscb,
                                      viscf,
                                      viscb,
-                                     nullptr,
-                                     nullptr,
-                                     nullptr,
+                                     viscce,
+                                     weighf,
+                                     weighb,
                                      nullptr, /* icvfli */
                                      fimp,
                                      rhs,
@@ -4712,6 +4751,9 @@ _solve_tau(int              phase_id,
   CS_FREE(w1);
   CS_FREE(grad_tau);
   CS_FREE(grad_k);
+  CS_FREE(viscce);
+  CS_FREE(weighf);
+  CS_FREE(weighb);
   CS_FREE(bc_tau.a);
   CS_FREE(bc_tau.b);
   CS_FREE(bc_tau.af);
@@ -9070,6 +9112,8 @@ cs_turbulence_rij_bfh_equilibrium_rot(cs_real_t        rif,
  * number Ri_f_cr = (C_e2 - C_e1) / (C_e2 - C_e3) of the epsilon equation
  * (C_e3 = 0 unless dissip_buo_mdl = 1). phi_m is given by:
  * - mode 0: phi_m = 1 + zeta / Ri_f_cr (exact z-less asymptote);
+ * - mode 2: as mode 1 with the Daly-Harlow diffusivity of epsilon, C_mu
+ *   replaced by C_s R_zz / k of the algebraic state;
  * - mode 1: the stationary epsilon equation with Shir diffusion coupled to
  *   the algebraic state (Balvet et al.), in e = (1 - Ri_f) / Ri_f:
  *     d/dzeta [ (C_mu / sigma_eps) phi_k^2 d(ln e)/dzeta ]
@@ -9080,7 +9124,8 @@ cs_turbulence_rij_bfh_equilibrium_rot(cs_real_t        rif,
  * The turbulence constants (C_e1, C_e2, C_mu, sigma_eps of epsilon, BFH
  * constants) must be set before the call.
  *
- * \param[in]  mode      0: linear, 1: Balvet et al.
+ * \param[in]  mode      0: linear, 1: Balvet et al., 2: Balvet et al. with
+ *                       the Daly-Harlow diffusivity
  * \param[in]  n         number of points (cells) in zeta
  * \param[in]  zeta_min  lower bound in zeta (neutral limit)
  * \param[in]  zeta_max  upper bound in zeta (z-less limit)
@@ -9100,11 +9145,12 @@ cs_turbulence_rij_bfh_set_univ_fn(int        mode,
   const cs_real_t rif_cr = (ce2 - ce1) / (ce2 - ce3_s);
   const bool is_bfh = (cs_glob_turb_model->model == CS_TURB_RIJ_EPSILON_BFH);
 
-  /* Table of the algebraic state on [0, Ri_f_cr]: phi_k, Pr_t */
+  /* Table of the algebraic state on [0, Ri_f_cr]: phi_k, Pr_t, R_zz / k */
   const int n_t = 2001;
-  cs_real_t *t_phik, *t_prt;
+  cs_real_t *t_phik, *t_prt, *t_rz;
   CS_MALLOC(t_phik, n_t, cs_real_t);
   CS_MALLOC(t_prt, n_t, cs_real_t);
+  CS_MALLOC(t_rz, n_t, cs_real_t);
   for (int i = 0; i < n_t; i++) {
     cs_real_t st[6];
     const cs_real_t rif = rif_cr * i / (n_t - 1);
@@ -9118,6 +9164,7 @@ cs_turbulence_rij_bfh_set_univ_fn(int        mode,
                 (is_bfh) ? "BFH" : "LRR", rif, rif_cr);
     t_phik[i] = -1. / st[4];
     t_prt[i] = st[5];
+    t_rz[i] = st[3];
   }
   auto state = [&](cs_real_t rif, cs_real_t *phik, cs_real_t *prt) {
     const cs_real_t x = cs::min(cs::max(rif, 0.), rif_cr) / rif_cr * (n_t - 1);
@@ -9125,6 +9172,12 @@ cs_turbulence_rij_bfh_set_univ_fn(int        mode,
     const cs_real_t f = x - i;
     *phik = t_phik[i] + f*(t_phik[i+1] - t_phik[i]);
     *prt = t_prt[i] + f*(t_prt[i+1] - t_prt[i]);
+  };
+  auto state_rz = [&](cs_real_t rif) {
+    const cs_real_t x = cs::min(cs::max(rif, 0.), rif_cr) / rif_cr * (n_t - 1);
+    const int i = cs::min(static_cast<int>(x), n_t - 2);
+    const cs_real_t f = x - i;
+    return t_rz[i] + f*(t_rz[i+1] - t_rz[i]);
   };
 
   cs_real_t *zf, *zc, *u;
@@ -9146,10 +9199,14 @@ cs_turbulence_rij_bfh_set_univ_fn(int        mode,
   int it = 0;
   cs_real_t du_max = 0.;
 
-  if (mode == 1) {
+  if (mode == 1 || mode == 2) {
 
     const cs_real_t sig_e = CS_F_(eps)->get_key_double("turbulent_schmidt");
     const cs_real_t cmu_ov_sig = cs_turb_cmu / sig_e;
+    /* Daly-Harlow diffusivity C_s k R_zz / (eps sigma_eps) of epsilon:
+       C_mu replaced by C_s R_zz / k of the algebraic state */
+    const bool is_dh = (mode == 2);
+    const cs_real_t cs_ov_sig = cs_turb_csrij / sig_e;
     const cs_real_t u_b = log(1. / zeta_min);
 
     cs_real_t *du, *res, *res_p, *a, *s, *jl, *jd, *ju;
@@ -9168,7 +9225,8 @@ cs_turbulence_rij_bfh_set_univ_fn(int        mode,
       cs_real_t phik, prt;
       state(rif, &phik, &prt);
       const cs_real_t g = (ce1 - ce3_s * rif) / (1. - rif) - ce2;
-      *diff = cmu_ov_sig * phik * phik;
+      *diff = (is_dh) ?
+        cs_ov_sig * state_rz(rif) * phik * phik : cmu_ov_sig * phik * phik;
       *src = e * e * g / (kappa * kappa * phik);
     };
 
@@ -9273,9 +9331,10 @@ cs_turbulence_rij_bfh_set_univ_fn(int        mode,
   bft_printf(_("%s stable universal functions (%s): Ri_f_cr = %g,"
                " %d points, zeta in [%g, %g]"),
              (is_bfh) ? "BFH" : "LRR",
-             (mode == 1) ? "Balvet et al." : "1 + zeta / Ri_f_cr",
+             (mode == 2) ? "Balvet et al., Daly-Harlow"
+             : ((mode == 1) ? "Balvet et al." : "1 + zeta / Ri_f_cr"),
              rif_cr, n, zeta_min, zeta_max);
-  if (mode == 1)
+  if (mode == 1 || mode == 2)
     bft_printf(_(", %d Newton iterations, max |d ln e| = %e"), it, du_max);
   bft_printf("\n");
 
@@ -9286,4 +9345,5 @@ cs_turbulence_rij_bfh_set_univ_fn(int        mode,
   CS_FREE(u);
   CS_FREE(t_phik);
   CS_FREE(t_prt);
+  CS_FREE(t_rz);
 }
