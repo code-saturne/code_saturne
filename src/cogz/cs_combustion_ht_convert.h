@@ -62,6 +62,24 @@ cs_combustion_h_to_t(const cs_real_t   x_sp[],
 /*!
  * \brief Convert an enthalpy to temperature value for gas combustion.
  *
+ * \param[in]     x_sp    mass fraction of constituents
+ * \param[in]     y_inert mass fraction of inert gas
+ * \param[in]     h       enthalpy
+ *
+ * \return  temperature
+ */
+/*----------------------------------------------------------------------------*/
+
+cs_real_t
+cs_combustion_h_to_t_with_inert(const cs_real_t   x_sp[],
+                                cs_real_t         y_inert,
+                                cs_real_t         h);
+
+
+/*----------------------------------------------------------------------------*/
+/*!
+ * \brief Convert an enthalpy to temperature value for gas combustion.
+ *
  * \deprecated Use cs_combustion_h_to_t instead.
  *
  * \param[in]     x_sp    mass fraction of constituents
@@ -93,6 +111,25 @@ cs_gas_combustion_h_to_t(const cs_real_t   x_sp[],
 cs_real_t
 cs_combustion_t_to_h(const cs_real_t   x_sp[],
                      cs_real_t         t);
+
+/*----------------------------------------------------------------------------*/
+/*!
+ * \brief Convert a temperature to enthalpy value for gas combustion with
+ *        presence of inert gas.
+ *
+ * \param[in]     x_sp    mass fraction of constituents
+ * \param[in]     y_inert mass fraction of inert gas
+ * \param[in]     t       temperature at cells
+ *
+ * \return  enthalpy
+ */
+/*----------------------------------------------------------------------------*/
+
+cs_real_t
+cs_combustion_t_to_h_with_inert(const cs_real_t   x_sp[],
+                                cs_real_t         y_inert,
+                                cs_real_t         t);
+
 
 /*----------------------------------------------------------------------------*/
 /*!

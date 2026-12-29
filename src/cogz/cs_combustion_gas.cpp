@@ -152,6 +152,12 @@ _model_name(cs_combustion_gas_model_type_t  model_type)
   case 405:
     return "CS_COMBUSTION_LW_4PEAK_PERMEATIC";
     break;
+  case 500:
+    return "CS_COMBUSTION_EDM_ADIABATIC";
+    break;
+  case 501:
+    return "CS_COMBUSTION_EDM_PERMEATIC";
+    break;
   default:
     break;
   }
@@ -281,6 +287,7 @@ cs_combustion_gas_set_model(cs_combustion_gas_model_type_t  type)
   cs_glob_physical_model_flag[CS_COMBUSTION_3PT] = -1;
   cs_glob_physical_model_flag[CS_COMBUSTION_SLFM] = -1;
   cs_glob_physical_model_flag[CS_COMBUSTION_EBU] = -1;
+  cs_glob_physical_model_flag[CS_COMBUSTION_EDM] = -1;
   cs_glob_physical_model_flag[CS_COMBUSTION_LW] = -1;
 
   if (type == CS_COMBUSTION_GAS_NONE) {
@@ -298,6 +305,8 @@ cs_combustion_gas_set_model(cs_combustion_gas_model_type_t  type)
     cs_glob_physical_model_flag[CS_COMBUSTION_EBU] = sub_type;
   else if (macro_type == 4)
     cs_glob_physical_model_flag[CS_COMBUSTION_LW] = sub_type;
+  else if (macro_type == 5)
+    cs_glob_physical_model_flag[CS_COMBUSTION_EDM] = sub_type;
 
   if (cs_glob_combustion_gas_model != nullptr) {
     cs_glob_combustion_gas_model->type = type;
@@ -365,8 +374,11 @@ cs_combustion_gas_set_model(cs_combustion_gas_model_type_t  type)
   cm->tgf = 300.;
   cm->cebu = 2.5;
 
+  cm->mol_co2 = 0;
+
   for (int i = 0; i < CS_COMBUSTION_GAS_MAX_GLOBAL_SPECIES; i++) {
     cm->wmolg[i] = 0;
+    cm->st_coef[i] = 0.;
   }
 
   for (int i = 0; i < CS_COMBUSTION_GAS_MAX_GLOBAL_SPECIES; i++) {
@@ -404,6 +416,7 @@ cs_combustion_gas_set_model(cs_combustion_gas_model_type_t  type)
   cm->npm = nullptr;
   cm->fsm = nullptr;
   cm->n2pm = nullptr;
+  cm->inert = nullptr;
 
   for (int i = 0; i < CS_COMBUSTION_GAS_MAX_GLOBAL_SPECIES; i++) {
     cm->ym[i] = nullptr;
@@ -415,6 +428,12 @@ cs_combustion_gas_set_model(cs_combustion_gas_model_type_t  type)
   /* Numerical parameters */
 
   cm->srrom = 0.95;
+
+  /* Radiative fraction model */
+  cm->chi_r = -1;
+  cm->rte_correc = -1;
+  cm->radq_sum = 0.;
+  cm->kfst_sum = 0.;
 
   /* Legacy 3-pt model */
   const int nmaxh = 9, nmaxf = 9;
@@ -664,7 +683,13 @@ cs_combustion_gas_setup(void)
   cs_fluid_properties_t *fp = cs_get_glob_fluid_properties();
 
   if (macro_type != CS_COMBUSTION_SLFM)
-    fp->ro0 = fp->pther * cm->wmolg[1] / (cs_physical_constants_r * fp->t0);
+    if (macro_type == CS_COMBUSTION_EDM) {
+      cs_real_t mmol = 0.232 / cm->wmolg[1] + (1 - 0.232) / 0.028;
+      mmol = 1./mmol;
+      fp->ro0 = fp->pther * mmol / ( cs_physical_constants_r * fp->t0);
+    }
+    else
+      fp->ro0 = fp->pther * cm->wmolg[1] / (cs_physical_constants_r * fp->t0);
   else
     fp->ro0 = cm->flamelet_library[cm->flamelet_rho];
 
@@ -1028,6 +1053,44 @@ cs_combustion_gas_add_variable_fields(void)
     }
     break;
 
+  case CS_COMBUSTION_EDM:
+    /* Premixed flame: Eddy Dissipation Model
+       ----------------------------------- */
+    {
+      const int key_coupled_with_vel_p = cs_field_key_id("coupled_with_vel_p");
+      const int kivisl  = cs_field_key_id("diffusivity_id");
+
+      // Mass fraction of fuel
+      cm->ym[0] = _add_model_variable("ym_fuel", "Ym_Fuel");
+      cs_field_set_key_double(cm->ym[0], kscmin, 0.);
+      cs_field_set_key_double(cm->ym[0], kscmax, 1.);
+      //cs_field_set_key_int(cm->ym[0], key_coupled_with_vel_p, 1);
+
+      // Mass fraction of oxy
+      cm->ym[1] = _add_model_variable("ym_oxyd", "Ym_Oxyd");
+      cs_field_set_key_double(cm->ym[1], kscmin, 0.);
+      cs_field_set_key_double(cm->ym[1], kscmax, 1.);
+      //cs_field_set_key_int(cm->ym[1], key_coupled_with_vel_p, 1);
+
+      cm->ym[2] = _add_model_variable("ym_prod", "Ym_Prod");
+      cs_field_set_key_double(cm->ym[2], kscmin, 0.);
+      cs_field_set_key_double(cm->ym[2], kscmax, 1.);
+      //cs_field_set_key_int(cm->ym[2], key_coupled_with_vel_p, 1);
+
+      /* Note : Y_Prod is declared as a property and deduced */
+
+      /* TODO: see how we can handle diffusivity */
+      if (CS_F_(h) != nullptr) {
+        //cs_field_set_key_int(CS_F_(h), key_coupled_with_vel_p, 1);
+        /* TODO: why kivisl = 0? */
+        cs_field_set_key_int(CS_F_(h), kivisl, 0);
+      }
+
+      /* Time relaxation for density deactivated */
+      cm->srrom = 0.;
+    }
+    break;
+
   case CS_COMBUSTION_LW:
     /* Premixed flame: Libby-Williams model
        ------------------------------------ */
@@ -1123,7 +1186,7 @@ cs_combustion_gas_add_variable_fields(void)
         || cm->type/100 == CS_COMBUSTION_LW) {
 
       // Although we are in enthalpy formulation, we keep Cp constant.
-
+      // TODO : is that assumption correct ?
       cs_fluid_properties_t *fluid_props = cs_get_glob_fluid_properties();
       fluid_props->icp = -1;
     }
@@ -1151,7 +1214,8 @@ cs_combustion_gas_add_property_fields(void)
       || cm->type/100 == CS_COMBUSTION_SLFM)
     cm->t2m = _add_property_1d("temperature_2", "Temperature_2");
 
-  if (cm->type/100 != CS_COMBUSTION_SLFM) {
+  if ((cm->type/100 != CS_COMBUSTION_SLFM)
+      && (cm->type/100 != CS_COMBUSTION_EDM)) {
     cm->ym[0] = _add_property_1d("ym_fuel", "Ym_Fuel");
     cm->ym[1] = _add_property_1d("ym_oxyd", "Ym_Oxyd");
     cm->ym[2] = _add_property_1d("ym_prod", "Ym_Prod");
@@ -1199,6 +1263,17 @@ cs_combustion_gas_add_property_fields(void)
 
       // Add restart_file key info
       f->set_key_int("restart_file", CS_RESTART_AUXILIARY);
+    }
+    break;
+
+  case CS_COMBUSTION_EDM:
+    /* Diffusion flame using the EDM model
+       ----------------------------------------------------- */
+    {
+      /* Products mass fraction is deduced from the others*/
+      cm->inert = _add_property_1d("ym_inert", "Ym_N2");
+      cm->hrr = _add_property_1d("hrr", "HRR");
+      cm->omgc = _add_property_1d("omega_c", "Omega C");
     }
     break;
 
@@ -1250,6 +1325,7 @@ cs_combustion_gas_add_property_fields(void)
   /* Boundary mass fractions
      ----------------------- */
 
+  // FIXME: should boundary mass fractions be defined at walls?
   if (cm->type/100 != CS_COMBUSTION_SLFM) {
     int field_type = CS_FIELD_INTENSIVE | CS_FIELD_PROPERTY;
     cm->bym[0] = cs_field_create("boundary_ym_fuel", field_type,
@@ -1299,6 +1375,12 @@ cs_combustion_gas_yg2xye(const cs_real_t  yg[],
     for (int j = 0; j < n_gas_g; j++)
       ye[i] += cm->coefeg[j][i] * yg[j];
   }
+
+  /* Careful : not sure N2 index is always the last one ... */
+  /* More robust way would be to save nomcoe in combustion read data and
+   * get the right index */
+  if (cm->inert != nullptr)
+    ye[n_gas_e - 1] = yg[n_gas_g];
 
   /* Verification */
 

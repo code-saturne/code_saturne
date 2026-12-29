@@ -348,6 +348,7 @@ _specific_physical_model_bc_types(bool   init,
     return;
 
   if (   pm_flag[CS_COMBUSTION_3PT] >= 0
+      || pm_flag[CS_COMBUSTION_EDM] >= 0
       || pm_flag[CS_COMBUSTION_SLFM] >= 0)
     cs_combustion_boundary_conditions(bc_type);
 
@@ -2651,6 +2652,7 @@ cs_boundary_conditions_set_coeffs(int         iterns,
 
     cs_field_t *f_f = cs_field_by_name_try("rad_convective_flux");
     cs_field_t *f_h = cs_field_by_name_try("rad_exchange_coefficient");
+
     if (rt_params_type > 0) {
       bfconv = f_f->val;
       bhconv = f_h->val;

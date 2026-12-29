@@ -829,6 +829,8 @@ cs_combustion_read_data(void)
         }
       }
 
+      cm->mol_co2 = cm->compog[2][2];
+
       // Number of global reactions
 
       _next_line(path, line_num, line, last, false);
@@ -1122,6 +1124,7 @@ cs_combustion_read_data(void)
              __func__, path, igg+1, nmolg);
         }
         nreact[igg] = stoeg[0][igg] / nmolg;
+        cm->st_coef[igg] = - nreact[igg];
       }
     }
 
@@ -1240,6 +1243,19 @@ cs_combustion_read_data(void)
       }
     }
 
+    // TODO find index of N2
+    int idx_inert = -1;
+    for (int ige = 0; ige < cm->n_gas_el_comp; ige++) {
+      if (strcmp(nomcoe[ige], "N2") == 0) {
+        idx_inert = ige;
+        break;
+      }
+    }
+    // Fill arrays for inert gas in case
+    for (int it = 0; it < npo; it++) {
+      cm->eh_inert_g[it] = ehgase[it][idx_inert];
+      cm->cp_inert_g[it] = cpgase[it][idx_inert];
+    }
     // Molar masses of global species
 
     for (int igg = 0; igg < cm->n_gas_species; igg++) {

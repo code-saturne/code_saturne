@@ -48,11 +48,14 @@
 #include "bft/bft_error.h"
 #include "bft/bft_printf.h"
 
+#include "base/cs_dispatch.h"
 #include "base/cs_field_pointer.h"
 #include "base/cs_mem.h"
 #include "base/cs_parameters.h"
 #include "base/cs_physical_constants.h"
+#include "cogz/cs_combustion_gas.h"
 #include "pprt/cs_physical_model.h"
+#include "pprt/cs_combustion_model.h"
 #include "mesh/cs_mesh.h"
 #include "mesh/cs_mesh_quantities.h"
 #include "rayt/cs_rad_transfer.h"
@@ -120,27 +123,35 @@ cs_rad_transfer_source_terms(cs_real_t  rhs[],
     /* Explicit part   */
     cs_real_t *rad_st_expl = CS_FI_(rad_est, 0)->val;
 
+    cs_dispatch_context ctx;
+
     /* Conversion Temperature -> potential Temperature (theta) */
     if (cs_glob_physical_model_flag[CS_ATMOSPHERIC] >= 0) {
       const cs_real_t *pottemp = CS_F_(t)->val;
       const cs_real_t *tempc = cs_field("real_temperature")->val;
       const cs_real_t tkelvi = cs_physical_constants_celsius_to_kelvin;
-      for (cs_lnum_t c_id = 0; c_id < n_cells; c_id++) {
+
+      ctx.parallel_for(n_cells, [=] CS_F_HOST_DEVICE (cs_lnum_t c_id) {
         cs_real_t cor_factor = pottemp[c_id] / (tempc[c_id] + tkelvi);
         fimp[c_id] += cor_factor * cs::max(-rad_st_impl[c_id], 0.0) * cell_vol[c_id];
         rhs[c_id] += cor_factor * rad_st_expl[c_id] * cell_vol[c_id];
-      }
+      });
     }
     else {
       /* FIXME ? in Renuda commit fro rfsck model, implicit part
          (rad_st_imp and fimp were ignored when
          cs_glob_rad_transfer_params->imrcfsk == 1
          but this did not seem consistent */
-      for (cs_lnum_t c_id = 0; c_id < n_cells; c_id++) {
+      /* When the radiative fraction model is active, the emission term
+         in the RTE solver is corrected by rte_correc.
+         Therefore, the source terms rad_st_impl and rad_st_expl
+         already account for the corrected radiative transfer. */
+      ctx.parallel_for(n_cells, [=] CS_F_HOST_DEVICE (cs_lnum_t c_id) {
         fimp[c_id] += cs::max(-rad_st_impl[c_id], 0.0) * cell_vol[c_id];
         rhs[c_id] += rad_st_expl[c_id] * cell_vol[c_id];
-      }
+      });
     }
+    ctx.wait();
   }
 }
 

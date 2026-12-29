@@ -148,6 +148,74 @@ cs_combustion_h_to_t(const cs_real_t   x_sp[],
 
 /*----------------------------------------------------------------------------*/
 /*!
+ * \brief Convert an enthalpy to temperature value for gas combustion in
+ *        presence of inert gas.
+ *
+ * \param[in]     x_sp    mass fraction of constituents
+ * \param[in]     y_inert mass fraction of inert gas
+ * \param[in]     h       enthalpy
+ *
+ * \return  temperature
+ */
+/*----------------------------------------------------------------------------*/
+
+cs_real_t
+cs_combustion_h_to_t_with_inert(const cs_real_t   x_sp[],
+                                cs_real_t         y_inert,
+                                cs_real_t         h)
+{
+  const cs_combustion_gas_model_t *cm = cs_glob_combustion_gas_model;
+  const int n_gas_species = cm->n_gas_species;
+  const int n_tab_m1 = cm->n_tab_points - 1;
+  const double *th = cm->th;
+
+  const double *eh_gas_g_1 = cm->eh_gas_g[n_tab_m1];
+  double eh1 = 0.;
+
+  //assert(fabs(sum(x_sp)+y_inert - 1.0) < 1e-6);
+
+  for (int sp_id = 0; sp_id < n_gas_species; sp_id++)
+    eh1 += x_sp[sp_id]*eh_gas_g_1[sp_id];
+
+  /* N2 */
+  eh1 += y_inert * cm->eh_inert_g[n_tab_m1];
+
+  if (h >= eh1)
+    return th[n_tab_m1];
+
+  const double *eh_gas_g_0 = cm->eh_gas_g[0];
+  double eh0 = 0.;
+  for (int sp_id = 0; sp_id < n_gas_species; sp_id++)
+    eh0 += x_sp[sp_id]*eh_gas_g_0[sp_id];
+
+  /* N2 */
+  eh0 += y_inert * cm->eh_inert_g[0];
+
+  if (h <= eh0)
+    return th[0];
+
+  for (int it = 0; it < n_tab_m1; it++) {
+    eh0 = 0.;
+    eh1 = 0.;
+    eh_gas_g_0 = cm->eh_gas_g[it];
+    eh_gas_g_1 = cm->eh_gas_g[it+1];
+    for (int sp_id = 0; sp_id < n_gas_species; sp_id++) {
+      eh0 += x_sp[sp_id]*eh_gas_g_0[sp_id];
+      eh1 += x_sp[sp_id]*eh_gas_g_1[sp_id];
+    }
+    eh0 += y_inert * cm->eh_inert_g[it];
+    eh1 += y_inert * cm->eh_inert_g[it+1];
+
+    if (h >= eh0 && h <= eh1)
+      return (th[it] + (h-eh0)*(th[it+1]-th[it])/(eh1-eh0));
+  }
+
+  assert(0);  /* We should return before this point */
+  return 0;
+}
+
+/*----------------------------------------------------------------------------*/
+/*!
  * \brief Convert a temperature to enthalpy value for gas combustion.
  *
  * \param[in]     x_sp    mass fraction of constituents
@@ -201,6 +269,68 @@ cs_combustion_t_to_h(const cs_real_t   x_sp[],
 }
 
 /*----------------------------------------------------------------------------*/
+/*!
+ * \brief Convert a temperature to enthalpy value for gas combustion.
+ *
+ * \param[in]     x_sp    mass fraction of constituents
+ * \param[in]     y_inert mass fraction of inert gas
+ * \param[in]     t       temperature at cells
+ *
+ * \return  enthalpy
+ */
+/*----------------------------------------------------------------------------*/
+
+cs_real_t
+cs_combustion_t_to_h_with_inert(const cs_real_t  x_sp[],
+                                cs_real_t        y_inert,
+                                cs_real_t        t)
+{
+  const cs_combustion_gas_model_t *cm = cs_glob_combustion_gas_model;
+  const int n_gas_species = cm->n_gas_species;
+  const int n_tab_m1 = cm->n_tab_points - 1;
+  const double *th = cm->th;
+
+  double h = 0.;
+
+  const double *eh_gas_g_1 = cm->eh_gas_g[n_tab_m1];
+  if (t >= th[n_tab_m1]) {
+    for (int sp_id = 0; sp_id < n_gas_species; sp_id++)
+      h += x_sp[sp_id]*eh_gas_g_1[sp_id];
+    h += y_inert * cm->eh_inert_g[n_tab_m1];
+    return h;
+  }
+
+  const double *eh_gas_g_0 = cm->eh_gas_g[0];
+  if (t <= th[0]) {
+    for (int sp_id = 0; sp_id < n_gas_species; sp_id++)
+      h += x_sp[sp_id]*eh_gas_g_0[sp_id];
+    h += y_inert * cm->eh_inert_g[0];
+    return h;
+  }
+
+  for (int it = 0; it < n_tab_m1; it++) {
+    if (t < th[it+1]) {
+      double eh0 = 0.;
+      double eh1 = 0.;
+      eh_gas_g_0 = cm->eh_gas_g[it];
+      eh_gas_g_1 = cm->eh_gas_g[it+1];
+      for (int sp_id = 0; sp_id < n_gas_species; sp_id++) {
+        eh0 += x_sp[sp_id]*eh_gas_g_0[sp_id];
+        eh1 += x_sp[sp_id]*eh_gas_g_1[sp_id];
+      }
+      eh0 += y_inert * cm->eh_inert_g[it];
+      eh1 += y_inert * cm->eh_inert_g[it+1];
+
+      return (eh0 + (eh1-eh0)*(t-th[it])/(th[it+1]-th[it]));
+    }
+  }
+
+  assert(0);  /* We should return before this point */
+  return 0;
+}
+
+
+/*----------------------------------------------------------------------------*/
 /*
  * \brief Convert enthalpy to temperature at boundary for gas combustion.
  *
@@ -238,6 +368,30 @@ cs_combustion_ht_convert_h_to_t_faces(const cs_real_t  h[],
       t[face_id] = cs_combustion_h_to_t(coefg, hbl);
     }
 
+  }
+  else if (pm_flag[CS_COMBUSTION_EDM] >= 0) {
+
+    const cs_combustion_gas_model_t *cm = cs_glob_combustion_gas_model;
+    const cs_real_t *bym1 = cm->bym[0]->val;
+    const cs_real_t *bym2 = cm->bym[1]->val;
+    const cs_real_t *bym3 = cm->bym[2]->val;
+
+    cs_real_t y_inert;
+
+    for (cs_lnum_t face_id = 0; face_id < n_b_faces; face_id++) {
+      cs_real_t hbl = h[face_id];
+
+      cs_real_t coefg[CS_COMBUSTION_GAS_MAX_GLOBAL_SPECIES];
+      coefg[0] = bym1[face_id];
+      coefg[1] = bym2[face_id];
+      coefg[2] = bym3[face_id];
+      for (int i = 3; i < CS_COMBUSTION_GAS_MAX_GLOBAL_SPECIES; i++)
+        coefg[i] = 0;
+
+      y_inert = 1. - bym1[face_id] - bym2[face_id] - bym3[face_id];
+
+      t[face_id] = cs_combustion_h_to_t_with_inert(coefg, y_inert, hbl);
+    }
   }
   else if (pm_flag[CS_COMBUSTION_SLFM] >= 0) {
 
@@ -325,6 +479,29 @@ cs_combustion_ht_convert_t_to_h_faces_l(cs_lnum_t        n_faces,
       h[face_id] = cs_gas_combustion_t_to_h(coefg, tbl);
     }
 
+  }
+  else if (pm_flag[CS_COMBUSTION_EDM] >= 0) {
+
+    const cs_combustion_gas_model_t *cm = cs_glob_combustion_gas_model;
+    const cs_real_t *bym1 = cm->bym[0]->val;
+    const cs_real_t *bym2 = cm->bym[1]->val;
+    const cs_real_t *bym3 = cm->bym[2]->val;
+
+    cs_real_t y_inert;
+
+    for (cs_lnum_t face_idx = 0; face_idx < n_faces; face_idx++) {
+      cs_lnum_t  face_id = face_ids[face_idx];
+      cs_real_t tbl = t[face_id];
+
+      cs_real_t coefg[CS_COMBUSTION_GAS_MAX_GLOBAL_SPECIES];
+      coefg[0] = bym1[face_id];
+      coefg[1] = bym2[face_id];
+      coefg[2] = bym3[face_id];
+      for (int i = 3; i < CS_COMBUSTION_GAS_MAX_GLOBAL_SPECIES; i++)
+        coefg[i] = 0;
+      y_inert = 1. - bym1[face_id] - bym2[face_id] - bym3[face_id];
+      h[face_id] = cs_combustion_t_to_h_with_inert(coefg, y_inert, tbl);
+    }
   }
   else if (pm_flag[CS_COMBUSTION_SLFM] >= 0) {
 
@@ -431,6 +608,32 @@ cs_combustion_ht_convert_t_to_h_faces_z(const cs_zone_t *z,
       h[face_id] = cs_gas_combustion_t_to_h(coefg, tbl);
     }
 
+  }
+  else if (pm_flag[CS_COMBUSTION_EDM] >= 0) {
+
+    const cs_combustion_gas_model_t *cm = cs_glob_combustion_gas_model;
+    const cs_real_t *bym1 = cm->bym[0]->val;
+    const cs_real_t *bym2 = cm->bym[1]->val;
+    const cs_real_t *bym3 = cm->bym[2]->val;
+
+    cs_real_t y_inert;
+
+    const cs_lnum_t n_elts = z->n_elts;
+    const cs_lnum_t *elt_ids = z->elt_ids;
+
+    for (cs_lnum_t face_idx = 0; face_idx < n_elts; face_idx++) {
+      cs_lnum_t  face_id = elt_ids[face_idx];
+      cs_real_t tbl = t[face_id];
+
+      cs_real_t coefg[CS_COMBUSTION_GAS_MAX_GLOBAL_SPECIES];
+      coefg[0] = bym1[face_id];
+      coefg[1] = bym2[face_id];
+      coefg[2] = bym3[face_id];
+      for (int i = 3; i < CS_COMBUSTION_GAS_MAX_GLOBAL_SPECIES; i++)
+        coefg[i] = 0;
+      y_inert = 1. - bym1[face_id] - bym2[face_id] - bym3[face_id];
+      h[face_id] = cs_combustion_t_to_h_with_inert(coefg, y_inert, tbl);
+    }
   }
   else if (pm_flag[CS_COMBUSTION_SLFM] >= 0) {
 

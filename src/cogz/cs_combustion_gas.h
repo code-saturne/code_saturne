@@ -137,7 +137,15 @@ typedef enum {
 
   /*! Libby-Williams pre-mixed flame combustion,
     four peak model with permeatic conditions */
-  CS_COMBUSTION_LW_4PEAK_PERMEATIC = CS_COMBUSTION_LW*100 + 5
+  CS_COMBUSTION_LW_4PEAK_PERMEATIC = CS_COMBUSTION_LW*100 + 5,
+
+  /*! EDM pre-mixed flame combustion model,
+    adiabatic conditions at constant richness */
+  CS_COMBUSTION_EDM_ADIABATIC = CS_COMBUSTION_EDM*100,
+
+  /*! EDM pre-mixed flame combustion model,
+    permeatic conditions */
+  CS_COMBUSTION_EDM_PERMEATIC = CS_COMBUSTION_EDM*100 + 1
 
 } cs_combustion_gas_model_type_t;
 
@@ -245,6 +253,8 @@ typedef struct {
   double  tgf;                  /*!< fresh gas temperature (EBU and LW only) */
   double  cebu;                 /*!< Eddy-break-up constant (EBU) */
 
+  double  mol_co2;              /*!< molar quantity of CO2 */
+
   /*! molar mass of global species */
   double  wmolg[CS_COMBUSTION_GAS_MAX_GLOBAL_SPECIES];
 
@@ -261,14 +271,23 @@ typedef struct {
   /*! mixing rate at the stoichiometry */
   double fs[CS_COMBUSTION_GAS_MAX_GLOBAL_REACTIONS];
 
+  /*! global stoichiometric coefficients */
+  cs_real_t st_coef[CS_COMBUSTION_GAS_MAX_GLOBAL_SPECIES];
+
   /*! cpgasg[j][i] is the massic calorific capacity
       (J/kg/K) of the i-th global species at temperature */
   double cp_gas_g[CS_COMBUSTION_GAS_MAX_TABULATION_POINTS]
                  [CS_COMBUSTION_GAS_MAX_GLOBAL_SPECIES];
 
-  /*! massic enthalpy (J/kg) of the i-th global secies at temperature  th(j) */
+  /*! cp of the inert gas (N2) */
+  cs_real_t cp_inert_g[CS_COMBUSTION_GAS_MAX_TABULATION_POINTS];
+
+  /*! massic enthalpy (J/kg) of the i-th global species at temperature th(j) */
   double eh_gas_g[CS_COMBUSTION_GAS_MAX_TABULATION_POINTS]
                  [CS_COMBUSTION_GAS_MAX_GLOBAL_SPECIES];
+
+  /*! massic enthalpy (J/kg) of the inert gas (N2) */
+  cs_real_t eh_inert_g[CS_COMBUSTION_GAS_MAX_TABULATION_POINTS];
 
   /*! absorption coefficient of global species */
   double  ckabsg[CS_COMBUSTION_GAS_MAX_GLOBAL_SPECIES];
@@ -330,6 +349,17 @@ typedef struct {
 
   cs_libby_williams_params_t  lw;
 
+  /*! EDM parameters */
+
+  cs_field_t *inert;      /*!< inert gas mass fraction field (e.g. N2) */
+
+  /*! Radiative fraction model parameters */
+
+  double chi_r;           /*!< target global radiative fraction \f$\chi_r\f$ */
+  double rte_correc;      /*!< dynamic radiative transfer scaling factor \f$C_{\text{rte}}\f$ */
+  double radq_sum;        /*!< target radiative power in flame zone (chemical + absorbed), W */
+  double kfst_sum;        /*!< raw physical radiative emission in flame zone, W */
+
   /*! Steady flamelet model parameters */
 
   int n_gas_fl;  /*!< number of species in flamelet library
@@ -352,7 +382,8 @@ typedef struct {
 
   cs_real_t  *flamelet_library;  /*!< pointer to flamelet library */
 
-  cs_real_t  *rho_library; /*!< pointer to density library, which is a subset of flamelet_library */
+  cs_real_t  *rho_library; /*!< pointer to density library,
+                             which is a subset of flamelet_library */
   cs_real_t  *radiation_library; /*!< pointer to radiation library */
 
   int flamelet_zm;

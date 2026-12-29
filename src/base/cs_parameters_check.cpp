@@ -83,6 +83,7 @@
 #include "base/cs_wall_distance.h"
 #include "base/cs_vof.h"
 #include "base/cs_mobile_structures.h"
+#include "cogz/cs_combustion_gas.h"
 
 /*----------------------------------------------------------------------------
  * Header for the current file
@@ -1204,6 +1205,19 @@ cs_parameters_check(void)
    *--------------------------------------------------------------------------*/
 
   if (cs_glob_rad_transfer_params->type > 0) {
+
+    if (cs_glob_physical_model_flag[CS_COMBUSTION_EDM] > 0 &&
+        cs_glob_combustion_gas_model != nullptr &&
+        cs_glob_combustion_gas_model->chi_r > 0. &&
+        cs_glob_rad_transfer_params->idiver == 2) {
+      cs_parameters_error
+        (CS_ABORT_DELAYED,
+         _("in radiation module"),
+         _("EDM combustion model with chi_r > 0 is not compatible with\n"
+           "the conservative option for explicit source term (idiver = 2).\n"
+           "Please use idiver = 0 or 1, or deactivate chi_r (chi_r <= 0).\n"));
+    }
+
     for (int f_id = 0; f_id < n_fields; f_id++) {
       cs_field_t *f = cs_field_by_id(f_id);
       if (!(f->type & CS_FIELD_VARIABLE))

@@ -43,6 +43,7 @@
 #include "bft/bft_error.h"
 #include "bft/bft_printf.h"
 #include "base/cs_array.h"
+#include "base/cs_dispatch.h"
 #include "base/cs_field.h"
 #include "base/cs_field_default.h"
 #include "base/cs_field_pointer.h"
@@ -137,6 +138,8 @@ cs_soot_production(int        f_id,
   const cs_combustion_gas_model_t *cm = cs_glob_combustion_gas_model;
   const int isoot = cm->isoot;
   const cs_real_t *crom = CS_F_(rho)->val;
+  const int *pm_flag = cs_glob_physical_model_flag;
+
   cs_real_t epsi = 1.e-6;
 
   /* Get fields */
@@ -144,9 +147,9 @@ cs_soot_production(int        f_id,
 
   cs_real_t *cvar_temp = cs_field_by_name_try("temperature")->val;
   cs_real_t *cvara_scal = f->val_pre;
-  cs_real_t *cvar_ym1 = cs_field_by_name("ym_fuel")->val;
-  cs_real_t *cvar_ym2 = cs_field_by_name("ym_oxyd")->val;
-  cs_real_t *cvar_ym3 = cs_field_by_name("ym_prod")->val;
+  cs_real_t *cvar_ym1 = (cm->ym[0] != nullptr) ? cm->ym[0]->val : cs_field_by_name("ym_fuel")->val;
+  cs_real_t *cvar_ym2 = (cm->ym[1] != nullptr) ? cm->ym[1]->val : cs_field_by_name("ym_oxyd")->val;
+  cs_real_t *cvar_ym3 = (cm->ym[2] != nullptr) ? cm->ym[2]->val : cs_field_by_name("ym_prod")->val;
   cs_real_t *cvara_ys = CS_F_(fsm)->val_pre;
   cs_real_t *cvara_yp = CS_F_(npm)->val_pre;
 
@@ -169,7 +172,7 @@ cs_soot_production(int        f_id,
     ----------------------------------------------------------------*/
 
   if (isoot == 1) {
-
+    // TODO: do not work with EDM
     /* To be changed for other combustible !FIXME
        Methane CH4 (Syed, Stewart and Moss Symposium 1990) */
     cs_real_t caa = 6.54e4; // m^3/kg^2.K^0.5.s
@@ -178,8 +181,10 @@ cs_soot_production(int        f_id,
     cs_real_t taa = 46.1e3; // K
     cs_real_t tcc = 12.6e3; // K
 
-    # pragma omp parallel for  if (n_cells > CS_THR_MIN)
-    for (cs_lnum_t c_id = 0; c_id < n_cells; c_id++) {
+    cs_real_t w_inert = 0.028;
+
+    cs_host_context ctx;
+    ctx.parallel_for(n_cells, [=] CS_F_HOST (cs_lnum_t c_id) {
 
       cs_real_t po2, ka, kb, kt, kz, zetas, zetan;
       cs_real_t chi, wox, aa, bb, cc, dd;
@@ -191,9 +196,14 @@ cs_soot_production(int        f_id,
       cs_real_t cimp = 0.;
       cs_real_t nn0 = 6.0223e23;
 
-      cs_real_t xm = 1./ (  cvar_ym1[c_id] / cm->wmolg[0]
-                          + cvar_ym2[c_id] / cm->wmolg[1]
-                          + cvar_ym3[c_id] / cm->wmolg[2]);
+      cs_real_t xm = cvar_ym1[c_id] / cm->wmolg[0]
+                   + cvar_ym2[c_id] / cm->wmolg[1]
+                   + cvar_ym3[c_id] / cm->wmolg[2];
+
+      if (cm->inert != nullptr)
+        xm += cm->inert->val[c_id] / w_inert;
+
+      xm = 1./ xm;
 
       /* Fuel molar fraction */
       cs_real_t xfu = cvar_ym1[c_id] * xm / cm->wmolg[0];
@@ -206,7 +216,20 @@ cs_soot_production(int        f_id,
 
       /* Surface growth of soot */
       cc = ccc * rho * sqrt(temp) * xfu * exp(-tcc/temp);
-      po2 = cvar_ym2[c_id] * xm / cm->wmolg[1] * 1./4.76;
+
+      cs_real_t yg[CS_COMBUSTION_GAS_MAX_GLOBAL_SPECIES + 1];
+      cs_real_t ye[CS_COMBUSTION_GAS_MAX_ELEMENTARY_COMPONENTS];
+      cs_real_t xe[CS_COMBUSTION_GAS_MAX_ELEMENTARY_COMPONENTS];
+
+      yg[0] = cvar_ym1[c_id];
+      yg[1] = cvar_ym2[c_id];
+      yg[2] = cvar_ym3[c_id];
+      if (cm->inert != nullptr)
+        yg[3] = cm->inert->val[c_id];
+
+      cs_combustion_gas_yg2xye(yg, ye, xe);
+
+      po2 = ye[1] * xm / 0.032;
 
       /* Oxidation */
       ka = 20. * exp(-15098./temp);
@@ -239,13 +262,20 @@ cs_soot_production(int        f_id,
       }
       smbrs[c_id] += cexp + cimp * cvara_scal[c_id];
       rovsdt[c_id] += cs::max(-cimp, 0.);
-    }
+    });
+    ctx.wait();
 
   }
   else if (isoot == 2) {
+    cs_real_t nu_st = cm->st_coef[1];
+    cs_real_t s_st = nu_st * cm->wmolg[1]/cm->wmolg[0];
 
     const cs_real_t lsp_c2h4 = 0.106, af_c2h4 = 4.e-5;
     cs_real_t fst = cm->fs[0];
+
+    if (pm_flag[CS_COMBUSTION_EDM] > -1)
+      fst =0.232/(s_st + 0.232);
+
     cs_real_t a0 = 120., as = 160.e3;
     cs_real_t gama = 2.25, tact = 2000., yft = 1.;
 
@@ -268,26 +298,41 @@ cs_soot_production(int        f_id,
       });
       ctx.wait();
 
-      const cs_real_t *cvar_fm = CS_F_(fm)->val;
+      const cs_real_t *cvar_fm = nullptr;
+      // FIXME: what about other models which do not transport the
+      //        mixture fraction ?
+      if (pm_flag[CS_COMBUSTION_EDM] < 0)
+        cvar_fm = CS_F_(fm)->val;
 
-      #pragma omp parallel for if(n_cells > CS_THR_MIN)
-      for (cs_lnum_t c_id = 0; c_id < n_cells; c_id++) {
+      ctx.parallel_for(n_cells, [=] CS_F_HOST (cs_lnum_t c_id) {
+        cs_real_t fm;
+        if (cvar_fm != nullptr)
+          fm = cvar_fm[c_id];
+        else {
+          // TODO check the implementation
+          // Is y_o the mass fraction of Oxygen or oxydant ?
+          // Otherwise we do not have Z = 0 when y_oxydant = 1.
+          fm = (s_st * cvar_ym1[c_id] - cvar_ym2[c_id] + 0.232)
+            /(s_st + 0.232);
+        }
 
-        const cs_real_t fm    = cvar_fm[c_id];
         const cs_real_t rho   = crom[c_id];      // Mixture density (kg/m3)
         const cs_real_t temp  = cvar_temp[c_id]; // Temperature
         const cs_real_t zetas = cvar_ys[c_id];   // Soot Mass Fraction
 
-        cs_real_t yg[CS_COMBUSTION_GAS_MAX_GLOBAL_SPECIES];
+        cs_real_t yg[CS_COMBUSTION_GAS_MAX_GLOBAL_SPECIES + 1];
         cs_real_t ye[CS_COMBUSTION_GAS_MAX_ELEMENTARY_COMPONENTS];
         cs_real_t xe[CS_COMBUSTION_GAS_MAX_ELEMENTARY_COMPONENTS];
 
         yg[0] = cvar_ym1[c_id];
         yg[1] = cvar_ym2[c_id];
         yg[2] = cvar_ym3[c_id];
+        if (cm->inert != nullptr)
+          yg[3] = cm->inert->val[c_id];
 
         cs_combustion_gas_yg2xye(yg, ye, xe);
 
+        // Molar concentration
         const cs_real_t cxo2 = rho * ye[1] / cm->wmole[1];
 
         if ((fm >= zso) && (fm <= zsf)) {
@@ -300,7 +345,8 @@ cs_soot_production(int        f_id,
         }
         smbrs[c_id]  += (wsf[c_id] + wso[c_id] *zetas) * volume[c_id];
         rovsdt[c_id] += cs::max(-wso[c_id], 0.) * volume[c_id];
-      }
+      });
+      ctx.wait();
 
     }
 

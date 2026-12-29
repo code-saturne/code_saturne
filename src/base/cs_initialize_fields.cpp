@@ -80,6 +80,7 @@
 #include "atmo/cs_atmo.h"
 #include "cogz/cs_combustion_d3p.h"
 #include "cogz/cs_combustion_ebu.h"
+#include "cogz/cs_combustion_edm.h"
 #include "cogz/cs_combustion_h2.h"
 #include "cogz/cs_combustion_lw.h"
 #include "cogz/cs_combustion_slfm.h"
@@ -502,6 +503,9 @@ cs_initialize_fields_stage_1(void)
 
     if (pm_flag[CS_COMBUSTION_EBU] >= 0)
       cs_combustion_ebu_fields_init();
+
+    if (pm_flag[CS_COMBUSTION_EDM] >= 0)
+      cs_combustion_edm_fields_init();
 
     if (pm_flag[CS_COMBUSTION_LW] >= 0)
       cs_combustion_lw_fields_init();

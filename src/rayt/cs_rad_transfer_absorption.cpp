@@ -189,6 +189,11 @@ cs_rad_transfer_absorption
 
       const double *restrict wmolg = cm->wmolg;
 
+      cs_field_t *f_kabs_init = cs_field_by_name_try("kabs");
+      cs_real_t *kabs = (f_kabs_init != nullptr) ? f_kabs_init->val : nullptr;
+
+      cs_field_t *y_inert = cs_field_by_name_try("ym_inert");
+
       for (cs_lnum_t cell_id = 0; cell_id < n_cells; cell_id++) {
 
         cs_real_t xm = 1./ (  cpro_ym1[cell_id]/wmolg[0]
@@ -197,12 +202,21 @@ cs_rad_transfer_absorption
         w1[cell_id] = cpro_ym3[cell_id]*xm/wmolg[2]*cm->xco2;
         w2[cell_id] = cpro_ym3[cell_id]*xm/wmolg[2]*cm->xh2o;
 
+        yi[0] = cpro_ym1[cell_id];
+        yi[1] = cpro_ym2[cell_id];
+        yi[2] = cpro_ym3[cell_id];
+        cs_assert(n_gas_g <= 3);  /* Otherwise fill values */
+
+        cs_combustion_gas_yg2xye(yi, yk, xk);
+
         if (cm->isoot >= 0) {   /* Soot model */
           cs_real_t ys;
           if (cm->isoot == 0 && cm->iic > 0)
             ys = cpro_ym3[cell_id]*cm->coefeg[2][cm->iic-1];
-          else if (cm->isoot == 0)
-            ys = xsoot * cpro_ym3[cell_id];
+          else if (cm->isoot == 0) {
+            // ys = xsoot * yCO2 * nu_CO2 * MFuel/MCO2
+            ys = xsoot * yk[2] * 1./3. * wmolg[0] / 0.044;
+          }
           else // (cm->isoot >= 1)
             ys = cvar_fsm[cell_id];
 
@@ -212,15 +226,11 @@ cs_rad_transfer_absorption
           w3[cell_id] = 0;
 
         if (rt_params->imgrey == 2) {
-          yi[0] = cpro_ym1[cell_id];
-          yi[1] = cpro_ym2[cell_id];
-          yi[2] = cpro_ym3[cell_id];
-          cs_assert(n_gas_g <= 3);  /* Otherwise fill values */
-
-          cs_combustion_gas_yg2xye(yi, yk, xk);
           xpro = (xk[2] + xk[3]);
           cpro_cak0[cell_id]
             = 1225. * w3[cell_id] * cpro_temp[cell_id] + 0.1 * xpro;
+          if (kabs != nullptr)
+            kabs[cell_id] = cpro_cak0[cell_id];
         }
       }
 
@@ -229,10 +239,120 @@ cs_rad_transfer_absorption
       }
 
     }
-    else { /* if (rt_params->imgrey != 1) */
-      const cs_real_t *cpro_ckabs = cs_field("kabs")->val;
-      for (cs_lnum_t cell_id = 0; cell_id < n_cells; cell_id++)
-        cpro_cak0[cell_id] = cpro_ckabs[cell_id];
+    else {
+      const cs_real_t *cpro_ckabs = cs_field_by_name("kabs")->val;
+      cs_array_real_copy(n_cells, cpro_ckabs, cpro_cak0);
+    }
+  }
+
+  else if (pm_flag[CS_COMBUSTION_EDM] >= 0) {
+    cs_combustion_gas_model_t  *cm = cs_glob_combustion_gas_model;
+
+
+    if (rt_params->imgrey > 0) {
+
+      const int n_gas_e = cm->n_gas_el_comp;
+      const int n_gas_g = cm->n_gas_species;
+      cs_real_t xpro;
+
+      const cs_real_t xsoot = cm->xsoot;
+      const cs_real_t rosoot = cm->rosoot;
+
+      const cs_real_t *cvar_fsm = nullptr;
+      if (cm->isoot >= 1)
+        cvar_fsm = CS_F_(fsm)->val;
+
+      // If we are in multiphase, we get the first temperature field
+      const cs_real_t *cpro_temp;
+      if (CS_F_(t) != nullptr)
+        cpro_temp = CS_F_(t)->val;
+      else
+        cpro_temp = CS_FI_(t, 0)->val;
+
+      const cs_real_t *cpro_ym1 = (cm->ym[0] != nullptr) ? cm->ym[0]->val : cs_field("ym_fuel")->val;
+      const cs_real_t *cpro_ym2 = (cm->ym[1] != nullptr) ? cm->ym[1]->val : cs_field("ym_oxyd")->val;
+      const cs_real_t *cpro_ym3 = (cm->ym[2] != nullptr) ? cm->ym[2]->val : cs_field("ym_prod")->val;
+
+      const double *restrict wmolg = cm->wmolg;
+
+      cs_field_t *f_kabs = cs_field_by_name_try("kabs");
+      cs_real_t *kabs = (f_kabs != nullptr) ? f_kabs->val : nullptr;
+
+      const cs_real_t *y_inert = (cm->inert != nullptr) ? cm->inert->val : nullptr;
+
+      cs_real_t ys_max = 1e-2;
+
+      for (cs_lnum_t cell_id = 0; cell_id < n_cells; cell_id++) {
+
+        cs_real_t xk[CS_COMBUSTION_GAS_MAX_ELEMENTARY_COMPONENTS];
+        cs_real_t yi[CS_COMBUSTION_GAS_MAX_GLOBAL_SPECIES + 1];
+        cs_real_t yk[CS_COMBUSTION_GAS_MAX_ELEMENTARY_COMPONENTS];
+
+        cs_real_t xm = cpro_ym1[cell_id]/wmolg[0]
+                     + cpro_ym2[cell_id]/wmolg[1]
+                     + cpro_ym3[cell_id]/wmolg[2];
+        if (y_inert != nullptr)
+          xm += y_inert[cell_id] / 0.028;
+        xm = 1.0 / xm;
+
+        // Incorrect but unused outside modak
+        w1[cell_id] = cpro_ym3[cell_id]*xm/wmolg[2]*cm->xco2;
+        w2[cell_id] = cpro_ym3[cell_id]*xm/wmolg[2]*cm->xh2o;
+
+        /* compute mass and molar fractions */
+        yi[0] = cpro_ym1[cell_id];
+        yi[1] = cpro_ym2[cell_id];
+        yi[2] = cpro_ym3[cell_id];
+        cs_assert(n_gas_g <= 3);  /* Otherwise fill values */
+        /* in case of presence of inert */
+        if (y_inert != nullptr)
+          yi[3] = y_inert[cell_id];
+
+        cs_combustion_gas_yg2xye(yi, yk, xk);
+
+        if (cm->isoot >= 0) {   /* Soot model */
+          cs_real_t ys;
+          if (cm->isoot == 0 && cm->iic > 0){
+            ys = cpro_ym3[cell_id]*cm->coefeg[2][cm->iic-1];
+          }
+          else if (cm->isoot == 0){
+            // ys = xsoot * yCO2 * nu_CO2 * MFuel/MCO2
+            // The normalization factor 'nCO2' is now proportional to the
+            // product mass fraction, as requested.
+            cs_real_t nCO2 = cm->mol_co2;
+
+            if (nCO2 > 1.0e-12) { // Avoid division by zero
+              // TODO: change if CO2 index is different from 2
+              ys = xsoot * yk[2] * (1.0 / nCO2) * wmolg[0] / 0.044;
+            } else {
+              ys = 0.0;
+            }
+          }
+          else // (cm->isoot >= 1)
+            ys = cvar_fsm[cell_id];
+
+          w3[cell_id] = ys * crom[cell_id] / rosoot;
+        }
+        else
+          w3[cell_id] = 0;
+
+        if (rt_params->imgrey == 2) {
+          xpro = (xk[2] + xk[3]);
+          cpro_cak0[cell_id]
+            = 1225. * w3[cell_id] * cpro_temp[cell_id] + 0.1 * xpro;
+          if (kabs != nullptr)
+            kabs[cell_id] = cpro_cak0[cell_id];
+        }
+      }
+
+      if (rt_params->imgrey == 1) {
+        cs_rad_transfer_modak(cpro_cak0, w1, w2, w3, cpro_temp);
+      }
+
+    }
+    else {
+      const cs_real_t *cpro_ckabs = cs_field_by_name("kabs")->val;
+      cs_array_real_copy(n_cells, cpro_ckabs, cpro_cak0);
     }
   }
 
@@ -437,7 +557,8 @@ cs_rad_transfer_rcfsk_absorption
   /* Gas combustion:
      - diffusion flame */
 
-  if (pm_flag[CS_COMBUSTION_3PT] >= 0) {
+  if (pm_flag[CS_COMBUSTION_3PT] >= 0 ||
+      pm_flag[CS_COMBUSTION_EDM] >= 0) {
 
     const cs_real_t *cpro_ym1 = cs_field("ym_fuel")->val;
     const cs_real_t *cpro_ym2 = cs_field("ym_oxyd")->val;
@@ -449,6 +570,7 @@ cs_rad_transfer_rcfsk_absorption
       cs_real_t xm
         = 1. / (  cpro_ym1[cell_id] / wmolg[0] + cpro_ym2[cell_id] / wmolg[1]
                 + cpro_ym3[cell_id] / wmolg[2]);
+      // FIXME: incorrect in the EDM case
       w1[cell_id] = cpro_ym3[cell_id] * xm / wmolg[2] * cm->xco2;
       w2[cell_id] = cpro_ym3[cell_id] * xm / wmolg[2] * cm->xh2o;
 

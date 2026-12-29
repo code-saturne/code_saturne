@@ -2309,7 +2309,7 @@ _init_boundaries(void)
     solid_fuels = true;
   bool gas_combustion = false;
   for (int m_type = CS_COMBUSTION_3PT;
-       m_type <= CS_COMBUSTION_LW;
+       m_type <= CS_COMBUSTION_EDM;
        m_type++) {
     if (cs_glob_physical_model_flag[m_type] > -1)
       gas_combustion = true;

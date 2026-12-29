@@ -91,6 +91,7 @@
 #include "pprt/cs_physical_model.h"
 #include "cogz/cs_combustion_ebu.h"
 #include "cogz/cs_combustion_lw.h"
+#include "cogz/cs_combustion_edm.h"
 #include "cogz/cs_combustion_slfm.h"
 #include "cogz/cs_combustion_physical_properties.h"
 #include "comb/cs_coal_physical_properties.h"
@@ -878,6 +879,10 @@ _physical_properties_update_models_stage_1(int   iterns,
   }
   else if (pm_flag[CS_COMBUSTION_EBU] >= 0) {
     cs_combustion_ebu_physical_prop(mbrom);
+  }
+  else if (pm_flag[CS_COMBUSTION_EDM] >= 0) {
+    cs_combustion_edm_physical_prop(mbrom);
+    *mbrom = 1;
   }
   else if (pm_flag[CS_COMBUSTION_LW] >= 0) {
     cs_combustion_lw_physical_prop();

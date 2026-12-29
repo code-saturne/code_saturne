@@ -196,12 +196,15 @@ cs_combustion_boundary_conditions(int  bc_type[])
   cs_combustion_gas_model_t *cm = cs_glob_combustion_gas_model;
 
   /* Boundary conditions for H */
+  int *icodcl_h = nullptr;
   cs_real_t *rcodcl1_h = nullptr;
 
   if (   pm_flag[CS_COMBUSTION_3PT] > -1
+      || pm_flag[CS_COMBUSTION_EDM] > -1
       || pm_flag[CS_COMBUSTION_SLFM] == 1
       || pm_flag[CS_COMBUSTION_SLFM] == 3) {
     if (CS_F_(h) != nullptr) {
+      icodcl_h = CS_F_(h)->bc_coeffs->icodcl;
       rcodcl1_h = CS_F_(h)->bc_coeffs->rcodcl1;
     }
   }
@@ -209,6 +212,14 @@ cs_combustion_boundary_conditions(int  bc_type[])
   /* Boundary conditions mixture fraction and its variance */
   cs_real_t *rcodcl1_fm = nullptr, *rcodcl1_fp2m_fsqm = nullptr;
   cs_real_t *rcodcl1_pvm = nullptr;
+
+  /* Variables related to the EDM model */
+  int *icodcl_yf = nullptr;
+  int *icodcl_yo = nullptr;
+  int *icodcl_yprod = nullptr;
+  cs_real_t *rcodcl1_yf = nullptr;
+  cs_real_t *rcodcl1_yo = nullptr;
+  cs_real_t *rcodcl1_yprod = nullptr;
 
   /* Soot model */
   cs_real_t *rcodcl1_ifsm = nullptr, *rcodcl1_inpm = nullptr;
@@ -247,7 +258,16 @@ cs_combustion_boundary_conditions(int  bc_type[])
       rcodcl1_pvm = f->bc_coeffs->rcodcl1;
   }
 
-  if (cm->isoot == 1) {
+  if (pm_flag[CS_COMBUSTION_EDM] >= 0) {
+    icodcl_yf =  cs_field_by_name("ym_fuel")->bc_coeffs->icodcl;
+    icodcl_yo =  cs_field_by_name("ym_oxyd")->bc_coeffs->icodcl;
+    icodcl_yprod =  cs_field_by_name("ym_prod")->bc_coeffs->icodcl;
+    rcodcl1_yf = cs_field_by_name("ym_fuel")->bc_coeffs->rcodcl1;
+    rcodcl1_yo = cs_field_by_name("ym_oxyd")->bc_coeffs->rcodcl1;
+    rcodcl1_yprod = cs_field_by_name("ym_prod")->bc_coeffs->rcodcl1;
+  }
+
+  if (cm->isoot >= 1) {
     rcodcl1_ifsm = cs_field("soot_mass_fraction")->bc_coeffs->rcodcl1;
     rcodcl1_inpm
       = cs_field("soot_precursor_number")->bc_coeffs->rcodcl1;
@@ -278,7 +298,10 @@ cs_combustion_boundary_conditions(int  bc_type[])
       continue;
 
     cs_real_t h_in = -HUGE_VALF;
-    cs_real_t fm_in = 0, fp2m_fsqm_in = 0, pvm_in = 0;
+    cs_real_t fm_in = 0., fp2m_fsqm_in = 0., pvm_in = 0.;
+
+    /* Global element mass fraction inlet */
+    cs_real_t yf_in = 0., yo_in = 0., yprod_in = 0.;
 
     if (ci->ientfu != 1 && ci->ientox != 1)
       continue;
@@ -287,18 +310,25 @@ cs_combustion_boundary_conditions(int  bc_type[])
     for (int i = 0; i < CS_COMBUSTION_GAS_MAX_GLOBAL_SPECIES; i++)
       coefg[i] = 0;
 
+    // TODO: check where hinfue and hinoxy are modified ??
     /* Fuel inlet at tinfue */
     if (ci->ientfu == 1) {
       if (   cm->type == CS_COMBUSTION_3PT_ADIABATIC
-          || cm->type == CS_COMBUSTION_3PT_PERMEATIC) {
+          || cm->type == CS_COMBUSTION_3PT_PERMEATIC
+          || cm->type == CS_COMBUSTION_EDM_ADIABATIC) {
         coefg[0] = 1.; coefg[1] = 0.; coefg[2] = 0.;
         cm->hinfue = cs_combustion_t_to_h(coefg, cm->tinfue);
+      }
+      else if (cm->type == CS_COMBUSTION_EDM_PERMEATIC) {
+        coefg[0] = 1.; coefg[1] = 0.; coefg[2] = 0.;
+        cm->hinfue = cs_combustion_t_to_h_with_inert(coefg, 0.0, cm->tinfue);
       }
       h_in = cm->hinfue;
       fm_in = 1.;
       if (mode_fp2m == 1)
         fp2m_fsqm_in = 1.;
       pvm_in = 1.;
+      yf_in = 1.;
     }
 
     /* Oxydant inlet at tinoxy */
@@ -308,8 +338,20 @@ cs_combustion_boundary_conditions(int  bc_type[])
         coefg[0] = 0.; coefg[1] = 1.; coefg[2] = 0.;
         cm->hinoxy = cs_combustion_t_to_h(coefg, cm->tinoxy);
       }
+      if (   cm->type == CS_COMBUSTION_EDM_ADIABATIC
+          || cm->type == CS_COMBUSTION_EDM_PERMEATIC) {
+        coefg[0] = 0.; coefg[1] = 0.232; coefg[2] = 0.;
+        cm->hinoxy = cs_combustion_t_to_h_with_inert(coefg,
+                                                     1. - 0.232,
+                                                     cm->tinoxy);
+      }
       h_in = cm->hinoxy;
       fm_in = 0.;
+      yo_in = 1.;
+      /* Correction in case of EDM */
+      if (    cm->type == CS_COMBUSTION_EDM_ADIABATIC
+          ||  cm->type == CS_COMBUSTION_EDM_PERMEATIC)
+        yo_in = 0.232;
     }
 
     for (cs_lnum_t elt_idx = 0; elt_idx < n_elts; elt_idx++) {
@@ -317,7 +359,8 @@ cs_combustion_boundary_conditions(int  bc_type[])
       if (   bc_type[elt_id] == CS_INLET
           || bc_type[elt_id] == CS_CONVECTIVE_INLET) {
 
-        rcodcl1_fm[elt_id] = fm_in;      // mean mixture fraction
+        if (rcodcl1_fm != nullptr)
+          rcodcl1_fm[elt_id] = fm_in;      // mean mixture fraction
 
         // mean mixture fraction variance or 2nd moment of mixture fraction
         if (rcodcl1_fp2m_fsqm != nullptr)
@@ -325,6 +368,21 @@ cs_combustion_boundary_conditions(int  bc_type[])
 
         if (rcodcl1_pvm != nullptr)
           rcodcl1_pvm[elt_id] = pvm_in;  // progress variable
+
+        if (rcodcl1_yf != nullptr) {
+          //icodcl_yf[elt_id] = 1;
+          rcodcl1_yf[elt_id] = yf_in;      // Fuel mass fraction
+        }
+
+        if (rcodcl1_yo != nullptr) {
+          //icodcl_yo[elt_id] = 1;
+          rcodcl1_yo[elt_id] = yo_in;      // Ox. mass fraction
+        }
+
+        if (rcodcl1_yprod != nullptr) {
+          //icodcl_yprod[elt_id] = 1;
+          rcodcl1_yprod[elt_id] = yprod_in;      // Ox. mass fraction
+        }
 
         if (rcodcl1_h != nullptr) {
           rcodcl1_h[elt_id] = h_in;        // mixture enthalpy
@@ -672,7 +730,20 @@ cs_combustion_boundary_conditions_density(void)
 
         rho_b_in = cm->flamelet_library[flamelet_rho_idx];
       }
-
+      else if (cs_glob_physical_model_flag[CS_COMBUSTION_EDM] > -1) {
+        cs_real_t massm;
+        // TODO: create cm->w_inert variable ?
+        cs_real_t w_inert = 0.028;
+        if (ci->ientfu == 1) {
+          massm = cm->wmolg[0];
+          rho_b_in =  massm * pther / (cs_physical_constants_r * cm->tinfue);
+        }
+        else if (ci->ientox == 1) {
+          massm = 0.232 / cm->wmolg[1] + (1 - 0.232) / w_inert;
+          massm = 1./massm;
+          rho_b_in =  massm * pther / (cs_physical_constants_r * cm->tinoxy);
+        }
+      }
       for (cs_lnum_t elt_idx = 0; elt_idx < n_elts; elt_idx++) {
         cs_lnum_t face_id = elt_ids[elt_idx];
         if (bmasfl[face_id] <= 0.0)

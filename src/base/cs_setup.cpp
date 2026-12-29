@@ -747,6 +747,7 @@ _create_variable_fields(void)
     if (   pm_flag[CS_COMBUSTION_3PT] != -1
         || pm_flag[CS_COMBUSTION_SLFM] != -1
         || pm_flag[CS_COMBUSTION_EBU] != -1
+        || pm_flag[CS_COMBUSTION_EDM] != -1
         || pm_flag[CS_COMBUSTION_LW] != -1)
       cs_combustion_gas_add_variable_fields();
 
@@ -1047,6 +1048,7 @@ _create_property_fields(void)
   if (   pm_flag[CS_COMBUSTION_3PT] != -1
       || pm_flag[CS_COMBUSTION_SLFM] != -1
       || pm_flag[CS_COMBUSTION_EBU] != -1
+      || pm_flag[CS_COMBUSTION_EDM] != -1
       || pm_flag[CS_COMBUSTION_LW] != -1)
     cs_combustion_gas_add_property_fields();
 
@@ -2763,9 +2765,11 @@ _read_specific_physics_data(void)
 
   /* Diffusion flame - 3-point chemistry
    * premix flame    - EBU model
+   * diffusion flame - EDM model
    * premix flame    - LWC model */
   if (   pm_flag[CS_COMBUSTION_3PT] != -1
       || pm_flag[CS_COMBUSTION_EBU] != -1
+      || pm_flag[CS_COMBUSTION_EDM] != -1
       || pm_flag[CS_COMBUSTION_LW] != -1)
     cs_combustion_read_data();
 
@@ -3099,6 +3103,7 @@ _init_physical_models_1(void)
   if (   pm_flag[CS_COMBUSTION_3PT] != -1
       || pm_flag[CS_COMBUSTION_SLFM] != -1
       || pm_flag[CS_COMBUSTION_EBU] != -1
+      || pm_flag[CS_COMBUSTION_EDM] != -1
       || pm_flag[CS_COMBUSTION_LW] != -1)
     cs_combustion_gas_setup();
 

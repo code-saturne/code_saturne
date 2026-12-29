@@ -74,6 +74,8 @@
 #include "alge/cs_face_viscosity.h"
 #include "base/cs_physical_constants.h"
 #include "pprt/cs_physical_model.h"
+#include "pprt/cs_combustion_model.h"
+#include "cogz/cs_cogz_headers.h"
 #include "base/cs_prototypes.h"
 #include "alge/cs_sles.h"
 #include "alge/cs_sles_it.h"
@@ -1461,6 +1463,7 @@ _rad_transfer_solve(int bc_type[])
   /* Shorter notation */
   cs_rad_transfer_params_t *rt_params = cs_glob_rad_transfer_params;
   const int *pm_flag = cs_glob_physical_model_flag;
+  cs_combustion_gas_model_t *cm = cs_glob_combustion_gas_model;
 
   int nwsgg = rt_params->nwsgg;
 
@@ -1469,6 +1472,9 @@ _rad_transfer_solve(int bc_type[])
   const cs_real_t c_stefan = cs_physical_constants_stephan;
 
   char fname[80];
+
+  cs_real_t kfst_local_sum = 0.0;
+  cs_real_t radq_local_sum = 0.0;
 
   /* Number of passes */
   ipadom++;
@@ -1728,7 +1734,7 @@ _rad_transfer_solve(int bc_type[])
     cs_parameters_error
       (CS_ABORT_IMMEDIATE,
        _("Radiative transfer module"),
-       _("Compatible thermal model should be temperature or enthaly-based,\n"
+       _("Compatible thermal model should be temperature or enthalpy-based,\n"
          "but here, \"cs_glob_thermal_model->thermal_variable\" = %d."),
        cs_glob_thermal_model->thermal_variable);
 
@@ -1746,6 +1752,7 @@ _rad_transfer_solve(int bc_type[])
   if (   pm_flag[CS_COMBUSTION_3PT] >= 0
       || pm_flag[CS_COMBUSTION_SLFM] >= 0
       || pm_flag[CS_COMBUSTION_EBU] >= 0
+      || pm_flag[CS_COMBUSTION_EDM] >= 0
       || pm_flag[CS_COMBUSTION_LW] >= 0
       || pm_flag[CS_COMBUSTION_COAL] >= 0
       || pm_flag[CS_JOULE_EFFECT] >= 0
@@ -1865,6 +1872,34 @@ _rad_transfer_solve(int bc_type[])
     cs_arrays_set_zero<cs_real_t, 1>(ctx, n_i_faces, i_rad_flux.data());
     cs_arrays_set_zero<cs_real_t, 1>(ctx, n_b_faces, b_rad_flux.data());
     ctx.wait();
+  }
+
+  /* Initialization and pre-computation of radiative fraction model */
+  if (pm_flag[CS_COMBUSTION_EDM] > -1 && cm != nullptr && cm->chi_r > 0) {
+    cm->kfst_sum = 0.0;
+    cm->radq_sum = 0.0;
+
+    cs_real_t radq_chem_sum = 0.0;
+    const cs_real_t *hrr = cm->hrr->val;
+    const cs_real_t chi_r = cm->chi_r;
+
+    ctx.parallel_for_reduce_sum
+      (n_cells, radq_chem_sum,
+       [=] CS_F_HOST_DEVICE (cs_lnum_t cell_id,
+                             CS_DISPATCH_REDUCER_TYPE(cs_real_t) &sum) {
+        if (hrr[cell_id] > 0)
+          sum += chi_r * hrr[cell_id];
+      });
+    ctx.wait();
+
+    cs_parall_sum(1, CS_REAL_TYPE, &radq_chem_sum);
+
+    cm->radq_sum = radq_chem_sum; /* Raw chemical target */
+
+    if (verbosity > 1)
+      bft_printf("DEBUG RAD_FRAC_MODEL: Init Block - cm->chi_r > 0 conditions met.\n"
+                 "  Initial cm->radq_sum (radq_chem_sum) = %e\n",
+                 cm->radq_sum);
   }
 
   /* Solving the ETR.
@@ -2198,6 +2233,33 @@ _rad_transfer_solve(int bc_type[])
                            )* cell_vol[cell_id] * c_stefan_onedpi;
         });
       }
+      else if (pm_flag[CS_COMBUSTION_EDM] > -1 && cm != nullptr && cm->chi_r > 0) {
+        if (verbosity > 1)
+          bft_printf("DEBUG RAD_FRAC_MODEL: In loop for grey gas %d, EDM block entered.\n"
+                     "  cm->rte_correc = %f\n", gg_id, cm->rte_correc);
+        const cs_real_t chi_r = cm->chi_r;
+        const cs_real_t *hrr = (cm->hrr != nullptr) ? cm->hrr->val : nullptr;
+
+        if (cm->rte_correc <= 0.0)
+          cm->rte_correc = 1.0;
+
+        /* Bound the corrective factor between 0.2 and 2.5
+           to avoid radiative instabilities */
+        cm->rte_correc = cs::max(0.2, cs::min(2.5, cm->rte_correc));
+        const cs_real_t rte_correc = cm->rte_correc;
+
+        ctx.parallel_for(n_cells, [=] CS_F_HOST_DEVICE (cs_lnum_t cell_id) {
+          cs_real_t r = c_stefan * ckg[cell_id]
+                                 * cs::pow4(tempk(0, cell_id))
+                                 * agi(gg_id, cell_id)
+                                 * cell_vol[cell_id]
+                                 * onedpi;
+          if (hrr != nullptr && (chi_r * hrr[cell_id] / cell_vol[cell_id]) > 1000.0)
+            r *= rte_correc;
+
+          rhs[cell_id] = r;
+        });
+      }
       else if (   pm_flag[CS_COMBUSTION_3PT] == -1
                && pm_flag[CS_COMBUSTION_EBU] == -1) {
         ctx.parallel_for(n_cells, [=] CS_F_HOST_DEVICE (cs_lnum_t cell_id) {
@@ -2356,6 +2418,57 @@ _rad_transfer_solve(int bc_type[])
         cpro_abs_vap[cell_id] += kdi(gg_id, cell_id) * int_rad_domega[cell_id] * wq_gg;
       });
     }
+    else if (pm_flag[CS_COMBUSTION_EDM] > -1 && cm != nullptr && cm->chi_r > 0) {
+      const cs_real_t *hrr = (cm->hrr != nullptr) ? cm->hrr->val : nullptr;
+      const cs_real_t chi_r = cm->chi_r;
+      const cs_real_t rte_correc = cm->rte_correc;
+
+      /* Integration of raw physical emission and absorption in the flame zone */
+      struct cs_double_n<2> rd;
+      struct cs_reduce_sum_nr<2> reducer;
+
+      ctx.parallel_for_reduce
+        (n_cells, rd, reducer,
+         [=] CS_F_HOST_DEVICE (cs_lnum_t cell_id, cs_double_n<2> &res) {
+          res.r[0] = 0.0;
+          res.r[1] = 0.0;
+          if (hrr != nullptr && (chi_r * hrr[cell_id] / cell_vol[cell_id]) > 1000.0) {
+            /* Raw physical emission (int_emi is negative, take '-' for positive value) */
+            res.r[0] = - int_emi[cell_id]
+                       * agi(gg_id, cell_id)
+                       * wq_gg
+                       * cell_vol[cell_id];
+
+            /* Local physical flame absorption: kappa * U * agi * wq * Vol */
+            res.r[1] =   ckg[cell_id]
+                       * int_rad_domega[cell_id]
+                       * agi(gg_id, cell_id)
+                       * wq_gg
+                       * cell_vol[cell_id];
+          }
+        });
+      ctx.wait();
+
+      kfst_local_sum += rd.r[0];
+      radq_local_sum += rd.r[1];
+
+      ctx.parallel_for(n_cells, [=] CS_F_HOST_DEVICE (cs_lnum_t cell_id) {
+        cs_real_t scale = 1.0;
+        if (hrr != nullptr && (chi_r * hrr[cell_id] / cell_vol[cell_id]) > 1000.0) {
+          scale = rte_correc;
+        }
+
+        emim[cell_id] +=   int_emi[cell_id]
+                         * agi(gg_id, cell_id)
+                         * wq_gg
+                         * scale;
+
+        rad_istm[cell_id] +=   int_rad_ist[cell_id]
+                             * agi(gg_id, cell_id)
+                             * wq_gg
+                             * scale;
+      });
+    }
     else if (pm_flag[CS_COMBUSTION_SLFM] == -1) {
 
       ctx.parallel_for(n_cells, [=] CS_F_HOST_DEVICE (cs_lnum_t cell_id) {
@@ -2367,7 +2480,6 @@ _rad_transfer_solve(int bc_type[])
                              * agi(gg_id, cell_id)
                              * wq_gg;
       });
-
     }
     else {
       if (f_emi != nullptr)
@@ -2451,6 +2563,34 @@ _rad_transfer_solve(int bc_type[])
   } /* end loop on grey gas */
 
   ctx.wait();
+
+  /* Complete summation for kfst_sum and radq_sum (absorption)
+     of the EDM model in the flame zone. */
+  if (pm_flag[CS_COMBUSTION_EDM] > -1 && cm != nullptr && cm->chi_r > 0) {
+    if (verbosity > 1)
+      bft_printf("DEBUG RAD_FRAC_MODEL: End of grey gas loop. Aggregating results.\n"
+                 "  Local kfst_local_sum = %e\n"
+                 "  Local radq_local_sum = %e\n",
+                 kfst_local_sum, radq_local_sum);
+    cs_parall_sum_scalars(kfst_local_sum, radq_local_sum);
+    cm->kfst_sum += kfst_local_sum;
+    cm->radq_sum += radq_local_sum; /* Add local absorption to raw chemical target */
+
+    /* Update strict bounds of corrective factor C_rte between 0.2 and 2.5 */
+    if (cm->kfst_sum > 1e-12) {
+      cs_real_t raw_correc = cm->radq_sum / cm->kfst_sum;
+      cm->rte_correc = cs::max(0.2, cs::min(2.5, raw_correc));
+    }
+    else {
+      cm->rte_correc = 1.0;
+    }
+
+    if (verbosity > 1)
+      bft_printf("  Resulting cm->kfst_sum = %e\n"
+                 "  Resulting cm->radq_sum = %e\n"
+                 "  Updated cm->rte_correc = %f\n",
+                 cm->kfst_sum, cm->radq_sum, cm->rte_correc);
+  }
 
   /* The total radiative flux is copied in qinci
    * a) for post-processing reasons and
@@ -3040,6 +3180,7 @@ _rad_transfer_rcfsk_solve(int  bc_type[])
   /* Calculation of divQr */
   for (cs_lnum_t cell_id = 0; cell_id < n_cells; cell_id++)
     rad_estm[cell_id] = absom[cell_id] + emim[cell_id];
+
 
   /* The total radiative flux is copied in bqinci
    * a) for post-processing reasons and

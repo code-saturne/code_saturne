@@ -101,6 +101,7 @@
 #include "cfbl/cs_cf_model.h"
 #include "cogz/cs_combustion_gas.h"
 #include "cogz/cs_combustion_ebu.h"
+#include "cogz/cs_combustion_edm.h"
 #include "cogz/cs_combustion_lw.h"
 #include "cogz/cs_combustion_slfm.h"
 #include "cogz/cs_soot_model.h"
@@ -1135,6 +1136,8 @@ _physical_model_source_terms(cs_field_t        *f,
 
     if (cm_type == CS_COMBUSTION_EBU)
       cs_combustion_ebu_source_terms(f, rhs, fimp);
+    else if (cm_type == CS_COMBUSTION_EDM)
+      cs_combustion_edm_source_terms(f, rhs, fimp);
     else if (cm_type == CS_COMBUSTION_LW)
       cs_combustion_lw_source_terms(f, rhs, fimp);
   }
@@ -1585,14 +1588,14 @@ cs_solve_equation_scalar(cs_field_t        *f,
         &&  cs_glob_physical_model_flag[CS_COMPRESSIBLE] < 0
         && (   th_model->thermal_variable == CS_THERMAL_MODEL_TEMPERATURE
             || th_model->thermal_variable == CS_THERMAL_MODEL_INTERNAL_ENERGY)) {
-
       cs_thermal_model_add_kst(rhs);
     }
 
     /* CFL related to the internal energy equation */
 
     if (th_model->thermal_variable == CS_THERMAL_MODEL_TEMPERATURE) {
-        //|| th_model->thermal_variable == CS_THERMAL_MODEL_INTERNAL_ENERGY) { TODO
+      // TODO: add CS_THERMAL_MODEL_INTERNAL_ENERGY case
+
       cs_field_t *f_cflt = cs_field_try("cfl_t");
 
       if (f_cflt != nullptr) {

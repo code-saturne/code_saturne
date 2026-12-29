@@ -923,7 +923,6 @@ cs_rad_transfer_bcs(int bc_type[])
 
   }
   else if (thermal_variable == CS_THERMAL_MODEL_ENTHALPY) {
-
     cs_field_t *f_enthalpy = CS_F_(h);
 
     /* Results: T to K */
