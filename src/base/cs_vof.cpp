@@ -740,12 +740,38 @@ cs_vof_update_phys_prop(const cs_mesh_t  *m)
   cs_real_t *restrict b_massflux =
     cs_field_by_id(CS_F_(vel)->get_key_int(kbmasf))->val;
 
-  cs_real_t drho = rho2 - rho1;
+  const cs_real_t drho = rho2 - rho1;
+
+  const cs_lnum_2_t *restrict i_face_cells = m->i_face_cells;
+  const cs_field_t *idriftflux
+    = cs_field_by_name_try("inner_drift_velocity_flux");
+  const cs_real_t *restrict ipro_idriftf
+    = (idriftflux != nullptr) ? idriftflux->val : nullptr;
+  const cs_real_t *restrict alpha_pre = CS_F_(void_f)->val_pre;
+  const cs_real_t *restrict alpha_cur = CS_F_(void_f)->val;
+  const int idrift = _vof_parameters.idrift;
 
   cs_dispatch_context ctx;
 
   ctx.parallel_for(n_i_faces, [=] CS_F_HOST_DEVICE (cs_lnum_t f_id) {
-    i_massflux[f_id] += drho * i_voidflux[f_id] + rho1 * i_volflux[f_id];
+    cs_real_t div_drift = 0.;
+
+    if (idrift > 0 && ipro_idriftf != nullptr) {
+      cs_lnum_t c_id0 = i_face_cells[f_id][0];
+      cs_lnum_t c_id1 = i_face_cells[f_id][1];
+      cs_real_t irvf = ipro_idriftf[f_id];
+
+      cs_real_t flui = (signbit(irvf)) ? 0. : irvf;
+      cs_real_t fluj = (signbit(irvf)) ? irvf : 0.;
+
+      cs_real_t pi = alpha_cur[c_id0];
+      cs_real_t pj = alpha_pre[c_id1];
+
+      div_drift = flui * pi * (1. - pj) + fluj * pj * (1. - pi);
+    }
+
+    i_massflux[f_id] +=   drho * (i_voidflux[f_id] + div_drift)
+                        + rho1 * i_volflux[f_id];
   });
 
   ctx.parallel_for(n_b_faces, [=] CS_F_HOST_DEVICE (cs_lnum_t f_id) {
@@ -902,26 +928,47 @@ cs_vof_log_mass_budget(const cs_mesh_t             *m,
                   b_massflux,
                   divro);
 
-    double glob_m_budget = 0.;
+    struct cs_double_n<6> rd;
+    struct cs_reduce_sum_nr<6> reducer;
 
-    ctx.parallel_for_reduce_sum
-      (n_cells, glob_m_budget, [=] CS_F_HOST_DEVICE
-       (cs_lnum_t c_id,
-        CS_DISPATCH_REDUCER_TYPE(double) &sum) {
+    const cs_real_t *alpha_cur = CS_F_(void_f)->val;
+    const cs_real_t *alpha_pre = CS_F_(void_f)->val_pre;
 
-      cs_real_t tinsro =   cell_f_vol[c_id] * (cpro_rom[c_id]-cproa_rom[c_id])
-                         / dt[c_id];
+    ctx.parallel_for_reduce
+      (n_cells, rd, reducer, [=] CS_F_HOST_DEVICE
+       (cs_lnum_t c_id, cs_double_n<6> &sum) {
+      cs_real_t vol = cell_f_vol[c_id];
+      cs_real_t tins = vol * (cpro_rom[c_id] - cproa_rom[c_id]) / dt[c_id];
 
-      sum += (tinsro + divro[c_id]);
+      sum.r[0] = tins;
+      sum.r[1] = divro[c_id];
+      sum.r[2] = vol * cpro_rom[c_id];
+      sum.r[3] = vol * cproa_rom[c_id];
+      sum.r[4] = vol * alpha_cur[c_id];
+      sum.r[5] = vol * alpha_pre[c_id];
     });
 
     ctx.wait();
 
-    cs_parall_sum(1, CS_DOUBLE, &glob_m_budget);
+    cs_parall_sum(6, CS_DOUBLE, rd.r);
+
+    double sum_tinsro = rd.r[0];
+    double sum_divro = rd.r[1];
+    double glob_m_budget = sum_tinsro + sum_divro;
+    double sum_rom = rd.r[2];
+    double sum_roma = rd.r[3];
+    double sum_alpha = rd.r[4];
+    double sum_alpha_pre = rd.r[5];
 
     cs_log_printf(CS_LOG_DEFAULT,
-                  _("   ** VOF model, mass balance: %12.4e\n\n"),
-                  glob_m_budget);
+                  _("   ** VOF model, mass balance: %12.4e"
+                    " (tinsro: %12.4e, divro: %12.4e)\n"
+                    "      M_cur: %12.5e, M_pre: %12.5e (dM: %12.4e)\n"
+                    "      V_alpha_cur: %12.5e, V_alpha_pre: %12.5e"
+                    " (dV_alpha: %12.4e)\n\n"),
+                  glob_m_budget, sum_tinsro, sum_divro,
+                  sum_rom, sum_roma, sum_rom - sum_roma,
+                  sum_alpha, sum_alpha_pre, sum_alpha - sum_alpha_pre);
 
   }
 
@@ -1349,6 +1396,7 @@ cs_vof_deshpande_drift_flux(const cs_mesh_t             *m,
  *                               the gradient
  * \param[in]     pvar          solved variable (current time step)
  * \param[in]     pvara         solved variable (previous time step)
+ * \param[in,out] rovsdt        \f$ f_s^{imp} \f$
  * \param[in,out] rhs           right hand side \f$ \vect{Rhs} \f$
  */
 /*----------------------------------------------------------------------------*/
@@ -1362,6 +1410,7 @@ cs_vof_drift_term(int                        imrgra,
                   cs_real_t                  climgp,
                   cs_real_t        *restrict pvar,
                   const cs_real_t  *restrict pvara,
+                  cs_real_t        *restrict rovsdt,
                   cs_real_t        *restrict rhs)
 {
   const cs_mesh_t  *m = cs_glob_mesh;
@@ -1389,7 +1438,7 @@ cs_vof_drift_term(int                        imrgra,
     }
   }
 
-  const cs_real_t  *restrict _pvar = (pvar != nullptr) ? pvar : pvara;
+  const cs_real_t  *restrict _pvar = (pvara != nullptr) ? pvara : pvar;
 
   /*======================================================================
     Computation of the drift flux
@@ -1473,10 +1522,6 @@ cs_vof_drift_term(int                        imrgra,
     Contribution from interior faces
     ======================================================================*/
 
-  const int kiflux = cs_field_key_id("inner_flux_id");
-  int i_flux_id = CS_F_(void_f)->get_key_int(kiflux);
-  cs_real_t *i_flux = cs_field_by_id(i_flux_id)->val;
-
   const cs_real_t kdrift = _vof_parameters.kdrift;
 
   ctx.parallel_for_i_faces(m, [=] CS_F_HOST_DEVICE (cs_lnum_t  face_id) {
@@ -1487,34 +1532,39 @@ cs_vof_drift_term(int                        imrgra,
     if (ipro_idriftf != nullptr)
       irvf = ipro_idriftf[face_id];
 
-    cs_real_t fluxij[2] = {0., 0.};
-
     cs_real_t pi = _pvar[c_id1];
     cs_real_t pj = _pvar[c_id2];
-    cs_real_t pif = pi*(1.-pj);
-    cs_real_t pjf = pj*(1.-pi);
+
+    cs_real_t fluxij[2] = {0., 0.};
+    cs_real_t flubij[2] = {0., 0.};
 
     // Convective flux
     cs_real_t flui = (signbit(irvf)) ? 0. : irvf;
     cs_real_t fluj = (signbit(irvf)) ? irvf : 0.;
 
-    fluxij[0] += (flui*pif + fluj*pjf);
-    fluxij[1] += (flui*pif + fluj*pjf);
+    flubij[0] +=   (1. - pj) * flui - pj * fluj;
+    fluxij[0] +=   pj * fluj;
+
+    flubij[1] += - (1. - pi) * fluj + pi * flui;
+    fluxij[1] += - pi * flui;
 
     // Diffusive flux
-    cs_real_t pi_m_pj = pi - pj;
-    cs_real_t fij_visc =   kdrift*(2.-pi_m_pj)
-                         / 2.*i_face_surf[face_id]/i_dist[face_id];
-    fluxij[0] += fij_visc * pi_m_pj;
-    fluxij[1] += fij_visc * pi_m_pj;
+    if (kdrift > 0.) {
+      cs_real_t pi_m_pj = pi - pj;
+      cs_real_t fij_visc =   kdrift * (2. - (pi + pj))
+                           * 0.5 * (i_face_surf[face_id] / i_dist[face_id]);
+      fluxij[0] += fij_visc * pi_m_pj;
+      fluxij[1] -= fij_visc * pi_m_pj;
+    }
 
-    if (c_id1 < n_cells)
-      cs_dispatch_sum(&rhs[c_id1], -fluxij[0], sum_type);
-    if (c_id2 < n_cells)
-      cs_dispatch_sum(&rhs[c_id2],  fluxij[1], sum_type);
-
-    /* store void fraction convection flux contribution */
-    i_flux[face_id] += fluxij[0];
+    if (c_id1 < n_cells) {
+      cs_dispatch_sum(&rhs[c_id1], -fluxij[0] - flubij[0] * pi, sum_type);
+      cs_dispatch_sum(&rovsdt[c_id1], flubij[0], sum_type);
+    }
+    if (c_id2 < n_cells) {
+      cs_dispatch_sum(&rhs[c_id2], -fluxij[1] - flubij[1] * pj, sum_type);
+      cs_dispatch_sum(&rovsdt[c_id2], flubij[1], sum_type);
+    }
   });
 
   ctx.wait();
@@ -1810,7 +1860,8 @@ cs_vof_solve_void_fraction(int  iterns)
                       eqp_vol->climgr,
                       cvar_voidf,
                       cvara_voidf,
-                      smbrs);
+                      rovsdt.data(),
+                      smbrs.data());
   }
 
   /* Solving

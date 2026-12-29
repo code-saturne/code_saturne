@@ -334,6 +334,7 @@ cs_vof_deshpande_drift_flux(const cs_mesh_t             *m,
  *                               the gradient
  * \param[in]     pvar          solved variable (current time step)
  * \param[in]     pvara         solved variable (previous time step)
+ * \param[in,out] rovsdt        \f$ f_s^{imp} \f$
  * \param[in,out] rhs           right hand side \f$ \vect{Rhs} \f$
  */
 /*----------------------------------------------------------------------------*/
@@ -347,6 +348,7 @@ cs_vof_drift_term(int               imrgra,
                   cs_real_t         climgp,
                   cs_real_t        *pvar,
                   const cs_real_t  *pvara,
+                  cs_real_t        *rovsdt,
                   cs_real_t        *rhs);
 
 /*----------------------------------------------------------------------------*/
