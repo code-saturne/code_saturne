@@ -184,9 +184,11 @@ class NumericalParamEquationModel(Model):
 
     def _getThermalScalarNode(self):
         """ Private method: return node of thermal scalar """
+        thermal_scalar_list = []
         node_models = self.case.xmlGetNode('thermophysical_models')
         node_scalar = node_models.xmlGetNode('thermal_scalar')
-        thermal_scalar_list = node_scalar.xmlGetNodeList('variable', type='thermal')
+        if node_scalar:
+            thermal_scalar_list = node_scalar.xmlGetNodeList('variable', type='thermal')
         return thermal_scalar_list
 
 
