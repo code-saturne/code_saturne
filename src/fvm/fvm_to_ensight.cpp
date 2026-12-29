@@ -2793,11 +2793,13 @@ fvm_to_ensight_export_nodal(void               *this_writer_p,
 
   file_info = fvm_to_ensight_case_get_geom_file(this_writer->case_info);
 
+  bool append = (file_info.last_query > -1) ? true : false;
+
   f = _open_ensight_file(this_writer,
                          file_info.name,
-                         file_info.queried);
+                         append);
 
-  if (file_info.queried == false)
+  if (append == false)
     _write_geom_headers(this_writer, f);
 
   /* Part header */
@@ -3075,9 +3077,14 @@ fvm_to_ensight_export_field(void                  *this_writer_p,
                                                time_step,
                                                time_value);
 
-  f = _open_ensight_file(w, file_info.name, file_info.queried);
+  if (time_step < 0 && file_info.last_query > 1)
+    return;
 
-  if (file_info.queried == false) {
+  bool append = (file_info.last_query > -1) ? true : false;
+
+  f = _open_ensight_file(w, file_info.name, append);
+
+  if (append == false) {
 
     char buf[81] = "";
 

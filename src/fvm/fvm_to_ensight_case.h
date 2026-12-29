@@ -53,10 +53,11 @@ typedef struct _fvm_to_ensight_case_t fvm_to_ensight_case_t;
 
 typedef struct {
 
-  const char  * name;    /* Pointer to file name */
-  bool          queried; /* Indicates if this file name has already been
-                            returned by "fvm_to_ensight_case_get_..._file()"
-                            (so we can decide to create or append to it) */
+  const char  * name;       /* Pointer to file name */
+  int           last_query; /* Indicates when this file name has last been
+                               returned by "fvm_to_ensight_case_get_..._file()"
+                               (so we can decide to create or append to it),
+                               or -1 if never queried. */
 
 } fvm_to_ensight_case_file_info_t;
 

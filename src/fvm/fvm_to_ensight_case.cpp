@@ -124,8 +124,8 @@ struct _fvm_to_ensight_case_t {
 
   fvm_writer_time_dep_t   time_dependency;    /* Mesh time dependency */
 
-  bool           geom_info_queried;           /* Indicated if current
-                                                 geometry file name queried */
+  int            geom_info_queried;           /* Indicated if geometry file
+                                                 name queried (-1 or 0) */
 
   bool           modified;                    /* Modified since last output ? */
 
@@ -635,7 +635,7 @@ fvm_to_ensight_case_create(const char                   *const name,
 
   /* Status information */
 
-  this_case->geom_info_queried = false;
+  this_case->geom_info_queried = -1;
 
   this_case->modified = true;
 
@@ -741,7 +741,7 @@ fvm_to_ensight_case_set_geom_time(fvm_to_ensight_case_t  *const this_case,
 
   if (retval > 0) {
     _update_geom_file_name(this_case);
-    this_case->geom_info_queried = false;
+    this_case->geom_info_queried = -1;
     this_case->modified = 1;
   }
 
@@ -768,11 +768,11 @@ fvm_to_ensight_case_get_geom_file(fvm_to_ensight_case_t  *const this_case)
 {
   fvm_to_ensight_case_file_info_t  retval = {nullptr, false};
 
-  retval.name    = this_case->geom_file_name;
-  retval.queried = this_case->geom_info_queried;
+  retval.name       = this_case->geom_file_name;
+  retval.last_query = this_case->geom_info_queried;
 
-  if (this_case->geom_info_queried == false)
-    this_case->geom_info_queried = true;
+  if (this_case->geom_info_queried < 0)
+    this_case->geom_info_queried = 0;
 
   return retval;
 }
@@ -886,12 +886,12 @@ fvm_to_ensight_case_get_var_file(fvm_to_ensight_case_t       *const this_case,
                                  const int                          time_step,
                                  const double                       time_value)
 {
-  int i;
+  int i = -1;
   int time_set = -1;
   int var_index = -1;
 
   fvm_to_ensight_case_var_t  *var = nullptr;
-  fvm_to_ensight_case_file_info_t  retval = {nullptr, false};
+  fvm_to_ensight_case_file_info_t  retval = {nullptr, -1};
 
   /* First, find if variable is already defined */
 
@@ -989,12 +989,15 @@ fvm_to_ensight_case_get_var_file(fvm_to_ensight_case_t       *const this_case,
       l += 1;
       sprintf(var->file_name + l, "%05d", var_index);
       if (var->last_time_step == time_step)
-        retval.queried = true;
+        retval.last_query = this_case->time_set[var->time_set]->n_time_values;
       else
         var->last_time_step = time_step;
     }
     else /* if variable is time-independant */
-      retval.queried = true;
+      if (this_case->n_time_sets > -1)
+        retval.last_query = this_case->time_set[0]->n_time_values;
+      else
+        retval.last_query = 0;
   }
 
   /* Otherwise, build variable entry */
