@@ -2,7 +2,8 @@
  * Radiation solver main subroutine.
  *============================================================================*/
 
-/* This file is part of code_saturne, a general-purpose CFD tool.
+/*
+  This file is part of code_saturne, a general-purpose CFD tool.
 
   Copyright (C) 1998-2026 EDF S.A.
 
@@ -18,14 +19,15 @@
 
   You should have received a copy of the GNU General Public License along with
   this program; if not, write to the Free Software Foundation, Inc., 51 Franklin
-  Street, Fifth Floor, Boston, MA 02110-1301, USA. */
+  Street, Fifth Floor, Boston, MA 02110-1301, USA.
+*/
 
 /*----------------------------------------------------------------------------*/
 
 #include "base/cs_defs.h"
 
 /*----------------------------------------------------------------------------
- * Standard C library headers
+ * Standard library headers
  *----------------------------------------------------------------------------*/
 
 #include <assert.h>
@@ -109,10 +111,6 @@ static int ipadom = 0;
 
 /*=============================================================================
  * Local type definitions
- *============================================================================*/
-
-/*============================================================================
- * Public function definitions for fortran API
  *============================================================================*/
 
 /*============================================================================
@@ -1440,11 +1438,11 @@ _net_flux_internal_coupling_contribution(cs_internal_coupling_t  *cpl,
 /*!
  * \brief Solve the radiative transfer equation.
  *
- *  Two types of method are available:
- *  - Discretes Ordinates Methods (DOM)
- *  - P-1 approximation (only recommended for pulverized coal)
+ * Two types of method are available:
+ * - Discrete Ordinates Methods (DOM)
+ * - P-1 approximation (only recommended for pulverized coal)
  *
- *  \param[in, out]  bc_type  boundary face types
+ * \param[in, out]  bc_type  boundary face types
  */
 /*----------------------------------------------------------------------------*/
 
@@ -3316,12 +3314,16 @@ _rad_transfer_rcfsk_solve(int  bc_type[])
 /*!
  * \brief Solve the radiative transfer equation.
  *
+ * Two types of method are available:
+ * - Discrete Ordinates Methods (DOM)
+ * - P-1 approximation (only recommended for pulverized coal)
+ *
  *  \param[in, out]  bc_type  boundary face types
  */
 /*----------------------------------------------------------------------------*/
 
 void
-cs_rad_transfer_solve(int bc_type[])
+cs_rad_transfer_solve(int  bc_type[])
 {
   if (cs_glob_rad_transfer_params->imrcfsk == 1)
     _rad_transfer_rcfsk_solve(bc_type);

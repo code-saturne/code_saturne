@@ -1097,7 +1097,7 @@ cs_thermal_model_newton_t(int               method,
 
       cs_real_t tc = temp[c_id] - cs_physical_constants_celsius_to_kelvin;
 
-      // After fortran migration to C, cs_air_yw_sat could be call
+      // After fortran migration to C, cs_air_yw_sat could be called
       cs_real_t xsat = cs_air_x_sat(tc, pres);
       cs_real_t ysat = xsat/(1. + xsat);
       //cs_real_t ysat = cs_air_yw_sat(tc, pres);

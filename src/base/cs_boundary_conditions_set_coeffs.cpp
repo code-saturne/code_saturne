@@ -800,7 +800,7 @@ cs_boundary_conditions_set_coeffs(int         iterns,
   int *bc_type = cs_boundary_conditions_get_bc_type();
 
   int *impale = cs_glob_ale_data->impale;
-  int *ale_bc_type = cs_glob_ale_data->bc_type; /* (ialtyb en fortran) */
+  int *ale_bc_type = cs_glob_ale_data->bc_type;
 
   /* Global number of boundary faces which are coupled with
    * a 1D wall thermal module */

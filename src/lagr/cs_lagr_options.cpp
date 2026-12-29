@@ -171,7 +171,7 @@ _define_st_field(const char  *name,
  * Copy a variable name to the boundary variable names array
  *
  * parameters:
- *   ipp     <-- index from the fortran array associated to varname
+ *   ipp     <-- index from the Fortran array associated to varname
  *   varname <-- name or label of the variable/scalar/property
  *----------------------------------------------------------------------------*/
 

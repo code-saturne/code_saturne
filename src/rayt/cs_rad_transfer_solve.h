@@ -1,8 +1,8 @@
-#ifndef CS_RAD_TRANSFER_DOM_H
-#define CS_RAD_TRANSFER_DOM_H
+#ifndef CS_RAD_TRANSFER_SOLVE_H
+#define CS_RAD_TRANSFER_SOLVE_H
 
 /*============================================================================
- * Radiation solver boundary conditions treatment.
+ * Radiation solver main subroutine.
  *============================================================================*/
 
 /*
@@ -50,7 +50,7 @@
  *============================================================================*/
 
 /*----------------------------------------------------------------------------*/
-/*!
+/*
  * \brief Solve the radiative transfer equation.
  *
  * Two types of method are available:
@@ -66,4 +66,4 @@ cs_rad_transfer_solve(int  bc_type[]);
 
 /*----------------------------------------------------------------------------*/
 
-#endif /* CS_RAD_TRANSFER_DOM_H */
+#endif /* CS_RAD_TRANSFER_SOLVE_H */

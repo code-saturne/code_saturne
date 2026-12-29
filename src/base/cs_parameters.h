@@ -272,19 +272,18 @@ cs_time_scheme_t *
 cs_get_glob_time_scheme(void);
 
 /*----------------------------------------------------------------------------*/
-/*!
- * \brief Set init state to 1. This is necessary for fortran mapping and
- * should be changed in the future.
+/*
+ * \brief Set init state of specified field to 1.
  *
- * \param[in] idx id of variable. 1 density.
+ * \param[in]  key  1 for density, other values ignored
  */
 /*----------------------------------------------------------------------------*/
 
 void
-cs_parameters_set_init_state_on(int idx);
+cs_parameters_set_init_state_on(int  key);
 
 /*----------------------------------------------------------------------------*/
-/*!
+/*
  * \brief Define general field keys.
  *
  * A recommended practice for different submodules would be to use
@@ -296,7 +295,7 @@ void
 cs_parameters_define_field_keys(void);
 
 /*----------------------------------------------------------------------------*/
-/*!
+/*
  * \brief Read general restart info.
  *
  * This updates the previous time step info and notebook varaibles values.
@@ -322,7 +321,7 @@ cs_parameters_add_variable(const char  *name,
                            int          dim);
 
 /*----------------------------------------------------------------------------*/
-/*!
+/*
  * \brief Define a user variable which is a variance of another variable.
  *
  * Only variances of thermal or user-defined variables are currently handled.
@@ -337,7 +336,7 @@ cs_parameters_add_variable_variance(const char  *name,
                                     const char  *variable_name);
 
 /*----------------------------------------------------------------------------*/
-/*!
+/*
  * \brief Define a user property.
  *
  * \param[in]  name         name of property and associated field
@@ -352,7 +351,7 @@ cs_parameters_add_property(const char  *name,
                            int          location_id);
 
 /*----------------------------------------------------------------------------*/
-/*!
+/*
  * \brief Return the number of defined user variables not added yet.
  *
  * This number is reset to 0 when cs_parameters_create_added_variables()
@@ -366,7 +365,7 @@ int
 cs_parameters_n_added_variables(void);
 
 /*----------------------------------------------------------------------------*/
-/*!
+/*
  * \brief Return the number of defined user properties not added yet.
  *
  * This number is reset to 0 when cs_parameters_create_added_properties()
@@ -380,7 +379,7 @@ int
 cs_parameters_n_added_properties(void);
 
 /*----------------------------------------------------------------------------*/
-/*!
+/*
  * \brief Create previously added user variables.
  */
 /*----------------------------------------------------------------------------*/
@@ -389,7 +388,7 @@ void
 cs_parameters_create_added_variables(void);
 
 /*----------------------------------------------------------------------------*/
-/*!
+/*
  * \brief Create properties definied directly in C.
  */
 /*----------------------------------------------------------------------------*/
@@ -398,7 +397,7 @@ void
 cs_parameters_define_auxiliary_fields(void);
 
 /*----------------------------------------------------------------------------*/
-/*!
+/*
  * \brief Create previously added user properties.
  */
 /*----------------------------------------------------------------------------*/
@@ -448,7 +447,7 @@ cs_field_t *
 cs_parameters_add_boundary_temperature(void);
 
 /*----------------------------------------------------------------------------*/
-/*!
+/*
  * \brief Check if extended neighborhood is needed.
  *
  * \return  true if extended neighborhoo is needed, false otherwise.
@@ -459,7 +458,7 @@ bool
 cs_parameters_need_extended_neighborhood(void);
 
 /*----------------------------------------------------------------------------*/
-/*!
+/*
  * \brief Complete global parameters.
  */
 /*----------------------------------------------------------------------------*/
@@ -468,7 +467,7 @@ void
 cs_parameters_global_complete(void);
 
 /*----------------------------------------------------------------------------*/
-/*!
+/*
  * \brief Complete general equation parameter definitions.
  *
  * Also set associated field properties such as number of associated
@@ -480,7 +479,7 @@ void
 cs_parameters_eqp_complete(void);
 
 /*----------------------------------------------------------------------------*/
-/*!
+/*
  * \brief Complete general output options definitions.
  */
 /*----------------------------------------------------------------------------*/
@@ -489,7 +488,7 @@ void
 cs_parameters_output_complete(void);
 
 /*----------------------------------------------------------------------------*/
-/*!
+/*
  * \brief Return a local equation param structure,
  *        with default options.
  *
@@ -501,7 +500,7 @@ cs_equation_param_t
 cs_parameters_equation_param_default(void);
 
 /*----------------------------------------------------------------------------*/
-/*!
+/*
  * \brief Print the time scheme structure to setup.log.
  */
 /*----------------------------------------------------------------------------*/
@@ -510,7 +509,7 @@ void
 cs_time_scheme_log_setup(void);
 
 /*----------------------------------------------------------------------------*/
-/*!
+/*
  * \brief Print the space discretization structure to setup.log.
  */
 /*----------------------------------------------------------------------------*/

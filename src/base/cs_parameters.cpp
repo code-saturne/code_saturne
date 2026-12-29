@@ -786,19 +786,18 @@ cs_get_glob_time_scheme(void)
 
 /*----------------------------------------------------------------------------*/
 /*!
- * \brief Set init state to 1. This is necessary for fortran mapping and
- * should be changed in the future.
+ * \brief Set init state of specified field to 1.
  *
- * \param[in] idx id of variable. 1 density.
+ * \param[in]  key  1 for density, other values ignored
  */
 /*----------------------------------------------------------------------------*/
 
 void
-cs_parameters_set_init_state_on(int idx)
+cs_parameters_set_init_state_on(int  key)
 {
-  assert(idx == 1);
+  assert(key == 1);
 
-  if (idx == 1)
+  if (key == 1)
     _initro = 1;
 }
 

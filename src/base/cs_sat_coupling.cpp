@@ -1596,7 +1596,7 @@ _sat_interpolate_bc_from_b_face_data
   /* Variable id key */
   const int kv = cs_field_key_id("variable_id");
 
-  /* variable_id numbering starts at 1 because shared with fortran */
+  /* variable_id numbering starts at 1 as it was shared with Fortran */
   int ivar = f->get_key_int(kv) - 1;
 
   /* Mesh quantities */
