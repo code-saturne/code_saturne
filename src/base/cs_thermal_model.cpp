@@ -1097,10 +1097,8 @@ cs_thermal_model_newton_t(int               method,
 
       cs_real_t tc = temp[c_id] - cs_physical_constants_celsius_to_kelvin;
 
-      // After fortran migration to C, cs_air_yw_sat could be called
       cs_real_t xsat = cs_air_x_sat(tc, pres);
-      cs_real_t ysat = xsat/(1. + xsat);
-      //cs_real_t ysat = cs_air_yw_sat(tc, pres);
+      cs_real_t ysat = cs_air_yw_sat(tc, pres);
 
       cs_real_t yv_ = 0.;
 
@@ -1123,10 +1121,8 @@ cs_thermal_model_newton_t(int               method,
 
           temp[c_id] = (th_scal[c_id] - em_) /demdt + temp[c_id];
           cs_real_t tc_ = temp[c_id] - cs_physical_constants_celsius_to_kelvin;
-          // After fortran migration to C, cs_air_yw_sat could be call
           cs_real_t xv_ = cs_air_x_sat(tc_, pres);
-          yv_ = xv_/(1. + xv_);
-          //yv_ = cs_air_yw_sat(tc_, pres);
+          yv_ = cs_air_yw_sat(tc_, pres);
           xcvv = cva * (1 - yw[c_id]) + cvv *yv_ + cvl *(yw[c_id] - yv_);
           em_ = temp[c_id] *xcvv + l00 *yv_;
           errort = cs::abs(th_scal[c_id] - em_);
@@ -1164,10 +1160,8 @@ cs_thermal_model_newton_t(int               method,
             temp[c_id] = (th_scal[c_id] - em_) / demdt + temp[c_id];
 
             cs_real_t tc_ = temp[c_id] - cs_physical_constants_celsius_to_kelvin;
-            // After fortran migration to C, cs_air_yw_sat could be call
             cs_real_t xv_ = cs_air_x_sat(tc_, pres);
-            yv_ = xv_/(1. + xv_);
-            //yv_ = cs_air_yw_sat(tc_, pres);
+            yv_ = cs_air_yw_sat(tc_, pres);
             xcvv = cva * (1. - yw[c_id]) + cvv *yv_ + cvl * (yw[c_id] - yv_);
             em_ = temp[c_id] *xcvv + l00 *yv_;
             errort = cs::abs(th_scal[c_id] - em_);
