@@ -789,7 +789,7 @@ cs::tree::node::get_values_bool()
               "but previously accessed as type %d.",
               this->name, CS_TREE_NODE_BOOL, (this->flag & _no_char_type));
 
-  else {
+  else if (this->value != nullptr) {
     char *s = static_cast<char *>(this->value);
     size_t l = _normalize_string(s, true);
     bool *v = nullptr;
@@ -881,7 +881,7 @@ cs::tree::node::get_values_int()
               "but previously accessed as type %d.",
               this->name, CS_TREE_NODE_INT, (this->flag & _no_char_type));
 
-  else {
+  else if (this->value != nullptr) {
     char *s = static_cast<char *>(this->value);
     size_t l = _normalize_string(s, false);
     int *v = nullptr;
@@ -966,7 +966,7 @@ cs::tree::node::get_values_real()
               "but previously accessed as type %d.",
               this->name, CS_TREE_NODE_REAL, (this->flag & _no_char_type));
 
-  else {
+  else if (this->value != nullptr) {
     char *s = static_cast<char *>(this->value);
     size_t l = _normalize_string(s, false);
     cs_real_t *v = nullptr;
