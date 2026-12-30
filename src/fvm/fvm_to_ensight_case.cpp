@@ -994,7 +994,7 @@ fvm_to_ensight_case_get_var_file(fvm_to_ensight_case_t       *const this_case,
         var->last_time_step = time_step;
     }
     else /* if variable is time-independant */
-      if (this_case->n_time_sets > -1)
+      if (this_case->n_time_sets > 0)
         retval.last_query = this_case->time_set[0]->n_time_values;
       else
         retval.last_query = 0;
