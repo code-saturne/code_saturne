@@ -2034,8 +2034,9 @@ cs_b_imposed_conv_flux_strided(cs_real_t        thetap,
       fluj = b_massflux;
     }
     else {
-      flui = 0.5*(b_massflux +fabs(b_massflux));
-      fluj = 0.5*(b_massflux -fabs(b_massflux));
+      // signbit true if negative
+      flui = (signbit(b_massflux)) ? 0. : b_massflux;
+      fluj = (signbit(b_massflux)) ? b_massflux : 0.;
     }
 
     for (int isou = 0; isou < stride; isou++)
@@ -2096,9 +2097,11 @@ cs_b_upwind_flux(const int        iconvp,
   if (bc_type == CS_COUPLED_FD) {
     flui = 0.0;
     fluj = b_massflux;
-  } else {
-    flui = 0.5*(b_massflux +fabs(b_massflux));
-    fluj = 0.5*(b_massflux -fabs(b_massflux));
+  }
+  else {
+    // signbit true if negative
+    flui = (signbit(b_massflux)) ? 0. : b_massflux;
+    fluj = (signbit(b_massflux)) ? b_massflux : 0.;
   }
 
   *flux += iconvp*xcpp*(thetap*(flui*pir + fluj*val_f) -imasac*( b_massflux*pi));
@@ -2147,9 +2150,11 @@ cs_b_upwind_flux(const int        iconvp,
   if (bc_type == CS_COUPLED_FD) {
     flui = 0.0;
     fluj = b_massflux;
-  } else {
-    flui = 0.5*(b_massflux +fabs(b_massflux));
-    fluj = 0.5*(b_massflux -fabs(b_massflux));
+  }
+  else {
+    // signbit true if negative
+    flui = (signbit(b_massflux)) ? 0. : b_massflux;
+    fluj = (signbit(b_massflux)) ? b_massflux : 0.;
   }
 
   pfac  = inc*coefap + coefbp*pipr;
@@ -2192,9 +2197,11 @@ cs_b_upwind_flux_strided(cs_real_t        thetap,
   if (bc_type == CS_COUPLED_FD) {
     flui = 0.0;
     fluj = b_massflux;
-  } else {
-    flui = 0.5*(b_massflux +fabs(b_massflux));
-    fluj = 0.5*(b_massflux -fabs(b_massflux));
+  }
+  else {
+    // signbit true if negative
+    flui = (signbit(b_massflux)) ? 0. : b_massflux;
+    fluj = (signbit(b_massflux)) ? b_massflux : 0.;
   }
 
   for (int isou = 0; isou < stride; isou++)

@@ -393,8 +393,9 @@ _b_imposed_conv_flux(cs_real_t   thetap,
       fluj = b_massflux;
     }
     else {
-      flui = 0.5*(b_massflux +fabs(b_massflux));
-      fluj = 0.5*(b_massflux -fabs(b_massflux));
+      // signbit true if negative
+      flui = (signbit(b_massflux)) ? 0. : b_massflux;
+      fluj = (signbit(b_massflux)) ? b_massflux : 0.;
     }
 
     flux += xcpp*(thetap*(flui*pi + fluj*val_f) -imasac*( b_massflux*pi));
@@ -696,8 +697,9 @@ _beta_limiter_denom(cs_field_t                 *f,
                        &pjpa);
     }
 
-    cs_real_t flui = 0.5*(_i_massflux + cs::abs(_i_massflux));
-    cs_real_t fluj = 0.5*(_i_massflux - cs::abs(_i_massflux));
+    // signbit true if negative
+    cs_real_t flui = (signbit(_i_massflux)) ? 0. : _i_massflux;
+    cs_real_t fluj = (signbit(_i_massflux)) ? _i_massflux : 0.;
 
     cs_real_t flux =   thetap  * (  (pif  - pi )*flui
                                   + (pjf  - pj )*fluj)
@@ -706,8 +708,8 @@ _beta_limiter_denom(cs_field_t                 *f,
 
     /* blending to prevent lower bound violation
        We need to take the positive part*/
-    cs_real_t partii = 0.5*(flux + cs::abs(flux));
-    cs_real_t partjj = 0.5*(flux - cs::abs(flux));
+    cs_real_t partii = (signbit(flux)) ? 0. : flux;
+    cs_real_t partjj = (signbit(flux)) ? flux : 0.;
 
     cs_dispatch_sum(&denom_inf[c_id0],  partii, i_sum_type);
     cs_dispatch_sum(&denom_inf[c_id1], -partjj, i_sum_type);
@@ -798,8 +800,9 @@ _beta_limiter_num(cs_field_t                 *f,
     cs_lnum_t c_id1 = i_face_cells[face_id][1];
 
     cs_real_t _i_massflux = i_massflux[face_id];
-    cs_real_t flui = 0.5*(_i_massflux + cs::abs(_i_massflux));
-    cs_real_t fluj = 0.5*(_i_massflux - cs::abs(_i_massflux));
+    // signbit true if negative
+    cs_real_t flui = (signbit(_i_massflux)) ? 0. : _i_massflux;
+    cs_real_t fluj = (signbit(_i_massflux)) ? _i_massflux : 0.;
 
     cs_real_t pi = cs::max(pvara[c_id0] - scalar_min, 0.);
     cs_real_t pj = cs::max(pvara[c_id1] - scalar_min, 0.);
@@ -829,8 +832,9 @@ _beta_limiter_num(cs_field_t                 *f,
     cs_lnum_t c_id = b_face_cells[face_id];
 
     cs_real_t _b_massflux = b_massflux[face_id];
-    cs_real_t flui = 0.5*(_b_massflux + cs::abs(_b_massflux));
-    cs_real_t fluf = 0.5*(_b_massflux - cs::abs(_b_massflux));
+    // signbit true if negative
+    cs_real_t flui = (signbit(_b_massflux)) ? 0. : _b_massflux;
+    cs_real_t fluf = (signbit(_b_massflux)) ? _b_massflux : 0.;
 
     cs_real_t face_value = inc*coefap[face_id] + coefbp[face_id]*pvara[c_id];
 
@@ -5372,8 +5376,9 @@ _convection_strided
       // Convective flux (pif == _pi, pjf == _pj as we are upwind)
 
       cs_real_t _i_massflux = i_massflux[face_id];
-      cs_real_t flui = 0.5*(_i_massflux + cs::abs(_i_massflux));
-      cs_real_t fluj = 0.5*(_i_massflux - cs::abs(_i_massflux));
+      // signbit true if negative
+      cs_real_t flui = (signbit(_i_massflux)) ? 0. : _i_massflux;
+      cs_real_t fluj = (signbit(_i_massflux)) ? _i_massflux : 0.;
 
       for (cs_lnum_t isou = 0; isou < stride; isou++) {
         fluxi[isou] =   thetap*(flui*_pi[isou] + fluj*_pj[isou])
@@ -5577,8 +5582,9 @@ _convection_strided
         // Convective flux
 
         cs_real_t _i_massflux = i_massflux[face_id];
-        cs_real_t flui = 0.5*(_i_massflux + cs::abs(_i_massflux));
-        cs_real_t fluj = 0.5*(_i_massflux - cs::abs(_i_massflux));
+        // signbit true if negative
+        cs_real_t flui = (signbit(_i_massflux)) ? 0. : _i_massflux;
+        cs_real_t fluj = (signbit(_i_massflux)) ? _i_massflux : 0.;
 
         for (cs_lnum_t isou = 0; isou < stride; isou++) {
           fluxi[isou] +=   thetap*(flui*pif[isou] + fluj*pjf[isou])
@@ -5768,8 +5774,9 @@ _convection_strided
         // Convective flux
 
         cs_real_t _i_massflux = i_massflux[face_id];
-        cs_real_t flui = 0.5*(_i_massflux + cs::abs(_i_massflux));
-        cs_real_t fluj = 0.5*(_i_massflux - cs::abs(_i_massflux));
+        // signbit true if negative
+        cs_real_t flui = (signbit(_i_massflux)) ? 0. : _i_massflux;
+        cs_real_t fluj = (signbit(_i_massflux)) ? _i_massflux : 0.;
 
         for (cs_lnum_t isou = 0; isou < stride; isou++) {
           fluxi[isou] +=   thetap*(flui*pif[isou] + fluj*pjf[isou])
