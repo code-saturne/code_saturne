@@ -3,6 +3,8 @@ Release 9.1.1 (unreleased)
 
 ### Bug fixes:
 
+- Fix Langrangian deposition model.
+
 - Fix deadlock in splitting of warped faces when no boundary faces were
   present on some ranks, an incorrect.
 

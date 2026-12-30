@@ -139,7 +139,7 @@ cs_lagr_dlvo_init(const cs_real_t   water_permit,
   cs_lagr_dlvo_param.phi_p = phi_p;
   cs_lagr_dlvo_param.phi_s = phi_s;
   cs_lagr_dlvo_param.cstham = cstham;
-  cs_lagr_dlvo_param.cstham = csthpp;
+  cs_lagr_dlvo_param.csthpp = csthpp;
   cs_lagr_dlvo_param.lambda_vdw = lambda_vdw;
 
   /* Allocate memory for the temperature and Debye length arrays */
