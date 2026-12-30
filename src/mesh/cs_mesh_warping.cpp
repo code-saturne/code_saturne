@@ -375,20 +375,19 @@ _update_cut_faces_num(cs_mesh_t      *mesh,
 
   *n_g_faces = n_faces;
 
-  if (*p_global_face_num == nullptr)
-    return;
-
   /* Faces should not have been reordered */
 
-  if (cs_order_gnum_test(nullptr, *p_global_face_num, n_init_faces) == false)
-    bft_error(__FILE__, __LINE__, 0,
-              _("The faces have been renumbered before cutting.\n"
-                "This case should not arise, because the mesh entities\n"
-                "should be cut before renumbering."));
+  if (*p_global_face_num != nullptr) {
+    if (cs_order_gnum_test(nullptr, *p_global_face_num, n_init_faces) == false)
+      bft_error(__FILE__, __LINE__, 0,
+                _("The faces have been renumbered before cutting.\n"
+                  "This case should not arise, because the mesh entities\n"
+                  "should be cut before renumbering."));
+  }
 
   /* Update global number of internal faces and its global numbering */
 
-  if (mesh->n_domains > 1) {
+  if (mesh->n_domains > 1 || *p_global_face_num != nullptr) {
 
     previous_io_num = fvm_io_num_create(nullptr,
                                         *p_global_face_num,

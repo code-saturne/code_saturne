@@ -3,6 +3,9 @@ Release 9.1.1 (unreleased)
 
 ### Bug fixes:
 
+- Fix deadlock in splitting of warped faces when no boundary faces were
+  present on some ranks, an incorrect.
+
 - Fix memory leak in medcoupling remapper calls.
 
 - Fix potential memory corruption in medcoupling based slices.
