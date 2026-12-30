@@ -3,6 +3,9 @@ Release 9.3.0 (unreleased)
 
 ### User changes:
 
+- Fix in Langrangian deposition model: the `cstham` parameter was
+  overwritten in some clogging and DLVO structures.
+
 - Add a plotting button for time tables in the GUI, thus allowing to view the
   variables which are available in the file directly from the GUI.
 
