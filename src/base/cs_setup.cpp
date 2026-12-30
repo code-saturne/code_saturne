@@ -3595,6 +3595,13 @@ _additional_fields_stage_3(void)
         /* Set the same visualization options as the scalar */
         f_dv->set_key_int(k_log, ilog);
         f_dv->set_key_int(k_vis, iopchr);
+
+        /* Save cooling tower rain drift_tau in auxiliary checkpoint */
+        if (   cs_glob_physical_model_flag[CS_COOLING_TOWERS] >= 0
+            && (   strcmp(f->name, "ym_l_r") == 0
+                || strcmp(f->name, "x_p_01") == 0)) {
+          f_dt->set_key_int(k_restart_id, CS_RESTART_AUXILIARY);
+        }
       }
 
       /* Interaction time particle--eddies */

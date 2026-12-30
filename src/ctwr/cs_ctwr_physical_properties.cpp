@@ -71,6 +71,7 @@
 #include "base/cs_physical_constants.h"
 #include "pprt/cs_physical_model.h"
 #include "base/cs_prototypes.h"
+#include "base/cs_restart_default.h"
 #include "base/cs_thermal_model.h"
 #include "base/cs_volume_zone.h"
 
@@ -167,13 +168,21 @@ cs_ctwr_restart_field_vars(cs_real_t  rho0,
   const cs_lnum_t n_cells_with_ghosts = m->n_cells_with_ghosts;
 
   cs_ctwr_option_t *ct_opt = cs_get_glob_ctwr_option();
+
+  /* Fields necessary for humid atmosphere model */
+  cs_field_t *meteo_pressure = cs_field_try("meteo_pressure");
+  cs_field_t *yw_liq = cs_field_try("liquid_water");
+  cs_field_t *real_temp = cs_field_try("real_temperature");
+  cs_field_t *beta_h = cs_field_try("thermal_expansion");
+
   /* Initialize the fields - based on map */
   auto cp_h = CS_F_(cp)->get_val_s();     /* Humid air (bulk) Cp */
   cs_span<cs_real_t> t_h;
   cs_span<cs_real_t> t_h_a;
+  cs_span<cs_real_t> theta_liq;
   if (cs_glob_physical_model_flag[CS_ATMOSPHERIC] == CS_ATMO_HUMID) {
     t_h = cs_field("real_temperature")->get_val_s(); /* Humid air temp */
-    t_h_a = cs_field("real_temperature")->get_val_s(1); /* Humid air temp */
+    theta_liq = cs_field("temperature")->get_val_s(); /* Liq. pot. temp. */
   }
   else {
     t_h = cs_field("temperature")->get_val_s(); /* Humid air temp */
@@ -211,6 +220,11 @@ cs_ctwr_restart_field_vars(cs_real_t  rho0,
     _cpro_taup = cs_array<cs_real_t>(n_cells_with_ghosts, cs_alloc_mode);
     cpro_taup = _cpro_taup.view_1d();
   }
+
+  /* Check if droplet relaxation time was already read from restart file */
+  const bool read_taup
+    = (   cfld_taup != nullptr
+       && cs_restart_get_field_read_status(cfld_taup->id) > 0);
 
   /* Get ct zones information */
 
@@ -284,19 +298,27 @@ cs_ctwr_restart_field_vars(cs_real_t  rho0,
     else
       x[cell_id] = ym_w[cell_id]/(1.0 - ym_w[cell_id]);
 
-    /* Bulk humid air temperature at the reference temperature
-       This is only calculated once at the beginning so same as
-       'cs_ctwr_init_field_vars'
-       No, this would be the value at the previous time step -
-       At present, it is not stored in the restart file, so for lack
-       of information initialize it with the present value of the temperature */
-    if (t_h_a != nullptr)
-      t_h_a[cell_id] = t_h[cell_id];
+    /* Compute cell reference pressure and humid air density / temperature */
+    const cs_real_t pphy
+      = cs_ctwr_compute_reference_pressure(cell_id, p0, meteo_pressure);
+
+    cs_real_t rho_h_loc = rho_h_ini;
+    if (cs_glob_physical_model_flag[CS_ATMOSPHERIC] == CS_ATMO_HUMID) {
+      cs_rho_humidair(ym_w[cell_id],
+                      theta_liq[cell_id],
+                      pphy,
+                      &(yw_liq->val[cell_id]),
+                      &(real_temp->val[cell_id]),
+                      &rho_h_loc,
+                      &(beta_h->val[cell_id]));
+    }
+    else {
+      if (t_h_a != nullptr)
+        t_h_a[cell_id] = t_h[cell_id];
+    }
 
     /* Update the humid air enthalpy based on the solved value of T_h */
-    //FIXME Need to use the method of 'cs_ctwr_phyvar_update'
-
-    x_s[cell_id] = cs_air_x_sat(t_h[cell_id],p0);
+    x_s[cell_id] = cs_air_x_sat(t_h[cell_id], pphy);
 
     cp_h[cell_id] = cs_air_cp_humidair(x[cell_id], x_s[cell_id]);
 
@@ -310,7 +332,9 @@ cs_ctwr_restart_field_vars(cs_real_t  rho0,
      * No, it must be done here because here we sweep over the entire
      * computational domain whereas 'cs_ctwr_phyvar_update' updates
      * T_l only over the packing zones */
-    t_l_p[cell_id] = t0 - cs_physical_constants_celsius_to_kelvin;
+    t_l_p[cell_id]
+      = (cs_glob_physical_model_flag[CS_ATMOSPHERIC] == CS_ATMO_OFF)
+        ? (t0 - cs_physical_constants_celsius_to_kelvin) : 0.;
     if (y_l_p[cell_id] > 0.) {
       cs_real_t h_liq = yh_l_p[cell_id] / y_l_p[cell_id];
       t_l_p[cell_id] = cs_liq_h_to_t(h_liq);
@@ -322,12 +346,14 @@ cs_ctwr_restart_field_vars(cs_real_t  rho0,
      * with the drag coefficient of the deformed droplets (Dreyer), as in
      * the rain velocity equation */
 
-    cs_real_t v_lim
-      = cs_air_droplet_terminal_velocity(droplet_diam, rho_h_ini, visc, rho_l,
-                                         cs_glob_air_props->sigma,
-                                         cs_math_3_norm(gravity));
+    if (!read_taup) {
+      cs_real_t v_lim
+        = cs_air_droplet_terminal_velocity(droplet_diam, rho_h_loc, visc, rho_l,
+                                           cs_glob_air_props->sigma,
+                                           cs_math_3_norm(gravity));
 
-    cpro_taup[cell_id] = v_lim / cs_math_3_norm(gravity);
+      cpro_taup[cell_id] = v_lim / cs_math_3_norm(gravity);
+    }
 
     /* Initialize rain variable */
     if (ct_opt->has_rain) {//FIXME useless
@@ -566,6 +592,13 @@ cs_ctwr_phyvar_update(cs_real_t  rho0,
     //the dry air, then it should account for both ym_l_r and ym_w
     //
 
+    /* Update humidity field depending if rain contributed to bulk (mixture)
+     * or not (must be computed before humid air density in non-atmo mode) */
+    if (ct_opt->mixture_model)
+      x[cell_id] = ym_w[cell_id] / (1.0 - ym_w[cell_id] - ym_l_r[cell_id]);
+    else
+      x[cell_id] = ym_w[cell_id] / (1.0 - ym_w[cell_id]);
+
     /* Compute cell reference pressure */
     pphy = cs_ctwr_compute_reference_pressure(cell_id, p0, meteo_pressure);
     /* Compute humid air density -> stored in reference density rho first */
@@ -602,13 +635,6 @@ cs_ctwr_phyvar_update(cs_real_t  rho0,
       vol_f_c[cell_id] = cpro_x1[cell_id] * rho[cell_id] / rho_h[cell_id];
 
     vol_f_r[cell_id] = ym_l_r[cell_id] * rho[cell_id] / rho_l;
-
-    /* Update humidity field depending if rain contributed to bulk (mixture)
-     * or not*/
-    if (ct_opt->mixture_model)
-      x[cell_id] = ym_w[cell_id] / (1.0 - ym_w[cell_id] - ym_l_r[cell_id]);
-    else
-      x[cell_id] = ym_w[cell_id] / (1.0 - ym_w[cell_id]);
 
     // FIXME for drops - This should be the proportion of 'gaseous' water
     // (dissolved and condensate) in the humid air:
