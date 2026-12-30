@@ -10,7 +10,7 @@
   - Add handling of polygons and polyhedra
     (based on documentation, pending availability of actual testing data).
 
-Release 9.3.0 (unreleased)
+Release 9.3.0 (2026-12-30)
 --------------------------
 
 ### User changes:
