@@ -3,6 +3,9 @@ Release 9.0.3 (unreleased)
 
 ### Bug fixes:
 
+- Fix deadlock in splitting of warped faces when no boundary faces were
+  present on some ranks, an incorrect.
+
 - Lagrangian module: fix statistics starting after the first time step or
   which are restarted.
 
