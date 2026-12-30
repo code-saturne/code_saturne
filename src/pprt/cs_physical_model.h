@@ -55,7 +55,7 @@ typedef enum {
   CS_COMBUSTION_SLFM,              /*!< Steady laminar flamelet model */
   CS_COMBUSTION_EBU,               /*!< EBU combustion model */
   CS_COMBUSTION_LW,                /*!< Libby-Williams combustion model */
-  CS_COMBUSTION_EDM,               /*!< EDM : Eddy dissipation model */
+  CS_COMBUSTION_EDM,               /*!< EDM (eddy dissipation model) */
   CS_COMBUSTION_COAL,              /*!< coal combustion model */
   CS_JOULE_EFFECT,                 /*!< Joule effect */
   CS_ELECTRIC_ARCS,                /*!< Electric arcs */
