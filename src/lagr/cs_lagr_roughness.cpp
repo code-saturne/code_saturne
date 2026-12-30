@@ -144,7 +144,7 @@ roughness_init (const cs_real_t   *water_permit,
   cs_lagr_roughness_param->phi_p = *phi_p;
   cs_lagr_roughness_param->phi_s = *phi_s;
   cs_lagr_roughness_param->cstham = *cstham;
-  cs_lagr_roughness_param->cstham = *lambda_vdw;
+  cs_lagr_roughness_param->lambda_vdw = *lambda_vdw;
   cs_lagr_roughness_param->espasg = *espasg;
   cs_lagr_roughness_param->denasp = *denasp;
   cs_lagr_roughness_param->rayasp = *rayasp;
