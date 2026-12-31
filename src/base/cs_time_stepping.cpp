@@ -631,7 +631,8 @@ cs_time_stepping(void)
 
   do {
 
-    if (ts->t_max > 0 && ts->t_max > ts->t_cur) {
+    if (   ts->t_max > 0 && ts->t_max > ts->t_cur
+        && ts->nt_max < ts->nt_cur) {
       int nt_max = ts->nt_cur + nearbyint((ts->t_max-ts->t_cur)/ts->dt_ref);
       if (ts->nt_max < 0 || nt_max < ts->nt_max)
         ts->nt_max = nt_max;
