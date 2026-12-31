@@ -85,13 +85,16 @@ typedef struct {
 
   double        mu2;
 
-  double        sigma_s;     /* surface tension */
+  double        sigma_s;     /*!< reference surface tension (N/m) */
 
-  int           idrift;      /* drift velocity model */
+  int           idrift;      /*!< drift velocity / interface compression model:
+                                  - 0: disabled (standard VoF)
+                                  - 1: Deshpande et al. (2012) face-based model
+                                  - 2: user-defined drift velocity field */
 
-  double        cdrift;      /* C_gamma constant (drift flux factor)*/
+  double        cdrift;      /*!< drift flux factor coefficient */
 
-  double        kdrift;
+  double        kdrift;      /*!< interface sharpening diffusion coeff (m2/s) */
 
 } cs_vof_parameters_t;
 

@@ -127,12 +127,12 @@
         reference surface tension (N/m)
 
   \var  cs_vof_parameters_t::idrift
-        drift velocity model
-            - 0: drift model disable
-            - 1: field inner_drift_velocity_flux is used
-                 Deshpande's model
-            - 2: field drift_velocity is used
-                 User-defined drift velocity field
+        drift velocity / interface compression model:
+            - 0: disabled (standard VoF)
+            - 1: Deshpande et al. (2012) face-based model
+                 (inner_drift_velocity_flux evaluated at faces)
+            - 2: user-defined drift velocity field
+                 (drift_velocity defined at cells and reconstructed at faces)
 
   \var  cs_vof_parameters_t::cdrift
         Flux factor parameter.
@@ -553,23 +553,29 @@ cs_vof_log_setup(void)
   cs_log_printf(CS_LOG_SETUP,
                 _("  Enabled (%d)\n"), vp->vof_model);
 
+  const char *idrift_str = _("disabled");
+  if (vp->idrift == 1)
+    idrift_str = _("Deshpande et al. (2012) face-based model");
+  else if (vp->idrift >= 2)
+    idrift_str = _("user-defined drift velocity field");
+
   cs_log_printf
     (CS_LOG_SETUP,
      _("\n"
        "  Fluid 1:\n"
-       "    ro1:         %14.5e (Reference density)\n"
+       "    rho1:        %14.5e (Reference density)\n"
        "    mu1:         %14.5e (Ref. molecular dyn. visc.)\n"
        "  Fluid 2:\n"
        "    rho2:        %14.5e (Reference density)\n"
        "    mu2:         %14.5e (Ref. molecular dyn. visc.)\n"
        "  Surface tension:\n"
        "    sigma:       %14.5e (surface tension)\n"
-       "  Drift velocity:\n"
-       "    idrift:          %10d (0: disabled; > 0: enabled)\n"
-       "    cdrift       %14.5e (Diffusion flux coeff.)\n"
-       "    kdrift       %14.5e (Diffusion effect coeff.)\n"),
+       "  Interface compression / drift velocity:\n"
+       "    idrift:          %10d (%s)\n"
+       "    cdrift:      %14.5e (Diffusion flux coeff.)\n"
+       "    kdrift:      %14.5e (Diffusion effect coeff.)\n"),
      vp->rho1, vp->mu1, vp->rho2, vp->mu2, vp->sigma_s,
-     vp->idrift, vp->cdrift, vp->kdrift);
+     vp->idrift, idrift_str, vp->cdrift, vp->kdrift);
 
   /* cavitation model */
 
