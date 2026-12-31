@@ -115,9 +115,6 @@ _sync_cell_fam(cs_mesh_t   *const mesh)
   if (halo == nullptr)
     return;
 
-  if (mesh->verbosity > 0)
-    bft_printf(_(" Synchronizing cell families\n"));
-
   cs_halo_sync_untyped(halo, CS_HALO_EXTENDED, sizeof(int), mesh->cell_family);
 }
 

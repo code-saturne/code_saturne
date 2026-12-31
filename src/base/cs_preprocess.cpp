@@ -1072,10 +1072,14 @@ cs_preprocess_mesh(cs_halo_type_t   halo_type)
 
     cs_gui_mesh_save_if_modified(m);
     cs_user_mesh_save(m); /* Disable or force */
+
   }
 
   /* Ensure halo is built after preprocessing */
   _preprocess_mesh_ensure_halo(m, halo_type, m->verbosity);
+
+  /* Also ensure auxiliary data is available */
+  cs_mesh_update_auxiliary(m);
 
   bool need_partition = cs_partition_get_preprocess();
   if (m->modified & CS_MESH_MODIFIED_BALANCE)
