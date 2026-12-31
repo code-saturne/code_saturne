@@ -1746,6 +1746,8 @@ _proj_scalar_sub_step(const cs_field_t   *f,
       b_q_wall = f_qw->val;
   }
 
+  const cs_real_t kappa = cs_turb_xkappa;
+
   ctx.parallel_for_b_faces(m, [=] CS_F_HOST_DEVICE (cs_lnum_t f_id) {
     const cs_real_t sp = b_speed[f_id];
     if (!(sp > 0.))
@@ -1802,7 +1804,6 @@ _proj_scalar_sub_step(const cs_field_t   *f,
       const cs_real_t *sl = lg->s_log + 3*f_id;
       const cs_real_t u_s = sqrt(sqrt(sl[0]*sl[0] + sl[1]*sl[1]
                                       + sl[2]*sl[2]));
-      const cs_real_t kappa = cs_turb_xkappa;
       const cs_real_t q_w = u_s*kappa*blc[c_id];
       if (b_q_wall != nullptr)
         b_q_wall[f_id] = q_w;
@@ -2279,6 +2280,8 @@ _projection(int        n_dfm,
       k_lim *= 0.5;
     }
 
+    const cs_real_t csrij = cs_turb_csrij;
+
     ctx.parallel_for_i_faces(m, [=] CS_F_HOST_DEVICE (cs_lnum_t f_id) {
       const cs_lnum_t c_l = i_face_cells[f_id][0];
       const cs_lnum_t c_r = i_face_cells[f_id][1];
@@ -2326,9 +2329,9 @@ _projection(int        n_dfm,
         const cs_real_t kl = 0.5*(rl[0][0] + rl[1][1] + rl[2][2]);
         const cs_real_t kr = 0.5*(rr[0][0] + rr[1][1] + rr[2][2]);
         const cs_real_t nul = (eps[c_l] > 0.) ?
-          cs_turb_csrij*kl/eps[c_l]*cs::max(rnl, 0.) : 0.;
+          csrij*kl/eps[c_l]*cs::max(rnl, 0.) : 0.;
         const cs_real_t nur = (eps[c_r] > 0.) ?
-          cs_turb_csrij*kr/eps[c_r]*cs::max(rnr, 0.) : 0.;
+          csrij*kr/eps[c_r]*cs::max(rnr, 0.) : 0.;
         cs_real_t d = 0.;
         for (int i = 0; i < 3; i++)
           d += (cell_cen[c_r][i] - cell_cen[c_l][i])*n[i];
